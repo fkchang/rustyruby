@@ -1,0 +1,95 @@
+#!/usr/bin/env ruby
+require "fileutils"
+require "optparse"
+require "tmpdir"
+
+def parse_arguments(arguments)
+  types = []
+  output = nil
+  parser = OptionParser.new do |options|
+    options.banner = "Usage: ruby2rust [--out DIR] --param TYPE [--param TYPE ...] FILE.rb"
+    options.on("--param TYPE", "Parameter type: i64 or [i64] (repeat in source order)") do |type|
+      raise OptionParser::InvalidArgument, "--param #{type}" unless %w[i64 [i64]].include?(type)
+      types << type
+    end
+    options.on("--out DIR", "Write a standalone Cargo library in DIR") do |dir|
+      raise OptionParser::InvalidArgument, "--out requires a directory" if dir.empty?
+      raise OptionParser::InvalidOption, "--out specified more than once" if output
+      output = dir
+    end
+    options.on("-h", "--help", "Show this help") { puts options; exit 0 }
+  end
+  # OptionParser accepts long-option abbreviations by default. Keep the CLI exact.
+  arguments.each do |argument|
+    next unless argument.start_with?("--")
+    name = argument.split("=", 2).first
+    raise OptionParser::InvalidOption, name unless %w[--param --out --help].include?(name)
+  end
+  parser.parse!(arguments)
+  raise OptionParser::MissingArgument, "--param TYPE" if types.empty?
+  raise OptionParser::MissingArgument, "FILE.rb" if arguments.empty?
+  raise OptionParser::InvalidArgument, "unexpected arguments: #{arguments.drop(1).join(' ')}" if arguments.size != 1
+  [arguments.first, types, output]
+rescue OptionParser::ParseError => e
+  abort "#{e.message}\n#{parser}"
+end
+
+def write_crate(destination, generated)
+  target = File.expand_path(destination)
+  raise ArgumentError, "destination already exists: #{destination}" if File.exist?(target) || File.symlink?(target)
+
+  parent = File.dirname(target)
+  staging = Dir.mktmpdir(".ruby2rust-", parent)
+  begin
+    FileUtils.mkdir_p(File.join(staging, "src"))
+    File.write(File.join(staging, "Cargo.toml"), <<~TOML)
+      [package]
+      name = "ruby2rust_rules"
+      version = "0.1.0"
+      edition = "2021"
+
+      [lib]
+      path = "src/lib.rs"
+    TOML
+    File.write(File.join(staging, "src/lib.rs"), generated.chomp("\n") + "\n")
+    raise ArgumentError, "destination already exists: #{destination}" if File.exist?(target) || File.symlink?(target)
+    File.rename(staging, target)
+  ensure
+    FileUtils.remove_entry(staging) if File.exist?(staging)
+  end
+end
+
+abort "ruby2rust requires Ruby 3.4 or newer (running #{RUBY_VERSION})" if (RUBY_VERSION.split(".").first(2).map(&:to_i) <=> [3, 4]) < 0
+if %w[run build emit explain].include?(ARGV.first)
+  require_relative "../lib/ruby2rust/commands"
+  Ruby2Rust::Commands.call(ARGV)
+elsif ARGV.first == "--help" || ARGV.first == "-h"
+  puts <<~HELP
+    Usage: ruby2rust COMMAND [OPTIONS]
+      run [--plugin PATH_OR_FEATURE ...] FILE.rb [-- ARGS...]
+                                           Compile and run a Ruby script
+      build [--plugin PATH_OR_FEATURE ...] [--release] [--force] FILE.rb [--out BINARY]
+                                           Build a native executable
+      emit [--plugin PATH_OR_FEATURE ...] FILE.rb
+                                           Print complete standalone Rust source
+      explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE
+                                           Explain generated Rust for a Ruby line
+
+    Legacy library mode:
+      ruby2rust [--out DIR] --param TYPE [--param TYPE ...] FILE.rb
+    Use ruby2rust COMMAND --help for command details.
+  HELP
+else
+  source, types, destination = parse_arguments(ARGV.dup)
+  require_relative "../lib/ruby2rust/compiler"
+  begin
+    generated = Ruby2Rust::Compiler.new(source).compile(param_types: types)
+    if destination
+      write_crate(destination, generated)
+    else
+      puts generated
+    end
+  rescue Ruby2Rust::Unsupported, SystemCallError, ArgumentError => e
+    abort e.message
+  end
+end

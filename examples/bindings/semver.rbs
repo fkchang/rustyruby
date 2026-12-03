@@ -1,0 +1,4 @@
+class Version
+  def self.try_parse: (String) -> Version?
+  def major: () -> Integer
+end

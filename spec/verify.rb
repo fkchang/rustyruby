@@ -1,0 +1,144 @@
+require "open3"
+require "tmpdir"
+require "fileutils"
+require_relative "fixtures/project_switching"
+require_relative "fixtures/collection_search"
+require_relative "fixtures/threshold_search"
+
+Dir.chdir(File.expand_path("..", __dir__))
+fixture = "spec/fixtures/project_switching.rb"
+cli = [RbConfig.ruby, "bin/ruby2rust", "--param=i64"]
+def run(*args)
+  out, err, status = Open3.capture3(*args)
+  abort "#{args.first} failed: #{err}\n#{out}" unless status.success?
+  out
+end
+
+Dir.mktmpdir do |dir|
+  crate = File.join(dir, "caller")
+  FileUtils.cp_r("spec/caller", crate)
+  source = File.join(crate, "src/lib.rs")
+  generated = run(*cli, fixture)
+  abort "output differs from snapshot" unless generated == File.read(source)
+  File.write(source, generated)
+  Dir.chdir(crate) do
+    run("cargo", "test", "--offline")
+    counts = [-(2**63), *(-1..12), 2**63 - 1]
+    native = run("cargo", "run", "--offline", "--quiet", "--", *counts.map(&:to_s)).lines.map(&:chomp)
+    abort "CRuby and Rust disagree" unless native == counts.map { |n| ProjectSwitching.classify(n) }
+    puts "Cargo tests passed; CRuby and native Rust agreed on all #{counts.size} inputs."
+  end
+  changed = File.join(dir, "changed.rb")
+  File.write(changed, File.read(fixture).sub("0..3", "0..2").sub("'low'", "'quiet'"))
+  updated = run(*cli, changed)
+  abort "source edit did not propagate" unless updated.include?('0..=2 => "quiet"')
+  File.write(changed, File.read(fixture).sub("'low'", "send(:low)"))
+  out, err, status = Open3.capture3(*cli, changed)
+  abort "missing source diagnostic" unless !status.success? && out.empty? && err.include?("#{changed}:4:")
+  puts "Source edit propagated; dynamic send rejected on Ruby line 4."
+end
+
+search_fixture = "spec/fixtures/collection_search.rb"
+search_cli = [RbConfig.ruby, "bin/ruby2rust", "--param=[i64]"]
+inputs = [[], [-3, 0], [1], [-1, 0, 4], [2, 9, 1], [-(2**63), 2**63 - 1]]
+
+Dir.mktmpdir do |dir|
+  crate = File.join(dir, "caller")
+  FileUtils.cp_r("spec/caller", crate)
+  source = File.join(crate, "src/lib.rs")
+  generated = run(*search_cli, search_fixture)
+  File.open(source, "a") { |file| file.puts generated }
+
+  assertions = inputs.map do |values|
+    result = CollectionSearch.first_positive(values.freeze)
+    expected = result.nil? ? "None" : "Some(#{result})"
+    "    assert_eq!(first_positive(&#{values.inspect}), #{expected});"
+  end
+  File.write(File.join(crate, "tests/search.rs"), <<~RUST)
+    use project_switching::first_positive;
+    #[test]
+    fn matches_cruby() {
+    #{assertions.join("\n")}
+    }
+  RUST
+
+  changed = File.join(dir, "changed.rb")
+  original = File.read(search_fixture)
+  File.write(changed, original.sub("value > 0", "value <= -2"))
+  updated = run(*search_cli, changed)
+  abort "search edit did not propagate" unless updated.include?("value <= -2")
+  File.write(changed, original.sub("value > 0", "value.send(:positive?)"))
+  out, err, status = Open3.capture3(*search_cli, changed)
+  abort "missing search diagnostic" unless !status.success? && out.empty? && err.include?("#{changed}:3:")
+
+  Dir.chdir(crate) { run("cargo", "test", "--offline") }
+  puts "Collection search matched CRuby on all #{inputs.size} inputs, including empty, miss, and first of multiple hits."
+  puts "Search predicate edit propagated; unsupported predicate rejected on Ruby line 3."
+end
+
+Dir.mktmpdir do |dir|
+  cli = [RbConfig.ruby, "bin/ruby2rust", "--param=[i64]", "--param=i64"]
+  fixture = "spec/fixtures/threshold_search.rb"
+  crate = File.join(dir, "rules")
+  run(*cli, "--out", crate, fixture)
+  manifest = File.join(crate, "Cargo.toml")
+  source = File.join(crate, "src/lib.rs")
+  abort "crate and stdout differ" unless File.read(source) == run(*cli, fixture)
+  run("cargo", "test", "--offline", "--manifest-path", manifest)
+
+  # A second package exercises the exported function as a downstream dependency.
+  consumer = File.join(dir, "consumer")
+  FileUtils.mkdir_p(File.join(consumer, "src"))
+  File.write(File.join(consumer, "Cargo.toml"), <<~TOML)
+    [package]
+    name = "native_consumer"
+    version = "0.1.0"
+    edition = "2021"
+
+    [dependencies]
+    ruby2rust_rules = { path = "../rules" }
+  TOML
+  cases = [
+    [[], 0], [[-3, 1], 2], [[3, 5, 4], 3], [[3, 5, 4], 4],
+    [[4, 4], 4], [[-9, -3, -2], -4], [[-(2**63)], -(2**63)],
+    [[0, 2**63 - 1], 2**63 - 1]
+  ]
+  assertions = cases.map do |values, minimum|
+    found = ThresholdSearch.first_at_least(values.freeze, minimum)
+    expected = found.nil? ? "None" : "Some(#{found})"
+    "    assert_eq!(first_at_least(&#{values.inspect}, #{minimum}), #{expected});"
+  end
+  File.write(File.join(consumer, "src/main.rs"), <<~RUST)
+    use ruby2rust_rules::first_at_least;
+    fn main() {
+    #{assertions.join("\n")}
+    }
+  RUST
+  Dir.chdir(consumer) { run("cargo", "run", "--quiet", "--offline") }
+
+  out, err, status = Open3.capture3(RbConfig.ruby, "bin/ruby2rust", "--param=[i64]", fixture)
+  unless !status.success? && out.empty? && err.include?("#{fixture}:2:")
+    abort "missing diagnostic for parameter count mismatch"
+  end
+
+  original = File.read(source)
+  _, _, status = Open3.capture3(*cli, "--out", crate, fixture)
+  abort "existing destination overwritten" unless !status.success? && File.read(source) == original
+
+  invalid = File.join(dir, "invalid.rb")
+  File.write(invalid, File.read(fixture).sub("value >= minimum", "value.send(:positive?)"))
+  dest = File.join(dir, "invalid-crate")
+  out, err, status = Open3.capture3(*cli, "--out", dest, invalid)
+  unless !status.success? && out.empty? && err.include?("#{invalid}:3:") && !File.exist?(dest)
+    abort "invalid source did not fail cleanly: #{err}"
+  end
+  puts "Standalone crate passed Cargo tests offline; independent Rust consumer matched CRuby on #{cases.size} threshold searches."
+end
+require_relative "verify_programs"
+require_relative "verify_phlex"
+require_relative "verify_score_report"
+require_relative "verify_conversions"
+require_relative "verify_native_import"
+require_relative "verify_ratatui"
+require_relative "verify_ratatui_tutorials"
+require_relative "verify_tutorial_core"

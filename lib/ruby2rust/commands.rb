@@ -1,0 +1,218 @@
+require "json"
+require "fileutils"
+require "open3"
+require "optparse"
+require "tmpdir"
+
+require_relative "program"
+require_relative "conversions"
+
+module Ruby2Rust
+  module Commands
+    HELP = {
+      "run" => "Usage: ruby2rust run [--plugin PATH_OR_FEATURE ...] FILE.rb [-- ARGS...]\nCompile and run a Ruby script; pass its arguments after --.",
+      "build" => "Usage: ruby2rust build [--plugin PATH_OR_FEATURE ...] [--release] [--force] FILE.rb [--out BINARY]\nWrite a native executable (default: ./<source-stem>); --force replaces an existing regular file.",
+      "emit" => "Usage: ruby2rust emit [--plugin PATH_OR_FEATURE ...] FILE.rb\nPrint the standalone Rust program.",
+      "explain" => "Usage: ruby2rust explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE\nShow the Rust generated for a Ruby source line."
+    }.freeze
+
+    def self.call(arguments)
+      command = arguments.shift
+      if %w[-h --help].include?(arguments.first)
+        puts HELP.fetch(command)
+        return
+      end
+
+      case command
+      when "run" then run(arguments)
+      when "build" then build(arguments)
+      when "emit"
+        plugins = parse_plugins(arguments)
+        raise ArgumentError, HELP.fetch("emit") unless arguments.size == 1
+        print program(arguments.first, plugins: plugins).source
+      when "explain" then explain(arguments)
+      end
+    rescue Ruby2Rust::Unsupported, OptionParser::ParseError, ArgumentError, LoadError, SystemCallError, JSON::ParserError => error
+      abort "ruby2rust: #{error.message}"
+    end
+
+    def self.program(path, plugins: [])
+      raise ArgumentError, "source file does not exist: #{path}" unless File.file?(path)
+      registry = Ruby2Rust::Conversions.new
+      plugins.each { |spec| registry.load(spec) }
+      Ruby2Rust::Program.new(path, conversions: registry).compile
+    end
+
+    def self.parse_plugins(arguments)
+      plugins = []
+      parser = OptionParser.new do |options|
+        options.on("--plugin PATH_OR_FEATURE") do |spec|
+          raise OptionParser::MissingArgument, "--plugin" if spec.empty?
+          plugins << spec
+        end
+      end
+      # OptionParser accepts abbreviations; keep the public options exact.
+      arguments.each do |argument|
+        next unless argument.start_with?("--")
+        name = argument.split("=", 2).first
+        raise OptionParser::InvalidOption, name unless name == "--plugin"
+      end
+      parser.parse!(arguments)
+      plugins
+    end
+
+    def self.run(arguments)
+      separator = arguments.index("--")
+      inputs = separator ? arguments.take(separator) : arguments
+      script_args = separator ? arguments.drop(separator + 1) : []
+      plugins = parse_plugins(inputs)
+      raise ArgumentError, HELP.fetch("run") unless inputs.size == 1 && !inputs.first.start_with?("-")
+
+      path = inputs.first
+      compiled = program(path, plugins: plugins)
+      Dir.mktmpdir("ruby2rust-") do |directory|
+        binary = File.join(directory, "program")
+        compile_native(compiled, path, binary)
+        system([binary, binary], *script_args)
+        propagate_status($?)
+      end
+    end
+
+    def self.build(arguments)
+      release = false
+      force = false
+      output = nil
+      plugins = []
+      parser = OptionParser.new do |options|
+        options.on("--plugin PATH_OR_FEATURE") do |spec|
+          raise OptionParser::MissingArgument, "--plugin" if spec.empty?
+          plugins << spec
+        end
+        options.on("--release") { release = true }
+        options.on("--force") { force = true }
+        options.on("--out BINARY") do |value|
+          raise OptionParser::InvalidOption, "--out specified more than once" if output
+          raise OptionParser::MissingArgument, "--out" if value.empty?
+          output = value
+        end
+      end
+      arguments.each do |argument|
+        next unless argument.start_with?("--")
+        raise OptionParser::InvalidOption, argument unless %w[--plugin --out --release --force].include?(argument.split("=", 2).first)
+      end
+      parser.parse!(arguments)
+      raise ArgumentError, HELP.fetch("build") unless arguments.size == 1
+
+      path = arguments.first
+      source = File.realpath(path)
+      target = File.expand_path(output || File.basename(path, File.extname(path)), Dir.pwd)
+      raise ArgumentError, "output would overwrite source file: #{target}" if target == source || (File.exist?(target) && File.identical?(target, source))
+      verify_output(target, source, force)
+      compiled = program(path, plugins: plugins)
+
+      Dir.mktmpdir(".ruby2rust-", File.dirname(target)) do |directory|
+        binary = File.join(directory, "program")
+        compile_native(compiled, path, binary, release: release)
+        verify_output(target, source, force)
+        if force
+          File.rename(binary, target)
+        else
+          File.link(binary, target)
+        end
+      end
+      puts target
+    end
+
+    def self.verify_output(target, source, force)
+      raise ArgumentError, "output is a symlink: #{target}" if File.symlink?(target)
+      raise ArgumentError, "output would overwrite source file: #{target}" if File.exist?(target) && File.identical?(target, source)
+      if File.exist?(target)
+        raise ArgumentError, "output is not a regular file: #{target}" unless File.file?(target)
+        raise ArgumentError, "output already exists (use --force): #{target}" unless force
+      end
+    end
+
+    def self.explain(arguments)
+      plugins = parse_plugins(arguments)
+      raise ArgumentError, HELP.fetch("explain") unless (1..2).cover?(arguments.size)
+      match = /\A(.+):([1-9][0-9]*)\z/.match(arguments.last)
+      raise ArgumentError, HELP.fetch("explain") unless match
+      entry = arguments.size == 2 ? arguments.first : match[1]
+      puts program(entry, plugins: plugins).explain(Integer(match[2]), file: arguments.size == 2 ? match[1] : nil)
+    end
+
+    def self.compile_native(compiled, path, binary, release: false)
+      return compile_with_cargo(compiled, path, binary, release: release) unless (compiled.dependencies || {}).empty?
+
+      source = File.join(File.dirname(binary), "program.rs")
+      File.write(source, compiled.source)
+      flags = release ? ["-C", "opt-level=3"] : []
+      _stdout, stderr, status = Open3.capture3("rustc", "--edition=2021", "--crate-name", "ruby2rust_program",
+                                               "--error-format=json", "-A", "unused_variables", *flags, source, "-o", binary)
+      stderr.each_line do |line|
+        begin
+          diagnostic = JSON.parse(line)
+          next unless diagnostic.is_a?(Hash)
+          report_diagnostic(diagnostic, compiled, path, source)
+        rescue JSON::ParserError
+          warn line.chomp
+        end
+      end
+      propagate_status(status) unless status.success?
+    end
+
+    def self.compile_with_cargo(compiled, path, binary, release: false)
+      directory = File.join(File.dirname(binary), "cargo-project")
+      source = File.join(directory, "src", "main.rs")
+      FileUtils.mkdir_p(File.dirname(source))
+      File.write(source, compiled.source)
+      dependencies = compiled.dependencies.map do |name, version|
+        "#{JSON.generate(name.to_s)} = #{JSON.generate(version.to_s)}"
+      end
+      File.write(File.join(directory, "Cargo.toml"),
+        (["[package]", 'name = "ruby2rust_program"', 'version = "0.1.0"', 'edition = "2021"',
+          "", "[dependencies]"] + dependencies).join("\n") + "\n")
+      target_dir = File.join(File.dirname(binary), "cargo-target")
+      command = ["cargo", "build", "--manifest-path", File.join(directory, "Cargo.toml"),
+                 "--message-format=json", *(release ? ["--release"] : [])]
+      stdout, stderr, status = Open3.capture3({"CARGO_TARGET_DIR" => target_dir}, *command)
+      executable = nil
+      stdout.each_line do |line|
+        begin
+          event = JSON.parse(line)
+          case event["reason"]
+          when "compiler-message"
+            report_diagnostic(event.fetch("message"), compiled, path, source, base: directory)
+          when "compiler-artifact"
+            executable = event["executable"] if event.dig("target", "kind")&.include?("bin") && event["executable"]
+          end
+        rescue JSON::ParserError
+          warn line.chomp
+        end
+      end
+      warn stderr.rstrip unless stderr.empty? || status.success?
+      propagate_status(status) unless status.success?
+      raise ArgumentError, "Cargo did not produce a native executable" unless executable && File.file?(executable)
+      FileUtils.cp(executable, binary, preserve: true)
+    end
+
+    def self.report_diagnostic(diagnostic, compiled, path, source, base: nil)
+      if diagnostic["level"] == "error"
+        primary = diagnostic.fetch("spans", []).find do |span|
+          span["is_primary"] && File.expand_path(span["file_name"], base || Dir.pwd) == source
+        end
+        if primary
+          at = compiled.locations&.[](primary["line_start"])
+          ruby_line = compiled.ruby_line_for(primary["line_start"])
+          at ||= [path, ruby_line] if ruby_line
+          warn "#{at.join(':')}: #{diagnostic['message']}" if at
+        end
+      end
+      warn diagnostic["rendered"] || diagnostic["message"]
+    end
+
+    def self.propagate_status(status)
+      exit(status.exitstatus || 128 + status.termsig) unless status.success?
+    end
+  end
+end
