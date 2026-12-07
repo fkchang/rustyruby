@@ -91,20 +91,20 @@ module RatatuiTutorialChecks
   class Session
     attr_reader :output, :status
 
-    def initialize(binary, rows: 24, columns: 80, separate_stdout: false)
+    def initialize(binary, *args, rows: 24, columns: 80, separate_stdout: false, env: {})
       @rows, @columns = rows, columns
-      env = {"TERM" => "xterm-256color", "NO_COLOR" => nil}
+      env = {"TERM" => "xterm-256color", "NO_COLOR" => nil}.merge(env)
       if separate_stdout
         @stdout_reader, stdout_writer = IO.pipe
         # PTY.spawn makes this terminal the child's controlling TTY, so
         # crossterm can query its dimensions even with stdout redirected.
-        @master, @pty_writer, @pid = PTY.spawn(env, binary, out: stdout_writer)
+        @master, @pty_writer, @pid = PTY.spawn(env, binary, *args, out: stdout_writer)
         stdout_writer.close
         @master.winsize = [rows, columns]
       else
         @master, slave = PTY.open
         slave.winsize = [rows, columns]
-        @pid = Process.spawn(env, binary, in: slave, out: slave, err: slave)
+        @pid = Process.spawn(env, binary, *args, in: slave, out: slave, err: slave)
         slave.close
       end
       @output = +"".b
@@ -477,4 +477,4 @@ module RatatuiTutorialChecks
   end
 end
 
-RatatuiTutorialChecks.verify
+RatatuiTutorialChecks.verify if $PROGRAM_NAME == __FILE__

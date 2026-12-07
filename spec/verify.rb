@@ -141,4 +141,18 @@ require_relative "verify_conversions"
 require_relative "verify_native_import"
 require_relative "verify_ratatui"
 require_relative "verify_ratatui_tutorials"
+RatatuiTutorialChecks.verify
+require_relative "verify_ratcn"
+RatcnChecks.verify
 require_relative "verify_tutorial_core"
+require_relative "verify_warp"
+require_relative "verify_loco"
+LocoChecks.syntax_checks
+require_relative "verify_mass_deploy"
+MassDeployChecks.verify
+require_relative "verify_deploy_workflow"
+DeployWorkflowChecks.verify
+abort "developer UX specs failed" unless system(RbConfig.ruby, "-rrspec/core", "-e",
+  "exit RSpec::Core::Runner.run(ARGV)", File.join(__dir__, "developer_ux_spec.rb"))
+require_relative "../koans/verify"
+Koans.verify

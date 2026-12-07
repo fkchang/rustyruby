@@ -1,0 +1,46 @@
+#!/usr/bin/env ruby
+require "json"
+
+# One recording per service so each concurrent subprocess owns its output.
+command, path, name = ARGV
+abort "Usage: replay_runner systems|run FILE_OR_DIRECTORY [SERVICE]" unless path && %w[systems run].include?(command)
+begin
+  files = File.directory?(path) ? Dir[File.join(path, "*.jsonl")].sort : [path]
+  abort "No recordings found in #{path}" if files.empty?
+  recordings = {}
+  files.each do |file|
+    header = File.open(file) { |io| JSON.parse(io.readline) }
+    systems = header.fetch("systems")
+    abort "Expected a v1 single-service recording in #{file}" unless header["type"] == "header" &&
+      header["version"] == 1 && systems.is_a?(Array) && systems.one? && systems.first.is_a?(String) &&
+      !systems.first.empty? && !systems.first.match?(/[\r\n]/)
+    service = systems.first
+    abort "Duplicate recording for #{service}" if recordings.key?(service)
+    recordings[service] = file
+  end
+  if command == "systems"
+    puts recordings.keys
+  else
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    previous = 0
+    status = nil
+    File.foreach(recordings.fetch(name)).with_index do |line, index|
+      next if index.zero?
+      event = JSON.parse(line)
+      ms = event.fetch("at_ms")
+      abort "Invalid recording at line #{index + 1}" unless status.nil? && ms.is_a?(Integer) && ms >= previous
+      previous = ms
+      delay = started + ms / 1000.0 - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      sleep delay if delay.positive?
+      case event.fetch("type")
+      when "line" then puts event.fetch("text")
+      when "exit" then status = event.fetch("status")
+      else abort "Unknown recording event"
+      end
+    end
+    abort "Missing or invalid exit status" unless status.is_a?(Integer) && (0..255).cover?(status)
+    exit status
+  end
+rescue SystemCallError, JSON::ParserError, KeyError, EOFError => error
+  abort error.message
+end

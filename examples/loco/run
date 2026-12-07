@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Serve the Ruby controller with the native scaffold's boot code and migrations.
+set -eu
+root=$(cd "$(dirname "$0")/../.." && pwd)
+work="$root/target/loco"
+host="$work/posts_reference"
+if [ ! -f "$host/src/controllers/posts.rs" ]; then
+  echo 'Prepare the host with ./examples/loco/prepare first.' >&2
+  exit 1
+fi
+app=$(mktemp -d "$work/posts-run.XXXXXX")
+trap 'rm -rf "$app"' EXIT
+cp -R "$host"/{src,config,migration,Cargo.toml,Cargo.lock} "$app/"
+"$root/bin/ruby2rust" loco-controller "${1:-$root/examples/loco/posts.rb}" > "$app/src/controllers/posts.rs"
+export CARGO_TARGET_DIR="$work/build"
+export DATABASE_URL="sqlite://$work/posts_demo.sqlite?mode=rwc"
+if [ -z "${RUSTUP_TOOLCHAIN:-}" ] && rustup run 1.94.0 rustc --version >/dev/null 2>&1; then
+  export RUSTUP_TOOLCHAIN=1.94.0
+fi
+cd "$app"
+cargo run -- start

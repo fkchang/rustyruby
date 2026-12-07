@@ -6,7 +6,7 @@ require_relative "phlex_program"
 module Ruby2Rust
   # A deliberately small, checked lowering of executable Ruby scripts.
   class Program
-    Result = Struct.new(:source, :mapping, :notes, :ruby_lines, :locations, :dependencies, keyword_init: true) do
+    Result = Struct.new(:source, :mapping, :notes, :ruby_lines, :locations, :dependencies, :package_root, keyword_init: true) do
       def ruby_line_for(rust_line)
         mapping[Integer(rust_line)]
       rescue ArgumentError, TypeError
@@ -46,7 +46,7 @@ module Ruby2Rust
       parsed = Prism.parse_file(@path)
       reject(parsed.errors.first, parsed.errors.first.message) unless parsed.errors.empty?
       statements = parsed.value.statements&.body || []
-      if application?(statements) || statements.any? { |node|
+      if @conversions&.entry_point || application?(statements) || statements.any? { |node|
           @conversions&.statement_rewrite?(node)
         } || plugin_call?(parsed.value)
         require_relative "application"
@@ -115,11 +115,24 @@ module Ruby2Rust
       node.compact_child_nodes.any? { |child| plugin_call?(child) }
     end
 
+    def requires_application_types?(node)
+      node.is_a?(Prism::FloatNode) || node.is_a?(Prism::HashNode) || node.is_a?(Prism::ModuleNode) ||
+        (node.is_a?(Prism::ConstantReadNode) && node.name == :File) ||
+        (node.is_a?(Prism::CallNode) && %i[<< to_f rjust].include?(node.name)) ||
+        (node.is_a?(Prism::ConstantReadNode) && node.name == :Hash) ||
+        node.compact_child_nodes.any? { |child| requires_application_types?(child) }
+    end
+
     def application?(statements)
       return true if statements.any? do |node|
-        node.is_a?(Prism::ConstantWriteNode) || node.is_a?(Prism::WhileNode) || node.is_a?(Prism::UntilNode) ||
+        (node.is_a?(Prism::CallNode) && !node.receiver && node.name == :require &&
+          node.arguments&.arguments&.first.is_a?(Prism::StringNode) &&
+          node.arguments.arguments.first.unescaped != "phlex") ||
+          node.is_a?(Prism::ConstantWriteNode) || node.is_a?(Prism::WhileNode) || node.is_a?(Prism::UntilNode) ||
           (node.is_a?(Prism::CallNode) && %i[require_relative rust_import each with_index].include?(node.name))
       end
+      return true if statements.any? { |n| requires_application_types?(n) }
+      return true if statements.any? { |n| n.is_a?(Prism::ClassNode) && !n.superclass }
       return true if statements.count { |node| node.is_a?(Prism::ClassNode) } > 1
       statements.grep(Prism::DefNode).any? do |method|
         first = method.body.body.first if method.body.is_a?(Prism::StatementsNode)

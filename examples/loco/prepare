@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Generate the native reference in target, keeping its controller for comparison.
+set -eu
+root=$(cd "$(dirname "$0")/../.." && pwd)
+work="$root/target/loco"
+tools="$work/tools"
+mkdir -p "$work"
+cd "$work"
+export PATH="$tools/bin:$PATH"
+export CARGO_TARGET_DIR="$work/build"
+if ! rustc --version | ruby -e 'exit(Gem::Version.new(STDIN.read.split.fetch(1)) >= Gem::Version.new("1.94") ? 0 : 1)'; then
+  if ! rustup run 1.94.0 rustc --version >/dev/null 2>&1; then
+    rustup toolchain install 1.94.0 --profile minimal
+  fi
+  export RUSTUP_TOOLCHAIN=1.94.0
+fi
+if ! rustfmt --version >/dev/null 2>&1; then
+  if formatter=$(rustup which --toolchain stable rustfmt 2>/dev/null); then
+    mkdir -p "$tools/bin"
+    ln -sf "$formatter" "$tools/bin/rustfmt"
+  else
+    rustup component add rustfmt
+  fi
+fi
+if ! command -v loco >/dev/null; then
+  cargo install loco --version '^1' --locked --root "$tools"
+fi
+if ! command -v sea-orm-cli >/dev/null; then
+  cargo install sea-orm-cli --locked --root "$tools"
+fi
+if [ -d posts_reference ] && [ ! -f posts_reference/src/controllers/posts.rs ] &&
+   compgen -G 'posts_reference/migration/src/*_posts.rs' >/dev/null; then
+  backup=$(mktemp -d "$work/incomplete.XXXXXX")
+  mv posts_reference "$backup/"
+  echo "Preserved interrupted scaffold in $backup"
+fi
+if [ ! -d posts_reference ]; then
+  loco new --name posts_reference --db sqlite --bg async --assets none --allow-in-git-repo
+fi
+cd posts_reference
+export DATABASE_URL="sqlite://$PWD/posts_development.sqlite?mode=rwc"
+if [ ! -f src/controllers/posts.rs ]; then
+  cargo loco generate scaffold posts title:string --no-auth
+fi

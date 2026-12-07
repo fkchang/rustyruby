@@ -11,6 +11,103 @@ module Ruby2Rust
       receiver = node.receiver
       values = args(node)
       case node.name
+      when :to_f
+        return unless receiver && values.empty? && !node.block
+        type, code = owned(receiver, env)
+        return [:float, "(#{code}) as f64"] if [:int, :float].include?(type)
+        reject(node, "to_f expects a String or number") unless type == :string
+        # String#to_f consumes a decimal prefix, including an optional exponent.
+        @runtime[:to_f] = <<~'RUST'
+          fn r2r_to_f(text: &str) -> f64 {
+              let mut chars = text.trim_start_matches(|c: char| c.is_ascii_whitespace()).chars().peekable();
+              let mut number = String::new();
+              if matches!(chars.peek(), Some('+' | '-')) { number.push(chars.next().unwrap()); }
+              let mut digits = false;
+              let mut dot = false;
+              let mut exponent = None;
+              while let Some(c) = chars.next() {
+                  match c {
+                      '0'..='9' => { digits = true; number.push(c); }
+                      '_' if number.ends_with(|c: char| c.is_ascii_digit()) && chars.peek().is_some_and(char::is_ascii_digit) => {}
+                      '.' if !dot && exponent.is_none() && chars.peek().is_some_and(char::is_ascii_digit) => {
+                          dot = true;
+                          number.push(c);
+                      }
+                      'e' | 'E' if digits && exponent.is_none() => {
+                          exponent = Some(number.len());
+                          digits = false;
+                          number.push(c);
+                          if matches!(chars.peek(), Some('+' | '-')) { number.push(chars.next().unwrap()); }
+                      }
+                      _ => break,
+                  }
+              }
+              if !digits { number.truncate(exponent.unwrap_or(0)); }
+              number.parse().unwrap_or(0.0)
+          }
+        RUST
+        [:float, "r2r_to_f(&(#{code}))"]
+      when :round
+        return unless receiver && values.one? && !node.block
+        type, code = owned(receiver, env)
+        places = values.first
+        reject(node, "expected Float#round with 1..15 decimal places") unless
+          type == :float && places.is_a?(Prism::IntegerNode) && (1..15).cover?(places.value)
+        scale = "1e#{places.value}_f64"
+        # Scaling can put a decimal halfway value just below the tie (1.005).
+        @runtime[:round] = <<~RUST
+          fn r2r_round(n: f64, scale: f64) -> f64 {
+              let scaled = n.abs() * scale;
+              if scaled >= 4503599627370496.0 { return n; }
+              let mut rounded = scaled.round();
+              if rounded < scaled && (rounded + 0.5) / scale <= n.abs() {
+                  rounded += 1.0;
+              }
+              (rounded / scale).copysign(n)
+          }
+        RUST
+        [:float, "r2r_round(#{code}, #{scale})"]
+      when :rjust
+        return unless receiver && values.one? && !node.block
+        type, code = owned(receiver, env)
+        wt, width = owned(values.first, env)
+        reject(node, "expected String#rjust(Integer)") unless type == :string && wt == :int
+        [:string, %Q{format!("{:>width$}", #{code}, width = (#{width}).max(0) as usize)}]
+      when :success?
+        return unless receiver && values.empty? && !node.block && receiver.is_a?(Prism::LocalVariableReadNode) && env[receiver.name] == :process_status
+        [:bool, "#{var(receiver.name)}.success()"]
+      when :include?
+        return unless receiver && values.one? && !node.block
+        type, list = borrowing(receiver, env)
+        item_type, item = borrowing(values.first, env)
+        reject(node, "include? expects an Array and matching element") unless type == [:vec, item_type] && [:string, :int, :bool, :u64].include?(item_type)
+        [:bool, "{ let list = #{list}; let needle = #{item}; list.iter().any(|item| item == needle) }"]
+      when :all?
+        return unless receiver && values.empty? && !node.block
+        type, list = borrowing(receiver, env)
+        reject(node, "all? expects an Array of booleans") unless type == [:vec, :bool]
+        [:bool, "(#{list}).iter().all(|item| *item)"]
+      when :lines
+        return unless receiver && values.empty? && !node.block
+        type, text = borrowing(receiver, env)
+        reject(node, "lines expects a String") unless type == :string
+        [[:vec, :string], "(#{text}).split_inclusive('\\n').map(str::to_owned).collect::<Vec<_>>()"]
+      when :to_s
+        return unless receiver && values.empty? && !node.block
+        type, text = borrowing(receiver, env)
+        return unless type == [:option, :string]
+        [:string, "(#{text}).as_deref().unwrap_or_default().to_owned()"]
+      when :gets
+        return unless receiver.is_a?(Prism::ConstantReadNode) && receiver.name == :STDIN && values.empty? && !node.block
+        [[:option, :string], '{ let mut line = String::new(); (std::io::stdin().read_line(&mut line).expect("stdin read failed") > 0).then_some(line) }']
+      when :map
+        return unless receiver && values.empty? && node.block
+        names, body = block_parts(node, 1)
+        reject(node, "expected one expression in map block") unless body.one?
+        type, list = borrowing(receiver, env)
+        reject(node, "map expects a typed Array") unless type.is_a?(Array) && type.first == :vec && type.last
+        result, code = owned(body.first, env.merge(names.first => [:ref, type.last]))
+        [[:vec, result], "(#{list}).iter().map(|#{var(names.first)}| #{code}).collect::<Vec<_>>()"]
       when :chomp
         return nil unless receiver && values.empty? && !node.block
         type, code = borrowing(receiver, env)
@@ -57,24 +154,55 @@ module Ruby2Rust
       when :nil?
         return nil unless receiver && values.empty? && !node.block
         type, code = borrowing(receiver, env)
+        return [:bool, "(#{code}).is_null()"] if type == :json
         reject(node, 'nil? requires an optional value') unless type.is_a?(Array) && type[0] == :option
         [:bool, "(#{code}).is_none()"]
       when :Integer
         return nil unless receiver.nil? && !node.block
         data_integer(node, values, env)
-      when :select, :sort_by
+      when :find, :group_by
+        return unless receiver && node.block && values.empty?
+        type, source = borrowing(receiver, env)
+        reject(node, "#{node.name} requires a typed Array") unless type.is_a?(Array) && type.first == :vec && type.last
+        names, body = block_parts(node, 1)
+        reject(node, "expected one block expression") unless body.one?
+        item = var(names.first)
+        result, code = owned(body.first, env.merge(names.first => [:ref, type.last]))
+        if node.name == :find
+          reject(node, "find expects a boolean predicate") unless result == :bool
+          return [[:option, type.last], "(#{source}).iter().find(|&#{item}| #{code}).cloned()"]
+        end
+        reject(node, "expected String, Symbol, or Integer group key") unless [:string,:symbol,:int].include?(result)
+        @runtime[:hash] = AppHashes::HASH_RUNTIME
+        groups = [:hash,result,type,false]
+        [groups, <<~RUST.strip]
+          {
+            let mut groups: #{rust_type(groups)} = R2rHash { entries: Vec::new(), indices: std::collections::HashMap::new(), default: None };
+            for #{item} in (#{source}).iter() {
+              let key = #{code};
+              if let Some(&index) = groups.indices.get(&key) {
+                groups.entries[index].1.push((*#{item}).clone());
+              } else {
+                groups.set(key, vec![(*#{item}).clone()]);
+              }
+            }
+            groups
+          }
+        RUST
+      when :select, :reject, :sort_by
         return nil unless receiver && values.empty? && node.block
         names, body = block_parts(node, 1)
         reject(node, 'expected one expression in collection block') unless body.length == 1
-        type, code = node.name == :select ? borrowing(receiver, env) : owned(receiver, env)
+        type, code = node.name == :sort_by ? owned(receiver, env) : borrowing(receiver, env)
         reject(node, "#{node.name} requires an Array") unless type.is_a?(Array) && type[0] == :vec
         item = type[1]
         local = var(names[0])
         block_env = env.merge(names[0] => [:ref, item])
         key_type, key_code = node.name == :sort_by ? owned(body[0], block_env) : expr(body[0], block_env)
-        if node.name == :select
-          reject(body[0], 'select block must return bool') unless key_type == :bool
-          [type, "(#{code}).iter().filter(|#{local}| #{key_code}).cloned().collect::<Vec<_>>()"]
+        unless node.name == :sort_by
+          reject(body[0], "#{node.name} block must return bool") unless key_type == :bool
+          key_code = "!(#{key_code})" if node.name == :reject
+          [type, "(#{code}).iter().filter(|&#{local}| #{key_code}).cloned().collect::<Vec<_>>()"]
         else
           reject(body[0], 'sort_by key must be an integer or String') unless [:int, :string].include?(key_type)
           [type, "{ let mut r2r_sorted = #{code}; r2r_sorted.sort_by_cached_key(|#{local}| #{key_code}); r2r_sorted }"]
@@ -114,8 +242,15 @@ module Ruby2Rust
         RUST
       end
       return nil unless node.name == :each && args(node).empty?
-      names, body = block_parts(node, 1)
       type, code = borrowing(node.receiver, env)
+      if type.is_a?(Array) && (type.first == :hash || (type.first == :vec && type.last.is_a?(Array) && type.last.first == :pair))
+        names, body = block_parts(node, 2)
+        pair = type.first == :hash ? type : type.last
+        items = type.first == :hash ? "(#{code}).entries" : "(#{code})"
+        inner = env.merge(names[0] => [:ref,pair[1]], names[1] => [:ref,pair[2]])
+        return "for (#{names.map { |name| var(name) }.join(', ')}) in #{items}.iter() {\n#{body.map { |part| statement(part, inner) }.join("\n")}\n}"
+      end
+      names, body = block_parts(node, 1)
       reject(node, 'each requires an Array') unless type.is_a?(Array) && type[0] == :vec
       local = var(names[0])
       inner = env.merge(names[0] => [:ref, type[1]])

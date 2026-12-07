@@ -1,0 +1,64 @@
+# Writing applications with ruby2rust
+
+Use Ruby 3.4+, rustc (edition 2021) and Cargo for crate-backed libraries. Start with an ordinary Ruby entry point. Use the installed ruby2rust executable from the application directory. The source checkout uses bin/ruby2rust.
+
+```sh
+ruby main.rb
+ruby2rust main.rb -- arg1 arg2
+./main arg1 arg2
+ruby2rust run main.rb -- arg1 arg2
+ruby2rust build --release main.rb --out program
+ruby2rust emit main.rb
+ruby2rust explain main.rb lib/rules.rb:3
+```
+
+The bare command keeps a binary in the working directory. It refreshes its own output. Use run for a temporary binary. Use build --force only when replacing a known build output.
+
+## A working shape
+
+```ruby
+# lib/rules.rb
+class Rules
+  def initialize(minimum)
+    @minimum = minimum
+  end
+
+  def passing(scores)
+    scores.select { |score| score >= @minimum }
+  end
+end
+```
+
+```ruby
+# main.rb
+require_relative "lib/rules"
+scores = [72, 91, 85]
+Rules.new(80).passing(scores).each { |score| puts score }
+```
+
+```ruby
+# test/rules_test.rb
+require "minitest/autorun"
+require_relative "../lib/rules"
+
+class RulesTest < Minitest::Test
+  def test_threshold_is_inclusive
+    assert_equal [80], Rules.new(80).passing([79, 80])
+  end
+end
+```
+
+Run `ruby test/rules_test.rb` and `ruby2rust test`. Native tests discover test/**/*_test.rb and test/**/test_*.rb, or accept explicit paths. Use test_ methods, assert_equal and boolean assert/refute. Keep test setup in each test. Compare the CLI under both runtimes with the same working directory, arguments, stdin, stdout, stderr, and exit status. Include boundary values and an empty input where meaningful.
+
+## Supported starting points
+
+- Use literal require_relative statements, top-level methods, ordinary classes with initialize, instance fields initialized in the constructor, attr_reader, instance methods, and static module includes. Use required positional parameters. The compiler infers one signature per method. Pass changed state as arguments or return new values. Field setters and general inheritance are incomplete.
+- Prefer signed 64-bit integers, booleans, strings, interpolation, checked +, - and *, if/elsif/else, early returns, and while/until. Float literals use f64. Use to_f on strings or integers, / with at least one Float operand, and Float#round with a literal precision of 1 through 15. String#to_f accepts decimal prefixes and returns 0.0 for invalid input. Float output can differ from Ruby for scientific notation and infinities. Use Integer(text, 10, exception: false) and guard the result with nil? before arithmetic.
+- Use homogeneous arrays and hashes. Try length, empty?, each, map, select, reject, find, sort_by, group_by, include?, all?, fetch, keys, values, Hash.new(0), local array append, and local hash indexed assignment. Use explicit blocks with simple parameters and a single expression for map/filter. Prefer fetch(index, default) for arrays. Hash lookups without a default return optional values. Local array aliases share storage. Mutable hash aliases and mutations through borrowed arguments are limited.
+- For text I/O use puts, warn, ARGV, STDIN.gets.to_s.chomp, File.read(path).lines.map { |line| line.chomp }, File.join and __dir__. String#rjust(width) pads with spaces. split(",", -1) preserves empty fields. Use a Ruby source location to isolate unsupported calls.
+- Known imports include open3 (Open3.capture2 with separate arguments), parallel (Parallel.map with literal in_threads), json (JSON.parse and fetch), net/http (GET request construction and headers) and phlex (HTML rendering). A method-level single hash fetch can rescue KeyError with a fallback expression. General exception handling and HTTP transport are incomplete.
+- Bundler selects wrappers through the Gemfile. Use require for features declared by a gem's ruby2rust.features metadata. Raw rust_import needs a binding. A gem working under CRuby alone does not imply native support. Commit Gemfile.lock and generated ruby2rust-locks for packaged apps.
+
+## Reporting a gap
+
+Try the simplest natural Ruby version first. Keep a small failing Ruby example, the command, the diagnostic, the expected CRuby behavior, and any workaround. Mark behavioral differences explicitly. Application acceptance tests should run with an installed compiler. Keep compiler edits, custom plugins and generated Rust patches out of the application. If a workaround changes behavior, report the gap so it can be fixed in the compiler.

@@ -73,6 +73,17 @@ module Ruby2Rust
 
     attr_reader :native_types
 
+    EntryPoint = Struct.new(:methods, :dependencies, :lower)
+    attr_reader :entry_point
+
+    # An application DSL can collect top-level declarations and own main().
+    def program_entry(*methods, dependencies:, &lower)
+      raise ArgumentError, "program entry already registered" if @entry_point
+      raise ArgumentError, "expected methods and a program builder" unless
+        methods.any? && methods.all? { |method| method.is_a?(Symbol) } && lower
+      @entry_point = EntryPoint.new(methods, dependencies, lower)
+    end
+
     def initialize
       @native_types = {}
       @entries = Hash.new { |hash, key| hash[key] = [] }
@@ -81,6 +92,8 @@ module Ruby2Rust
       @explicit_plugins = {}
       @loading_plugins = []
     end
+
+    def load_binding(path) = load_plugin(path)
 
     def load(spec)
       path = resolve(spec)

@@ -1,0 +1,3 @@
+source "https://rubygems.org"
+gem "vote_label", path: "gems/vote_label"
+gem "minitest"

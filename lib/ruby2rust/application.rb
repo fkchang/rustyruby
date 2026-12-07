@@ -1,7 +1,13 @@
 require "set"
 require_relative "app_rules"
+require_relative "app_objects"
+require_relative "app_libraries"
+require_relative "app_hashes"
+require_relative "test_program"
+require_relative "packages"
 require_relative "app_native"
 require_relative "app_data"
+require_relative "app_processes"
 require_relative "app_views"
 require_relative "conversions"
 
@@ -9,8 +15,13 @@ module Ruby2Rust
   # A compilation unit shares types, declarations and source locations across
   # the Ruby entry point, its ordinary methods, and its rendering components.
   class Application
+    include TestProgram
+    include AppLibraries
+    include AppObjects
+    include AppHashes
     include AppRules
     include AppNative
+    include AppProcesses
     include AppData
     include AppViews
 
@@ -50,13 +61,20 @@ module Ruby2Rust
       end
     end
 
-    def initialize(path, conversions: Conversions.new)
+    def initialize(path, conversions: Conversions.new, tests: false)
       @path = path
+      @objects = {}
+      @mixins = {}
+      @tests = tests
+      @test_classes = []
       @conversions = conversions || Conversions.new
+      @features = Set.new
       @loaded = Set.new
       @locations = {}.compare_by_identity
       @source_origins = {}.compare_by_identity
       @rewrite_stack = []
+      @shared_candidates = {}.compare_by_identity
+      @top_level_aliases = Set.new
       @reserved_locals = Set.new
       @reserved_constants = Set.new
       @methods = {}
@@ -72,8 +90,14 @@ module Ruby2Rust
 
     def compile
       main = []
+      declarations = []
       env = {}
       load_file(@path) do |node|
+        entry = @conversions.entry_point
+        if entry && node.is_a?(Prism::CallNode) && !node.receiver && entry.methods.include?(node.name)
+          declarations << node
+          next
+        end
         case node
         when Prism::CallNode
           main << top_level_statement(node, env)
@@ -81,7 +105,16 @@ module Ruby2Rust
           reject(node, "expected a unique top-level method") if node.receiver || @methods.key?(node.name)
           @methods[node.name] = node
         when Prism::ConstantWriteNode then declare_record(node)
+        when Prism::ModuleNode
+          declare_object(node, mixin: true)
         when Prism::ClassNode
+          if !node.superclass
+            declare_object(node)
+            next
+          elsif @tests && node.superclass.slice == "Minitest::Test"
+            @test_classes << node
+            next
+          end
           name = node.constant_path
           unless name.is_a?(Prism::ConstantReadNode) && node.superclass&.slice == "Phlex::HTML"
             reject(node, "expected a Phlex::HTML subclass")
@@ -91,6 +124,25 @@ module Ruby2Rust
         else main << statement(node, env)
         end
       end
+      entry = @conversions.entry_point
+      if entry
+        raise Unsupported, "#{@path}:1: expected #{entry.methods.join(' or ')} declaration" if declarations.empty?
+        entry.dependencies.each do |name, requirement|
+          reject(declarations.first, "conflicting dependency #{name}") if @dependencies.key?(name) && @dependencies[name] != requirement
+          @dependencies[name] = requirement
+        end
+        items, startup = entry.lower.call(declarations, self)
+        main << startup
+      end
+      if @tests
+        raise Unsupported, "#{@path}: native tests require declarations at top level" if main.any? { |code| !code.empty? }
+        test_items = compile_tests
+      end
+      object_items = @objects.filter_map do |name, klass|
+        next unless klass[:fields]
+        fields = klass[:fields].map { |field, type| "f_#{field}: #{rust_type(type)}" }
+        "#[derive(Clone)]\nstruct O_#{name} { #{fields.join(', ')} }"
+      end
       records = @records.map do |name, record|
         reject(record[:node], "cannot infer fields for #{name} without a constructor call") unless record[:types]
         fields = record[:fields].zip(record[:types]).map { |f, t| "f_#{f}: #{rust_type(t)}" }
@@ -98,9 +150,35 @@ module Ruby2Rust
       end
       @runtime[:html_text] = PhlexProgram::HTML_TEXT unless @views.empty?
       sources = ["#![forbid(unsafe_code)]", "#![allow(non_snake_case, non_camel_case_types, unused_variables, unused_parens, unused_mut)]",
-                 *records, *@runtime.values, *@functions.values, *@views.values, "fn main() {\n#{main.join("\n")}\n}"]
+                 *Array(items), *Array(test_items), *object_items, *records, *@runtime.values, *@functions.values, *@views.values, "fn main() {\n#{main.join("\n")}\n}"]
       result(sources.join("\n\n"))
     end
+
+    # Compile the handler with the same Ruby expression compiler as an ordinary
+    # program. Rust arguments bind positionally, and Ruby may ignore trailing ones.
+    def typed_callback(call, arguments:, returns:)
+      block = call.block
+      reject(call, "expected a handler block") unless block.is_a?(Prism::BlockNode) && block.body.is_a?(Prism::StatementsNode)
+      params = block.parameters
+      if params
+        reject(block, "expected simple positional handler parameters") unless params.is_a?(Prism::BlockParametersNode) && params.locals.empty?
+        list = params.parameters
+        reject(block, "expected simple positional handler parameters") if list &&
+          (list.requireds != list.compact_child_nodes || !list.requireds.all? { |p| p.is_a?(Prism::RequiredParameterNode) })
+      end
+      names = list&.requireds.to_a.map(&:name)
+      reject(block, "handler has more parameters than extracted values") if names.size > arguments.size
+      env = names.zip(arguments).to_h
+      signature = arguments.each_with_index.map { |type, i| "#{names[i] ? 'mut ' + var(names[i]) : '_'}: #{rust_type(type)}" }
+      statements = block.body.body
+      body = statements[0...-1].map { |node| statement(node, env) }
+      type, value = owned(statements.last, env)
+      reject(statements.last, "handler must return #{returns}") unless type == returns
+      body << mark(statements.last, value)
+      mark(call, "|#{signature.join(', ')}| {\n#{app_indent(body.join("\n"))}\n}")
+    end
+
+    def declaration_error(node, message) = reject(node, message)
 
     private
 
@@ -116,6 +194,7 @@ module Ruby2Rust
       end
       locate.call(parsed.value)
       reserve_source_names(parsed.value)
+      collect_aliases(parsed.value, @top_level_aliases)
       parsed.value.statements.body.each do |node|
         if node.is_a?(Prism::CallNode) && !node.receiver && %i[require require_relative].include?(node.name)
           arg = args(node).first
@@ -124,8 +203,20 @@ module Ruby2Rust
             file = arg.unescaped
             file += ".rb" if File.extname(file).empty?
             load_file(File.expand_path(file, File.dirname(real)), node, &consume)
+          elsif %w[json net/http].include?(arg.unescaped)
+            crate = arg.unescaped == "json" ? "serde_json" : "http"
+            @dependencies[crate] ||= "1"
+            @features << arg.unescaped
+          elsif AppProcesses::LIBRARIES.include?(arg.unescaped)
+            @features << arg.unescaped
+          elsif @tests && arg.unescaped == "minitest/autorun"
+            next
           elsif arg.unescaped != "phlex"
-            reject(node, "unsupported library #{arg.unescaped}")
+            package = Packages.resolve(arg.unescaped, @path)
+            reject(node, "unsupported library #{arg.unescaped}; no bundled gem declares this ruby2rust feature") unless package
+            source, binding, @package_root = package
+            @conversions.load_binding(binding) if binding
+            load_file(source, node, &consume) if source
           end
         else
           consume.call(node)
@@ -168,6 +259,20 @@ module Ruby2Rust
       return @source_origins[node] if @source_origins.key?(node)
       site = node.is_a?(Prism::CallNode) && node.message_loc || node.location
       [@locations.fetch(node, @path), site.start_line]
+    end
+
+    # Only locals involved in a direct alias assignment need shared storage.
+    # Each method gets its own set, including assignments inside its blocks.
+    def collect_aliases(node, names)
+      names = Set.new if node.is_a?(Prism::DefNode)
+      if node.is_a?(Prism::LocalVariableWriteNode)
+        @shared_candidates[node] = names
+        if node.value.is_a?(Prism::LocalVariableReadNode)
+          names.add(node.name)
+          names.add(node.value.name)
+        end
+      end
+      node.compact_child_nodes.each { |child| collect_aliases(child, names) }
     end
 
     def reserve_source_names(node)
@@ -251,13 +356,21 @@ module Ruby2Rust
 
     def rust_type(t)
       case t
+      when :json then "serde_json::Value"
+      when :request then "http::Request<()>"
       when :string then "String"
+      when :symbol then "R2rSymbol"
+      when :float then "f64"
       when :int then "i64"
       when :u64 then "u64"
       when :bool then "bool"
+      when :process_status then "std::process::ExitStatus"
       when :unit then "()"
       when Array
         case t.first
+        when :pair then "(#{rust_type(t[1])}, #{rust_type(t[2])})"
+        when :object then "O_#{t.last}"
+        when :hash then "R2rHash<#{rust_type(t[1])}, #{rust_type(t[2])}>"
         when :vec then "Vec<#{rust_type(t.last)}>"
         when :option then "Option<#{rust_type(t.last)}>"
         when :native then t.last
@@ -291,7 +404,7 @@ module Ruby2Rust
         (t.is_a?(Array) && t.first == :ref && surface_scoped?(t.last))
       if t.is_a?(Array) && t.first == :ref
         t = t.last
-        code = if [:int, :u64, :bool].include?(t)
+        code = if [:int, :float, :u64, :bool].include?(t)
           "*(#{code})"
         elsif t == :string
           "(#{code}).to_string()"
@@ -300,7 +413,7 @@ module Ruby2Rust
         else
           "(*(#{code})).clone()"
         end
-      elsif node.is_a?(Prism::LocalVariableReadNode) && ![:int, :u64, :bool].include?(t) &&
+      elsif node.is_a?(Prism::LocalVariableReadNode) && ![:int, :float, :u64, :bool].include?(t) &&
           !(t.is_a?(Array) && t.first == :surface)
         code = "(#{code}).clone()"
       end
@@ -317,12 +430,20 @@ module Ruby2Rust
       case node
       when Prism::LocalVariableReadNode
         reject(node, "unbound local #{node.name}") unless env.key?(node.name)
-        [env.fetch(node.name), var(node.name)]
-      when Prism::InstanceVariableReadNode then app_reader_expr(node,env) || reject(node, "unknown instance variable")
+        type = env.fetch(node.name)
+        return [[:ref, type.last], "&*#{var(node.name)}.borrow()"] if type.is_a?(Array) && type.first == :shared
+        [type, var(node.name)]
+      when Prism::InstanceVariableReadNode then env.dig(OBJECT_FIELDS, node.name.to_s.delete_prefix("@").to_sym) || app_reader_expr(node,env) || reject(node, "unknown instance variable")
       when Prism::TrueNode then [:bool, "true"]
       when Prism::FalseNode then [:bool, "false"]
+      when Prism::SymbolNode
+        @runtime[:symbol] ||= "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)] struct R2rSymbol(&'static str);"
+        [:symbol, "R2rSymbol(#{rust_string(node.unescaped)})"]
       when Prism::StringNode then [:string, "#{rust_string(node.unescaped)}.to_owned()"]
       when Prism::ConstantReadNode then data_expr(node,env) || reject(node, "unknown constant #{node.name}")
+      when Prism::FloatNode
+        reject(node, "expected finite float") unless node.value.finite?
+        [:float, "#{node.value}_f64"]
       when Prism::IntegerNode
         reject(node, "integer outside i64") unless (-(2**63)...2**63).cover?(node.value)
         [:int, "#{node.value}_i64"]
@@ -332,13 +453,14 @@ module Ruby2Rust
             rust_string(part.unescaped)
           elsif part.is_a?(Prism::EmbeddedStatementsNode) && part.statements.body.one?
             t, code = owned(part.statements.body.first, env)
-            reject(part, "expected a printable scalar") unless [:int,:u64,:bool,:string].include?(t)
-            code
+            reject(part, "expected a printable scalar") unless [:int,:float,:u64,:bool,:string].include?(t)
+            t == :float ? %Q{format!("{:?}", #{code})} : code
           else
             reject(part, "unsupported interpolation")
           end
         end
         [:string, "format!(\"#{'{}' * pieces.size}\", #{pieces.join(', ')})"]
+      when Prism::HashNode then hash_literal(node, env)
       when Prism::ArrayNode
         return [[:vec,nil], "Vec::new()"] if node.elements.empty?
         elements = node.elements.map { |part| owned(part, env) }
@@ -357,8 +479,9 @@ module Ruby2Rust
         [type, "(#{value})"]
       when Prism::CallNode
         reject(node, "unsupported safe navigation") if node.safe_navigation?
-        native_expr(node,env) || view_expr(node,env) || app_reader_expr(node,env) || record_expr(node,env) || data_expr(node,env) ||
+        library_expr(node, env) || object_expr(node, env) || hash_expr(node, env) || parallel_map(node, env) || native_expr(node,env) || view_expr(node,env) || app_reader_expr(node,env) || record_expr(node,env) || data_expr(node,env) ||
           operator_expr(node,env) || helper_call(node,env) || conversion_expr(node,env) || reject(node, "unsupported call #{node.name}")
+      when Prism::BeginNode then rescued_fetch(node, env)
       when Prism::IfNode, Prism::UnlessNode then rule_expr(node,env)
       else reject(node, "unsupported expression #{node.type}")
       end
@@ -381,7 +504,7 @@ module Ruby2Rust
       return unless index
       field_type = rec[:types].fetch(index)
       field = "(#{receiver}).f_#{call.name}"
-      [:int,:u64,:bool].include?(field_type) ? [field_type,field] : [[:ref,field_type],"&#{field}"]
+      [:int,:float,:u64,:bool].include?(field_type) ? [field_type,field] : [[:ref,field_type],"&#{field}"]
     end
 
     def operator_expr(call, env)
@@ -390,11 +513,26 @@ module Ruby2Rust
         reject(call, "expected boolean operand") unless type == :bool
         return [:bool, "!(#{operand})"]
       end
-      ops = %i[>= > < <= == != + - *]
+      if call.receiver && call.name == :-@ && args(call).empty? && !call.block
+        type, operand = owned(call.receiver, env)
+        return [:float, "-(#{operand})"] if type == :float
+        reject(call, "expected integer operand") unless type == :int
+        return [:int, "(#{operand}).checked_neg().expect(\"integer outside i64 range\")"]
+      end
+      ops = %i[>= > < <= == != + - * /]
       return unless call.receiver && ops.include?(call.name)
       reject(call, "expected one operand") unless args(call).one? && !call.block
       a, left = owned(call.receiver, env)
       b, right = owned(args(call).first, env)
+      if %i[== !=].include?(call.name)
+        (a, left), (b, right) = equality_terms([[a, left], [b, right]])
+        return [:bool, "(#{left} #{call.name} #{right})"] if a == b && (a == :json || (a.is_a?(Array) && a.first == :option))
+      end
+      if [a,b].include?(:float) && [a,b].all? { |t| [:int, :float].include?(t) }
+        result = %i[+ - * /].include?(call.name) ? :float : :bool
+        return [result, "(((#{left}) as f64) #{call.name} ((#{right}) as f64))"]
+      end
+      reject(call, "division requires a Float operand") if call.name == :/
       reject(call, "incompatible operands") unless a == b && [:int,:u64,:string,:bool].include?(a)
       if (checked = {:+ => :checked_add, :- => :checked_sub, :* => :checked_mul}[call.name])
         reject(call, "expected integer arithmetic") unless [:int, :u64].include?(a)
@@ -443,16 +581,30 @@ module Ruby2Rust
     end
 
     def statement(node, env)
+      hash_write = header_assignment(node, env) || hash_statement(node, env)
+      return mark(node, hash_write) if hash_write
+      capture = capture_assignment(node, env)
+      return capture if capture
       if node.is_a?(Prism::CallNode) && (expanded = rewrite_statement(node, env))
         return expanded
       end
       code = case node
       when Prism::LocalVariableWriteNode
         type, value = owned(node.value, env)
-        reject(node, "incompatible local reassignment") if env.key?(node.name) && env[node.name] != type
-        if type.is_a?(Array) && type.first == :vec && node.value.is_a?(Prism::LocalVariableReadNode)
-          reject(node, "mutable array aliasing is unsupported")
+        if type.is_a?(Array) && type.first == :hash && node.value.is_a?(Prism::LocalVariableReadNode)
+          reject(node, "mutable hash aliasing is unsupported")
         end
+        if type.is_a?(Array) && type.first == :vec && @shared_candidates[node]&.include?(node.name)
+          if node.value.is_a?(Prism::LocalVariableReadNode)
+            source = env[node.value.name]
+            reject(node, "cannot share a borrowed array parameter") unless source.is_a?(Array) && source.first == :shared
+            value = "std::rc::Rc::clone(&#{var(node.value.name)})"
+          else
+            value = "std::rc::Rc::new(std::cell::RefCell::new(#{value}))"
+          end
+          type = [:shared, type]
+        end
+        reject(node, "incompatible local reassignment") if env.key?(node.name) && env[node.name] != type
         declaration = env.key?(node.name) ? "" : "let mut "
         env[node.name] = type
         "#{declaration}#{var(node.name)} = #{value};"
@@ -463,16 +615,32 @@ module Ruby2Rust
         if node.receiver.nil? && %i[puts warn].include?(node.name)
           reject(node, "expected one output argument") unless args(node).one? && !node.block
           t, val = owned(args(node).first, env)
-          reject(node, "expected a printable scalar") unless [:string,:int,:u64,:bool].include?(t)
+          reject(node, "expected a printable scalar") unless [:string,:int,:float,:u64,:bool].include?(t)
+          val = %Q{format!("{:?}", #{val})} if t == :float
           stream = node.name == :warn ? "eprint" : "print"
           "{ let text = (#{val}).to_string(); #{stream}!(\"{}\", text); if !text.ends_with('\\n') { #{stream}ln!(); } }"
+        elsif !node.receiver && %i[abort exit].include?(node.name) && args(node).one? && !node.block
+          type, value = owned(args(node).first, env)
+          if node.name == :abort
+            reject(node, "abort expects a String") unless type == :string
+            "{ eprintln!(\"{}\", #{value}); std::process::exit(1); }"
+          else
+            reject(node, "exit expects an integer") unless type == :int
+            "std::process::exit((#{value}) as i32);"
+          end
         elsif node.name == :<< && node.receiver.is_a?(Prism::LocalVariableReadNode)
           t = env[node.receiver.name]
+          shared = t.is_a?(Array) && t.first == :shared
+          t = t.last if shared
           reject(node, "expected an array append") unless t.is_a?(Array) && t.first == :vec && args(node).one? && !node.block
           item, val = owned(args(node).first, env)
           t[1] ||= item
           reject(node, "array element type mismatch") unless t[1] == item
-          "#{var(node.receiver.name)}.push(#{val});"
+          if shared
+            "{ let item = #{val}; #{var(node.receiver.name)}.borrow_mut().push(item); }"
+          else
+            "#{var(node.receiver.name)}.push(#{val});"
+          end
         else
           data_statement(node,env) || conversion_statement(node,env) || "#{expr(node,env).last};"
         end
@@ -508,7 +676,7 @@ module Ruby2Rust
         line
       end
       Program::Result.new(source: lines.join + "\n", mapping: mapping, notes: {}, ruby_lines: File.readlines(@path, encoding: "UTF-8"), locations: locations,
-        dependencies: @dependencies.dup)
+        dependencies: @dependencies.dup, package_root: @package_root)
     end
 
     def reject(node, reason)

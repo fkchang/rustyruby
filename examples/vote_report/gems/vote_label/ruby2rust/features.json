@@ -1,0 +1,6 @@
+{
+  "features": {
+    "vote_label": {"source": "ruby2rust/vote_label.rb"},
+    "vote_label/itoa": {"binding": "ruby2rust/itoa.rb"}
+  }
+}

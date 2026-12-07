@@ -11,16 +11,7 @@ module Ruby2Rust
       @helper_signatures ||= {}
       @helper_compiling ||= []
       reject(call, "recursive helper #{call.name}") if @helper_compiling.include?(call.name)
-      values = actual.map do |argument|
-        type, value = expr(argument, env)
-        base = type.is_a?(Array) && type.first == :ref ? type.last : type
-        reject(argument, "opaque native value cannot be passed to a helper") if base.is_a?(Array) && base.first == :surface
-        if [:int, :u64, :bool].include?(base)
-          [base, base == type ? value : "*(#{value})"]
-        else
-          [[:ref, base], base == type ? "&(#{value})" : value]
-        end
-      end
+      values = helper_arguments(actual, env)
       types = values.map(&:first)
       if (signature = @helper_signatures[call.name])
         reject(call, "conflicting argument types for #{call.name}") unless signature == types
@@ -29,6 +20,19 @@ module Ruby2Rust
         compile_app_helper(method, parameters, types)
       end
       [@helper_returns.fetch(call.name), "#{app_helper_name(method)}(#{values.map(&:last).join(', ')})"]
+    end
+
+    def helper_arguments(actual, env)
+      actual.map do |argument|
+        type, value = expr(argument, env)
+        base = type.is_a?(Array) && type.first == :ref ? type.last : type
+        reject(argument, "opaque native value cannot be passed to a helper") if base.is_a?(Array) && base.first == :surface
+        if [:int, :float, :u64, :bool].include?(base)
+          [base, base == type ? value : "*(#{value})"]
+        else
+          [[:ref, base], base == type ? "&(#{value})" : value]
+        end
+      end
     end
 
     def rule_statement(node, env)
@@ -98,12 +102,14 @@ module Ruby2Rust
           (type = env[condition.name]).is_a?(Array) && type.first == :option
         name = condition.name
         value = var(name)
+        # Some(false) and None both take Ruby's false branch.
+        truthy = type.last == :bool ? "#{value}.unwrap_or(false)" : "#{value}.is_some()"
         if node.is_a?(Prism::UnlessNode)
           no_env[name] = [:ref, type.last]
-          return ["!(#{value}.is_some())", nil, "let #{value} = #{value}.as_ref().unwrap();"]
+          return ["!(#{truthy})", nil, "let #{value} = #{value}.as_ref().unwrap();"]
         end
         yes_env[name] = [:ref, type.last]
-        return ["#{value}.is_some()", "let #{value} = #{value}.as_ref().unwrap();", nil]
+        return [truthy, "let #{value} = #{value}.as_ref().unwrap();", nil]
       end
       predicate_type, predicate = expr(condition, env)
       reject(condition, "expected boolean condition") unless predicate_type == :bool
@@ -127,16 +133,19 @@ module Ruby2Rust
       params.requireds
     end
 
-    def compile_app_helper(method, parameters, types)
+    def compile_app_helper(method, parameters, types, key: method.name, function: app_helper_name(method), extra_env: {}, receiver: nil)
       @functions ||= {}
       @helper_returns ||= {}
-      @helper_compiling << method.name
+      @helper_compiling << key
       parent_return = @app_active_return
       @app_active_return = nil
       begin
-        env = parameters.map(&:name).zip(types).to_h
-        reject(method, "expected ordinary method statements") unless method.body.is_a?(Prism::StatementsNode)
-        body = method.body.body
+        env = parameters.map(&:name).zip(types).to_h.merge(extra_env)
+        body = case method.body
+        when Prism::BeginNode then [method.body]
+        when Prism::StatementsNode then method.body.body
+        else reject(method, "expected ordinary method statements")
+        end
         reject(method, "empty helper body") if body.empty?
         lines = body[0...-1].map { |node| statement(node, env) }
         tail = body.last
@@ -166,11 +175,12 @@ module Ruby2Rust
         end
         result = @app_active_return || inferred
         reject(method, "cannot infer helper return type") unless result
-        @helper_returns[method.name] = result
+        @helper_returns[key] = result
         signature = parameters.zip(types).map do |param, type|
           "mut #{var(param.name)}: #{rust_type(type)}"
         end.join(', ')
-        @functions[method.name] = mark(method, "fn #{app_helper_name(method)}(#{signature}) -> #{rust_type(result)} {\n#{app_indent(lines.join("\n"))}\n}")
+        signature = [receiver, signature].compact.reject(&:empty?).join(", ")
+        @functions[key] = mark(method, "fn #{function}(#{signature}) -> #{rust_type(result)} {\n#{app_indent(lines.join("\n"))}\n}")
       ensure
         @helper_compiling.pop
         @app_active_return = parent_return

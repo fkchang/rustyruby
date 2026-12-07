@@ -10,6 +10,9 @@ require_relative "conversions"
 module Ruby2Rust
   module Commands
     HELP = {
+      "test" => "Usage: ruby2rust test [FILE_OR_DIRECTORY ...]",
+      "script" => "Usage: ruby2rust FILE.rb [-- ARGS...]",
+      "loco-controller" => "Usage: ruby2rust loco-controller FILE.rb|APP_DIR\nPrint the posts controller for a SQLite Loco scaffold.",
       "run" => "Usage: ruby2rust run [--plugin PATH_OR_FEATURE ...] FILE.rb [-- ARGS...]\nCompile and run a Ruby script; pass its arguments after --.",
       "build" => "Usage: ruby2rust build [--plugin PATH_OR_FEATURE ...] [--release] [--force] FILE.rb [--out BINARY]\nWrite a native executable (default: ./<source-stem>); --force replaces an existing regular file.",
       "emit" => "Usage: ruby2rust emit [--plugin PATH_OR_FEATURE ...] FILE.rb\nPrint the standalone Rust program.",
@@ -24,6 +27,13 @@ module Ruby2Rust
       end
 
       case command
+      when "loco-controller"
+        raise ArgumentError, HELP.fetch(command) unless arguments.size == 1 && !arguments.first.start_with?("-")
+        require_relative "loco"
+        path = arguments.first
+        print(File.directory?(path) ? Loco.project_controller(path) : Loco.controller(path))
+      when "script" then script(arguments)
+      when "test" then tests(arguments)
       when "run" then run(arguments)
       when "build" then build(arguments)
       when "emit"
@@ -41,6 +51,45 @@ module Ruby2Rust
       registry = Ruby2Rust::Conversions.new
       plugins.each { |spec| registry.load(spec) }
       Ruby2Rust::Program.new(path, conversions: registry).compile
+    end
+
+    def self.script(arguments)
+      require "digest"
+      source = arguments.shift
+      arguments.shift if arguments.first == "--"
+      target = File.expand_path(File.basename(source, ".rb"))
+      cache = File.join(Dir.pwd, ".ruby2rust")
+      FileUtils.mkdir_p(cache)
+      receipt = File.join(cache, Digest::SHA256.hexdigest(target))
+      File.open(receipt, "a+") do |file|
+        file.flock(File::LOCK_EX)
+        file.rewind
+        owned = File.file?(target) && file.read == [File.realpath(source), Digest::SHA256.file(target).hexdigest].join("\n")
+        build([*(owned ? ["--force"] : []), source, "--out", target], quiet: true)
+        file.rewind
+        file.truncate(0)
+        file.write([File.realpath(source), Digest::SHA256.file(target).hexdigest].join("\n"))
+      end
+      system([target, target], *arguments)
+      propagate_status($?)
+    end
+
+    def self.tests(arguments)
+      require_relative "application"
+      files = (arguments.empty? ? ["test"] : arguments).flat_map do |path|
+        File.directory?(path) ? Dir[File.join(path, "**", "{*_test,test_*}.rb")].sort : [path]
+      end.uniq
+      raise ArgumentError, "no *_test.rb files found" if files.empty?
+      failed = false
+      files.each do |path|
+        compiled = Application.new(path, tests: true).compile
+        Dir.mktmpdir("ruby2rust-test-") do |directory|
+          binary = File.join(directory, "tests")
+          compile_native(compiled, path, binary, test: true)
+          failed = true unless system([binary, binary])
+        end
+      end
+      exit 1 if failed
     end
 
     def self.parse_plugins(arguments)
@@ -78,7 +127,7 @@ module Ruby2Rust
       end
     end
 
-    def self.build(arguments)
+    def self.build(arguments, quiet: false)
       release = false
       force = false
       output = nil
@@ -120,7 +169,8 @@ module Ruby2Rust
           File.link(binary, target)
         end
       end
-      puts target
+      puts target unless quiet
+      target
     end
 
     def self.verify_output(target, source, force)
@@ -141,12 +191,13 @@ module Ruby2Rust
       puts program(entry, plugins: plugins).explain(Integer(match[2]), file: arguments.size == 2 ? match[1] : nil)
     end
 
-    def self.compile_native(compiled, path, binary, release: false)
-      return compile_with_cargo(compiled, path, binary, release: release) unless (compiled.dependencies || {}).empty?
+    def self.compile_native(compiled, path, binary, release: false, test: false)
+      return compile_with_cargo(compiled, path, binary, release: release, test: test) unless (compiled.dependencies || {}).empty?
 
       source = File.join(File.dirname(binary), "program.rs")
       File.write(source, compiled.source)
       flags = release ? ["-C", "opt-level=3"] : []
+      flags << "--test" if test
       _stdout, stderr, status = Open3.capture3("rustc", "--edition=2021", "--crate-name", "ruby2rust_program",
                                                "--error-format=json", "-A", "unused_variables", *flags, source, "-o", binary)
       stderr.each_line do |line|
@@ -161,21 +212,55 @@ module Ruby2Rust
       propagate_status(status) unless status.success?
     end
 
-    def self.compile_with_cargo(compiled, path, binary, release: false)
-      directory = File.join(File.dirname(binary), "cargo-project")
+    def self.write_cargo_project(compiled, directory)
       source = File.join(directory, "src", "main.rs")
       FileUtils.mkdir_p(File.dirname(source))
       File.write(source, compiled.source)
       dependencies = compiled.dependencies.map do |name, version|
-        "#{JSON.generate(name.to_s)} = #{JSON.generate(version.to_s)}"
+        requirement = if version.is_a?(Hash)
+          "{ version = #{JSON.generate(version.fetch(:version))}, features = #{JSON.generate(version.fetch(:features))} }"
+        else
+          JSON.generate(version.to_s)
+        end
+        "#{JSON.generate(name.to_s)} = #{requirement}"
       end
       File.write(File.join(directory, "Cargo.toml"),
         (["[package]", 'name = "ruby2rust_program"', 'version = "0.1.0"', 'edition = "2021"',
           "", "[dependencies]"] + dependencies).join("\n") + "\n")
+      source
+    end
+
+    def self.compile_with_cargo(compiled, path, binary, release: false, test: false)
+      directory = File.join(File.dirname(binary), "cargo-project")
+      source = write_cargo_project(compiled, directory)
       target_dir = File.join(File.dirname(binary), "cargo-target")
-      command = ["cargo", "build", "--manifest-path", File.join(directory, "Cargo.toml"),
+      command = ["cargo", *(test ? ["test", "--no-run"] : ["build"]), "--manifest-path", File.join(directory, "Cargo.toml"),
                  "--message-format=json", *(release ? ["--release"] : [])]
+      if compiled.package_root
+        require "digest"
+        # Independent entry points may import different sets of crates.
+        graph = Digest::SHA256.hexdigest(JSON.generate(compiled.dependencies.sort))[0, 20]
+        locks = File.join(compiled.package_root, "ruby2rust-locks")
+        FileUtils.mkdir_p(locks)
+        lock = File.join(locks, "#{graph}.lock")
+        local = File.join(directory, "Cargo.lock")
+        if File.file?(lock)
+          FileUtils.cp(lock, local)
+          command << "--locked"
+        end
+      end
       stdout, stderr, status = Open3.capture3({"CARGO_TARGET_DIR" => target_dir}, *command)
+      if lock && status.success? && !command.include?("--locked")
+        Dir.mktmpdir(".lock-", locks) do |tmp|
+          pending = File.join(tmp, "Cargo.lock")
+          FileUtils.cp(local, pending)
+          begin
+            File.link(pending, lock)
+          rescue Errno::EEXIST
+            raise ArgumentError, "Cargo resolution changed during build; retry" unless FileUtils.compare_file(pending, lock)
+          end
+        end
+      end
       executable = nil
       stdout.each_line do |line|
         begin

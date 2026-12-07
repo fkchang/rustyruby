@@ -2,7 +2,7 @@ module Ruby2Rust
   # Compile a statically resolved HTML component. Methods render into the
   # caller's buffer; yielding passes that same buffer into a Rust closure.
   class PhlexProgram
-    TAGS = %i[article section div span h1 h2 h3 strong em ul li].freeze
+    TAGS = %i[article section div span h1 h2 h3 p strong em ul li].freeze
     ATTRIBUTES = %i[class id title].freeze
     RESERVED = (TAGS + %i[plain call initialize attr_reader method_missing before_template after_template around_template before_render after_render around_render]).freeze
     Method = Struct.new(:node, :parameters, :yields)
@@ -61,6 +61,33 @@ module Ruby2Rust
       @methods.each_value { |method| render_method(method) }
       emit("}")
       render_main(output || klass, locals)
+      Program::Result.new(source: @lines.join("\n") + "\n", mapping: @map, notes: @notes, ruby_lines: @ruby_lines)
+    end
+
+    # Emit a reusable renderer for a Loco controller. The constructor's post
+    # field is supplied as its already extracted title string.
+    def compile_loco_component(klass, function_name)
+      @loco_component = true
+      @class_name = klass.constant_path.name
+      body(klass.body).each { |member| register(member) }
+      reject(klass, "expected def view_template") unless @methods.key?(:view_template)
+      reject(klass, "expected initialize(post)") unless @initializer&.parameters == [:post]
+      @readers[:post] ||= klass
+      fields = initializer(klass)
+      reject(klass, "expected @post = post") unless fields == { post: :post }
+      emit(HTML_TEXT.rstrip)
+      emit("struct Component<'a> { post_title: &'a str }", klass)
+      emit("impl Component<'_> {")
+      @methods.each_value { |method| render_method(method) }
+      emit("}")
+      emit("pub fn #{function_name}(title: &str) -> String {", klass)
+      nested do
+        emit("let page = Component { post_title: title };")
+        emit("let mut out = String::new();")
+        emit("page.render_view_template(&mut out);")
+        emit("out")
+      end
+      emit("}")
       Program::Result.new(source: @lines.join("\n") + "\n", mapping: @map, notes: @notes, ruby_lines: @ruby_lines)
     end
 
@@ -197,7 +224,9 @@ module Ruby2Rust
 
     def text_node?(node)
       node.is_a?(Prism::StringNode) || node.is_a?(Prism::LocalVariableReadNode) ||
-        node.is_a?(Prism::InstanceVariableReadNode) || (node.is_a?(Prism::CallNode) && @readers.key?(node.name))
+        node.is_a?(Prism::InstanceVariableReadNode) || (node.is_a?(Prism::CallNode) &&
+          (@readers.key?(node.name) || (@loco_component && node.name == :title &&
+            node.receiver.is_a?(Prism::InstanceVariableReadNode) && node.receiver.name == :@post)))
     end
 
     def text(node, locals)
@@ -207,9 +236,15 @@ module Ruby2Rust
         return "v_#{node.name}" if locals.include?(node.name)
       when Prism::InstanceVariableReadNode
         field = node.name.to_s.delete_prefix("@").to_sym
+        reject(node, "use @post.title for post text") if @loco_component && field == :post
         return "self.field_#{field}" if @readers.key?(field)
       when Prism::CallNode
+        reject(node, "use @post.title for post text") if @loco_component && node.name == :post && !node.receiver
         return "self.field_#{node.name}" if @readers.key?(node.name) && named_call?(node, node.name) && arguments(node).empty?
+        if @loco_component && node.name == :title && !node.block && arguments(node).empty? &&
+            node.receiver.is_a?(Prism::InstanceVariableReadNode) && node.receiver.name == :@post
+          return "self.post_title"
+        end
       end || reject(node, "expected a string literal, local or declared reader")
     end
 

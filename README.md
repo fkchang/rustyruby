@@ -4,11 +4,166 @@ Write standalone programs and library rules in a statically checked subset of
 Ruby. Ruby 3.4 and Prism compile the source. The resulting Rust executable runs
 independently of Ruby. Standard-library programs build with rustc. Programs importing a Rust crate build with Cargo. The library example below uses Cargo.
 
+See the [application guide for coding agents](docs/for_llms.md) for the supported subset, commands, and testing workflow.
+
 See the [feature requests](FEATURE_REQUESTS.md) for proposed compiler extensions.
+
+## Start with one file
+
+```sh
+printf 'puts "hello"\n' > hello.rb
+bin/ruby2rust hello.rb
+./hello
+```
+
+The first command invocation builds and runs the source. The executable stays in the current directory. Subsequent runs refresh a binary previously built from that same source. Pass arguments after `--`. Use `ruby2rust build --out PATH` to pick a different destination.
+
+## Try the Ruby Koans
+
+Run `ruby koans/verify.rb` to compare the same Minitest lessons under CRuby and compiled Rust, and exercise the vote report and [team availability CLI](examples/team_strength_percentage/README.md). The [chapter guide](koans/README.md) includes exercises and an installed-gem walkthrough.
+
+## Write, package, and test a three-class app
+
+The [vote report](examples/vote_report/votes.rb) composes [Report](examples/vote_report/lib/report.rb), [Tally](examples/vote_report/lib/tally.rb), and [VoteLabel](examples/vote_report/gems/vote_label/lib/vote_label_class.rb). It counts votes in a hash and prints candidates in first-seen order. The entry point is the same for CRuby and ruby2rust.
+
+```sh
+cd examples/vote_report
+bundle install
+bundle exec ruby votes.rb pear apple pear
+../../bin/ruby2rust votes.rb -- pear apple pear
+./votes pear apple pear
+bundle exec ruby test/report_test.rb
+../../bin/ruby2rust test
+```
+
+Both programs print `pear: 2` followed by `apple: 1`. The [same four Minitest methods](examples/vote_report/test/report_test.rb) run under CRuby and Rust's native test harness. The native runner discovers `test/**/*_test.rb` and `test/**/test_*.rb`, or accepts file paths. It supports ordinary `test_*` methods with `assert_equal`, boolean `assert`, and boolean `refute`. A failed assertion prints its Ruby file and line and exits nonzero. Hooks, mocks and Minitest's spec DSL are outside this first implementation.
+
+**Libraries.** `require_relative` follows a source file. For `require "vote_label"`, Bundler selects the gem from the project's Gemfile and lockfile. The [gemspec](examples/vote_report/gems/vote_label/vote_label.gemspec) advertises a JSON manifest through `metadata["ruby2rust.features"]`. Each feature declares a Ruby source file, a compiler binding, or both. A source-only package needs just the source entry. This example's [native entry](examples/vote_report/gems/vote_label/ruby2rust/vote_label.rb) uses `rust_import` and then imports the same Ruby class as CRuby. Its [binding](examples/vote_report/gems/vote_label/ruby2rust/itoa.rb) declares the crate version and supported operation. The application only sees `VoteLabel`. To use the bound Rust API directly, run `../../bin/ruby2rust raw_decimal.rb` in the example directory. [Raw crate example](examples/vote_report/raw_decimal.rb). Bundled native builds persist Cargo's selected versions in `ruby2rust-locks/`, one lock per declared dependency set. Commit these alongside Gemfile.lock.
+
+**Current subset.** An ordinary class can initialize typed fields, expose readers, invoke instance methods, and pass instances between methods. Field types come from constructor calls and one inferred argument signature is supported per method. Instance mutation after construction, inheritance of ordinary classes, and reopening classes are outside this subset. Hashes preserve insertion order, support String, Symbol and Integer keys, and infer homogeneous types. The supported surface includes literals, scalar defaults, indexed assignment, integer `+=`, lookup, `fetch`, `keys`, `values`, `key?`, pair iteration, and stable `sort_by`. A defaultless indexed lookup produces an optional value. Arrays also support `find` and `group_by` with a single-expression block in application mode.
+
+The [RSpec acceptance spec](spec/developer_ux_spec.rb) exercises the one-line UX and runs the vote report at three stages: all-local classes, a Ruby-only path gem, and a gem with an internal Rust dependency. Run `rspec spec/developer_ux_spec.rb` from the repository root.
+
+## Write a Sinatra-style route for Warp
+
+```ruby
+get '/hello/:name' do |name|
+  "Hello, #{name}!"
+end
+```
+
+```sh
+bin/ruby2rust run --plugin ./examples/bindings/warp.rb examples/warp/hello.rb
+# In another terminal
+curl 'http://127.0.0.1:4567/hello/Forrest'
+```
+
+The response body is `Hello, Forrest!`. The compiled executable uses Warp and Tokio and runs independently of Ruby. Set `PORT` to choose another port. To keep a binary, use `bin/ruby2rust build --plugin ./examples/bindings/warp.rb examples/warp/hello.rb --out hello-server`.
+
+The adapter supports GET routes, literal path segments, named string captures, and string responses. Block parameters receive captures in path order. Captures are percent-decoded once. UTF-8 decoding replaces invalid bytes. Routes are tried in declaration order and must consume the path. Route blocks can call Ruby-defined helpers. The example also runs under Sinatra 4.2.1. Both return the same greeting for an encoded name. Warp serves the greeting as plain text and returns 405 for POST on this GET route. Sinatra defaults to HTML and returns 404 for that POST. Sinatra's `params` hash, other HTTP verbs, JSON bodies, and middleware remain future work.
+
+`ruby spec/verify_warp.rb` compiles the emitted Rust and drives the generated filter with Warp's in-process HTTP request harness. This works without opening a listening socket.
+
+## A Rails-style resource on Loco
+
+[The posts example](examples/loco/posts.rb) declares the HTTP actions and a title validation in Ruby. Loco owns boot, migrations, and the SQLite entity. The adapter generates the controller for this particular schema. The presence rule runs on creates through the generated controller. Other ways of writing to the database bypass it.
+
+```ruby
+resources :posts, only: [:create, :show]
+
+class Post < ApplicationRecord
+  validates :title, presence: true
+end
+```
+
+Inspect the generated Rust with `bin/ruby2rust loco-controller examples/loco/posts.rb`. Run the experiment with Ruby 3.4+:
+
+```sh
+./examples/loco/prepare
+RUSTUP_TOOLCHAIN=1.94.0 ruby spec/verify_loco.rb target/loco/posts_reference
+```
+
+Preparation installs missing tools and generates a native Loco SQLite scaffold under `target/loco`. On systems already running a newer Rust toolchain, omit `RUSTUP_TOOLCHAIN=1.94.0`. The verifier compares the reference controller, the Ruby resource without validation, and the checked-in example. Each uses a disposable database. Launch the Ruby version with `PORT=5151 ./examples/loco/run`. It keeps demo data in `target/loco/posts_demo.sqlite` across runs. The public endpoints are `POST /api/posts` with a JSON body such as `{"title":"First post"}`, and `GET /api/posts/{id}`. For the compiler checks alone, run `ruby spec/verify_loco.rb --ruby-only`.
+
+### Edit a running Loco app
+
+From the repo root, run `PORT=5151 bin/dev` with Ruby 3.4+ after the one-time `./examples/loco/prepare`. This starts the split-file example. You can also pass an app directory to `bin/dev`. The split example has Ruby routes, a model, a controller, and a Phlex view. Loco supplies the posts migration.
+
+To see the browser page, create a post and use the returned ID:
+
+```sh
+curl -s -H 'Content-Type: application/json' -d '{"title":"Ada & Bo"}' http://localhost:5151/api/posts
+# For a response with id 1:
+open http://localhost:5151/posts/1
+```
+
+`GET /api/posts/1` returns the same row as JSON. The browser route in [routes.rb](examples/loco/config/routes.rb) dispatches to [PostsController#show](examples/loco/app/controllers/posts_controller.rb), which loads the row and renders [PostPage](examples/loco/app/views/posts/show.rb). Change the heading in the view, save, and refresh the page after the restart. Inspect the generated controller and renderer with `bin/ruby2rust loco-controller examples/loco`. This first HTML action supports lookup by ID and rendering a Phlex component with the post's title.
+
+To try validation, create a blank post:
+
+```sh
+curl -i -H 'Content-Type: application/json' -d '{"title":""}' http://localhost:5151/api/posts
+```
+
+The example starts with validation off and returns 201. Uncomment `validates :title, presence: true` in [app/models/post.rb](examples/loco/app/models/post.rb), save, and repeat the request. The rebuilt server returns 422. Earlier posts remain accessible. Edit [config/routes.rb](examples/loco/config/routes.rb) to remove `:create` and the next build drops the POST route.
+
+The watcher keeps the previous process serving while Cargo builds. A rejected Ruby edit reports the source file and line. A successful build restarts the process on the same port. Each app has its own build cache and development SQLite database under `target/loco/dev/`. Use Ctrl-C to stop.
+
+Measure the edit loop on your machine with `ruby spec/verify_loco_dev.rb`. The spec edits a temporary app and times a real request across a restart. Use `--in-process` in environments that restrict sockets to exercise the same watcher, compiler, Loco router, and database over named pipes.
+
+On one local Mac run with the socket-free transport and a fresh build directory, startup took 58.4 s. With the build cache warm, enabling the title validation took 2.8 s from save to the first 422 response. Removing it took 3.9 s to the first 201. Removing and restoring the create route took 3.3 s and 3.4 s respectively.
+
+## Write a deployment workflow in Ruby
+
+Start with [workflow.rb](examples/mass_deploy/workflow.rb). The confirmation calls a normal Ruby method, `deploy_selected`. It discovers candidates through [deployments.rb](examples/mass_deploy/deployments.rb), waits for admin if selected, stops on its failure, then waits for up to four concurrent workers with `Parallel.map`. Change `first = "admin"` or the early return to edit the policy. The list of available services comes from the runner at startup.
+
+From the repo root, run either form and type **y** followed by **Enter**:
+
+```sh
+ruby examples/mass_deploy/workflow.rb
+bin/ruby2rust build examples/mass_deploy/workflow.rb --out ./deploy-workflow
+./deploy-workflow
+```
+
+CRuby uses the `parallel` gem and standard-library `open3`. ruby2rust recognizes these imports and emits scoped Rust threads and subprocess calls. The default subprocess is a [Ruby replay executable](examples/mass_deploy/replay_runner), so the fixture walkthrough uses Ruby for that child process in both cases. Each worker prints its output when it finishes. Exit status 1 reports a failed batch.
+
+The first optional argument selects a recording file or directory of single-service JSONL recordings. The second selects the runner executable. Its `systems PATH` command prints one selected service per line. Its `run PATH NAME` command runs one service and reports success or failure through its exit status. This boundary lets tests substitute a runner whose workers must overlap. For a recording of interleaved output from an entire mass deploy, use the separate terminal viewer below.
+
+`ruby spec/verify_deploy_workflow.rb` compares CRuby and the compiled binary on the supplied admin recording, on worker overlap and failures, and after two application-only policy edits.
+
+## Mass Deploy simulation
+
+[The Ruby app](examples/mass_deploy/app.rb) declares a timed deployment plan, table, status labels and keys. From the repo root:
+
+```sh
+bin/ruby2rust run --plugin ./examples/bindings/timed_batch.rb examples/mass_deploy/app.rb -- --test
+```
+
+Press **y** to start, **n** to cancel at confirmation, and **q** to quit. Admin takes two seconds. Billing-engine and marketing then start together and finish three and four seconds later, respectively. The completed table stays on screen until you quit.
+
+The original Rancher tool classifies the seeded card as `admin` and `billing-engine`, with `labs` deployed separately. The example adds `marketing` to exercise overlap. To run just the original pair, append `admin billing-engine` after `--test`. The simulation uses local monotonic time and a static plan. Running it requires no Jira, Rancher or credentials.
+
+`ruby spec/verify_mass_deploy.rb` drives the native binary through a pseudo-terminal. It checks cancellation, ordered and overlapping starts, individual completion times, a Ruby duration edit, automatic progress, and terminal cleanup. For a manual walkthrough, set `RUBY2RUST_MANUAL_CLOCK=1` and press **.** to advance one second.
+
+**Source comparison.** Using `o200k_base`, excluding comment-only and blank lines, the Ruby example is 161 tokens. The original 236-line entry point is 1,725 tokens and also handles Jira, subprocess output, failures, and speech. The original timer/progress loop alone (lines 150–179) is 290 tokens, including speech notifications. The new plan declaration is 52. The [Ruby binding](examples/bindings/timed_batch.rb) and [Rust runtime](examples/bindings/_timed_batch.rs) together cost roughly 3,400 tokens. They implement the scheduling and UI behavior that the application omits. These counts describe the initial timer-only implementation.
+
+### Replay the admin session
+
+```sh
+bin/ruby2rust run --plugin ./examples/bindings/timed_batch.rb examples/mass_deploy/app.rb -- --replay examples/mass_deploy/admin-v4512.jsonl
+```
+
+Press **y** to replay, **End** to skip to the final event, and **q** to close. Replay reads the systems from the recording and shows the last 12 output lines. The v4512 fixture contains the supplied admin migration, Airbrake, upgrade, and rollout messages. The timestamps, `deploying admin` marker, completion marker and exit status are synthetic. The PTY spec also exercises an injected failure and a truncated file.
+
+The [recorder handoff](examples/mass_deploy/recorder-prompt.md) defines the JSONL format for capturing future runs in the original Ruby tool.
 
 ## Interactive Ratatui tutorials
 
 Build Hello Ratatui, a counter, and a modal JSON editor in two Ruby styles. Each lesson pairs explicit Ratatui calls with a StreamWeaver-style view and key handlers. Start with the [tutorial index](docs/tutorials/README.md).
+
+## Compose ratcn components
+
+The [review panel](docs/ratcn-components.md) mounts a Ruby-defined checkbox/button pair twice. The direct and StreamWeaver-style applications use real ratcn widgets, keyboard focus, and action routing. The [one-button example](docs/ratcn-components.md#swap-the-component-set) builds the same Ruby-defined component with either ratcn or plain Ratatui.
 
 ## Run a program
 
@@ -95,7 +250,7 @@ Application helpers have one inferred signature each. The subset supports
 required positional arguments, early returns, boolean comparisons, checked
 integer arithmetic, `if/elsif/else`, `each`, `select`, and `sort_by`.
 Read-only collection arguments are borrowed, and filtering materializes an
-owned collection of matching records. Recursion and mutable collection
+owned collection of matching records. Direct local array aliases share storage. Recursion and mutable hash
 aliasing are outside this subset. See the [example progression](examples/README.md)
 and run `ruby spec/verify_score_report.rb` for the focused comparison with CRuby
 and Phlex.
