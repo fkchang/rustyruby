@@ -24,6 +24,19 @@ Dir.mktmpdir("ruby2rust-generic-extensions-") do |dir|
   raise "native source failed: #{errors}" unless status.success?
   raise "CRuby/native generic output differs:\n#{expected}\n--- native ---\n#{actual}" unless actual == expected
 
+  flag_source = File.join(root, "examples/programs/boolean_reader.rb")
+  flag_app = File.join(dir, "boolean_reader.rb")
+  flag_binary = File.join(dir, "boolean_reader")
+  FileUtils.cp(flag_source, flag_app)
+  output, errors, status = Open3.capture3(environment, ruby, cli, "build", flag_app,
+    "--out", flag_binary, chdir: dir)
+  raise "boolean reader build failed: #{output}#{errors}" unless status.success?
+  expected, errors, status = Open3.capture3(ruby, flag_source)
+  raise "boolean reader CRuby failed: #{errors}" unless status.success?
+  actual, errors, status = Open3.capture3(flag_binary)
+  raise "boolean reader native failed: #{errors}" unless status.success?
+  raise "boolean reader parity failed" unless actual == expected
+
   {
     "json_string" => ["require 'json'\nputs JSON.parse('12').to_s\n", "JSON value is not a string"],
     "index_bounds" => ["require \"json\"\nitems = [\"a\"]\nindex = 1\nputs items.fetch(index)\n", "array index outside checked bounds"],
@@ -40,4 +53,4 @@ Dir.mktmpdir("ruby2rust-generic-extensions-") do |dir|
   end
 end
 
-puts "Generic JSON, String, array, format, and clock parity passed; checked failures stayed visible."
+puts "Generic JSON, String, array, boolean-reader, format, and clock parity passed; checked failures stayed visible."

@@ -6,6 +6,10 @@ extend_surface 'ratatui::UI' do
     "i64::from((#{area}).height)"
   end
 
+  operation :width, on: :area, args: [], returns: :int do |area, _args|
+    "i64::from((#{area}).width)"
+  end
+
   operation :row, on: :class, args: [], returns: :row do |_receiver, _args|
     'Vec::<String>::new()'
   end

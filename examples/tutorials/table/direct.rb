@@ -10,7 +10,7 @@ UI.run do |terminal|
       table = table.add_row(UI.row.cell("Compile").cell("done"))
       table = table.add_row(UI.row.cell("Inspect").cell("pending"))
       frame.render_table(table, frame.area.top(4))
-      frame.render(UI.paragraph("Height: #{frame.area.height}"), frame.area.bottom(1))
+      frame.render(UI.paragraph("Height: #{frame.area.height} Width: #{frame.area.width}"), frame.area.bottom(1))
     end
     finished = terminal.read_key == "q"
   end

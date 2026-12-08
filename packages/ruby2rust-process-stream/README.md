@@ -31,6 +31,8 @@ run_example
 
 `command(executable)` and each `arg(value)` take a separate String. There is no shell command string or interpolation. `cwd(directory)` sets the child's working directory. `env(name, value)` overrides one inherited variable; `unset_env(name)` removes one. Later calls for the same name win. The child always gets null stdin, so terminal keystrokes cannot reach it. `start` returns a handle even if setup fails, and its first `poll` then returns `spawn_error`. Multiple handles may run at once.
 
+The native command builder is single-use: `start` consumes it. Create a fresh builder for each child. The CRuby implementation currently permits builder reuse, but portable callers should not rely on that difference.
+
 `poll` is nonblocking and returns one event:
 
 Call it from an existing paced event loop (for example, a terminal `poll_key` timeout) rather than spinning continuously while it returns `pending`. The minimal example above is intentionally short; a long-running UI should pace redraws independently.

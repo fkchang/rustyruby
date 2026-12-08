@@ -73,6 +73,44 @@ class MassDeployModelTest < Minitest::Test
     assert_equal (3..14).map { |index| "line #{index}" }, model.tail(12)
     assert_equal (12..14).map { |index| "line #{index}" }, model.tail(3)
   end
+
+  def test_live_admin_failure_keeps_unstarted_service_distinct
+    model = new_mass_deploy_model(["admin", "billing-engine"], "live").confirm(0)
+    model = model.record_line("deploying admin", 0)
+    model = model.record_line("admin FAILED: rejected", 10)
+    finished = model.finish_live(1, false, false)
+    assert_equal "failed", finished.phase
+    assert_equal ["failed", "not started"], finished.statuses
+  end
+
+  def test_live_interruption_does_not_fabricate_completions
+    model = new_mass_deploy_model(["admin", "billing-engine"], "live").confirm(0)
+    model = model.record_line("deploying admin", 0)
+    finished = model.finish_live(-1, true, false)
+    assert_equal "interrupted", finished.phase
+    assert_equal ["unknown", "not started"], finished.statuses
+  end
+
+  def test_live_transport_error_and_late_failure_marker_override_exit_zero
+    model = new_mass_deploy_model(["admin"], "live").confirm(0)
+    model = model.record_line("deploying admin", 0)
+    model = model.record_line("admin deployed in 1.00 seconds", 1000)
+    assert_equal "done", model.finish_live(0, false, false).phase
+    assert_equal "failed", model.finish_live(0, false, true).phase
+
+    model = model.record_line("admin FAILED: late", 1001)
+    assert_equal ["failed"], model.statuses
+    assert_equal "failed", model.finish_live(0, false, false).phase
+    assert_equal "failed", model.finish_live(1, false, false).phase
+  end
+
+  def test_live_log_retains_newest_twelve_without_growing_with_output
+    model = new_mass_deploy_model(["admin"], "live").confirm(0)
+    100.times { |index| model = model.record_line("output #{index}", index) }
+    assert_equal 12, model.log.length
+    assert_equal "output 88", model.log.first
+    assert_equal "output 99", model.log.last
+  end
 end
 
 class MassDeployReplayTest < Minitest::Test

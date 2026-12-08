@@ -1,0 +1,75 @@
+require "json"
+require "rbconfig"
+
+mode = %w[resistant short_hold].include?(ARGV.fetch(0, "")) ? ARGV.fetch(0) : ENV.fetch("FAKE_RUNNER_MODE", "success")
+unless %w[resistant short_hold].include?(mode)
+  receipt = ENV.fetch("FAKE_RECEIPT")
+  File.open(receipt, "a") do |file|
+    file.puts(JSON.generate(kind: "runner", argv: ARGV, cwd: Dir.pwd,
+      bundle_gemfile: ENV["BUNDLE_GEMFILE"], rubyopt_present: ENV.key?("RUBYOPT"),
+      token_present: ENV.key?("JIRA_TOKEN")))
+  end
+end
+
+STDOUT.sync = true
+STDERR.sync = true
+
+case mode
+when "success"
+  puts "deploying admin"
+  sleep 0.1
+  puts "admin deployed in 0.10 seconds"
+  puts "deploying billing-engine"
+  warn "billing worker stderr"
+  sleep 0.1
+  puts "billing-engine deployed in 0.10 seconds"
+  print "final output without newline"
+when "interleaved"
+  puts "deploying admin"
+  puts "admin deployed in 0.01 seconds"
+  puts "deploying billing-engine"
+  puts "deploying worker-x"
+  warn "worker-x stderr step"
+  puts "worker-x deployed in 0.02 seconds"
+  puts "billing-engine deployed in 0.03 seconds"
+when "admin_failure"
+  puts "deploying admin"
+  puts "admin FAILED: rejected"
+  exit 1
+when "nonzero_after_done"
+  puts "deploying admin"
+  puts "admin deployed in 0.01 seconds"
+  puts "deploying billing-engine"
+  puts "billing-engine deployed in 0.01 seconds"
+  exit 7
+when "missing_marker"
+  puts "deploying admin"
+  puts "admin deployed in 0.01 seconds"
+when "large"
+  puts "deploying admin"
+  2_000.times { |index| puts "output #{index}" }
+  puts "admin deployed in 0.01 seconds"
+  puts "deploying billing-engine"
+  puts "billing-engine deployed in 0.01 seconds"
+when "signal"
+  Process.kill("TERM", Process.pid)
+when "tree"
+  pid_path = ENV.fetch("FAKE_CHILD_PID")
+  ready_path = "#{pid_path}.ready"
+  grandchild = Process.spawn([RbConfig.ruby, RbConfig.ruby], __FILE__, "resistant", ready_path,
+    out: File::NULL, err: File::NULL)
+  sleep 0.005 until File.exist?(ready_path)
+  File.write(pid_path, grandchild.to_s)
+  puts "deploying admin"
+  puts "ready"
+  sleep 30
+when "resistant"
+  trap("TERM") {}
+  File.write(ARGV.fetch(1), "ready")
+  sleep 30
+when "held_pipe"
+  Process.spawn([RbConfig.ruby, RbConfig.ruby], __FILE__, "short_hold", out: STDOUT, err: STDERR)
+  puts "deploying admin"
+when "short_hold"
+  sleep 1.5
+end

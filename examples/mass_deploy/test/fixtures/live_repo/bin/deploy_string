@@ -1,0 +1,36 @@
+require "json"
+
+receipt = ENV.fetch("FAKE_RECEIPT")
+File.open(receipt, "a") do |file|
+  file.puts(JSON.generate(kind: "discovery", cwd: Dir.pwd,
+    token_present: ENV.key?("JIRA_TOKEN"), bundle_present: ENV.key?("BUNDLE_GEMFILE"),
+    rubyopt_present: ENV.key?("RUBYOPT")))
+end
+
+case ENV.fetch("FAKE_DISCOVERY_MODE", "normal")
+when "delayed"
+  sleep 0.6
+  puts "raw Jira debug"
+  puts "12/8/2026 billing engine, admin, labs, cms, mystery deploy"
+when "normal"
+  puts "raw Jira debug"
+  puts "12/8/2026 billing engine, admin, labs, cms, mystery deploy"
+when "multi"
+  puts "12/8/2026 billing engine, admin, worker x, labs, cms, mystery deploy"
+when "empty"
+  puts "12/8/2026  deploy"
+when "failed"
+  puts "12/8/2026 billing engine, admin deploy"
+  warn "raw Jira debug error"
+  exit 7
+when "stderr"
+  warn "raw Jira debug error"
+  exit 8
+when "malformed"
+  puts "raw Jira debug"
+  puts "not a deploy title"
+when "remove_runner"
+  File.delete(File.join(__dir__, "mass-deploy"))
+  puts "12/8/2026 billing engine, admin, labs, cms, mystery deploy"
+when "silent"
+end

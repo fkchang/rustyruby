@@ -75,6 +75,7 @@ module Ruby2Rust
     def loop_statement(node, env)
       reject(node, "post-test loops are unsupported") if node.begin_modifier?
       type, condition = expr(node.predicate, env)
+      type, condition = :bool, "*(#{condition})" if type == [:ref, :bool]
       reject(node.predicate, "expected boolean loop condition") unless type == :bool
       condition = "!(#{condition})" if node.is_a?(Prism::UntilNode)
       # Existing locals are mutable across iterations; declarations within a
@@ -112,6 +113,7 @@ module Ruby2Rust
         return [truthy, "let #{value} = #{value}.as_ref().unwrap();", nil]
       end
       predicate_type, predicate = expr(condition, env)
+      predicate_type, predicate = :bool, "*(#{predicate})" if predicate_type == [:ref, :bool]
       reject(condition, "expected boolean condition") unless predicate_type == :bool
       predicate = "!(#{predicate})" if node.is_a?(Prism::UnlessNode)
       [predicate, nil, nil]

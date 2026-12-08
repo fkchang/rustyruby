@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+bundle_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+binary="$bundle_dir/mass_deploy_tui"
+bridge="$bundle_dir/live_bridge.rb"
+
+if [ "${1-}" = "--live" ] && [ "$#" -eq 2 ]; then
+  exec "$binary" --live "$2" "$bridge"
+fi
+
+exec "$binary" "$@"

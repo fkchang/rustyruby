@@ -1,13 +1,17 @@
 require "ruby2rust/ratatui/widgets"
 require_relative "model"
 require_relative "replay"
+require_relative "live_tui"
 
 rust_import "ratatui::UI", as: :UI
 
 def run_mass_deploy
+  live_mode = ARGV.length == 3 && ARGV.fetch(0) == "--live"
   test_mode = ARGV.length == 1 && ARGV.fetch(0) == "--test"
   replay_mode = ARGV.length == 2 && ARGV.fetch(0) == "--replay"
-  abort "Usage: mass-deploy-tui --test | --replay FILE" unless test_mode || replay_mode
+  abort "Usage: mass-deploy-tui --test | --replay FILE | --live REPO BRIDGE" unless
+    test_mode || replay_mode || live_mode
+  return run_live(ARGV.fetch(1), ARGV.fetch(2)) if live_mode
   mode = test_mode ? "test" : "replay"
   replay = MassDeployReplay.new(["admin", "billing-engine"], [JSON.parse("{}")])
   replay = read_mass_deploy_replay(ARGV.fetch(1)) if replay_mode

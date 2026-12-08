@@ -109,7 +109,7 @@ class MassDeployModel
           status = "done"
           shown = format("%.2f", seconds.to_f)
         end
-      elsif line.start_with?("#{name} FAILED: ") && status != "done"
+      elsif line.start_with?("#{name} FAILED: ")
         status = "failed"
       end
       statuses << status
@@ -118,7 +118,11 @@ class MassDeployModel
       index = index + 1
     end
     lines = []
-    @log.each { |entry| lines << entry }
+    index = @mode == "live" && @log.length > 11 ? @log.length - 11 : 0
+    while index < @log.length
+      lines << @log.fetch(index)
+      index = index + 1
+    end
     lines << line
     MassDeployModel.new(@names, statuses, started, @durations, elapsed, lines,
       @phase, @exit_status, @mode)
@@ -134,6 +138,25 @@ class MassDeployModel
     end
     MassDeployModel.new(@names, statuses, @started, @durations, @elapsed, @log,
       success ? "done" : "failed", status, @mode)
+  end
+
+  def finish_live(status, interrupted, transport_failed)
+    complete = !@statuses.empty?
+    @statuses.each { |value| complete = false if value != "done" }
+    success = status == 0 && complete && !transport_failed && !interrupted
+    statuses = []
+    @statuses.each do |value|
+      if value == "pending"
+        statuses << "not started"
+      elsif value == "deploying"
+        statuses << "unknown"
+      else
+        statuses << value
+      end
+    end
+    phase = success ? "done" : (interrupted ? "interrupted" : "failed")
+    MassDeployModel.new(@names, statuses, @started, @durations, @elapsed, @log,
+      phase, status, @mode)
   end
 
   def tail(limit)

@@ -1,0 +1,11 @@
+#!/usr/bin/env ruby
+require "json"
+
+receipt = ENV.fetch("FAKE_RECEIPT")
+File.open(receipt, "a") do |file|
+  file.puts(JSON.generate(kind: "bundle", argv: ARGV, cwd: Dir.pwd,
+    bundle_gemfile: ENV["BUNDLE_GEMFILE"], rubyopt_present: ENV.key?("RUBYOPT"),
+    token_present: ENV.key?("JIRA_TOKEN")))
+end
+abort "fake bundle expects exec ruby" unless ARGV.fetch(0) == "exec" && ARGV.fetch(1) == "ruby"
+exec("ruby", *ARGV.drop(2))
