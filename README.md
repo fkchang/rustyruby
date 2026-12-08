@@ -161,6 +161,8 @@ The [recorder handoff](examples/mass_deploy/recorder-prompt.md) defines the JSON
 
 Build Hello Ratatui, a counter, and a modal JSON editor in two Ruby styles. Each lesson pairs explicit Ratatui calls with a StreamWeaver-style view and key handlers. Start with the [tutorial index](docs/tutorials/README.md).
 
+The tutorials use the installable [ruby2rust-ratatui package](packages/ruby2rust-ratatui/README.md) through ordinary Bundler `require` entries. Its guide includes a small independent app, the native API, and clean install/build commands. The tutorial sources build without `--plugin`.
+
 ## Compose ratcn components
 
 The [review panel](docs/ratcn-components.md) mounts a Ruby-defined checkbox/button pair twice. The direct and StreamWeaver-style applications use real ratcn widgets, keyboard focus, and action routing. The [one-button example](docs/ratcn-components.md#swap-the-component-set) builds the same Ruby-defined component with either ratcn or plain Ratatui.

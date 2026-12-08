@@ -1,3 +1,4 @@
+require "ruby2rust/ratatui"
 # Synthetic failure from the error-handling chapter: three Right presses fail.
 # UI.run reports the error only after attempting to restore the terminal.
 rust_import 'ratatui::UI', as: :UI

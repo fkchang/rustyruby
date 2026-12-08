@@ -7,11 +7,11 @@ This is a runnable adaptation of Ratatui's [JSON Editor tutorial](https://ratatu
 Run either program with Ruby 3.4 or newer from the repository root:
 
 ```sh
-bin/ruby2rust run --plugin ./examples/bindings/tutorial_editor.rb examples/tutorials/json_editor/direct.rb
-bin/ruby2rust run --plugin ./examples/bindings/tutorial_editor.rb --plugin ./examples/bindings/tutorial_stream_weaver.rb examples/tutorials/json_editor/stream_weaver.rb
+bin/ruby2rust run examples/tutorials/json_editor/direct.rb
+bin/ruby2rust run examples/tutorials/json_editor/stream_weaver.rb
 ```
 
-Use `> saved.json` after either command to write the confirmed JSON. `bin/ruby2rust build` with the same plugin and source arguments builds a standalone native executable.
+Use `> saved.json` after either command to write the confirmed JSON. `bin/ruby2rust build` with the same source argument builds a standalone native executable.
 
 Try the direct command with `> saved.json`, then press `e`, type `name`, press Enter, type `Forrest`, press Enter, then press `q` and `y`. After the terminal is restored, `saved.json` contains:
 
@@ -39,10 +39,16 @@ The [direct program](../../examples/tutorials/json_editor/direct.rb) draws the l
 
 ```ruby
 area = frame.area
-frame.render(UI.paragraph('Create New Json').green.block(UI.bordered), area.top)
-frame.render_list(UI.rows(pairs), area.body)
+frame.render(UI.paragraph('Create New Json').green.block(UI.bordered), area.top(3))
+rows = UI.list
+index = 0
+while index < pairs.length
+  rows = rows.add("#{pairs.key_at(index)} : #{pairs.value_at(index)}")
+  index = index + 1
+end
+frame.render_list(rows.yellow, area.body(3, 3))
 if screen == 'editing'
-  popup = area.popup
+  popup = area.popup(60, 25, 12, 4)
   frame.clear(popup)
   frame.render(UI.paragraph(' ').dark.block(UI.bordered.title('Enter a new key-value pair')), popup)
   key_block = UI.bordered.title('Key')
@@ -52,8 +58,8 @@ if screen == 'editing'
   else
     value_block = value_block.active
   end
-  frame.render(UI.paragraph(key_input).block(key_block), popup.inset.left)
-  frame.render(UI.paragraph(value_input).block(value_block), popup.inset.right)
+  frame.render(UI.paragraph(key_input).block(key_block), popup.inset(1, 1).left(50))
+  frame.render(UI.paragraph(value_input).block(value_block), popup.inset(1, 1).right(50))
 end
 ```
 
@@ -62,13 +68,19 @@ The [StreamWeaver program](../../examples/tutorials/json_editor/stream_weaver.rb
 ```ruby
 view do |frame|
   area = frame.area
-  text_at 'Create New Json', at: area.top, border: true, style: :green
-  list pairs, at: area.body
+  text_at 'Create New Json', at: area.top(3), border: true, style: :green
+  rows = UI.list
+  index = 0
+  while index < pairs.length
+    rows = rows.add("#{pairs.key_at(index)} : #{pairs.value_at(index)}")
+    index = index + 1
+  end
+  list rows.yellow, at: area.body(3, 3)
   if screen == 'editing'
-    popup = area.popup
+    popup = area.popup(60, 25, 12, 4)
     panel 'Enter a new key-value pair', at: popup, shade: :dark
-    field 'Key', key_input, at: popup.inset.left, active: editing == 'key'
-    field 'Value', value_input, at: popup.inset.right, active: editing == 'value'
+    field 'Key', key_input, at: popup.inset(1, 1).left(50), active: editing == 'key'
+    field 'Value', value_input, at: popup.inset(1, 1).right(50), active: editing == 'value'
   end
 end
 ```
@@ -110,7 +122,7 @@ end
 
 To reuse this in another form, initialize one string local per field and a focus local containing the first field's name (here, `editing = 'key'`). Each keyword maps a field name to its buffer. The declaration order determines Tab and Enter order. Tab cycles back to the first field. Enter advances and submits on the last field. Backspace removes one Unicode code point. Printable characters append to the focused buffer. Named key handlers take precedence, so a global Ctrl-C can still quit.
 
-The callbacks own the draft's lifetime. Submit clears the two strings after saving. Escape calls cancel, which returns to the main screen and preserves both strings. Resize redraws the current view. The form input behavior is available through the StreamWeaver plugin independently of the editor's JSON binding.
+The callbacks own the draft's lifetime. Submit clears the two strings after saving. Escape calls cancel, which returns to the main screen and preserves both strings. Resize redraws the current view. The form input behavior is available through the StreamWeaver feature independently of the JSON data binding.
 
 ## 5. Output after cleanup
 
@@ -141,6 +153,6 @@ end
 
 Resize events redraw using the current frame's rectangles. The adapter uses an ordered map for reproducible list and JSON order. Empty keys and values are allowed, as in the upstream tutorial.
 
-The direct Ruby program owns the draw loop and key dispatch. The StreamWeaver version declares its fields and key bindings inside `tui`. Its Ruby callbacks decide when to save, clear the draft, or leave the current screen. [The editor binding](../../examples/bindings/tutorial_editor.rb) supplies typed map, rectangle, and widget operations. Both forms render real Ratatui paragraphs, list items, blocks, clearing regions, and rectangles.
+The direct Ruby program owns the draw loop and key dispatch. The StreamWeaver version declares its fields and key bindings inside `tui`. Its Ruby callbacks decide when to save, clear the draft, or leave the current screen. [The package](../../packages/ruby2rust-ratatui/README.md) supplies separate list and rectangle operations and JSON data operations. Ruby formats the rows and chooses their color. Both forms render real Ratatui paragraphs, list items, blocks, clearing regions, and rectangles.
 
 The upstream tutorial explains the [state](https://ratatui.rs/tutorials/json-editor/app/), [event loop and terminal cleanup](https://ratatui.rs/tutorials/json-editor/main/), [main view](https://ratatui.rs/tutorials/json-editor/ui-main/), [editing popup](https://ratatui.rs/tutorials/json-editor/ui-editing/), and [exit popup](https://ratatui.rs/tutorials/json-editor/ui-exit/). This version keeps its controls and draft behavior. The stderr backend also follows its stdout piping design. The compact footer and ordered map are presentation choices in this adaptation.

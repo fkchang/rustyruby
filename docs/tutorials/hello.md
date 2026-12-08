@@ -47,12 +47,12 @@ end.run!
 From the repository root, in an interactive terminal:
 
 ```sh
-bin/ruby2rust run --plugin ./examples/bindings/tutorial_ui.rb examples/tutorials/hello/direct.rb
-bin/ruby2rust run --plugin ./examples/bindings/tutorial_stream_weaver.rb examples/tutorials/hello/stream_weaver.rb
+bin/ruby2rust run examples/tutorials/hello/direct.rb
+bin/ruby2rust run examples/tutorials/hello/stream_weaver.rb
 ```
 
 Both draw `hello world` without a surrounding border. Press any key to exit. In the direct version, `UI.run` owns terminal initialization and restoration; `terminal.draw` receives one frame, and the subsequent read waits for input. In the declarative version, the runtime invokes the view and key handler. The binding filters non-press terminal events and reports resize events for a redraw, so a resize or key release does not close the app.
 
-The upstream template currently targets Ratatui 0.30.2 and uses its `ratatui::run` convenience function. These bindings pin the locally cached Ratatui 0.29.0, which has `ratatui::init()` and `try_restore()`; `UI.run` arranges restoration after normal completion or an ordinary I/O error. Ratatui's `init()` also installs its terminal restoration panic hook. The Ruby source compiles to a native Rust application and is run through `ruby2rust`, rather than requiring a separate hand-written Rust `main.rs`. The template's `color-eyre` diagnostics and Cargo Generate setup are outside this small example.
+The upstream template currently targets Ratatui 0.30.2 and uses its `ratatui::run` convenience function. The package pins Ratatui 0.29.0, which has `ratatui::init()` and `try_restore()`; `UI.run` arranges restoration after normal completion or an ordinary I/O error. Ratatui's `init()` also installs its terminal restoration panic hook. The Ruby source compiles to a native Rust application and is run through `ruby2rust`, rather than requiring a separate hand-written Rust `main.rs`. The template's `color-eyre` diagnostics and Cargo Generate setup are outside this small example.
 
 Next: [Counter App](counter.md) adds state, redraws, specific key handlers, and a failure path.

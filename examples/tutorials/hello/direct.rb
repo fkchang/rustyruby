@@ -1,3 +1,4 @@
+require "ruby2rust/ratatui"
 # Hello Ratatui: draw at the top-left, then wait for one key press.
 rust_import 'ratatui::UI', as: :UI
 

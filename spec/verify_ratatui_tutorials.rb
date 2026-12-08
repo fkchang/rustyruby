@@ -7,17 +7,9 @@ require "tmpdir"
 require "timeout"
 
 module RatatuiTutorialChecks
-  ROOT = File.expand_path("..", __dir__)
-  CLI = [RbConfig.ruby, File.join(ROOT, "bin/ruby2rust")].freeze
-  PLUGINS = {
-    hello: {direct: %w[tutorial_ui], stream_weaver: %w[tutorial_stream_weaver]},
-    counter: {direct: %w[tutorial_ui], stream_weaver: %w[tutorial_stream_weaver],
-              error_handling: %w[tutorial_ui],
-              error_handling_stream_weaver: %w[tutorial_stream_weaver]},
-    multiple_files: {direct: %w[tutorial_ui], stream_weaver: %w[tutorial_stream_weaver]},
-    json_editor: {direct: %w[ratatui tutorial_ui tutorial_editor],
-                  stream_weaver: %w[tutorial_stream_weaver tutorial_editor]}
-  }.freeze
+  ROOT = ENV.fetch("R2R_TUTORIAL_ROOT", File.expand_path("..", __dir__))
+  CLI = ENV["R2R_TUTORIAL_CLI"] ? [ENV.fetch("R2R_TUTORIAL_CLI")] :
+    [RbConfig.ruby, File.join(ROOT, "bin/ruby2rust")].freeze
 
   # A small terminal model lets assertions inspect the current frame. Ratatui
   # redraws only changed cells, so searching the latest PTY chunk is unsound.
@@ -92,6 +84,7 @@ module RatatuiTutorialChecks
     attr_reader :output, :status
 
     def initialize(binary, *args, rows: 24, columns: 80, separate_stdout: false, env: {})
+      @binary_name = File.basename(binary)
       @rows, @columns = rows, columns
       env = {"TERM" => "xterm-256color", "NO_COLOR" => nil}.merge(env)
       if separate_stdout
@@ -120,7 +113,13 @@ module RatatuiTutorialChecks
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
       loop do
         current = screen
-        return current if predicate.call(current, @output) && @output.end_with?("\e[?25l")
+        if predicate.call(current, @output) && @output.end_with?("\e[?25l")
+          if (frames = ENV["R2R_TUTORIAL_FRAMES_DIR"]) &&
+              ["hello greeting", "complete 50x4 counter frame", "editor modal"].include?(label)
+            File.write(File.join(frames, "#{@binary_name}-#{label.tr(' ', '_')}.txt"), current)
+          end
+          return current
+        end
         remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
         raise "timeout waiting for #{label}; first width=#{current.lines.first&.length}, " \
               "last=#{current.lines.last.inspect}; screen:\n#{current}\n" \
@@ -197,11 +196,11 @@ module RatatuiTutorialChecks
                        "#{style}.rb")
     binary = File.join(dir, "#{lesson}-#{style}")
     return binary if File.executable?(binary)
-    flags = PLUGINS.fetch(lesson).fetch(style).flat_map do |plugin|
-      ["--plugin", File.join(ROOT, "examples/bindings", "#{plugin}.rb")]
+    command = [*CLI, "build", source, "--out", binary]
+    gemfile = File.join(ROOT, "examples/tutorials/Gemfile")
+    out, err, status = Timeout.timeout(240) do
+      Open3.capture3({"BUNDLE_GEMFILE" => gemfile}, *command)
     end
-    command = [*CLI, "build", *flags, source, "--out", binary]
-    out, err, status = Timeout.timeout(240) { Open3.capture3(*command) }
     check(status.success?, "build #{lesson}/#{style} failed: #{out}\n#{err}")
     binary
   end
@@ -395,6 +394,8 @@ module RatatuiTutorialChecks
     source = File.join(dir, 'three_fields.rb')
     binary = File.join(dir, 'three_fields')
     File.write(source, <<~'RUBY')
+      require "ruby2rust/stream_weaver"
+
       first = ''
       second = ''
       third = ''
@@ -410,8 +411,8 @@ module RatatuiTutorialChecks
         end
       end.run!
     RUBY
-    plugin = File.join(ROOT, 'examples/bindings/stream_weaver.rb')
-    out, err, status = Open3.capture3(*CLI, 'build', '--plugin', plugin, source, '--out', binary)
+    gemfile = File.join(ROOT, "examples/tutorials/Gemfile")
+    out, err, status = Open3.capture3({"BUNDLE_GEMFILE" => gemfile}, *CLI, 'build', source, '--out', binary)
     check(status.success?, "three-field form failed to build: #{out}#{err}")
     with_session(binary) do |app|
       app.await("initial field") { |screen, _| screen.include?("first [||]") }

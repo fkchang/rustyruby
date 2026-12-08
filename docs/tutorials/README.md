@@ -10,14 +10,14 @@ Start with the **direct Ruby** version of each lesson to see the order of operat
 
 ## Run your first pair
 
-From this repository with Ruby 3.4, Prism, Cargo and rustc available, run the following two commands in turn. Cargo needs the required crates cached locally or access to crates.io for the first build.
+From this repository with Ruby 3.4, Prism, Cargo and rustc available, run the following two commands in turn. The tutorial sources use ordinary `require` statements, resolved through [their Gemfile](../../examples/tutorials/Gemfile) and the local [ruby2rust-ratatui gem](../../packages/ruby2rust-ratatui/README.md). Cargo needs the required crates cached locally or access to crates.io for the first build.
 
 ```sh
-bin/ruby2rust run --plugin ./examples/bindings/tutorial_ui.rb examples/tutorials/hello/direct.rb
-bin/ruby2rust run --plugin ./examples/bindings/tutorial_stream_weaver.rb examples/tutorials/hello/stream_weaver.rb
+bin/ruby2rust run examples/tutorials/hello/direct.rb
+bin/ruby2rust run examples/tutorials/hello/stream_weaver.rb
 ```
 
-Each lesson links to the complete sources and gives the command for its adapters. Use `build --release` in place of `run` and specify `--out PATH` to keep the executable. Use `explain` with the same plugins and `FILE.rb:LINE` to inspect the Rust emitted for a particular declaration.
+Each lesson links to complete sources. Use `build --release` in place of `run` and specify `--out PATH` to keep the executable. Use `explain` with `FILE.rb:LINE` to inspect the Rust emitted for a particular declaration. The [package guide](../../packages/ruby2rust-ratatui/README.md) includes an installed-gem build outside this checkout and a small independent app.
 
 ## Who owns the next frame?
 
@@ -29,13 +29,7 @@ StreamWeaverCharm provided the Ruby vocabulary and the idea of rendering a view 
 
 ## What does the wrapper save?
 
-| Application source | Direct Ruby tokens | StreamWeaver tokens |
-| --- | ---: | ---: |
-| Hello | 73 | 41 |
-| Counter | 256 | 238 |
-| JSON Editor | 729 | 562 |
-
-These counts use the `o200k_base` tokenizer on the two entry points for each lesson, dropping comment-only and blank lines and keeping one trailing newline. They exclude shared bindings and generated Rust. Hello saves the draw/read loop. Counter still spells out its styled spans. The editor groups keys by mode and delegates text editing to `edit_fields`. Input handling alone uses 186 tokens, compared with 297 in direct Ruby and 391 in the original individually guarded DSL.
+Hello delegates the draw/read loop to `tui`. Counter still spells out its styled spans, but groups state changes in key handlers. The editor groups keys by mode and delegates field input to `edit_fields`. Both styles now format list rows in Ruby and use the same reusable widget and JSON data bindings.
 
 ## Reference and verification
 

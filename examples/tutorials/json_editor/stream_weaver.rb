@@ -1,6 +1,8 @@
+require "ruby2rust/ratatui/widgets"
+require "ruby2rust/ratatui/json_data"
+require "ruby2rust/stream_weaver"
 # The same editor expressed with StreamWeaver declarations. The native widgets
 # and rects are still ordinary typed calls inside `view`.
-# Run: bin/ruby2rust run --plugin examples/bindings/tutorial_editor.rb --plugin examples/bindings/tutorial_stream_weaver.rb examples/tutorials/json_editor/stream_weaver.rb
 rust_import 'ratatui::UI', as: :UI
 
 pairs = UI.pairs
@@ -13,8 +15,14 @@ print_json = false
 tui 'JSON Editor' do
   view do |frame|
     area = frame.area
-    text_at 'Create New Json', at: area.top, border: true, style: :green
-    list pairs, at: area.body
+    text_at 'Create New Json', at: area.top(3), border: true, style: :green
+    rows = UI.list
+    index = 0
+    while index < pairs.length
+      rows = rows.add("#{pairs.key_at(index)} : #{pairs.value_at(index)}")
+      index = index + 1
+    end
+    list rows.yellow, at: area.body(3, 3)
 
     mode = 'Normal Mode | Not Editing Anything'
     keys = '(q) quit / (e) new pair'
@@ -25,17 +33,17 @@ tui 'JSON Editor' do
       mode = 'Exiting'
       keys = '(y) output JSON / (n) discard'
     end
-    text_at mode, at: area.footer.left, border: true
-    text_at keys, at: area.footer.right, border: true, style: :red
+    text_at mode, at: area.bottom(3).left(50), border: true
+    text_at keys, at: area.bottom(3).right(50), border: true, style: :red
 
     if screen == 'editing'
-      popup = area.popup
+      popup = area.popup(60, 25, 12, 4)
       panel 'Enter a new key-value pair', at: popup, shade: :dark
-      field 'Key', key_input, at: popup.inset.left, active: editing == 'key'
-      field 'Value', value_input, at: popup.inset.right, active: editing == 'value'
+      field 'Key', key_input, at: popup.inset(1, 1).left(50), active: editing == 'key'
+      field 'Value', value_input, at: popup.inset(1, 1).right(50), active: editing == 'value'
     elsif screen == 'exiting'
       clear at: area
-      panel 'Y/N', at: area.popup, content: 'Would you like to output the buffer as json? (y/n)', shade: :dark, style: :red, wrap: true
+      panel 'Y/N', at: area.popup(60, 25, 12, 4), content: 'Would you like to output the buffer as json? (y/n)', shade: :dark, style: :red, wrap: true
     end
   end
 

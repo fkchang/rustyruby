@@ -1,0 +1,66 @@
+require "fileutils"
+require "open3"
+require "rbconfig"
+require "tmpdir"
+
+source = File.expand_path("..", __dir__)
+root = ENV["R2R_PACKAGE_WORK"] || Dir.mktmpdir("ruby2rust-ratatui-package-")
+compiler = File.join(root, "compiler")
+wrapper = File.join(root, "wrapper")
+app = File.join(root, "app")
+gems = File.join(root, "gems")
+artifacts = File.join(root, "artifacts")
+frames = File.join(root, "frames")
+[compiler, wrapper, app, gems, artifacts, frames].each { |path| FileUtils.mkdir_p(path) }
+
+%w[lib bin README.md ruby2rust.gemspec].each do |path|
+  FileUtils.cp_r(File.join(source, path), compiler)
+end
+FileUtils.mkdir_p(File.join(compiler, "docs"))
+FileUtils.cp(File.join(source, "docs/for_llms.md"), File.join(compiler, "docs"))
+FileUtils.cp_r(File.join(source, "packages/ruby2rust-ratatui/."), wrapper)
+
+ruby = RbConfig.ruby
+gem_command = File.join(File.dirname(ruby), "gem")
+run = lambda do |directory, environment, *command|
+  output, error, status = Open3.capture3(environment, *command, chdir: directory)
+  raise "#{command.join(' ')} failed (#{status.exitstatus}):\n#{output}#{error}" unless status.success?
+  puts "#{command.join(' ')} => #{status.exitstatus}"
+end
+compiler_gem = File.join(artifacts, "ruby2rust-0.0.1.gem")
+wrapper_gem = File.join(artifacts, "ruby2rust-ratatui-0.1.0.gem")
+run.call(compiler, {}, ruby, gem_command, "build", "ruby2rust.gemspec", "--output", compiler_gem)
+run.call(wrapper, {}, ruby, gem_command, "build", "ruby2rust-ratatui.gemspec", "--output", wrapper_gem)
+
+environment = {"GEM_HOME" => gems, "GEM_PATH" => gems, "RUBYLIB" => nil,
+               "RUBYOPT" => nil, "BUNDLE_GEMFILE" => nil}
+installer = <<~'CODE'
+  require "rubygems/installer"
+  ARGV.each do |path|
+    Gem::Installer.at(path, install_dir: ENV.fetch("GEM_HOME"),
+      bin_dir: File.join(ENV.fetch("GEM_HOME"), "bin"),
+      wrappers: true, ignore_dependencies: true).install
+  end
+CODE
+run.call(root, environment, ruby, "-e", installer, compiler_gem, wrapper_gem)
+
+Dir.glob(File.join(source, "examples/tutorials/**/*.rb")).each do |path|
+  relative = path.delete_prefix(File.join(source, "examples/tutorials/"))
+  target = File.join(app, "examples/tutorials", relative)
+  FileUtils.mkdir_p(File.dirname(target))
+  FileUtils.cp(path, target)
+end
+File.write(File.join(app, "examples/tutorials/Gemfile"), <<~GEMS)
+  source "https://rubygems.org"
+  gem "ruby2rust-ratatui", "0.1.0"
+GEMS
+
+cli = File.join(gems, "bin/ruby2rust")
+test_env = environment.merge("R2R_TUTORIAL_ROOT" => app,
+  "R2R_TUTORIAL_CLI" => cli, "R2R_TUTORIAL_FRAMES_DIR" => frames)
+test_env["CARGO_NET_OFFLINE"] = ENV["CARGO_NET_OFFLINE"] if ENV.key?("CARGO_NET_OFFLINE")
+output, error, status = Open3.capture3(test_env, ruby, "spec/verify_ratatui_tutorials.rb", chdir: source)
+File.write(File.join(root, "verification.log"), output + error)
+puts output
+raise "installed tutorial PTY verification failed (#{status.exitstatus}): #{error}" unless status.success?
+puts "Clean install, PTY app, and rendered frames: #{root}"

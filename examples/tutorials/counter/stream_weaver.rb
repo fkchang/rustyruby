@@ -1,3 +1,4 @@
+require "ruby2rust/stream_weaver"
 # The counter's state transitions are visible as small key declarations.
 rust_import 'ratatui::UI', as: :UI
 

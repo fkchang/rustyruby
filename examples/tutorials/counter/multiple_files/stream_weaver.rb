@@ -1,3 +1,4 @@
+require "ruby2rust/stream_weaver"
 require_relative "update"
 require_relative "view"
 

@@ -1,5 +1,6 @@
+require "ruby2rust/ratatui/widgets"
+require "ruby2rust/ratatui/json_data"
 # Ratatui's JSON editor in ordinary Ruby calls to a typed native surface.
-# Run: bin/ruby2rust run --plugin examples/bindings/tutorial_editor.rb examples/tutorials/json_editor/direct.rb
 rust_import 'ratatui::UI', as: :UI
 
 pairs = UI.pairs
@@ -14,8 +15,14 @@ UI.run_stderr do |terminal|
   until finished
     terminal.draw do |frame|
       area = frame.area
-      frame.render(UI.paragraph('Create New Json').green.block(UI.bordered), area.top)
-      frame.render_list(UI.rows(pairs), area.body)
+      frame.render(UI.paragraph('Create New Json').green.block(UI.bordered), area.top(3))
+      rows = UI.list
+      index = 0
+      while index < pairs.length
+        rows = rows.add("#{pairs.key_at(index)} : #{pairs.value_at(index)}")
+        index = index + 1
+      end
+      frame.render_list(rows.yellow, area.body(3, 3))
 
       mode = 'Normal Mode | Not Editing Anything'
       keys = '(q) quit / (e) new pair'
@@ -26,11 +33,11 @@ UI.run_stderr do |terminal|
         mode = 'Exiting'
         keys = '(y) output JSON / (n) discard'
       end
-      frame.render(UI.paragraph(mode).block(UI.bordered), area.footer.left)
-      frame.render(UI.paragraph(keys).red.block(UI.bordered), area.footer.right)
+      frame.render(UI.paragraph(mode).block(UI.bordered), area.bottom(3).left(50))
+      frame.render(UI.paragraph(keys).red.block(UI.bordered), area.bottom(3).right(50))
 
       if screen == 'editing'
-        popup = area.popup
+        popup = area.popup(60, 25, 12, 4)
         frame.clear(popup)
         frame.render(UI.paragraph(' ').dark.block(UI.bordered.title('Enter a new key-value pair')), popup)
         key_block = UI.bordered.title('Key')
@@ -40,11 +47,11 @@ UI.run_stderr do |terminal|
         else
           value_block = value_block.active
         end
-        frame.render(UI.paragraph(key_input).block(key_block), popup.inset.left)
-        frame.render(UI.paragraph(value_input).block(value_block), popup.inset.right)
+        frame.render(UI.paragraph(key_input).block(key_block), popup.inset(1, 1).left(50))
+        frame.render(UI.paragraph(value_input).block(value_block), popup.inset(1, 1).right(50))
       elsif screen == 'exiting'
         frame.clear(area)
-        frame.render(UI.paragraph('Would you like to output the buffer as json? (y/n)').red.dark.wrapped.block(UI.bordered.title('Y/N')), area.popup)
+        frame.render(UI.paragraph('Would you like to output the buffer as json? (y/n)').red.dark.wrapped.block(UI.bordered.title('Y/N')), area.popup(60, 25, 12, 4))
       end
     end
 
