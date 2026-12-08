@@ -57,7 +57,8 @@ GEMS
 
 cli = File.join(gems, "bin/ruby2rust")
 test_env = environment.merge("R2R_TUTORIAL_ROOT" => app,
-  "R2R_TUTORIAL_CLI" => cli, "R2R_TUTORIAL_FRAMES_DIR" => frames)
+  "R2R_TUTORIAL_CLI" => cli, "R2R_TUTORIAL_FRAMES_DIR" => frames,
+  "R2R_TUTORIAL_ONLY" => nil)
 test_env["CARGO_NET_OFFLINE"] = ENV["CARGO_NET_OFFLINE"] if ENV.key?("CARGO_NET_OFFLINE")
 output, error, status = Open3.capture3(test_env, ruby, "spec/verify_ratatui_tutorials.rb", chdir: source)
 File.write(File.join(root, "verification.log"), output + error)
