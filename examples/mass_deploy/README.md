@@ -10,7 +10,7 @@ There is no default live fallback. The offline modes do not contact Jira, deploy
 
 ## Build from installed gems
 
-Copy `Gemfile`, `Gemfile.lock`, `tui.rb`, `model.rb`, `replay.rb`, `live_tui.rb`, `live_discovery.rb`, `live_bridge.rb`, and `launch` into a disposable directory. Install the `ruby2rust`, `ruby2rust-ratatui`, and `ruby2rust-process-stream` gems there. From that directory:
+Copy `Gemfile`, `Gemfile.lock`, `tui.rb`, `model.rb`, `replay.rb`, `live_tui.rb`, `live_discovery.rb`, `live_bridge.rb`, and `launch` into a disposable directory. Copy `admin-v4512.jsonl` too if you want to run the replay command below. Install the `ruby2rust`, `ruby2rust-ratatui`, and `ruby2rust-process-stream` gems there. From that directory:
 
 ```sh
 bundle lock --local
@@ -22,7 +22,7 @@ CARGO_NET_OFFLINE=true ruby2rust build tui.rb --out mass_deploy_tui
 
 The launcher resolves its sibling `mass_deploy_tui` binary and `live_bridge.rb` so the three files can be moved together. The internal binary CLI is `--live ORIGINAL_REPO BRIDGE_PATH`; the launcher supplies that path for normal use. `target/mass-deploy` is the launcher in this checkout, with `target/mass_deploy_tui` and `target/live_bridge.rb` beside it. The compiled UI itself runs without Ruby, but live discovery and the original runner require Ruby, Bundler, the original repository, and its runtime credentials. `ruby` and `bundle` must resolve in `PATH` to the intended original runtime. The bridge removes inherited consumer `BUNDLE_GEMFILE` and `RUBYOPT` before discovery, then sets the original Gemfile for the one runner. It captures discovery debug output without showing raw Jira responses. The app has no `--plugin`, inline Rust, checkout binding path, or special compiler entry point. Cargo may need online access on the first build if pinned dependencies are not cached.
 
-Run the pure policy and validation tests under CRuby:
+From `examples/mass_deploy` in the source checkout, run the pure policy and validation tests under CRuby. The disposable production bundle does not include `test/`:
 
 ```sh
 ruby test/model_test.rb
