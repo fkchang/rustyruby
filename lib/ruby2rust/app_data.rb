@@ -11,6 +11,12 @@ module Ruby2Rust
       receiver = node.receiver
       values = args(node)
       case node.name
+      when :format
+        return unless receiver.nil? && values.length == 2 && !node.block &&
+          values.first.is_a?(Prism::StringNode) && values.first.unescaped == '%.2f'
+        type, number = owned(values.last, env)
+        reject(node, 'format("%.2f", value) requires a Float') unless type == :float
+        [:string, %Q{format!("{:.2}", #{number})}]
       when :to_f
         return unless receiver && values.empty? && !node.block
         type, code = owned(receiver, env)
@@ -73,6 +79,17 @@ module Ruby2Rust
         wt, width = owned(values.first, env)
         reject(node, "expected String#rjust(Integer)") unless type == :string && wt == :int
         [:string, %Q{format!("{:>width$}", #{code}, width = (#{width}).max(0) as usize)}]
+      when :start_with?, :end_with?, :delete_prefix, :delete_suffix
+        return unless receiver && values.one? && !node.block
+        type, code = borrowing(receiver, env)
+        fragment = string_value(values.first, env)
+        reject(node, "#{node.name} requires a String") unless type == :string
+        case node.name
+        when :start_with? then [:bool, "(#{code}).starts_with(&#{fragment})"]
+        when :end_with? then [:bool, "(#{code}).ends_with(&#{fragment})"]
+        when :delete_prefix then [:string, "{ let text = #{code}; let part = #{fragment}; text.strip_prefix(part.as_str()).unwrap_or(text).to_owned() }"]
+        when :delete_suffix then [:string, "{ let text = #{code}; let part = #{fragment}; text.strip_suffix(part.as_str()).unwrap_or(text).to_owned() }"]
+        end
       when :success?
         return unless receiver && values.empty? && !node.block && receiver.is_a?(Prism::LocalVariableReadNode) && env[receiver.name] == :process_status
         [:bool, "#{var(receiver.name)}.success()"]
@@ -92,6 +109,11 @@ module Ruby2Rust
         type, text = borrowing(receiver, env)
         reject(node, "lines expects a String") unless type == :string
         [[:vec, :string], "(#{text}).split_inclusive('\\n').map(str::to_owned).collect::<Vec<_>>()"]
+      when :chars
+        return unless receiver && values.empty? && !node.block
+        type, text = borrowing(receiver, env)
+        reject(node, "chars expects a String") unless type == :string
+        [[:vec, :string], "(#{text}).chars().map(|character| character.to_string()).collect::<Vec<_>>()"]
       when :to_s
         return unless receiver && values.empty? && !node.block
         type, text = borrowing(receiver, env)
@@ -115,9 +137,10 @@ module Ruby2Rust
         [:string, "{ let r2r_s = #{code}; r2r_s.strip_suffix(\"\\r\\n\").or_else(|| r2r_s.strip_suffix('\\n')).or_else(|| r2r_s.strip_suffix('\\r')).unwrap_or(r2r_s).to_owned() }"]
       when :split
         return nil unless receiver && !node.block
-        reject(node, 'split requires "," and limit -1') unless
+        reject(node, 'split requires a nonempty literal separator and limit -1') unless
           values.length == 2 && values[0].is_a?(Prism::StringNode) &&
-          values[0].unescaped == ',' && values[1].is_a?(Prism::IntegerNode) && values[1].value == -1
+          !values[0].unescaped.empty? && values[0].unescaped != ' ' &&
+          values[1].is_a?(Prism::IntegerNode) && values[1].value == -1
         type, code = borrowing(receiver, env)
         reject(node, 'split requires a String') unless type == :string
         separator = rust_string(values[0].unescaped)
@@ -132,14 +155,15 @@ module Ruby2Rust
           reject(node, 'fetch default must match array element type') unless type == [:vec, other_type]
           return [other_type, "(#{code}).get(#{index.value}).cloned().unwrap_or(#{other})"]
         end
-        reject(node, 'array index must be a nonnegative integer literal') unless
-          values.length == 1 && values[0].is_a?(Prism::IntegerNode) && values[0].value >= 0
+        reject(node, 'array index requires one Integer') unless values.length == 1
         type, code = borrowing(receiver, env)
         reject(node, 'indexing requires an Array') unless type.is_a?(Array) && type[0] == :vec
         if node.name == :[]
           reject(node, 'array [] may return nil; use fetch after a length guard')
         end
-        [[:ref, type[1]], "(#{code}).get(#{values[0].value}).expect(\"array index outside checked bounds\")"]
+        index_type, index = owned(values.first, env)
+        reject(node, 'array index requires an Integer') unless index_type == :int
+        [[:ref, type[1]], "(#{code}).get(usize::try_from(#{index}).expect(\"negative array index\")).expect(\"array index outside checked bounds\")"]
       when :length
         return nil unless receiver && values.empty? && !node.block
         type, code = borrowing(receiver, env)

@@ -2,6 +2,47 @@
 use_plugin './interactive.rb'
 
 extend_surface 'ratatui::UI' do
+  operation :height, on: :area, args: [], returns: :int do |area, _args|
+    "i64::from((#{area}).height)"
+  end
+
+  operation :row, on: :class, args: [], returns: :row do |_receiver, _args|
+    'Vec::<String>::new()'
+  end
+
+  operation :cell, on: :row, args: [:string], returns: :row do |row, args|
+    "{ let mut cells = #{row}; cells.push(#{args[0]}); cells }"
+  end
+
+  operation :table, on: :class, args: [], returns: :table do |_receiver, _args|
+    '(Vec::<Vec<String>>::new(), Vec::<ratatui::layout::Constraint>::new())'
+  end
+
+  operation :column, on: :table, args: [:int], returns: :table do |table, args|
+    "{ let mut data = #{table}; data.1.push(ratatui::layout::Constraint::Length(u16::try_from(#{args[0]}).expect(\"column width must fit u16\"))); data }"
+  end
+
+  operation :add_row, on: :table, args: [:row], returns: :table do |table, args|
+    "{ let mut data = #{table}; data.0.push(#{args[0]}); data }"
+  end
+
+  operation :render_table, on: :frame, args: [:table, :area], returns: :unit do |frame, args|
+    <<~RUST.strip
+      {
+        let data = #{args[0]};
+        let columns = data.0.iter().map(Vec::len).max().unwrap_or(0);
+        let widths = if data.1.is_empty() {
+          vec![ratatui::layout::Constraint::Fill(1); columns]
+        } else { data.1 };
+        let rows = data.0.into_iter().enumerate().map(|(index, cells)| {
+          let row = ratatui::widgets::Row::new(cells);
+          if index == 0 { row.style(ratatui::style::Color::Yellow) } else { row }
+        }).collect::<Vec<_>>();
+        #{frame}.render_widget(ratatui::widgets::Table::new(rows, widths), #{args[1]});
+      }
+    RUST
+  end
+
   operation :list, on: :class, args: [], returns: :list do |_receiver, _args|
     "Vec::<ratatui::widgets::ListItem<'static>>::new()"
   end
