@@ -35,6 +35,9 @@ module Ruby2Rust
       end
       @native_imports[alias_name] = path
       @dependencies.merge!(dependencies)
+      if entry.is_a?(Conversions::NativeSurface) && entry.helper_items
+        @runtime[:"surface_#{path}"] ||= entry.helper_items
+      end
       true
     end
 

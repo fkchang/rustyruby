@@ -1,0 +1,8 @@
+{
+  "features": {
+    "ruby2rust/process_stream": {
+      "source": "ruby2rust/process_stream_entry.rb",
+      "binding": "ruby2rust/bindings/process_stream.rb"
+    }
+  }
+}

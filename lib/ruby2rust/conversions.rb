@@ -11,7 +11,7 @@ module Ruby2Rust
       Operation = Struct.new(:name, :on, :args, :result, :block, :lower, keyword_init: true)
       TYPES = %i[string int u64 bool unit].freeze
 
-      attr_reader :path, :version, :crate_name, :operations, :dependencies
+      attr_reader :path, :version, :crate_name, :operations, :dependencies, :helper_items
 
       def initialize(path, version)
         @path = path
@@ -21,20 +21,31 @@ module Ruby2Rust
         @dependencies = {}
         @scoped_results = []
         @owned_results = []
+        @helper_items = nil
       end
 
-      def dependency(crate, version:)
+      def rust_items(source)
+        raise ArgumentError, 'surface Rust items already declared' if @helper_items
+        raise ArgumentError, 'expected nonempty Rust items' unless source.is_a?(String) && !source.empty?
+        @helper_items = source
+      end
+
+      def dependency(crate, version:, features: nil)
         unless crate.is_a?(String) && crate.match?(/\A[a-zA-Z_][a-zA-Z_0-9-]*\z/)
           raise ArgumentError, "invalid crate dependency #{crate.inspect}"
         end
         unless version.is_a?(String) && !version.empty?
           raise ArgumentError, "expected a version for crate #{crate}"
         end
+        if features && !(features.is_a?(Array) && features.all? { |feature| feature.is_a?(String) && feature.match?(/\A[a-zA-Z_][a-zA-Z_0-9-]*\z/) })
+          raise ArgumentError, "invalid features for crate #{crate}"
+        end
+        requirement = features ? {version: version, features: features.uniq.freeze} : version
         previous = crate == crate_name ? self.version : @dependencies[crate]
-        if previous && previous != version
+        if previous && previous != requirement
           raise ArgumentError, "conflicting versions for crate #{crate}"
         end
-        @dependencies[crate] = version unless crate == crate_name
+        @dependencies[crate] = requirement unless crate == crate_name
         self
       end
 
