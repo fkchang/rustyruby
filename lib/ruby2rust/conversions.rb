@@ -8,15 +8,18 @@ module Ruby2Rust
     # A surface is a trusted adapter for a family of Rust values. Tags belong
     # to this surface, even when two adapters use the same Ruby-facing name.
     class NativeSurface
-      Operation = Struct.new(:name, :on, :args, :result, :block, :lower, keyword_init: true)
+      Operation = Struct.new(:name, :on, :args, :keywords, :receiver_mode, :result, :yielded, :scope,
+        :requires, :exclusive, :lower, keyword_init: true)
       TYPES = %i[string int u64 bool unit].freeze
 
-      attr_reader :path, :version, :crate_name, :operations, :dependencies, :helper_items
+      attr_reader :path, :version, :crate_name, :requirement, :operations, :dependencies, :helper_items
 
-      def initialize(path, version)
+      def initialize(path, version, package: nil, features: nil, default_features: nil)
         @path = path
         @version = version
         @crate_name = path.split('::').first
+        @requirement = Conversions.requirement(version, package: package,
+          features: features, default_features: default_features)
         @operations = Hash.new { |hash, key| hash[key] = [] }
         @dependencies = {}
         @scoped_results = []
@@ -30,18 +33,13 @@ module Ruby2Rust
         @helper_items = source
       end
 
-      def dependency(crate, version:, features: nil)
+      def dependency(crate, version:, package: nil, features: nil, default_features: nil)
         unless crate.is_a?(String) && crate.match?(/\A[a-zA-Z_][a-zA-Z_0-9-]*\z/)
           raise ArgumentError, "invalid crate dependency #{crate.inspect}"
         end
-        unless version.is_a?(String) && !version.empty?
-          raise ArgumentError, "expected a version for crate #{crate}"
-        end
-        if features && !(features.is_a?(Array) && features.all? { |feature| feature.is_a?(String) && feature.match?(/\A[a-zA-Z_][a-zA-Z_0-9-]*\z/) })
-          raise ArgumentError, "invalid features for crate #{crate}"
-        end
-        requirement = features ? {version: version, features: features.uniq.freeze} : version
-        previous = crate == crate_name ? self.version : @dependencies[crate]
+        requirement = Conversions.requirement(version, package: package,
+          features: features, default_features: default_features)
+        previous = crate == crate_name ? self.requirement : @dependencies[crate]
         if previous && previous != requirement
           raise ArgumentError, "conflicting versions for crate #{crate}"
         end
@@ -49,27 +47,44 @@ module Ruby2Rust
         self
       end
 
-      def operation(name, on:, args:, yields: nil, returns: nil, &lower)
+      def operation(name, on:, args:, kwargs: {}, receiver_mode: nil, yields: nil, returns: nil,
+        scope: [], requires: [], exclusive: [], &lower)
         raise ArgumentError, 'operation name must be a symbol' unless name.is_a?(Symbol)
         raise ArgumentError, 'operation receiver must be a symbol' unless on.is_a?(Symbol)
         raise ArgumentError, 'operation args must be an array of types' unless args.is_a?(Array)
-        raise ArgumentError, 'operation requires either yields: or returns:' if (yields.nil? && returns.nil?) || (!yields.nil? && !returns.nil?)
+        raise ArgumentError, 'operation requires yields: or returns:' if yields.nil? && returns.nil?
         raise ArgumentError, 'operation requires a lowering block' unless lower
-        (args + [yields || returns]).each do |type|
+        raise ArgumentError, 'operation keywords must be a Hash' unless kwargs.is_a?(Hash)
+        keywords = kwargs.transform_keys do |key|
+          raise ArgumentError, "invalid keyword #{key.inspect}" unless key.is_a?(Symbol)
+          key
+        end.transform_values do |spec|
+          raise ArgumentError, "invalid keyword type #{spec.inspect}" if spec.is_a?(Array) && spec.length != 2
+          type, optional = spec.is_a?(Array) ? spec : [spec, nil]
+          raise ArgumentError, "invalid keyword type #{spec.inspect}" unless type.is_a?(Symbol) && [nil, :optional].include?(optional)
+          [type, optional == :optional]
+        end
+        [scope, requires, exclusive].each do |capabilities|
+          raise ArgumentError, 'capabilities must be symbol arrays' unless
+            capabilities.is_a?(Array) && capabilities.all? { |capability| capability.is_a?(Symbol) }
+        end
+        (args + keywords.values.map(&:first) + [yields, returns].compact).each do |type|
           raise ArgumentError, "invalid surface type #{type.inspect}" unless type.is_a?(Symbol) && type != :class
         end
+        raise ArgumentError, "surface type #{yields} cannot be both yielded and returned" if yields && yields == returns
         raise ArgumentError, "invalid operation receiver #{on}" if on == :unit
+        if keywords.any? && on != :class && !%i[borrow move].include?(receiver_mode)
+          raise ArgumentError, "keyword operation #{name} requires receiver_mode: :borrow or :move"
+        end
         entries = @operations[name]
         raise ArgumentError, "ambiguous surface operation #{name} on #{on}" if entries.any? { |entry| entry.on == on }
-        if yields
-          raise ArgumentError, "surface type #{yields} is both yielded and returned" if @owned_results.include?(yields)
-          @scoped_results << yields
-        else
-          raise ArgumentError, "surface type #{returns} is both yielded and returned" if @scoped_results.include?(returns)
-          @owned_results << returns
-        end
+        raise ArgumentError, "surface type #{yields} is both yielded and returned" if yields && @owned_results.include?(yields)
+        raise ArgumentError, "surface type #{returns} is both yielded and returned" if returns && @scoped_results.include?(returns)
+        @scoped_results << yields if yields
+        @owned_results << returns if returns
         entries << Operation.new(name: name, on: on, args: args.dup.freeze,
-          result: yields || returns, block: !yields.nil?, lower: lower)
+          keywords: keywords.freeze, receiver_mode: receiver_mode, result: returns || :unit, yielded: yields,
+          scope: scope.freeze, requires: requires.freeze, exclusive: exclusive.freeze, lower: lower)
         self
       end
 
@@ -83,6 +98,25 @@ module Ruby2Rust
     end
 
     attr_reader :native_types
+
+    def self.requirement(version, package: nil, features: nil, default_features: nil)
+      if version.is_a?(Hash) && version.keys == [:path] && version[:path].is_a?(String) && !version[:path].empty?
+        raise ArgumentError, 'path dependency cannot combine package/features metadata' if package || features || !default_features.nil?
+        return version.dup.freeze
+      end
+      raise ArgumentError, 'expected a crate version' unless version.is_a?(String) && !version.empty?
+      if package && !(package.is_a?(String) && package.match?(/\A[a-zA-Z_][a-zA-Z_0-9-]*\z/))
+        raise ArgumentError, "invalid crate package #{package.inspect}"
+      end
+      if features && !(features.is_a?(Array) && features.all? { |feature| feature.is_a?(String) && feature.match?(/\A[a-zA-Z_][a-zA-Z_0-9-]*\z/) })
+        raise ArgumentError, "invalid crate features #{features.inspect}"
+      end
+      raise ArgumentError, 'default_features must be boolean' unless default_features.nil? || [true, false].include?(default_features)
+      return version unless package || features || !default_features.nil?
+      {version: version, **(package ? {package: package} : {}),
+        **(features ? {features: features.uniq.freeze} : {}),
+        **(default_features.nil? ? {} : {default_features: default_features})}
+    end
 
     EntryPoint = Struct.new(:methods, :dependencies, :lower)
     attr_reader :entry_point
@@ -138,14 +172,14 @@ module Ruby2Rust
       native_types[path] = binding
     end
 
-    def native_surface(path, version:, &definition)
+    def native_surface(path, version:, package: nil, features: nil, default_features: nil, &definition)
       unless path.is_a?(String) && path.match?(/\A[a-z_][a-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)+\z/)
         raise ArgumentError, 'expected a qualified Rust surface path'
       end
       raise ArgumentError, "duplicate native type #{path}" if native_types.key?(path)
       raise ArgumentError, 'expected a native surface definition' unless definition
-      raise ArgumentError, 'expected a crate version' unless version.is_a?(String) && !version.empty?
-      surface = NativeSurface.new(path, version)
+      surface = NativeSurface.new(path, version, package: package,
+        features: features, default_features: default_features)
       surface.instance_eval(&definition)
       native_types[path] = surface
     end

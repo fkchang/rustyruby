@@ -1,0 +1,4 @@
+source "https://rubygems.org"
+gem "ruby2rust"
+gem "ruby2rust-seaorm"
+gem "ruby2rust-seaorm-example"

@@ -140,6 +140,8 @@ module Ruby2Rust
       @helper_returns ||= {}
       @helper_compiling << key
       parent_return = @app_active_return
+      parent_capabilities = @native_capabilities
+      @native_capabilities = Set.new
       @app_active_return = nil
       begin
         env = parameters.map(&:name).zip(types).to_h.merge(extra_env)
@@ -186,6 +188,7 @@ module Ruby2Rust
       ensure
         @helper_compiling.pop
         @app_active_return = parent_return
+        @native_capabilities = parent_capabilities
       end
     end
 

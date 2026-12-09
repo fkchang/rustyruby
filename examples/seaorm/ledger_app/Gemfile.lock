@@ -1,0 +1,20 @@
+GEM
+  remote: https://rubygems.org/
+  specs:
+    ruby2rust (0.0.1)
+    ruby2rust-seaorm (0.1.0)
+      ruby2rust (= 0.0.1)
+    ruby2rust-seaorm-ledger (0.1.0)
+      ruby2rust-seaorm (= 0.1.0)
+
+PLATFORMS
+  arm64-darwin-23
+  ruby
+
+DEPENDENCIES
+  ruby2rust
+  ruby2rust-seaorm
+  ruby2rust-seaorm-ledger
+
+BUNDLED WITH
+   2.6.9

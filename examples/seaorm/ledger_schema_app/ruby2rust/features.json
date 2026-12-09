@@ -1,0 +1,8 @@
+{
+  "features": {
+    "ledger/database": {
+      "source": "ruby2rust/database_entry.rb",
+      "binding": "ruby2rust/bindings/database.rb"
+    }
+  }
+}

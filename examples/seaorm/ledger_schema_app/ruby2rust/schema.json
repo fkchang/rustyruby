@@ -1,0 +1,21 @@
+{
+  "tables": [
+    {
+      "name": "entries",
+      "columns": [
+        {"name": "entry_key", "type": "integer", "primary_key": true},
+        {"name": "code", "type": "string", "unique": true},
+        {"name": "points", "type": "integer"},
+        {"name": "done", "type": "boolean"}
+      ]
+    },
+    {
+      "name": "markers",
+      "columns": [
+        {"name": "id", "type": "integer", "primary_key": true},
+        {"name": "label", "type": "string", "unique": true},
+        {"name": "enabled", "type": "boolean"}
+      ]
+    }
+  ]
+}

@@ -85,6 +85,7 @@ module Ruby2Rust
       @runtime = {}
       @origins = []
       @native_imports = {}
+      @native_capabilities = Set.new
       @dependencies = {}
     end
 

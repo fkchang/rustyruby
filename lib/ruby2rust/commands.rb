@@ -218,7 +218,12 @@ module Ruby2Rust
       File.write(source, compiled.source)
       dependencies = compiled.dependencies.map do |name, version|
         requirement = if version.is_a?(Hash)
-          "{ version = #{JSON.generate(version.fetch(:version))}, features = #{JSON.generate(version.fetch(:features))} }"
+          fields = version.key?(:path) ? ["path = #{JSON.generate(version.fetch(:path))}"] :
+            ["version = #{JSON.generate(version.fetch(:version))}"]
+          fields << "package = #{JSON.generate(version.fetch(:package))}" if version.key?(:package)
+          fields << "features = #{JSON.generate(version.fetch(:features))}" if version.key?(:features)
+          fields << "default-features = #{version.fetch(:default_features)}" if version.key?(:default_features)
+          "{ #{fields.join(', ')} }"
         else
           JSON.generate(version.to_s)
         end

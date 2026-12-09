@@ -26,7 +26,7 @@ module Ruby2Rust
           %i[ARGV STDIN Data Phlex].include?(alias_name)
         reject(call, "conflicting native alias #{name}")
       end
-      dependencies = {entry.crate_name => entry.version}
+      dependencies = {entry.crate_name => entry.respond_to?(:requirement) ? entry.requirement : entry.version}
       dependencies.merge!(entry.dependencies) if entry.respond_to?(:dependencies)
       dependencies.each do |crate, version|
         if (existing = @dependencies[crate]) && existing != version
@@ -108,26 +108,75 @@ module Ruby2Rust
       reject(call, "unknown native operation #{call.name}") if entries.empty?
       operation = entries.find { |candidate| candidate.on == receiver_kind }
       reject(call, "native operation #{call.name} requires #{entries.map(&:on).join(' or ')} receiver") unless operation
-      actual = args(call)
+      missing = operation.requires - @native_capabilities.to_a
+      reject(call, "native operation #{call.name} requires #{missing.join(', ')} scope") unless missing.empty?
+      nested = operation.exclusive & @native_capabilities.to_a
+      reject(call, "nested #{nested.join(', ')} scope is unsupported") unless nested.empty?
+      actual = args(call).dup
+      keywords = {}
+      if actual.last.is_a?(Prism::KeywordHashNode)
+        keyword_node = actual.pop
+        reject(keyword_node, "native operation #{call.name} does not accept keywords") if operation.keywords.empty?
+        keyword_node.elements.each do |pair|
+          reject(pair, "native operation #{call.name} requires literal keyword arguments") unless
+            pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode)
+          key = pair.key.unescaped.to_sym
+          reject(pair.key, "unknown keyword #{key} for #{call.name}") unless operation.keywords.key?(key)
+          reject(pair.key, "duplicate keyword #{key} for #{call.name}") if keywords.key?(key)
+          expected = operation.keywords.fetch(key).first
+          type, value = owned(pair.value, env)
+          reject(pair.value, "keyword #{key} for #{call.name} expects #{expected}") unless type == surface.tag(expected)
+          keywords[key] = value
+        end
+      end
+      operation.keywords.each do |key, (_type, optional)|
+        reject(call, "missing keyword #{key} for #{call.name}") unless optional || keywords.key?(key)
+      end
       reject(call, "native operation #{call.name} expects #{operation.args.length} arguments") unless actual.length == operation.args.length
       values = actual.zip(operation.args).map do |node, expected|
         type, value = owned(node, env)
         reject(node, "native operation #{call.name} expects #{expected}") unless type == surface.tag(expected)
         value
       end
-      if operation.block
+      bindings = []
+      if operation.keywords.any?
+        if receiver_kind != :class
+          receiver_value = operation.receiver_mode == :borrow ? "&(#{receiver})" : receiver
+          bindings << "let r2r_receiver = #{receiver_value};"
+          receiver = "r2r_receiver"
+        end
+        values = values.each_with_index.map do |value, index|
+          bindings << "let r2r_arg_#{index} = #{value};"
+          "r2r_arg_#{index}"
+        end
+        keywords = keywords.each_with_index.to_h do |(key, value), index|
+          bindings << "let r2r_kw_#{index} = #{value};"
+          [key, "r2r_kw_#{index}"]
+        end
+      end
+      if operation.yielded
         names, body = block_parts(call, 1)
         param = var(names.first)
-        inner = env.merge(names.first => surface.tag(operation.result))
-        compiled_body = body.map { |part| statement(part, inner) }.join("\n")
-        code = operation.lower.call(receiver, values, param, compiled_body)
-        type = :unit
+        inner = env.merge(names.first => surface.tag(operation.yielded))
+        previous = @native_capabilities
+        @native_capabilities = operation.scope.to_set
+        begin
+          compiled_body = body.map { |part| statement(part, inner) }.join("\n")
+        ensure
+          @native_capabilities = previous
+        end
+        code = operation.keywords.empty? ?
+          operation.lower.call(receiver, values, param, compiled_body) :
+          operation.lower.call(receiver, values, keywords, param, compiled_body)
       else
         reject(call, "native operation #{call.name} does not take a block") if call.block
-        code = operation.lower.call(receiver, values)
-        type = surface.tag(operation.result)
+        code = operation.keywords.empty? ?
+          operation.lower.call(receiver, values) :
+          operation.lower.call(receiver, values, keywords)
       end
+      type = surface.tag(operation.result)
       reject(call, "native operation #{call.name} must produce Rust code") unless code.is_a?(String) && !code.empty?
+      code = "{ #{bindings.join(' ')} #{code} }" unless bindings.empty?
       [type, mark(call, code)]
     end
 
