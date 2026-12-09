@@ -1,0 +1,25 @@
+pub build_scores() = [10.0, 20.0, 30.0]
+
+pub adjust(xs: vec<float>) = {
+    xs[0] = xs[0] + 5.0
+}
+
+pub first(xs: vec<float>) = xs[0]
+
+pub adjusted_first() = {
+    xs := build_scores()
+    adjust(xs)
+    first(xs)
+}
+
+test "adjust changes first score" = {
+    assert_eq(adjusted_first(), 15.0)
+}
+
+test "three scores" = {
+    assert_eq(len(build_scores()), 3)
+}
+
+test_compile_fail "reject boolean score collection" = {
+    first(true)
+}

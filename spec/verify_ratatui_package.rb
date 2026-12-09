@@ -17,7 +17,9 @@ frames = File.join(root, "frames")
   FileUtils.cp_r(File.join(source, path), compiler)
 end
 FileUtils.mkdir_p(File.join(compiler, "docs"))
-FileUtils.cp(File.join(source, "docs/for_llms.md"), File.join(compiler, "docs"))
+%w[for_llms installed-workflow].each do |name|
+  FileUtils.cp(File.join(source, "docs/#{name}.md"), File.join(compiler, "docs"))
+end
 FileUtils.cp_r(File.join(source, "packages/ruby2rust-ratatui/."), wrapper)
 
 ruby = RbConfig.ruby

@@ -12,7 +12,9 @@ Dir.mktmpdir("ruby2rust-clean-install-") do |tmp|
   FileUtils.mkdir_p([pkg,apps,gemhome])
   %w[lib bin README.md ruby2rust.gemspec].each { |file| FileUtils.cp_r(File.join(source, file), pkg) }
   FileUtils.mkdir_p(File.join(pkg, "docs"))
-  FileUtils.cp(File.join(source, "docs/for_llms.md"), File.join(pkg, "docs"))
+  %w[for_llms installed-workflow].each do |name|
+    FileUtils.cp(File.join(source, "docs/#{name}.md"), File.join(pkg, "docs"))
+  end
   rubybin=File.dirname(RbConfig.ruby)
   env={"PATH"=>[File.join(gemhome,"bin"),rubybin,File.expand_path("~/.cargo/bin"),"/usr/bin","/bin","/usr/sbin","/sbin"].join(":"),"GEM_HOME"=>gemhome,"GEM_PATH"=>gemhome,"RUBYLIB"=>nil,"RUBYOPT"=>nil,"BUNDLE_GEMFILE"=>nil,"BUNDLE_USER_HOME"=>File.join(tmp,"bundle"),"CARGO_NET_OFFLINE"=>"true"}
   run=lambda do |dir,*argv|

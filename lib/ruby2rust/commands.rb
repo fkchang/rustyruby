@@ -3,14 +3,21 @@ require "fileutils"
 require "open3"
 require "optparse"
 require "tmpdir"
+require "rbconfig"
 
 require_relative "program"
 require_relative "conversions"
+require_relative "test_reporter"
+require_relative "setup"
 
 module Ruby2Rust
   module Commands
     HELP = {
-      "test" => "Usage: ruby2rust test [FILE_OR_DIRECTORY ...]",
+      "setup" => "Usage: ruby2rust setup [--yes]\nCheck tools and native execution; offer a minimal Rust installation when needed.",
+      "doctor" => "Usage: ruby2rust doctor\nDiagnose tools with temporary build/run checks; never install or reconfigure them.",
+      "repl" => "Usage: ruby2rust repl [--evcxr PATH]\nExperimental persistent scalar Ruby prompt over Evcxr 0.23. Commands: :rust, :reset, :quit.",
+      "test" => "Usage: ruby2rust test [--plugin PATH_OR_FEATURE ...] [--format documentation|native] [--name TEXT] [FILE_OR_DIRECTORY ...]\nDocumentation output is the default; both Minitest::Spec and Minitest::Test are supported.",
+      "debug-build" => "Usage: ruby2rust debug-build [--test] FILE.rb --out NEW_DIRECTORY\nKeep the executable, generated Rust, source map, and LLDB commands.",
       "script" => "Usage: ruby2rust FILE.rb [-- ARGS...]",
       "loco-controller" => "Usage: ruby2rust loco-controller FILE.rb|APP_DIR\nPrint the posts controller for a SQLite Loco scaffold.",
       "run" => "Usage: ruby2rust run [--plugin PATH_OR_FEATURE ...] FILE.rb [-- ARGS...]\nCompile and run a Ruby script; pass its arguments after --.",
@@ -27,6 +34,15 @@ module Ruby2Rust
       end
 
       case command
+      when "repl"
+        require_relative "repl"
+        Repl.call(arguments)
+      when "setup"
+        raise ArgumentError, HELP.fetch(command) unless arguments.empty? || arguments == ["--yes"]
+        Setup.new(toolchain).run(yes: arguments == ["--yes"])
+      when "doctor"
+        raise ArgumentError, HELP.fetch(command) unless arguments.empty?
+        exit 1 unless Setup.new(toolchain, output: $stdout).doctor
       when "loco-controller"
         raise ArgumentError, HELP.fetch(command) unless arguments.size == 1 && !arguments.first.start_with?("-")
         require_relative "loco"
@@ -34,6 +50,9 @@ module Ruby2Rust
         print(File.directory?(path) ? Loco.project_controller(path) : Loco.controller(path))
       when "script" then script(arguments)
       when "test" then tests(arguments)
+      when "debug-build"
+        require_relative "debug_build"
+        DebugBuild.call(arguments)
       when "run" then run(arguments)
       when "build" then build(arguments)
       when "emit"
@@ -42,7 +61,7 @@ module Ruby2Rust
         print program(arguments.first, plugins: plugins).source
       when "explain" then explain(arguments)
       end
-    rescue Ruby2Rust::Unsupported, OptionParser::ParseError, ArgumentError, LoadError, SystemCallError, JSON::ParserError => error
+    rescue Ruby2Rust::Unsupported, Toolchain::Error, OptionParser::ParseError, ArgumentError, LoadError, SystemCallError, JSON::ParserError => error
       abort "ruby2rust: #{error.message}"
     end
 
@@ -51,6 +70,10 @@ module Ruby2Rust
       registry = Ruby2Rust::Conversions.new
       plugins.each { |spec| registry.load(spec) }
       Ruby2Rust::Program.new(path, conversions: registry).compile
+    end
+
+    def self.toolchain
+      @toolchain ||= Toolchain.new
     end
 
     def self.script(arguments)
@@ -76,19 +99,40 @@ module Ruby2Rust
 
     def self.tests(arguments)
       require_relative "application"
+      plugins = []
+      format = "documentation"
+      name = nil
+      parser = OptionParser.new do |options|
+        options.on("--plugin PATH_OR_FEATURE") { |value| plugins << value }
+        options.on("--format FORMAT", %w[native documentation]) { |value| format = value }
+        options.on("--name TEXT") { |value| name = value }
+      end
+      arguments.each do |argument|
+        next unless argument.start_with?("--")
+        raise OptionParser::InvalidOption, argument unless %w[--plugin --format --name].include?(argument.split("=", 2).first)
+      end
+      parser.parse!(arguments)
       files = (arguments.empty? ? ["test"] : arguments).flat_map do |path|
-        File.directory?(path) ? Dir[File.join(path, "**", "{*_test,test_*}.rb")].sort : [path]
+        File.directory?(path) ? Dir[File.join(path, "**", "{*_test,test_*,*_spec}.rb")].sort : [path]
       end.uniq
-      raise ArgumentError, "no *_test.rb files found" if files.empty?
+      raise ArgumentError, "no test or spec files found" if files.empty?
+      reporter = TestReporter.new(name: name) if format == "documentation" || name
       failed = false
       files.each do |path|
-        compiled = Application.new(path, tests: true).compile
+        registry = Conversions.new
+        plugins.each { |plugin| registry.load(plugin) }
+        compiled = Application.new(path, tests: true, conversions: registry).compile
         Dir.mktmpdir("ruby2rust-test-") do |directory|
           binary = File.join(directory, "tests")
           compile_native(compiled, path, binary, test: true)
-          failed = true unless system([binary, binary])
+          if reporter
+            reporter.run(binary, compiled.tests)
+          else
+            failed = true unless system([binary, binary])
+          end
         end
       end
+      failed = !reporter.finish if reporter
       exit 1 if failed
     end
 
@@ -191,14 +235,16 @@ module Ruby2Rust
       puts program(entry, plugins: plugins).explain(Integer(match[2]), file: arguments.size == 2 ? match[1] : nil)
     end
 
-    def self.compile_native(compiled, path, binary, release: false, test: false)
-      return compile_with_cargo(compiled, path, binary, release: release, test: test) unless (compiled.dependencies || {}).empty?
+    def self.compile_native(compiled, path, binary, release: false, test: false, debug: false)
+      toolchain.ensure!
+      return compile_with_cargo(compiled, path, binary, release: release, test: test, debug: debug) unless (compiled.dependencies || {}).empty?
 
       source = File.join(File.dirname(binary), "program.rs")
       File.write(source, compiled.source)
       flags = release ? ["-C", "opt-level=3"] : []
+      flags += ["-C", "debuginfo=2"] if debug
       flags << "--test" if test
-      _stdout, stderr, status = Open3.capture3("rustc", "--edition=2021", "--crate-name", "ruby2rust_program",
+      _stdout, stderr, status = Open3.capture3(toolchain.environment, toolchain.rustc, "--edition=2021", "--crate-name", "ruby2rust_program",
                                                "--error-format=json", "-A", "unused_variables", *flags, source, "-o", binary)
       stderr.each_line do |line|
         begin
@@ -235,11 +281,12 @@ module Ruby2Rust
       source
     end
 
-    def self.compile_with_cargo(compiled, path, binary, release: false, test: false)
+    def self.compile_with_cargo(compiled, path, binary, release: false, test: false, debug: false)
+      toolchain.ensure!
       directory = File.join(File.dirname(binary), "cargo-project")
       source = write_cargo_project(compiled, directory)
       target_dir = File.join(File.dirname(binary), "cargo-target")
-      command = ["cargo", *(test ? ["test", "--no-run"] : ["build"]), "--manifest-path", File.join(directory, "Cargo.toml"),
+      command = [toolchain.cargo, *(test ? ["test", "--no-run"] : ["build"]), "--manifest-path", File.join(directory, "Cargo.toml"),
                  "--message-format=json", *(release ? ["--release"] : [])]
       if compiled.package_root
         require "digest"
@@ -254,7 +301,14 @@ module Ruby2Rust
           command << "--locked"
         end
       end
-      stdout, stderr, status = Open3.capture3({"CARGO_TARGET_DIR" => target_dir}, *command)
+      environment = toolchain.environment.merge("CARGO_TARGET_DIR" => target_dir)
+      if debug
+        split = RbConfig::CONFIG.fetch("host_os").include?("darwin") ? "packed" : "off"
+        environment.merge!("CARGO_PROFILE_DEV_DEBUG" => "2", "CARGO_PROFILE_TEST_DEBUG" => "2",
+                           "CARGO_PROFILE_DEV_SPLIT_DEBUGINFO" => split, "CARGO_PROFILE_TEST_SPLIT_DEBUGINFO" => split)
+      end
+      warn "Building Rust dependencies and application with Cargo; the first build may take longer." if $stderr.tty?
+      stdout, stderr, status = Open3.capture3(environment, *command)
       if lock && status.success? && !command.include?("--locked")
         Dir.mktmpdir(".lock-", locks) do |tmp|
           pending = File.join(tmp, "Cargo.lock")
@@ -284,6 +338,7 @@ module Ruby2Rust
       propagate_status(status) unless status.success?
       raise ArgumentError, "Cargo did not produce a native executable" unless executable && File.file?(executable)
       FileUtils.cp(executable, binary, preserve: true)
+      FileUtils.cp_r("#{executable}.dSYM", "#{binary}.dSYM") if debug && File.directory?("#{executable}.dSYM")
     end
 
     def self.report_diagnostic(diagnostic, compiled, path, source, base: nil)

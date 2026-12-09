@@ -1,0 +1,275 @@
+Crisp study receipts — December 8, 2026
+Commit: 2f37e567d66989b9b6369f74e1c405be5808f05c
+Commands used the local debug build. Paths below are local study paths.
+
+=== check ===
+exit=0
+crisp check: ok (/Users/fkchang/work/ruby2rust/reference/crisp-study)
+
+=== types ===
+exit=0
+adjust(xs: vec<float>) -> ()  -- used as vec<float>
+build_scores() -> vec<float>  -- used as 
+first(xs: vec<float>) -> float  -- used as vec<float>
+from_str(arg0: str) -> serde_json::Value
+main() -> ()
+test::adjust changes first score() -> ()
+test::three scores() -> ()
+to_string(arg0: serde_json::Value) -> str
+
+=== ownership ===
+exit=0
+adjust(xs: &mut vec<float>) -> ()
+build_scores() -> vec<float>
+first(xs: &vec<float>) -> float
+main() -> ()
+
+=== run ===
+exit=0
+first=15 count=3
+"[10,20,30]"
+
+=== test ===
+exit=1
+Error: [E0081] runtime test `cargo test` failed: 
+error[E0596]: cannot borrow `xs` as mutable, as it is not declared as mutable
+  --> src/scores.rs:24:10
+   |
+24 |   adjust(&mut xs);
+   |          ^^^^^^^ cannot borrow as mutable
+   |
+help: consider changing this to be mutable
+   |
+23 |   let mut xs = build_scores();
+   |       +++
+
+For more information about this error, try `rustc --explain E0596`.
+error: could not compile `ruby2rust_study` (bin "ruby2rust_study" test) due to 1 previous error
+
+
+=== test-explicit-mut ===
+exit=1
+Error: [E0081] runtime test `cargo test` failed: 
+error[E0596]: cannot borrow `xs` as mutable, as it is not declared as mutable
+  --> src/scores.rs:24:10
+   |
+24 |   adjust(&mut xs);
+   |          ^^^^^^^ cannot borrow as mutable
+   |
+help: consider changing this to be mutable
+   |
+23 |   let mut xs = build_scores();
+   |       +++
+
+For more information about this error, try `rustc --explain E0596`.
+error: could not compile `ruby2rust_study` (bin "ruby2rust_study" test) due to 1 previous error
+
+
+=== test-helper-workaround ===
+exit=0
+crisp test: ok /Users/fkchang/work/ruby2rust/reference/crisp-study (2 runtime, 1 compile-fail)
+
+=== test-assertion-failure ===
+exit=1
+Error: [E0081] runtime test `cargo test` failed: 
+running 2 tests
+. 1/2
+scores::crisp_tests::test_scores_adjust_changes_first_score --- FAILED
+
+failures:
+
+---- scores::crisp_tests::test_scores_adjust_changes_first_score stdout ----
+
+thread 'scores::crisp_tests::test_scores_adjust_changes_first_score' (21880973) panicked at src/scores.rs:28:3:
+assertion failed: (adjusted_first() - (99.0_f64)).abs() < 1e-9
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    scores::crisp_tests::test_scores_adjust_changes_first_score
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+warning: type `CrispError` is more private than the item `main`
+  --> src/main.rs:21:1
+   |
+21 | pub fn main() -> Result<(), CrispError> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function `main` is reachable at visibility `pub`
+   |
+note: but type `CrispError` is only usable at visibility `pub(crate)`
+  --> src/main.rs:5:1
+   |
+ 5 | enum CrispError {
+   | ^^^^^^^^^^^^^^^
+   = note: `#[warn(private_interfaces)]` on by default
+
+error: test failed, to rerun pass `--bin ruby2rust_study`
+
+
+=== type-error ===
+exit=1
+unification error: type mismatch: expected Bool, found Named { name: "vec", args: [Float] }
+Error: unification error: type mismatch: expected Bool, found Named { name: "vec", args: [Float] }
+
+Caused by:
+    type mismatch: expected Bool, found Named { name: "vec", args: [Float] }
+
+=== unknown-name ===
+exit=1
+ERROR [E0035]: unresolved name `missing_helper`
+  --> src/main.crp:6:5
+   |
+  6 |     missing_helper(scores)
+   |     ^^^^^^^^^^^^^^
+   = help: check spelling, `use` imports, and that the defining module is imported
+
+Error: [E0035] unresolved name `missing_helper`
+
+=== syntax-error ===
+exit=1
+ERROR [E0010]: unexpected token `=`, expected identifier
+  --> src/main.crp:12:9
+   |
+ 12 | broken( = 2
+   |         ^
+   = note: byte offset 274
+
+Error: parse error in /Users/fkchang/work/ruby2rust/reference/crisp-study/src/main.crp: unexpected token `=`, expected identifier
+
+=== alias-check ===
+exit=0
+crisp check: ok (/Users/fkchang/work/ruby2rust/reference/crisp-study)
+
+=== alias-ownership ===
+exit=0
+adjust(xs: &mut vec<float>) -> ()
+adjusted_first() -> float
+build_scores() -> vec<float>
+first(xs: &vec<float>) -> float
+main() -> ()
+
+=== alias-run ===
+exit=1
+Error: error[E0382]: borrow of moved value: `scores`
+
+Caused by:
+    error[E0382]: borrow of moved value: `scores`
+
+=== allocation-map ===
+exit=0
+-- drop/alloc map (inherited from emitted Rust Drop)
+main::main — locals dropped at end of block (Rust scope rules)
+scores::build_scores — locals dropped at end of block (Rust scope rules)
+scores::adjust — locals dropped at end of block (Rust scope rules)
+scores::first — locals dropped at end of block (Rust scope rules)
+
+
+=== errors ===
+exit=0
+adjust(xs: vec<float>) -> ()
+build_scores() -> vec<float>
+first(xs: vec<float>) -> float
+main() -> () ! Thrown
+
+#[derive(Debug)]
+enum CrispError {
+    Thrown(String),
+}
+
+=== final-test ===
+exit=0
+crisp test: ok /Users/fkchang/work/ruby2rust/reference/crisp-study (2 runtime, 1 compile-fail)
+
+=== lldb ===
+exit=0
+(lldb) target create "/Users/fkchang/work/ruby2rust/reference/crisp-study/target/rust/target/debug/ruby2rust_study"
+Current executable set to '/Users/fkchang/work/ruby2rust/reference/crisp-study/target/rust/target/debug/ruby2rust_study' (arm64).
+(lldb) breakpoint set --file scores.crp --line 4
+Breakpoint 1: no locations (pending).
+WARNING:  Unable to resolve breakpoint to any actual locations.
+(lldb) breakpoint set --file scores.rs --line 5
+Breakpoint 2: where = ruby2rust_study`ruby2rust_study::scores::adjust::h0c662601bbee298d + 32 at scores.rs:5:26, address = 0x00000001000031d8
+(lldb) breakpoint list
+Current breakpoints:
+1: file = 'scores.crp', line = 4, exact_match = 0, locations = 0 (pending)
+
+2: file = 'scores.rs', line = 5, exact_match = 0, locations = 1
+  2.1: where = ruby2rust_study`ruby2rust_study::scores::adjust::h0c662601bbee298d + 32 at scores.rs:5:26, address = ruby2rust_study[0x00000001000031d8], unresolved, hit count = 0 
+
+(lldb) run
+Process 16695 launched: '/Users/fkchang/work/ruby2rust/reference/crisp-study/target/rust/target/debug/ruby2rust_study' (arm64)
+Process 16695 stopped
+* thread #1, name = 'main', queue = 'com.apple.main-thread', stop reason = breakpoint 2.1
+    frame #0: 0x00000001000031d8 ruby2rust_study`ruby2rust_study::scores::adjust::h0c662601bbee298d(xs=0x000000016fdfb3c8) at scores.rs:5:26
+   2   	    vec![10.0_f64, 20.0_f64, 30.0_f64]
+   3   	}
+   4   	pub fn adjust(xs: &mut Vec<f64>) {
+-> 5   	    xs[(0) as usize] = xs[(0) as usize] + 5.0_f64;
+    	                         ^
+   6   	}
+   7   	pub fn first(xs: &Vec<f64>) -> f64 {
+   8   	    xs[(0) as usize]
+Target 0: (ruby2rust_study) stopped.
+(lldb) frame variable
+(alloc::vec::Vec<double, alloc::alloc::Global> *) xs = 0x000000016fdfb3c8
+(lldb) thread step-over
+Process 16695 stopped
+* thread #1, name = 'main', queue = 'com.apple.main-thread', stop reason = step over
+    frame #0: 0x0000000100003214 ruby2rust_study`ruby2rust_study::scores::adjust::h0c662601bbee298d(xs=0x000000016fdfb3c8) at scores.rs:6:2
+   3   	}
+   4   	pub fn adjust(xs: &mut Vec<f64>) {
+   5   	    xs[(0) as usize] = xs[(0) as usize] + 5.0_f64;
+-> 6   	}
+    	 ^
+   7   	pub fn first(xs: &Vec<f64>) -> f64 {
+   8   	    xs[(0) as usize]
+   9   	}
+Target 0: (ruby2rust_study) stopped.
+(lldb) frame variable
+(alloc::vec::Vec<double, alloc::alloc::Global> *) xs = 0x000000016fdfb3c8
+(lldb) continue
+first=15 count=3
+"[10,20,30]"
+Process 16695 resuming
+Process 16695 exited with status = 0 (0x00000000)
+
+=== LSP ===
+{
+  "initialize": {
+    "jsonrpc": "2.0",
+    "result": {
+      "capabilities": {
+        "hoverProvider": true,
+        "inlayHintProvider": true,
+        "textDocumentSync": 1
+      },
+      "serverInfo": {
+        "name": "crisp-lsp",
+        "version": "1.11.1"
+      }
+    },
+    "id": 1
+  },
+  "saved_diagnostics": {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [],
+      "uri": "file:///Users/fkchang/work/ruby2rust/reference/crisp-study/src/main.crp"
+    }
+  },
+  "hover": {
+    "jsonrpc": "2.0",
+    "result": null,
+    "id": 2
+  },
+  "unsaved_error_diagnostics": {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [],
+      "uri": "file:///Users/fkchang/work/ruby2rust/reference/crisp-study/src/main.crp"
+    }
+  }
+}

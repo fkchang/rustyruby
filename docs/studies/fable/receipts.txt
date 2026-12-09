@@ -1,0 +1,185 @@
+Fable study receipts — December 8, 2026
+Executed: Fable 5.28.0, Fable.Core 5.6.1, .NET SDK 10.0.404, Rust 1.98.1
+Inspected main: 2482795b2b524b9d7d2bbebb8e0f5869065dd83e
+
+=== transpile ===
+Fable 5.28.0: F# to Rust compiler (status: alpha)
+
+Thanks to the contributor! @simra
+Stand with Ukraine! https://standwithukraine.com.ua/
+
+Parsing reference/fable-study/fable-study.fsproj...
+Project and references (2 source files) parsed in 1366ms
+
+Started Fable compilation...
+
+Fable compilation finished in 1095ms
+
+
+=== run ===
+exit=0
+alias=15
+valid=true
+accepted=12
+
+=== tests-pass ===
+exit=0
+
+running 2 tests
+..
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+=== test-filter ===
+exit=0
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+
+=== dotnet-reference ===
+exit=0
+alias=15
+valid=true
+accepted=12
+
+=== tests-fail ===
+exit=101
+
+running 2 tests
+. 1/2
+module_43833d0::Domain::aliasTest --- FAILED
+
+failures:
+
+---- module_43833d0::Domain::aliasTest stdout ----
+
+thread 'module_43833d0::Domain::aliasTest' (22385227) panicked at ./Domain.fs.rs:70:26:
+assertion `left == right` failed
+  left: 99
+ right: 15
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    module_43833d0::Domain::aliasTest
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--bin fable-study`
+
+=== type-error ===
+exit=1
+Fable 5.28.0: F# to Rust compiler (status: alpha)
+
+Thanks to the contributor! @pauldorehill
+Stand with Ukraine! https://standwithukraine.com.ua/
+
+Parsing fable-study.fsproj...
+Retrieving project options from cache, in case of issues run `dotnet fable clean` or try `--noCache` option.
+Project and references (2 source files) parsed in 156ms
+
+Started Fable compilation...
+
+Fable compilation finished in 1338ms
+
+./Program.fs(5,25): (5,43) error FSHARP: The type 'unit' is not compatible with any of the types byte,int16,int32,int64,sbyte,uint16,uint32,uint64,nativeint,unativeint, arising from the use of a printf-style format string (code 1)
+./Program.fs(5,39): (5,43) error FSHARP: This expression was expected to have type    'int array'    but here has type    'bool' (code 1)
+Compilation failed
+
+=== unsupported-api ===
+exit=1
+Fable 5.28.0: F# to Rust compiler (status: alpha)
+
+Thanks to the contributor! @ritcoder
+Stand with Ukraine! https://standwithukraine.com.ua/
+
+Parsing fable-study.fsproj...
+Retrieving project options from cache, in case of issues run `dotnet fable clean` or try `--noCache` option.
+Project and references (2 source files) parsed in 108ms
+
+Started Fable compilation...
+
+Fable compilation finished in 1354ms
+
+./Program.fs(1,1): warning FABLE: Fable only supports a subset of standard .NET API, please check https://fable.io/docs/dotnet/compatibility.html. For external libraries, check whether they are Fable-compatible in the package docs.
+./Program.fs(10,4): (10,23) error FABLE: System.GC.Collect (static) is not supported by Fable
+Compilation failed
+
+=== bad-binding-build ===
+exit=101
+error[E0599]: no associated function or constant named `not_a_method` found for struct `regex::Regex` in the current scope
+   --> Program.fs.rs:33:35
+    |
+ 33 |                     regex::Regex::not_a_method("^[a-z]+$").unwrap().is_match(string("ada").as_ref());
+    |                                   ^^^^^^^^^^^^ associated function or constant not found in `regex::Regex`
+    |
+note: if you're trying to build a new `regex::Regex`, consider using `regex::Regex::new` which returns `Result<regex::Regex, regex::Error>`
+   --> /Users/fkchang/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/regex-1.13.2/src/regex/string.rs:229:5
+    |
+229 |     pub fn new(re: &str) -> Result<Regex, Error> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `fable-study` (bin "fable-study") due to 1 previous error
+
+=== final-tests ===
+exit=0
+
+running 2 tests
+..
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+=== LLDB ===
+exit=0
+(lldb) target create "/Users/fkchang/work/ruby2rust/reference/fable-study/target/debug/fable-study"
+Current executable set to '/Users/fkchang/work/ruby2rust/reference/fable-study/target/debug/fable-study' (arm64).
+(lldb) breakpoint set --file Domain.fs --line 9
+Breakpoint 1: no locations (pending).
+WARNING:  Unable to resolve breakpoint to any actual locations.
+(lldb) breakpoint set --file Domain.fs.rs --line 58
+Breakpoint 2: where = fable-study`fable_study::module_43833d0::Domain::adjust + 72 at Domain.fs.rs:58:43, address = 0x0000000100004398
+(lldb) run
+warning: This version of LLDB has no plugin for the language "rust". Inspection of frame variables will be limited.
+Process 83004 launched: '/Users/fkchang/work/ruby2rust/reference/fable-study/target/debug/fable-study' (arm64)
+Process 83004 stopped
+* thread #1, name = 'main', queue = 'com.apple.main-thread', stop reason = breakpoint 2.1
+    frame #0: 0x0000000100004398 fable-study`fable_study::module_43833d0::Domain::adjust(xs=Rc<fable_library_rust::module_6dcf8b93::NativeArray_::MutArray<i32>, alloc::alloc::Global> @ 0x000000016fdfb378) at Domain.fs.rs:58:43
+   55  	        } else { LrcPtr::new(Domain::Score::Rejected(string("too low"))) }
+   56  	    }
+   57  	    pub fn adjust(xs: Array<i32>) {
+-> 58  	        xs.get_mut()[0_i32 as usize] = (xs[0_i32].clone()) + 5_i32;
+    	                                          ^
+   59  	    }
+   60  	    pub fn aliasResult() -> i32 {
+   61  	        let xs: Array<i32> = new_array(&[10_i32, 20_i32, 30_i32]);
+Target 0: (fable-study) stopped.
+(lldb) frame variable
+(alloc::rc::Rc<fable_library_rust::module_6dcf8b93::NativeArray_::MutArray<int>, alloc::alloc::Global>) xs = {
+  ptr = {
+    pointer = 0x0000000154005880
+  }
+  phantom = {}
+  alloc = {}
+}
+(lldb) thread step-over
+Process 83004 stopped
+* thread #1, name = 'main', queue = 'com.apple.main-thread', stop reason = step over
+    frame #0: 0x0000000100004440 fable-study`fable_study::module_43833d0::Domain::adjust(xs=Rc<fable_library_rust::module_6dcf8b93::NativeArray_::MutArray<i32>, alloc::alloc::Global> @ 0x000000016fdfb378) at Domain.fs.rs:59:5
+   56  	    }
+   57  	    pub fn adjust(xs: Array<i32>) {
+   58  	        xs.get_mut()[0_i32 as usize] = (xs[0_i32].clone()) + 5_i32;
+-> 59  	    }
+    	    ^
+   60  	    pub fn aliasResult() -> i32 {
+   61  	        let xs: Array<i32> = new_array(&[10_i32, 20_i32, 30_i32]);
+   62  	        Domain::adjust(xs.clone());
+Target 0: (fable-study) stopped.
+(lldb) continue
+alias=15
+valid=true
+accepted=12
+Process 83004 resuming
+Process 83004 exited with status = 0 (0x00000000)

@@ -66,7 +66,7 @@ module Ruby2Rust
       @objects = {}
       @mixins = {}
       @tests = tests
-      @test_classes = []
+      @test_definitions = []
       @conversions = conversions || Conversions.new
       @features = Set.new
       @loaded = Set.new
@@ -101,7 +101,11 @@ module Ruby2Rust
         end
         case node
         when Prism::CallNode
-          main << top_level_statement(node, env)
+          if @tests && !node.receiver && node.name == :describe
+            @test_definitions << [:spec, node]
+          else
+            main << top_level_statement(node, env)
+          end
         when Prism::DefNode
           reject(node, "expected a unique top-level method") if node.receiver || @methods.key?(node.name)
           @methods[node.name] = node
@@ -113,7 +117,7 @@ module Ruby2Rust
             declare_object(node)
             next
           elsif @tests && node.superclass.slice == "Minitest::Test"
-            @test_classes << node
+            @test_definitions << [:class, node]
             next
           end
           name = node.constant_path
@@ -210,7 +214,7 @@ module Ruby2Rust
             @features << arg.unescaped
           elsif AppProcesses::LIBRARIES.include?(arg.unescaped)
             @features << arg.unescaped
-          elsif @tests && arg.unescaped == "minitest/autorun"
+          elsif @tests && %w[minitest/autorun minitest/spec].include?(arg.unescaped)
             next
           elsif arg.unescaped != "phlex"
             package = Packages.resolve(arg.unescaped, @path)
@@ -429,6 +433,7 @@ module Ruby2Rust
 
     def expr(node, env)
       case node
+      when Prism::LocalVariableOperatorWriteNode then compound_local(node, env)
       when Prism::LocalVariableReadNode
         reject(node, "unbound local #{node.name}") unless env.key?(node.name)
         type = env.fetch(node.name)
@@ -525,21 +530,37 @@ module Ruby2Rust
       reject(call, "expected one operand") unless args(call).one? && !call.block
       a, left = owned(call.receiver, env)
       b, right = owned(args(call).first, env)
-      if %i[== !=].include?(call.name)
+      binary_operation(call, call.name, [a, left], [b, right])
+    end
+
+    def compound_local(node, env)
+      reject(node, "only local += is supported") unless node.binary_operator == :+
+      reject(node, "unbound local #{node.name}") unless env.key?(node.name)
+      type = env.fetch(node.name)
+      name = var(node.name)
+      result, value = binary_operation(node, :+, [type, name], owned(node.value, env))
+      reject(node, "incompatible local reassignment") unless result == type
+      [type, mark(node, "{ #{name} = #{value}; #{name} }")]
+    end
+
+    def binary_operation(node, operator, left_term, right_term)
+      a, left = left_term
+      b, right = right_term
+      if %i[== !=].include?(operator)
         (a, left), (b, right) = equality_terms([[a, left], [b, right]])
-        return [:bool, "(#{left} #{call.name} #{right})"] if a == b && (a == :json || (a.is_a?(Array) && a.first == :option))
+        return [:bool, "(#{left} #{operator} #{right})"] if a == b && (a == :json || (a.is_a?(Array) && a.first == :option))
       end
       if [a,b].include?(:float) && [a,b].all? { |t| [:int, :float].include?(t) }
-        result = %i[+ - * /].include?(call.name) ? :float : :bool
-        return [result, "(((#{left}) as f64) #{call.name} ((#{right}) as f64))"]
+        result = %i[+ - * /].include?(operator) ? :float : :bool
+        return [result, "(((#{left}) as f64) #{operator} ((#{right}) as f64))"]
       end
-      reject(call, "division requires a Float operand") if call.name == :/
-      reject(call, "incompatible operands") unless a == b && [:int,:u64,:string,:bool].include?(a)
-      if (checked = {:+ => :checked_add, :- => :checked_sub, :* => :checked_mul}[call.name])
-        reject(call, "expected integer arithmetic") unless [:int, :u64].include?(a)
+      reject(node, "division requires a Float operand") if operator == :/
+      reject(node, "incompatible operands") unless a == b && [:int,:u64,:string,:bool].include?(a)
+      if (checked = {:+ => :checked_add, :- => :checked_sub, :* => :checked_mul}[operator])
+        reject(node, "expected integer arithmetic") unless [:int, :u64].include?(a)
         [a, "(#{left}).#{checked}(#{right}).expect(\"integer outside #{a} range\")"]
       else
-        [:bool, "(#{left} #{call.name} #{right})"]
+        [:bool, "(#{left} #{operator} #{right})"]
       end
     end
 
@@ -590,6 +611,8 @@ module Ruby2Rust
         return expanded
       end
       code = case node
+      when Prism::LocalVariableOperatorWriteNode
+        "#{compound_local(node, env).last};"
       when Prism::LocalVariableWriteNode
         type, value = owned(node.value, env)
         if type.is_a?(Array) && type.first == :hash && node.value.is_a?(Prism::LocalVariableReadNode)
@@ -677,7 +700,7 @@ module Ruby2Rust
         line
       end
       Program::Result.new(source: lines.join + "\n", mapping: mapping, notes: {}, ruby_lines: File.readlines(@path, encoding: "UTF-8"), locations: locations,
-        dependencies: @dependencies.dup, package_root: @package_root)
+        dependencies: @dependencies.dup, package_root: @package_root, tests: @test_metadata)
     end
 
     def reject(node, reason)

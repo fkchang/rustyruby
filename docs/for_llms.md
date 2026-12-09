@@ -3,6 +3,8 @@
 Use Ruby 3.4+, rustc (edition 2021) and Cargo for crate-backed libraries. Start with an ordinary Ruby entry point. Use the installed ruby2rust executable from the application directory. The source checkout uses bin/ruby2rust.
 
 ```sh
+ruby2rust setup
+ruby2rust doctor
 ruby main.rb
 ruby2rust main.rb -- arg1 arg2
 ./main arg1 arg2
@@ -10,7 +12,19 @@ ruby2rust run main.rb -- arg1 arg2
 ruby2rust build --release main.rb --out program
 ruby2rust emit main.rb
 ruby2rust explain main.rb lib/rules.rb:3
+ruby2rust debug-build main.rb --out .ruby2rust/debug-session
 ```
+
+Setup verifies native tools and offers a minimal Rust installation if missing.
+`setup --yes` explicitly permits unattended installation; `doctor` never installs
+or reconfigures. Native build/run/test commands offer setup on first use in a
+terminal, otherwise return actionable instructions. See the
+[setup guide](installed-workflow.md) for toolchain selection and platform limits.
+
+`debug-build` requires a new output directory and keeps the executable, Rust
+source, source map, and LLDB launcher. Add `--test` for a single Minitest file.
+See the [debug workflow](../examples/debug_workflow/README.md) for Ruby breakpoints,
+stepping, scalar locals, stale-source checks, and prototype limitations.
 
 The bare command keeps a binary in the working directory. It refreshes its own output. Use run for a temporary binary. Use build --force only when replacing a known build output.
 
@@ -37,20 +51,41 @@ Rules.new(80).passing(scores).each { |score| puts score }
 ```
 
 ```ruby
-# test/rules_test.rb
+# test/rules_spec.rb
 require "minitest/autorun"
 require_relative "../lib/rules"
 
-class RulesTest < Minitest::Test
-  def test_threshold_is_inclusive
-    assert_equal [80], Rules.new(80).passing([79, 80])
+describe "Score filtering" do
+  describe "at the threshold" do
+    it "includes a score equal to the minimum" do
+      assert_equal [80], Rules.new(80).passing([79, 80])
+    end
   end
 end
 ```
 
-Run `ruby test/rules_test.rb` and `ruby2rust test`. Native tests discover test/**/*_test.rb and test/**/test_*.rb, or accept explicit paths. Use test_ methods, assert_equal and boolean assert/refute. Keep test setup in each test. Compare the CLI under both runtimes with the same working directory, arguments, stdin, stdout, stderr, and exit status. Include boundary values and an empty input where meaningful.
+Prefer Minitest::Spec for new tests, using descriptions to organize behavior and
+reveal intent. Run `ruby test/rules_spec.rb` and `ruby2rust test`; documentation
+output is the default. Class-based `Minitest::Test` remains supported. Discovery
+includes `*_test.rb`, `test_*.rb`, and `*_spec.rb` under the supplied directory
+(default `test`), or explicit paths. Keep setup in each example. Compare both
+runtimes with the same working directory, arguments, input, and exit status.
+Include boundary values and empty input where meaningful.
+
+Minitest::Spec supports nested literal-string `describe` and `it` blocks, existing
+assertions, and `_(value).must_equal expected` / `wont_equal`. Use `test --name TEXT`
+to select a literal substring of the full description. Default documentation mode
+runs one native process per example; `test --format native` uses the normal Rust
+harness. Hooks, `let`, and `subject` are not supported. `test --plugin PATH` enables typed native bindings;
+`native_surface` accepts a local Cargo `crate_path:` instead of `version:`.
+See [the spec and hand-written Rust examples](../examples/spec_workflow/README.md).
 
 ## Supported starting points
+
+- Local numeric `+=` works at top level, in helpers, and in loops, including as
+  a helper's returned expression. It shares ordinary arithmetic's checked integer
+  behavior and requires the local's type to remain consistent. String/array `+=`,
+  attribute `+=`, and other local compound operators are not implied by this support.
 
 - Use literal require_relative statements, top-level methods, ordinary classes with initialize, instance fields initialized in the constructor, attr_reader, instance methods, and static module includes. Use required positional parameters. The compiler infers one signature per method. Pass changed state as arguments or return new values. Field setters and general inheritance are incomplete.
 - Prefer signed 64-bit integers, booleans, strings, interpolation, checked +, - and *, if/elsif/else, early returns, and while/until. Float literals use f64. Use to_f on strings or integers, / with at least one Float operand, and Float#round with a literal precision of 1 through 15. String#to_f accepts decimal prefixes and returns 0.0 for invalid input. Float output can differ from Ruby for scientific notation and infinities. Use Integer(text, 10, exception: false) and guard the result with nil? before arithmetic.

@@ -1,0 +1,150 @@
+Ipê study receipts — December 8, 2026
+Release: ipe-v0.7.5, tag 2ed6c1eb675b7db9a77b0e6e34db7be279929a27
+Inspected main: a3d6e14dc476e3febe5a134154fb2f8622a837e6
+
+=== type-check ===
+exit=0 elapsed=0.02s
+
+  Ipê language - v0.7.5 - https://github.com/ipe-lang/compiler
+
+  ✓ No type errors — this program type-checks.
+
+=== build ===
+exit=1 elapsed=6.01s
+
+  Ipê language - v0.7.5 - https://github.com/ipe-lang/compiler
+
+  -- UNSUPPORTED HOST RUST TOOLCHAIN ------------------------- 
+
+  The Rust toolchain your build would use is not one Ipê's emitted crates support. This is a problem with what is installed on your machine — not a mistake in your code.
+
+  The build would use Rust 1.92.0, but Ipê's emitted crates need Rust 1.98.1 or newer.
+  Update the toolchain, then try again:
+    rustup update stable
+  Or build with the pinned release:
+    rustup toolchain install 1.98.1
+    RUSTUP_TOOLCHAIN=1.98.1 ipe <command>
+
+  Run `ipe doc IPE-E0014` for more help.
+
+  IPE-E0014 · run `ipe doc IPE-E0014`
+
+=== test ===
+exit=0 elapsed=0.01s
+{"result":"no-tests"}
+
+=== pinned-build ===
+exit=0 elapsed=31.75s
+  resolving the emitted crate's dependencies…
+  ✓ dependencies seeded from the tested set
+  compiling the emitted program…
+  compiling cfg_if (1 crate built)
+  compiling build-script-build (2 crates built)
+  compiling build-script-build (4 crates built)
+  compiling errno (8 crates built)
+  ✓ compiled the emitted program (11 crates built)
+
+=== pinned-run ===
+exit=0 elapsed=10.76s
+  resolving the emitted crate's dependencies…
+  ✓ dependencies unchanged
+  compiling the emitted program…
+  compiling build-script-build (1 crate built)
+  compiling build-script-build (2 crates built)
+  compiling build-script-build (4 crates built)
+  compiling getrandom (8 crates built)
+  ✓ compiled the emitted program (11 crates built)
+Hello, world!
+
+=== tests-pass ===
+exit=0 elapsed=26.46s
+  resolving the emitted crate's dependencies…
+  ✓ dependencies seeded from the tested set
+  compiling the emitted test runner…
+  compiling cfg_if (1 crate built)
+  compiling pin_project_lite (2 crates built)
+  compiling bitflags (4 crates built)
+  compiling build-script-build (8 crates built)
+  compiling mio (16 crates built)
+  ✓ compiled the emitted test runner (22 crates built)
+6 passed, 0 failed (6 total)
+{"result":"passed"}
+
+=== type-error ===
+exit=1
+{"code":"IPE-T0001","severity":"error","title":"type mismatch","message":"I was expecting this to be a `String`, but it's a `number`.","primary_span":{"file":"/Users/fkchang/work/ruby2rust/reference/ipe-study/src/Main.ipe","byte_lo":118,"byte_hi":120,"line":9,"col":16,"line_end":9,"col_end":18},"secondary_spans":[],"hints":["note: only `Int` and `Float` are numbers: `+`, `-`, `*` and every function built on them take no other type"],"suggestions":[],"explain_ref":"ipe doc IPE-T0001"}
+
+=== test-fail ===
+exit=1
+  resolving the emitted crate's dependencies…
+  ✓ dependencies unchanged
+  compiling the emitted test runner…
+  compiling build-script-build (1 crate built)
+  compiling build-script-build (2 crates built)
+  compiling build-script-build (4 crates built)
+  compiling build-script-build (8 crates built)
+  compiling signal_hook_registry (16 crates built)
+  ✓ compiled the emitted test runner (22 crates built)
+  FAIL  arithmetic > doubling two is four
+          expected 99 but got 4
+5 passed, 1 failed (6 total)
+{"result":"failed","exitCode":1}
+
+=== debug-todo ===
+exit=1
+  resolving the emitted crate's dependencies…
+  ✓ dependencies unchanged
+  compiling the emitted program…
+  compiling build-script-build (1 crate built)
+  compiling build-script-build (2 crates built)
+  compiling bitflags (4 crates built)
+  compiling build-script-build (8 crates built)
+  compiling mio (16 crates built)
+  ✓ compiled the emitted program (22 crates built)
+TODO at Main.ipe:10: study runtime marker
+
+=== doc ===
+exit=0
+Ipe.Test.equal : a -> a -> TestResult
+
+=== watch-experiment-clean.json ===
+[
+  {
+    "edit": "title",
+    "observed_log_event": true,
+    "elapsed_seconds": 0.66,
+    "processes_before": [
+      "66111 63203 /Users/fkchang/.cache/ipe/t/dev-a423eae14151d2bf/debug/ipe-web-study_7336143b"
+    ],
+    "processes_after": [
+      "66111 63203 /Users/fkchang/.cache/ipe/t/dev-a423eae14151d2bf/debug/ipe-web-study_7336143b"
+    ],
+    "title_visible_in_fresh_response": true,
+    "log": "    [ipe dev watch] appearance edit hot-swapped (no rebuild)\n"
+  },
+  {
+    "edit": "increment",
+    "observed_log_event": true,
+    "elapsed_seconds": 0.65,
+    "processes_before": [
+      "66111 63203 /Users/fkchang/.cache/ipe/t/dev-a423eae14151d2bf/debug/ipe-web-study_7336143b"
+    ],
+    "processes_after": [
+      "66111 63203 /Users/fkchang/.cache/ipe/t/dev-a423eae14151d2bf/debug/ipe-web-study_7336143b"
+    ],
+    "title_visible_in_fresh_response": true,
+    "log": "    [ipe dev watch] appearance edit hot-swapped (no rebuild)\n    [ipe dev watch] update-arm edit hot-swapped (no rebuild)\n"
+  }
+]
+=== failed-edit.json ===
+{
+  "before": [
+    "66111 /Users/fkchang/.cache/ipe/t/dev-a423eae14151d2bf/debug/ipe-web-study_7336143b"
+  ],
+  "after": [
+    "66111 /Users/fkchang/.cache/ipe/t/dev-a423eae14151d2bf/debug/ipe-web-study_7336143b"
+  ],
+  "http_status": 200,
+  "original_title_served": false,
+  "watch_output": "\n  \u2717 [ipe dev watch] build failed (last-good binary stays up):\n  -- TYPE MISMATCH ------------------------------------------- /Users/fkchang/work/ruby2rust/reference/ipe-web-study/src/Main.ipe\n\n  I was expecting this to be a `number`, but it's a `String`.\n\n    --> /Users/fkchang/work/ruby2rust/reference/ipe-web-study/src/Main.ipe:36:47\n     |\n  36 |             ( { model | count = model.count + \"bad\" }, Cmd.none )\n     |                                               ^^^^^ expected number, found String\n     |\n     = note: only `Int` and `Float` are numbers: `+`, `-`, `*` and every function built on them take no other type\n\n  IPE-T0001 \u00b7 run `ipe doc IPE-T0001`\n"
+}

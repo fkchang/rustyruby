@@ -6,7 +6,7 @@ require_relative "phlex_program"
 module Ruby2Rust
   # A deliberately small, checked lowering of executable Ruby scripts.
   class Program
-    Result = Struct.new(:source, :mapping, :notes, :ruby_lines, :locations, :dependencies, :package_root, keyword_init: true) do
+    Result = Struct.new(:source, :mapping, :notes, :ruby_lines, :locations, :dependencies, :package_root, :tests, keyword_init: true) do
       def ruby_line_for(rust_line)
         mapping[Integer(rust_line)]
       rescue ArgumentError, TypeError
@@ -117,6 +117,7 @@ module Ruby2Rust
 
     def requires_application_types?(node)
       node.is_a?(Prism::FloatNode) || node.is_a?(Prism::HashNode) || node.is_a?(Prism::ModuleNode) ||
+        node.is_a?(Prism::LocalVariableOperatorWriteNode) ||
         (node.is_a?(Prism::ConstantReadNode) && node.name == :File) ||
         (node.is_a?(Prism::CallNode) && %i[<< to_f rjust].include?(node.name)) ||
         (node.is_a?(Prism::ConstantReadNode) && node.name == :Hash) ||

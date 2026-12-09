@@ -8,6 +8,19 @@ See the [application guide for coding agents](docs/for_llms.md) for the supporte
 
 See the [feature requests](FEATURE_REQUESTS.md) for proposed compiler extensions.
 
+The [installed-gem workflow](docs/installed-workflow.md) covers local installation,
+native tests, prerequisites, and plain versus Ruby-aware LLDB debugging.
+Run `ruby2rust setup` to check the environment and install missing Rust tools with
+consent, or `ruby2rust doctor` for diagnostics without installation/configuration
+changes. Native commands also offer setup when tools are missing.
+
+An [experimental scalar REPL](examples/repl/README.md) uses Evcxr to retain native
+values between Ruby submissions. It requires the optional Evcxr 0.23.x backend,
+Rust 1.98+, and `rust-src`; use `ruby2rust repl` after installing those prerequisites.
+
+Try the [compile, test, and source-debugging walkthrough](examples/debug_workflow/README.md)
+for a multi-file program with persistent debug builds and Ruby-aware LLDB commands.
+
 ## Start with one file
 
 ```sh
@@ -36,7 +49,15 @@ bundle exec ruby test/report_test.rb
 ../../bin/ruby2rust test
 ```
 
-Both programs print `pear: 2` followed by `apple: 1`. The [same four Minitest methods](examples/vote_report/test/report_test.rb) run under CRuby and Rust's native test harness. The native runner discovers `test/**/*_test.rb` and `test/**/test_*.rb`, or accepts file paths. It supports ordinary `test_*` methods with `assert_equal`, boolean `assert`, and boolean `refute`. A failed assertion prints its Ruby file and line and exits nonzero. Hooks, mocks and Minitest's spec DSL are outside this first implementation.
+Both programs print `pear: 2` followed by `apple: 1`. The [same four Minitest methods](examples/vote_report/test/report_test.rb) run under CRuby and Rust's native test harness. The native runner discovers `*_test.rb`, `test_*.rb`, and `*_spec.rb` under the selected directory (default `test`), or accepts file paths. It supports ordinary `test_*` methods with `assert_equal`, boolean `assert`, and boolean `refute`. A failed assertion prints its Ruby file and line and exits nonzero.
+
+**Minitest::Spec is the recommended style for new tests**, with nested
+`describe`/`it` descriptions and basic expectations. `ruby2rust test` prints
+documentation-style output by default; `--format native` selects Rust's normal
+harness output. Class-based Minitest tests remain supported. The
+[walkthrough](examples/spec_workflow/README.md) also demonstrates specs of a
+hand-written Rust crate through a typed binding. Hooks, mocks, `let`, and
+`subject` remain outside the subset.
 
 **Libraries.** `require_relative` follows a source file. For `require "vote_label"`, Bundler selects the gem from the project's Gemfile and lockfile. The [gemspec](examples/vote_report/gems/vote_label/vote_label.gemspec) advertises a JSON manifest through `metadata["ruby2rust.features"]`. Each feature declares a Ruby source file, a compiler binding, or both. A source-only package needs just the source entry. This example's [native entry](examples/vote_report/gems/vote_label/ruby2rust/vote_label.rb) uses `rust_import` and then imports the same Ruby class as CRuby. Its [binding](examples/vote_report/gems/vote_label/ruby2rust/itoa.rb) declares the crate version and supported operation. The application only sees `VoteLabel`. To use the bound Rust API directly, run `../../bin/ruby2rust raw_decimal.rb` in the example directory. [Raw crate example](examples/vote_report/raw_decimal.rb). Bundled native builds persist Cargo's selected versions in `ruby2rust-locks/`, one lock per declared dependency set. Commit these alongside Gemfile.lock.
 

@@ -57,7 +57,7 @@ RSpec.describe "Ruby developer workflow" do
       expect(invoke(*cli, "votes.rb", "--", *args)).to eq(expected)
       expect(invoke("./votes", *args)).to eq(expected)
       expect(invoke(*interpreter, "test/report_test.rb")).to include("0 failures")
-      expect(invoke(*cli, "test")).to include("4 passed")
+      expect(invoke(*cli, "test")).to include("4 examples, 0 failures")
     end
     verify.call(false)
 

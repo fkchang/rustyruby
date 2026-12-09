@@ -172,12 +172,20 @@ module Ruby2Rust
       native_types[path] = binding
     end
 
-    def native_surface(path, version:, package: nil, features: nil, default_features: nil, &definition)
+    def native_surface(path, version: nil, crate_path: nil, package: nil, features: nil, default_features: nil, &definition)
       unless path.is_a?(String) && path.match?(/\A[a-z_][a-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)+\z/)
         raise ArgumentError, 'expected a qualified Rust surface path'
       end
       raise ArgumentError, "duplicate native type #{path}" if native_types.key?(path)
       raise ArgumentError, 'expected a native surface definition' unless definition
+      if crate_path
+        raise ArgumentError, 'choose version or crate_path, not both' if version
+        directory = File.realpath(crate_path)
+        raise ArgumentError, 'crate_path must contain Cargo.toml' unless File.file?(File.join(directory, 'Cargo.toml'))
+        version = {path: directory}
+      else
+        raise ArgumentError, 'expected a crate version or crate_path' unless version.is_a?(Hash) || (version.is_a?(String) && !version.empty?)
+      end
       surface = NativeSurface.new(path, version, package: package,
         features: features, default_features: default_features)
       surface.instance_eval(&definition)

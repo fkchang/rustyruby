@@ -1,0 +1,30 @@
+{
+  "upstream-tests.rs": {
+    "nonblank_noncomment_lines": 35,
+    "utf8_bytes": 899
+  },
+  "contract.rb": {
+    "nonblank_noncomment_lines": 25,
+    "utf8_bytes": 1217
+  },
+  "binding.rb": {
+    "nonblank_noncomment_lines": 5,
+    "utf8_bytes": 282
+  },
+  "rust_distance.rb": {
+    "nonblank_noncomment_lines": 4,
+    "utf8_bytes": 120
+  },
+  "rust_spec.rb": {
+    "nonblank_noncomment_lines": 3,
+    "utf8_bytes": 88
+  },
+  "ruby_distance.rb": {
+    "nonblank_noncomment_lines": 28,
+    "utf8_bytes": 600
+  },
+  "ruby_spec.rb": {
+    "nonblank_noncomment_lines": 3,
+    "utf8_bytes": 88
+  }
+}

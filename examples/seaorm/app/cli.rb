@@ -1,4 +1,4 @@
-require "example/database"
+to barequire "example/database"
 
 def nested_run(url)
   outcome = Store.run(url) do |inner|

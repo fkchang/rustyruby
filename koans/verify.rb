@@ -13,7 +13,7 @@ module Koans
 
   def self.both(path, directory: __dir__, bundled: false)
     ruby = check(RUBY, *(bundled ? ["-rbundler/setup"] : []), path, directory: directory)
-    native = check(*COMPILER, "test", path, directory: directory)
+    native = check(*COMPILER, "test", "--format", "native", path, directory: directory)
     runs = ruby[/^(\d+) runs?\b/, 1].to_i
     passed = native[/(\d+) passed;/, 1].to_i
     abort "Test counts differ or tests skipped in #{path}\n#{ruby}#{native}" unless

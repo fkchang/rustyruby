@@ -164,7 +164,7 @@ module Ruby2Rust
           else
             type, code = rule_expr(tail, env)
             app_helper_return_type(tail, type)
-            lines << mark(tail, code)
+            lines << mark(tail, materialize_result(code))
             inferred = type
           end
         else
@@ -174,7 +174,7 @@ module Ruby2Rust
             owned(tail, env)
           end
           app_helper_return_type(tail, type)
-          lines << mark(tail, code)
+          lines << mark(tail, materialize_result(code))
           inferred = type
         end
         result = @app_active_return || inferred
@@ -248,10 +248,10 @@ module Ruby2Rust
         [nil, prefix.join("\n")]
       elsif last.is_a?(Prism::IfNode) || last.is_a?(Prism::UnlessNode)
         type, code = rule_expr(last, env)
-        [type, (prefix << mark(last, code)).join("\n")]
+        [type, (prefix << mark(last, materialize_result(code))).join("\n")]
       else
         type, code = owned(last, env)
-        [type, (prefix << mark(last, code)).join("\n")]
+        [type, (prefix << mark(last, materialize_result(code))).join("\n")]
       end
     end
 
@@ -286,6 +286,11 @@ module Ruby2Rust
 
     def app_indent(code)
       code.to_s.lines.map { |line| "    #{line.chomp}" }.join("\n")
+    end
+
+    # End borrow guards in the value expression before enclosing locals drop.
+    def materialize_result(code)
+      "let r2r_result = #{code};\nr2r_result"
     end
 
     def app_helper_name(method)

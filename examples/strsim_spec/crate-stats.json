@@ -1,0 +1,35 @@
+{
+  "observed_date": "2026-12-08",
+  "source": "https://crates.io/api/v1/crates/{name}",
+  "note": "Download counts include CI and transitive dependency fetches, not unique users.",
+  "crates": [
+    {
+      "name": "strsim",
+      "max_stable_version": "0.11.1",
+      "downloads": 1382900322,
+      "recent_downloads": 322481136,
+      "repository": "https://github.com/rapidfuzz/strsim-rs"
+    },
+    {
+      "name": "heck",
+      "max_stable_version": "0.5.0",
+      "downloads": 1709050104,
+      "recent_downloads": 437623946,
+      "repository": "https://github.com/withoutboats/heck"
+    },
+    {
+      "name": "itoa",
+      "max_stable_version": "1.0.19",
+      "downloads": 1825364241,
+      "recent_downloads": 505868968,
+      "repository": "https://github.com/dtolnay/itoa"
+    },
+    {
+      "name": "semver",
+      "max_stable_version": "1.0.28",
+      "downloads": 1320998806,
+      "recent_downloads": 340917311,
+      "repository": "https://github.com/dtolnay/semver"
+    }
+  ]
+}

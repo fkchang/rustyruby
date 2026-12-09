@@ -63,14 +63,20 @@ abort "ruby2rust requires Ruby 3.4 or newer (running #{RUBY_VERSION})" if (RUBY_
 if ARGV.first&.end_with?(".rb") && ARGV.take_while { |arg| arg != "--" }.none? { |arg| arg.split("=", 2).first == "--param" }
   require_relative "../lib/ruby2rust/commands"
   Ruby2Rust::Commands.call(["script", *ARGV])
-elsif %w[run build emit explain test loco-controller].include?(ARGV.first)
+elsif %w[setup doctor repl run build debug-build emit explain test loco-controller].include?(ARGV.first)
   require_relative "../lib/ruby2rust/commands"
   Ruby2Rust::Commands.call(ARGV)
 elsif ARGV.first == "--help" || ARGV.first == "-h"
   puts <<~HELP
     Usage: ruby2rust FILE.rb [-- ARGS...]   Build ./FILE and run it
            ruby2rust COMMAND [OPTIONS]
-      test [FILE_OR_DIRECTORY ...]         Compile and run native Minitest tests
+      setup [--yes]                       Check tools; offer Rust installation if missing
+      doctor                              Diagnose tools without installing or configuring
+      repl [--evcxr PATH]                  Experimental persistent scalar Ruby prompt
+      test [--format documentation] [--name TEXT] [--plugin PATH] [FILE_OR_DIRECTORY ...]
+                                           Compile and run native Minitest tests/specs
+      debug-build [--test] FILE.rb --out DIR
+                                           Keep a native debug build and Ruby source map
       run [--plugin PATH_OR_FEATURE ...] FILE.rb [-- ARGS...]
                                            Compile and run a Ruby script
       build [--plugin PATH_OR_FEATURE ...] [--release] [--force] FILE.rb [--out BINARY]

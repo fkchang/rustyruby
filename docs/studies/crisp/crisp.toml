@@ -1,0 +1,10 @@
+[package]
+name = "ruby2rust_study"
+version = "0.1.0"
+edition = "2026"
+[build]
+target = "rust"
+runtime = "tokio"
+error_model = "ambient"
+[dependencies]
+serde_json = { rust = true, version = "1" }
