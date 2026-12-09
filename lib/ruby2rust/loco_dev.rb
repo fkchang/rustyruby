@@ -8,7 +8,7 @@ module Ruby2Rust
     POLL = 0.1
 
     def initialize(path)
-      @app = File.realpath(path || File.join(ROOT, "examples/loco"))
+      @app = File.realpath(path || File.join(ROOT, "experiments/loco"))
       raise ArgumentError, "expected a Ruby app directory: #{@app}" unless File.directory?(@app)
       @host = ENV.fetch("RUBY2RUST_LOCO_HOST", File.join(ROOT, "target/loco/posts_reference"))
       id = Digest::SHA256.hexdigest(@app)[0, 12]
@@ -23,7 +23,7 @@ module Ruby2Rust
 
     def run
       $stdout.sync = true
-      raise ArgumentError, "run ./examples/loco/prepare first (missing posts scaffold)" unless File.file?(File.join(@host, "src/controllers/posts.rs"))
+      raise ArgumentError, "run ./experiments/loco/prepare first (missing posts scaffold)" unless File.file?(File.join(@host, "src/controllers/posts.rs"))
       FileUtils.mkdir_p(@work)
       File.open(File.join(@work, "watch.lock"), "a") do |lock|
         raise ArgumentError, "another bin/dev owns #{@work}" unless lock.flock(File::LOCK_EX | File::LOCK_NB)

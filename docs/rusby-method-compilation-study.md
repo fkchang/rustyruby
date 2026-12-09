@@ -19,7 +19,7 @@ extension path. It needs an additional native-library target and Ruby-call bridg
 Rusby also supplies a compact source of realistic subset candidates: its examples
 include Levenshtein distance, quicksort, weighted selection, numeric addition, and
 string interpolation. The Levenshtein example is especially relevant to our
-[existing experiment](strsim-spec-study.md).
+[existing experiment](../experiments/strsim_spec/STUDY.md).
 
 ## Actual execution path
 

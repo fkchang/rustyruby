@@ -4,7 +4,7 @@ require "tmpdir"
 require "fileutils"
 
 root = File.expand_path("..", __dir__)
-source = File.join(root, "examples/programs/generic_extensions.rb")
+source = File.join(root, "spec/fixtures/programs/generic_extensions.rb")
 cli = ENV.fetch("R2R_GENERIC_CLI", File.join(root, "bin/ruby2rust"))
 ruby = ENV.fetch("R2R_GENERIC_RUBY", RbConfig.ruby)
 environment = {"CARGO_NET_OFFLINE" => "true"}
@@ -24,7 +24,7 @@ Dir.mktmpdir("ruby2rust-generic-extensions-") do |dir|
   raise "native source failed: #{errors}" unless status.success?
   raise "CRuby/native generic output differs:\n#{expected}\n--- native ---\n#{actual}" unless actual == expected
 
-  flag_source = File.join(root, "examples/programs/boolean_reader.rb")
+  flag_source = File.join(root, "spec/fixtures/programs/boolean_reader.rb")
   flag_app = File.join(dir, "boolean_reader.rb")
   flag_binary = File.join(dir, "boolean_reader")
   FileUtils.cp(flag_source, flag_app)

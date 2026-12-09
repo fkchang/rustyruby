@@ -1,0 +1,25 @@
+# Experiments and research harnesses
+
+These directories test specific compiler ideas and integration boundaries.
+Their guides state the question, current status, reproduction commands, and
+limits. Some require a checkout, custom compiler plugins, optional toolchains,
+handwritten Rust, or external reference software. Public installed workflows
+are indexed in [examples](../examples/README.md).
+
+| Experiment | Status | Question |
+| --- | --- | --- |
+| [Conversions](conversions/README.md) | Verified fixture | Can local plugins add typed collection methods? |
+| [Debugger](debug_workflow/README.md) | Proof preserved; IDE work paused | Can LLDB navigate from Ruby source lines? |
+| [Loco](loco/README.md) | Prototype | Can Ruby declarations drive one native web scaffold? |
+| [Mass deploy](mass_deploy/README.md) | Research app | Can Ruby policy and installed packages drive a deployment TUI? |
+| [REPL](repl/README.md) | Optional backend prototype | Can Evcxr retain scalar native state across submissions? |
+| [SeaORM](seaorm/README.md) | In-progress checkpoint | Can two application schemas share a generic database adapter? |
+| [Specs](spec_workflow/README.md) | Compiler feature proof | Can one small Minitest::Spec subset test Ruby and handwritten Rust? |
+| [strsim](strsim_spec/README.md) | Bounded case study | Can one contract compare upstream Rust and a compiled Ruby port? |
+| [Native bindings and terminal UI](terminal_bindings/README.md) | Legacy plugin probes | How do native surfaces, custom DSLs, and component sets compile? |
+| [Warp](warp/README.md) | Plugin prototype | Can Ruby route declarations generate a native Warp filter? |
+
+Raw study receipts under `docs/studies/` record commands and paths as they ran;
+they are historical evidence, not current reproduction instructions. The guides
+above give current paths. The reusable installable adapters remain under
+[`packages/`](../packages/).

@@ -23,7 +23,7 @@ terminal, otherwise return actionable instructions. See the
 
 `debug-build` requires a new output directory and keeps the executable, Rust
 source, source map, and LLDB launcher. Add `--test` for a single Minitest file.
-See the [debug workflow](../examples/debug_workflow/README.md) for Ruby breakpoints,
+See the [debug workflow](../experiments/debug_workflow/README.md) for Ruby breakpoints,
 stepping, scalar locals, stale-source checks, and prototype limitations.
 
 The bare command keeps a binary in the working directory. It refreshes its own output. Use run for a temporary binary. Use build --force only when replacing a known build output.
@@ -78,7 +78,7 @@ to select a literal substring of the full description. Default documentation mod
 runs one native process per example; `test --format native` uses the normal Rust
 harness. Hooks, `let`, and `subject` are not supported. `test --plugin PATH` enables typed native bindings;
 `native_surface` accepts a local Cargo `crate_path:` instead of `version:`.
-See [the spec and hand-written Rust examples](../examples/spec_workflow/README.md).
+See [the spec and hand-written Rust examples](../experiments/spec_workflow/README.md).
 
 ## Supported starting points
 

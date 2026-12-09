@@ -6,7 +6,7 @@ next practical experiment: standalone SeaORM access with an ActiveRecord-style A
 
 **Current decision (December 8, 2026): IDE debugger expansion is on hold.**
 Forrest wants the findings and existing proof retained, but has not committed
-to further debugger development. See the [resume checkpoint](debugger-resume.md)
+to further debugger development. See the [resume checkpoint](../experiments/debug_workflow/NEXT_STEPS.md)
 for verified behavior, implementation entry points, the proposed IDE work, and
 rough estimates. Earlier recommendations below are research context, not an
 instruction to resume automatically.
@@ -34,7 +34,7 @@ Developer tooling is part of the language, not a final layer to add after syntax
 and code generation. Successful compilation alone does not establish readiness
 for ordinary application development.
 
-The first [ruby2rust development-loop proof](../examples/debug_workflow/README.md)
+The first [ruby2rust development-loop proof](../experiments/debug_workflow/README.md)
 now provides persistent `debug-build` artifacts and Ruby-aware LLDB commands.
 Its executed verifier covers a multi-file native program, passing and failing
 tests, an original-source assertion breakpoint, helper stepping, scalar locals,
@@ -169,7 +169,7 @@ Proposed path:
 5. Keep generated Rust available as an explicit inspection/stepping destination.
 
 The synchronous LLDB command-adapter experiment has now passed; see the
-[walkthrough](../examples/debug_workflow/README.md). IDE/DAP integration remains
+[walkthrough](../experiments/debug_workflow/README.md). IDE/DAP integration remains
 proposed and is currently on hold. A line
 map alone does not implement source-language expression evaluation, variable
 reconstruction, async stepping, or optimized-away locals. CodeLLDB's `sourceMap`

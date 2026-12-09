@@ -2,8 +2,8 @@
 
 ## REPL backend exploration
 
-The [Rust REPL backend study](docs/rust-repl-backend-study.md) led to an
-[experimental scalar frontend](examples/repl/README.md) over Evcxr 0.23.x.
+The [Rust REPL backend study](experiments/repl/STUDY.md) led to an
+[experimental scalar frontend](experiments/repl/README.md) over Evcxr 0.23.x.
 It retains values, emits only new executable statements, and resets on native
 failure rather than replaying earlier effects. Richer incremental compilation,
 backend error mapping, data structures, bindings, and optional-backend packaging
@@ -20,7 +20,7 @@ design. The existing Levenshtein contract could validate a first extension proof
 
 ## Algorithm-port findings
 
-The [strsim spec study](docs/strsim-spec-study.md) runs one shared behavioral
+The [strsim spec study](experiments/strsim_spec/STUDY.md) runs one shared behavioral
 contract against upstream Rust, CRuby, and compiled Ruby. Its two discovered
 compiler gaps are now fixed: numeric local `+=` is supported, and owned helper
 and conditional results end temporary borrow guards before local storage drops.
@@ -41,7 +41,7 @@ not required. The syntax and standalone database implementation remain proposed.
 ## Language direction and complete development cycle
 
 IDE debugger expansion is currently on hold. The working LLDB proof and
-[resume checkpoint](docs/debugger-resume.md) are preserved for a future decision.
+[resume checkpoint](experiments/debug_workflow/NEXT_STEPS.md) are preserved for a future decision.
 
 The [language and tooling study](docs/language-and-tooling-study.md) records the
 goal of authoring new ruby2rust applications with compile, test, and source-level

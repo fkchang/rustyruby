@@ -22,6 +22,7 @@ FileUtils.mkdir_p(File.join(compiler, "docs"))
 end
 FileUtils.cp_r(File.join(source, "packages/ruby2rust-process-stream/."), wrapper)
 FileUtils.cp_r(File.join(source, "examples/process_stream/."), app)
+FileUtils.cp_r(File.join(source, "spec/fixtures/process_stream/."), app)
 FileUtils.cp(File.join(source, "packages/ruby2rust-process-stream/test/fixtures/child.rb"), app)
 
 ruby = RbConfig.ruby

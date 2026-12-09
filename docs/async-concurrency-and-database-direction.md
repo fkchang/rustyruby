@@ -16,7 +16,7 @@ the next proposed practical experiment. Syntax sketches are not implemented APIs
   terminal UI work uses Ratatui. Database access should also be usable by a CLI,
   script, background worker, or terminal application.
 - This does not resume IDE debugger development. That work remains on hold as
-  recorded in the [debugger checkpoint](debugger-resume.md).
+  recorded in the [debugger checkpoint](../experiments/debug_workflow/NEXT_STEPS.md).
 
 ## Execution model we want to communicate
 
