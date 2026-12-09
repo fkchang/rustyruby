@@ -1,0 +1,8 @@
+{
+  "features": {
+    "ruby2rust/sqlite": {
+      "source": "ruby2rust/sqlite_entry.rb",
+      "binding": "ruby2rust/bindings/sqlite.rb"
+    }
+  }
+}

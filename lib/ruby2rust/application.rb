@@ -220,7 +220,7 @@ module Ruby2Rust
             package = Packages.resolve(arg.unescaped, @path)
             reject(node, "unsupported library #{arg.unescaped}; no bundled gem declares this ruby2rust feature") unless package
             source, binding, @package_root = package
-            @conversions.load_binding(binding) if binding
+            @conversions.load_binding(binding, application_root: @package_root) if binding
             load_file(source, node, &consume) if source
           end
         else

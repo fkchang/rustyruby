@@ -138,7 +138,14 @@ module Ruby2Rust
       @loading_plugins = []
     end
 
-    def load_binding(path) = load_plugin(path)
+    def load_binding(path, application_root: nil)
+      @application_root = application_root
+      load_plugin(path)
+    ensure
+      @application_root = nil
+    end
+
+    def application_root = @application_root
 
     def load(spec)
       path = resolve(spec)

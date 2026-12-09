@@ -1,0 +1,50 @@
+require "tmpdir"
+require_relative "../packages/ruby2rust-seaorm/lib/ruby2rust/seaorm/ruby_schema"
+
+Dir.mktmpdir("ruby2rust-sqlite-schema-") do |directory|
+  path = File.join(directory, "schema.rb")
+  marker = File.join(directory, "executed")
+  File.write(path, <<~RUBY)
+    class Contact
+      table :contacts
+      integer :id, primary_key: true
+      string :email, unique: true
+      File.write(#{marker.inspect}, "ran")
+    end
+  RUBY
+  begin
+    Ruby2Rust::SeaORM::RubySchema.load(path)
+    raise "accepted executable schema code"
+  rescue ArgumentError => error
+    raise error unless error.message.include?("expected integer or string or boolean declaration")
+  end
+  raise "executed schema code" if File.exist?(marker)
+
+  File.write(path, <<~RUBY)
+    class Contact
+      table :contacts
+      integer :id, primary_key: true
+      string :email, unique: true
+    end
+  RUBY
+  schema = Ruby2Rust::SeaORM::RubySchema.load(path)
+  raise "wrong table" unless schema.tables.map(&:name) == ["contacts"]
+  raise "wrong fields" unless schema.tables.first.columns.map(&:name) == %w[id email]
+
+  File.write(path, File.read(path).sub("unique: true", "unique: ENV.fetch('FLAG')"))
+  begin
+    Ruby2Rust::SeaORM::RubySchema.load(path)
+    raise "accepted dynamic schema flag"
+  rescue ArgumentError => error
+    raise error unless error.message.include?("literal boolean")
+  end
+
+  begin
+    Ruby2Rust::SeaORM::RubySchema.load(File.join(directory, "missing.rb"))
+    raise "accepted missing schema"
+  rescue ArgumentError => error
+    raise error unless error.message.include?("missing schema.rb")
+  end
+end
+
+puts "SQLite schema checks passed"
