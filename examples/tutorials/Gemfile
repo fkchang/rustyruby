@@ -1,2 +1,2 @@
 source "https://rubygems.org"
-gem "ruby2rust-ratatui", path: "../../packages/ruby2rust-ratatui"
+gem "ruby2rust-ratatui", "0.1.0"

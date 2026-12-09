@@ -52,10 +52,9 @@ Dir.glob(File.join(source, "examples/tutorials/**/*.rb")).each do |path|
   FileUtils.mkdir_p(File.dirname(target))
   FileUtils.cp(path, target)
 end
-File.write(File.join(app, "examples/tutorials/Gemfile"), <<~GEMS)
-  source "https://rubygems.org"
-  gem "ruby2rust-ratatui", "0.1.0"
-GEMS
+%w[Gemfile Gemfile.lock].each do |name|
+  FileUtils.cp(File.join(source, "examples/tutorials", name), File.join(app, "examples/tutorials", name))
+end
 
 cli = File.join(gems, "bin/ruby2rust")
 test_env = environment.merge("R2R_TUTORIAL_ROOT" => app,

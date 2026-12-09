@@ -10,6 +10,8 @@ module RatatuiTutorialChecks
   ROOT = ENV.fetch("R2R_TUTORIAL_ROOT", File.expand_path("..", __dir__))
   CLI = ENV["R2R_TUTORIAL_CLI"] ? [ENV.fetch("R2R_TUTORIAL_CLI")] :
     [RbConfig.ruby, File.join(ROOT, "bin/ruby2rust")].freeze
+  GEMFILE = ENV["R2R_TUTORIAL_CLI"] ? File.join(ROOT, "examples/tutorials/Gemfile") :
+    File.join(ROOT, "spec/fixtures/ratatui/Gemfile")
 
   # A small terminal model lets assertions inspect the current frame. Ratatui
   # redraws only changed cells, so searching the latest PTY chunk is unsound.
@@ -197,9 +199,8 @@ module RatatuiTutorialChecks
     binary = File.join(dir, "#{lesson}-#{style}")
     return binary if File.executable?(binary)
     command = [*CLI, "build", source, "--out", binary]
-    gemfile = File.join(ROOT, "examples/tutorials/Gemfile")
     out, err, status = Timeout.timeout(240) do
-      Open3.capture3({"BUNDLE_GEMFILE" => gemfile}, *command)
+      Open3.capture3({"BUNDLE_GEMFILE" => GEMFILE}, *command)
     end
     check(status.success?, "build #{lesson}/#{style} failed: #{out}\n#{err}")
     binary
@@ -411,8 +412,7 @@ module RatatuiTutorialChecks
         end
       end.run!
     RUBY
-    gemfile = File.join(ROOT, "examples/tutorials/Gemfile")
-    out, err, status = Open3.capture3({"BUNDLE_GEMFILE" => gemfile}, *CLI, 'build', source, '--out', binary)
+    out, err, status = Open3.capture3({"BUNDLE_GEMFILE" => GEMFILE}, *CLI, 'build', source, '--out', binary)
     check(status.success?, "three-field form failed to build: #{out}#{err}")
     with_session(binary) do |app|
       app.await("initial field") { |screen, _| screen.include?("first [||]") }

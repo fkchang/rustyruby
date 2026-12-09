@@ -1,22 +1,17 @@
-PATH
-  remote: ../../packages/ruby2rust-ratatui
-  specs:
-    ruby2rust-ratatui (0.1.0)
-
 GEM
   remote: https://rubygems.org/
   specs:
+    ruby2rust-ratatui (0.1.0)
 
 PLATFORMS
   arm64-darwin-23
   ruby
 
 DEPENDENCIES
-  ruby2rust-ratatui!
+  ruby2rust-ratatui (= 0.1.0)
 
 CHECKSUMS
-  bundler (4.1.0) sha256=d7b7a797b988e544a0677a9c6ed78146f2f63d05ae1af8bc7d9426cf88b46377
   ruby2rust-ratatui (0.1.0)
 
 BUNDLED WITH
-  4.1.0
+   2.6.9
