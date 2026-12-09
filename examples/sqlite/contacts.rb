@@ -38,10 +38,12 @@ result = Store.run(url) do |db|
       puts contact.email
     end
   elsif command == "filter"
-    rows = db.contacts.where(name: value).to_a.await.value!
+    rows = db.contacts.where(name: value).order("id", "asc").to_a.await.value!
     puts rows.length
-    if rows.length > 0
-      puts rows.first.value!.email
+    index = 0
+    while index < rows.length
+      puts rows.fetch(index).value!.email
+      index = index + 1
     end
   elsif command == "update"
     id = Integer(value, 10, exception: false)

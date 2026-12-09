@@ -139,10 +139,11 @@ module Ruby2Rust
     end
 
     def load_binding(path, application_root: nil)
+      previous_root = @application_root
       @application_root = application_root
       load_plugin(path)
     ensure
-      @application_root = nil
+      @application_root = previous_root
     end
 
     def application_root = @application_root

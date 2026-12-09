@@ -16,9 +16,10 @@ starting point within that subset.
 | [Team availability](team_strength_percentage/README.md) | `cd examples/team_strength_percentage && ruby2rust build team.rb --out team` | Interactive CLI and native Minitest. |
 | [Vote report](vote_report/votes.rb) | `cd examples/vote_report && ruby2rust votes.rb -- pear apple pear` | Ruby classes and a bundled local gem. |
 | [Process stream](process_stream/README.md) | See its guide | Installed process-stream package. |
+| [SQLite contacts](sqlite/README.md) | See its guide | Installed SeaORM adapter, static Ruby schema, and persistent CRUD. |
 | [Ratatui tutorials](../docs/tutorials/README.md) | See the tutorial index | Installed Ratatui package and terminal apps. |
 
-The team and vote examples have local Gemfiles and sample data. Use their
+The team, vote, and SQLite examples have local Gemfiles. Use their
 guides for setup and test commands. The terminal tutorials need an interactive
 terminal. The [experiments index](../experiments/README.md) holds compiler
 probes, custom plugin adapters, handwritten Rust references, and research apps.
