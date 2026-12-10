@@ -1,7 +1,16 @@
 # Callable SQLite models
 
-Install the `ruby2rust` and `ruby2rust-seaorm` gems from this repository using the
-[installation guide](../../docs/installed-workflow.md), then run:
+With Ruby 3.4+ and Rust 1.94+, install both gems in the same Ruby gem environment.
+Until these gems are published, run these commands from the repository root:
+
+```sh
+gem build ruby2rust.gemspec
+(cd packages/ruby2rust-seaorm && gem build ruby2rust-seaorm.gemspec)
+gem install --local ruby2rust-0.0.1.gem packages/ruby2rust-seaorm/ruby2rust-seaorm-0.1.0.gem
+```
+
+The [installation guide](../../docs/installed-workflow.md) covers compiler setup
+and toolchain checks. With both gems installed, run:
 
 ```sh
 cd examples/sqlite-models
