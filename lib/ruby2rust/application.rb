@@ -85,7 +85,7 @@ module Ruby2Rust
       @runtime = {}
       @origins = []
       @native_imports = {}
-      @native_capabilities = Set.new
+      @native_capabilities = Set[:application]
       @dependencies = {}
     end
 
@@ -152,6 +152,9 @@ module Ruby2Rust
         reject(record[:node], "cannot infer fields for #{name} without a constructor call") unless record[:types]
         fields = record[:fields].zip(record[:types]).map { |f, t| "f_#{f}: #{rust_type(t)}" }
         "#[derive(Clone)]\nstruct R_#{name} { #{fields.join(', ')} }"
+      end
+      if @native_lifecycle
+        main = [@native_lifecycle.call(main.join("\n"))]
       end
       @runtime[:html_text] = PhlexProgram::HTML_TEXT unless @views.empty?
       sources = ["#![forbid(unsafe_code)]", "#![allow(non_snake_case, non_camel_case_types, unused_variables, unused_parens, unused_mut)]",
@@ -220,7 +223,17 @@ module Ruby2Rust
             package = Packages.resolve(arg.unescaped, @path)
             reject(node, "unsupported library #{arg.unescaped}; no bundled gem declares this ruby2rust feature") unless package
             source, binding, @package_root = package
-            @conversions.load_binding(binding, application_root: @package_root) if binding
+            if binding
+              @conversions.load_binding(binding, application_root: @package_root)
+              @conversions.native_types.each do |path, surface|
+                next unless surface.respond_to?(:implicit_name) && surface.implicit_name
+                name = surface.implicit_name
+                if (@native_imports.key?(name) && @native_imports[name] != path) || @records.key?(name) || @objects.key?(name) || @components.key?(name) || %i[ARGV STDIN Data Phlex].include?(name)
+                  reject(node, "conflicting native alias #{name}")
+                end
+                @native_imports[name] = path
+              end
+            end
             load_file(source, node, &consume) if source
           end
         else
@@ -350,6 +363,10 @@ module Ruby2Rust
       block = call.block
       reject(call, "expected a block with #{arity} parameters") unless block.is_a?(Prism::BlockNode)
       params = block.parameters
+      if arity.zero? && params.nil?
+        reject(block, "expected a block body") unless block.body.is_a?(Prism::StatementsNode)
+        return [[], block.body.body]
+      end
       decl = params.parameters if params.is_a?(Prism::BlockParametersNode)
       unless decl && params.locals.empty? && decl.requireds.size == arity && decl.requireds == decl.compact_child_nodes &&
           decl.requireds.all? { |p| p.is_a?(Prism::RequiredParameterNode) }

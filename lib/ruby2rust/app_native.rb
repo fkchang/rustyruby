@@ -42,7 +42,14 @@ module Ruby2Rust
     end
 
     def native_expr(call, env)
-      return nil unless call.receiver
+      unless call.receiver
+        candidates = @conversions.native_types.values.select do |surface|
+          surface.is_a?(Conversions::NativeSurface) && surface.operations.fetch(call.name, []).any? { |operation| operation.on == :scope }
+        end
+        reject(call, "ambiguous native scope #{call.name}") if candidates.length > 1
+        return native_surface_call(call, env, candidates.first, :scope, "") if candidates.one?
+        return nil
+      end
       return nil if call.name == :nil?
       if call.receiver.is_a?(Prism::ConstantReadNode) && (path = @native_imports[call.receiver.name])
         entry = @conversions.native_types.fetch(path)
@@ -104,6 +111,17 @@ module Ruby2Rust
     end
 
     def native_surface_call(call, env, surface, receiver_kind, receiver)
+      if surface.lifecycle
+        if @native_lifecycle_owner && @native_lifecycle_owner != surface.lifecycle_owner
+          reject(call, "conflicting application runtime owners")
+        end
+        @native_lifecycle_owner = surface.lifecycle_owner
+        @native_lifecycle ||= surface.lifecycle
+        {surface.crate_name => surface.requirement, **surface.dependencies}.each do |crate, requirement|
+          reject(call, "conflicting versions for crate #{crate}") if @dependencies.key?(crate) && @dependencies[crate] != requirement
+          @dependencies[crate] = requirement
+        end
+      end
       entries = surface.operations.fetch(call.name, [])
       reject(call, "unknown native operation #{call.name}") if entries.empty?
       operation = entries.find { |candidate| candidate.on == receiver_kind }
@@ -154,10 +172,12 @@ module Ruby2Rust
           [key, "r2r_kw_#{index}"]
         end
       end
+      context = operation.contextual ? [@native_capabilities] : []
       if operation.yielded
-        names, body = block_parts(call, 1)
-        param = var(names.first)
-        inner = env.merge(names.first => surface.tag(operation.yielded))
+        arity = operation.block_arity
+        names, body = block_parts(call, arity)
+        param = names.empty? ? nil : var(names.first)
+        inner = names.empty? ? env.dup : env.merge(names.first => surface.tag(operation.yielded))
         previous = @native_capabilities
         @native_capabilities = operation.scope.to_set
         begin
@@ -166,13 +186,16 @@ module Ruby2Rust
           @native_capabilities = previous
         end
         code = operation.keywords.empty? ?
-          operation.lower.call(receiver, values, param, compiled_body) :
-          operation.lower.call(receiver, values, keywords, param, compiled_body)
+          operation.lower.call(receiver, values, param, compiled_body, *context) :
+          operation.lower.call(receiver, values, keywords, param, compiled_body, *context)
       else
         reject(call, "native operation #{call.name} does not take a block") if call.block
         code = operation.keywords.empty? ?
-          operation.lower.call(receiver, values) :
-          operation.lower.call(receiver, values, keywords)
+          operation.lower.call(receiver, values, *context) :
+          operation.lower.call(receiver, values, keywords, *context)
+      end
+      if operation.execution
+        code = surface.execution_lowering.call(code, @native_capabilities)
       end
       type = surface.tag(operation.result)
       reject(call, "native operation #{call.name} must produce Rust code") unless code.is_a?(String) && !code.empty?

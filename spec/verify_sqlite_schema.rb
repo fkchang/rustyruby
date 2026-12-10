@@ -28,6 +28,7 @@ Dir.mktmpdir("ruby2rust-sqlite-schema-") do |directory|
     end
   RUBY
   schema = Ruby2Rust::SeaORM::RubySchema.load(path)
+  raise "model class lost" unless schema.tables.first.model_name == "Contact"
   raise "wrong table" unless schema.tables.map(&:name) == ["contacts"]
   raise "wrong fields" unless schema.tables.first.columns.map(&:name) == %w[id email]
 
@@ -37,6 +38,27 @@ Dir.mktmpdir("ruby2rust-sqlite-schema-") do |directory|
     raise "accepted dynamic schema flag"
   rescue ArgumentError => error
     raise error unless error.message.include?("literal boolean")
+  end
+
+  File.write(path, <<~RUBY)
+    class Company
+      table :companies
+      integer :id, primary_key: true
+      string :name
+      has_many :contacts
+    end
+    class Contact
+      table :contacts
+      integer :id, primary_key: true
+      string :company_id
+      belongs_to :company
+    end
+  RUBY
+  begin
+    Ruby2Rust::SeaORM::RubySchema.load(path)
+    raise "accepted noninteger association foreign key"
+  rescue ArgumentError => error
+    raise error unless error.message.include?("requires integer contacts.company_id")
   end
 
   begin

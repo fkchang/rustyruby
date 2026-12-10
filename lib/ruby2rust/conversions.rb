@@ -8,11 +8,11 @@ module Ruby2Rust
     # A surface is a trusted adapter for a family of Rust values. Tags belong
     # to this surface, even when two adapters use the same Ruby-facing name.
     class NativeSurface
-      Operation = Struct.new(:name, :on, :args, :keywords, :receiver_mode, :result, :yielded, :scope,
-        :requires, :exclusive, :lower, keyword_init: true)
+      Operation = Struct.new(:name, :on, :args, :keywords, :receiver_mode, :result, :yielded, :block_arity, :scope,
+        :requires, :exclusive, :execution, :contextual, :lower, keyword_init: true)
       TYPES = %i[string int u64 bool unit].freeze
 
-      attr_reader :path, :version, :crate_name, :requirement, :operations, :dependencies, :helper_items
+      attr_reader :path, :version, :crate_name, :requirement, :operations, :dependencies, :helper_items, :implicit_name, :lifecycle, :lifecycle_owner, :execution_lowering
 
       def initialize(path, version, package: nil, features: nil, default_features: nil)
         @path = path
@@ -25,6 +25,18 @@ module Ruby2Rust
         @scoped_results = []
         @owned_results = []
         @helper_items = nil
+        @type_aliases = {}
+      end
+
+      def execution_lowering(&lower)
+        @execution_lowering = lower if lower
+        @execution_lowering
+      end
+
+      def application_model(name, owner: nil, &lifecycle)
+        @lifecycle_owner = owner || lifecycle
+        @implicit_name = name.to_sym
+        @lifecycle = lifecycle
       end
 
       def rust_items(source)
@@ -48,7 +60,7 @@ module Ruby2Rust
       end
 
       def operation(name, on:, args:, kwargs: {}, receiver_mode: nil, yields: nil, returns: nil,
-        scope: [], requires: [], exclusive: [], &lower)
+        scope: [], requires: [], exclusive: [], execution: false, block_arity: 1, contextual: false, &lower)
         raise ArgumentError, 'operation name must be a symbol' unless name.is_a?(Symbol)
         raise ArgumentError, 'operation receiver must be a symbol' unless on.is_a?(Symbol)
         raise ArgumentError, 'operation args must be an array of types' unless args.is_a?(Array)
@@ -83,12 +95,17 @@ module Ruby2Rust
         @scoped_results << yields if yields
         @owned_results << returns if returns
         entries << Operation.new(name: name, on: on, args: args.dup.freeze,
-          keywords: keywords.freeze, receiver_mode: receiver_mode, result: returns || :unit, yielded: yields,
-          scope: scope.freeze, requires: requires.freeze, exclusive: exclusive.freeze, lower: lower)
+          keywords: keywords.freeze, receiver_mode: receiver_mode, result: returns || :unit, yielded: yields, block_arity: block_arity,
+          scope: scope.freeze, requires: requires.freeze, exclusive: exclusive.freeze, execution: execution, contextual: contextual, lower: lower)
         self
       end
 
+      def type_alias(name, path:, kind:)
+        @type_aliases[name] = [:surface, path, kind]
+      end
+
       def tag(kind)
+        return @type_aliases[kind] if @type_aliases.key?(kind)
         TYPES.include?(kind) ? kind : [:surface, path, kind]
       end
 

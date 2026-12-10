@@ -1,3 +1,5 @@
+require_relative "hooks"
+
 module Ruby2Rust
   module SeaORM
     class Runtime
@@ -10,7 +12,7 @@ module Ruby2Rust
 
       def source
         common = File.read(File.join(__dir__, "_runtime.rs"))
-        common.sub("    // GENERATED TABLE MODULES FOLLOW", @schema.tables.map { |table| table_source(table) }.join("\n"))
+        common.sub("    // CONFIGURATION") { File.read(File.join(__dir__, "_configuration.rs")) }.sub("    // GENERATED TABLE MODULES FOLLOW") { @schema.tables.map { |table| table_source(table) }.join("\n") }
       end
 
       def ddl
@@ -21,6 +23,13 @@ module Ruby2Rust
             else
               "\"#{column.name}\" #{SQL_TYPES.fetch(column.type)} NOT NULL#{' UNIQUE' if column.unique}"
             end
+          end
+          table.relationships.fetch("belongs_to", []).each do |name|
+            target = @schema.tables.find { |candidate| candidate.model_name&.gsub(/([a-z])([A-Z])/, '\\1_\\2')&.downcase == name }
+            raise ArgumentError, "unknown belongs_to #{name}" unless target
+            foreign_key = table.columns.find { |column| column.name == "#{name}_id" && column.type == "integer" }
+            raise ArgumentError, "belongs_to #{name} requires integer #{name}_id" unless foreign_key
+            columns << "FOREIGN KEY (\"#{foreign_key.name}\") REFERENCES \"#{target.name}\" (\"#{target.primary_key.name}\")"
           end
           "CREATE TABLE \"#{table.name}\" (#{columns.join(', ')})"
         end
@@ -47,7 +56,7 @@ module Ruby2Rust
               #[derive(Clone)]
               pub struct Row<'a> {
                   pub model: Model,
-                  connection: Connection<'a>,
+                  pub connection: Connection<'a>,
           #{indent(table.fields.map { |column| "dirty_#{column.name}: bool," }.join("\n"), 8)}
               }
 
@@ -60,6 +69,18 @@ module Ruby2Rust
                   pub fn save(&self) -> impl std::future::Future<Output = Outcome<Self>> + 'a {
                       let snapshot = self.clone();
                       async move { snapshot.persist().await }
+                  }
+
+                  pub fn before_save(&mut self) {
+          #{indent(Hooks.new(table).source, 12)}
+                  }
+
+                  pub async fn save_in_place(&mut self) -> Outcome<bool> {
+                      self.before_save();
+                      match self.clone().persist().await.checked() {
+                          Ok(saved) => { *self = saved; Outcome::success(true) },
+                          Err(error) => Outcome::failure(error),
+                      }
                   }
 
                   async fn persist(self) -> Outcome<Self> {
@@ -86,7 +107,7 @@ module Ruby2Rust
 
               #[derive(Clone)]
               pub struct QueryRelation<'a> {
-                  connection: Connection<'a>,
+                  pub connection: Connection<'a>,
                   filters: Vec<Filter>,
                   order: Option<(Column, bool)>,
                   limit: Option<u64>,
@@ -117,7 +138,7 @@ module Ruby2Rust
                       Self::new(Connection::Transaction(tx.db, tx.state.clone()))
                   }
 
-                  fn new(connection: Connection<'a>) -> Self {
+                  pub fn new(connection: Connection<'a>) -> Self {
                       Self { connection, filters: Vec::new(), order: None, limit: None, invalid: None }
                   }
 
@@ -180,6 +201,9 @@ module Ruby2Rust
                       let connection = self.connection.clone();
                       async move {
                           if let Err(error) = connection.validate() { return connection.complete(Err(error)); }
+                          let mut draft = Row::new(Model { #{table.primary_key.name}: 0, #{table.fields.map(&:name).join(', ')} }, connection.clone());
+                          draft.before_save();
+          #{indent(table.fields.map { |column| "let #{column.name} = draft.model.#{column.name};" }.join("\n"), 16)}
                           let active = ActiveModel { #{table.fields.map { |column| "#{column.name}: Set(#{column.name})" }.join(', ')}, ..Default::default() };
                           let result = match &connection {
                               Connection::Pool(db, _) => active.insert(*db).await,

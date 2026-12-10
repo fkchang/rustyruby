@@ -34,11 +34,34 @@ module Ruby2Rust
         first = declarations.shift
         name, flags = declaration(first, path, %i[table])
         fail_at(first, path, "table does not take flags") unless flags.empty?
+        relationships = {"belongs_to" => [], "has_many" => []}
+        hooks = []
+        methods = {}
+        declarations = declarations.reject do |item|
+          if item.is_a?(Prism::DefNode)
+            fail_at(item, path, "hook methods must have no arguments or explicit receiver") if item.receiver || item.parameters
+            methods[item.name.to_s] = item
+            true
+          elsif item.is_a?(Prism::CallNode) && %i[belongs_to has_many before_save].include?(item.name)
+            field, flags = declaration(item, path, %i[belongs_to has_many before_save])
+            fail_at(item, path, "relationship/hook options are unsupported") unless flags.empty?
+            item.name == :before_save ? hooks << field : relationships[item.name.to_s] << field
+            true
+          else
+            false
+          end
+        end
+        hook_bodies = hooks.map do |name|
+          method = methods.delete(name)
+          fail_at(node, path, "missing hook method #{name}") unless method
+          method.body&.body || []
+        end
+        fail_at(node, path, "only named before_save methods are supported") unless methods.empty?
         columns = declarations.map do |column|
           field, options = declaration(column, path, %i[integer string boolean])
           {"name" => field, "type" => column.name.to_s}.merge(options)
         end
-        {"name" => name, "columns" => columns}
+        {"name" => name, "model_name" => node.name.to_s, "columns" => columns, "relationships" => relationships, "hooks" => hook_bodies}
       end
 
       def self.declaration(node, path, allowed)

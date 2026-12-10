@@ -1,3 +1,5 @@
+require_relative "model_binding"
+
 module Ruby2Rust
   module SeaORM
     class Binding
@@ -18,6 +20,7 @@ module Ruby2Rust
           owner.common_operations(self)
           owner.schema_operations(self)
         end
+        ModelBinding.new(@registry, @schema).register
       end
 
       def runtime_source = @runtime.source

@@ -110,8 +110,12 @@ mod r2r_seaorm {
 
     impl Store {
         pub async fn open(url: String) -> Result<Self, Error> {
+            Self::open_with_pool(url, 1).await
+        }
+
+        pub async fn open_with_pool(url: String, pool: u32) -> Result<Self, Error> {
             let mut options = ConnectOptions::new(url);
-            options.max_connections(1).min_connections(1)
+            options.max_connections(pool).min_connections(1)
                 .connect_timeout(Duration::from_secs(3));
             let db = Database::connect(options).await
                 .map_err(|error| Error::new("open", error.to_string()))?;
@@ -183,7 +187,42 @@ mod r2r_seaorm {
         Transaction(&'a DatabaseTransaction, Rc<TransactionState>),
     }
 
-    impl Connection<'_> {
+    pub async fn install_schema(connection: &Connection<'_>, statements: &[&str]) -> Outcome<()> {
+        match connection.pool_parts() {
+            Ok((db, runtime_state)) => Store { db: db.clone(), runtime_state }.install_schema(statements).await,
+            Err(error) => Outcome::failure(error),
+        }
+    }
+
+    pub async fn begin(db: &DatabaseConnection) -> Result<DatabaseTransaction, Error> {
+        db.begin().await.map_err(Error::backend)
+    }
+    pub async fn commit(tx: DatabaseTransaction) -> Result<(), Error> {
+        tx.commit().await.map_err(Error::backend)
+    }
+    pub async fn rollback(tx: DatabaseTransaction) -> Result<(), Error> {
+        tx.rollback().await.map_err(Error::backend)
+    }
+
+    impl<'a> Connection<'a> {
+        pub fn pool_parts(&self) -> Result<(&'a DatabaseConnection, Rc<RuntimeState>), Error> {
+            self.validate()?;
+            match self {
+                Self::Pool(db, state) => Ok((db, state.clone())),
+                _ => Err(Error::new("nested_transaction", "transaction already active")),
+            }
+        }
+
+        pub fn check_context(&self, current: &Self) -> Result<(), Error> {
+            self.validate()?;
+            let same = match (self, current) {
+                (Self::Pool(_, a), Self::Pool(_, b)) => Rc::ptr_eq(a, b),
+                (Self::Transaction(_, a), Self::Transaction(_, b)) => Rc::ptr_eq(a, b),
+                _ => false,
+            };
+            if same { Ok(()) } else { Err(Error::new("connection_context", "record or relation belongs to a different database scope")) }
+        }
+
         pub fn validate(&self) -> Result<(), Error> {
             match self {
                 Self::Pool(_, runtime) if runtime.active_transaction.get() => {
@@ -218,6 +257,8 @@ mod r2r_seaorm {
             }
         }
     }
+
+    // CONFIGURATION
 
     // GENERATED TABLE MODULES FOLLOW
 }
