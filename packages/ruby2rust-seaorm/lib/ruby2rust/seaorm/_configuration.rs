@@ -49,7 +49,10 @@
             if raw.len() < 2 && (raw.starts_with('"') || raw.starts_with('\'')) { return Err(invalid()); }
             if raw.starts_with('"') != raw.ends_with('"') || raw.starts_with('\'') != raw.ends_with('\'') { return Err(invalid()); }
             let value = if raw.starts_with('"') && raw.ends_with('"') || raw.starts_with('\'') && raw.ends_with('\'') {
-                &raw[1..raw.len()-1]
+                let value = &raw[1..raw.len()-1];
+                let quote = raw.as_bytes()[0] as char;
+                if value.contains(quote) { return Err(invalid()); }
+                value
             } else { raw };
             if value.is_empty() || value.starts_with(['&', '*', '!', '{', '[']) { return Err(invalid()); }
             if selected && entries.insert(key.to_owned(), value.to_owned()).is_some() { return Err(invalid()); }

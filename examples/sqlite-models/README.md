@@ -56,6 +56,67 @@ class Contact
 end
 ```
 
+For that standalone directory, create `config/database.yml`:
+
+```yaml
+development:
+  adapter: sqlite3
+  database: contacts.sqlite
+  pool: 3
+```
+
+Save this complete entry as `app.rb`. The explicit `init` branch provisions the
+tables from `schema.rb`; run it once before creating any records.
+
+```ruby
+require "ruby2rust/sqlite"
+
+command = ARGV.fetch(0, "")
+if command == "init"
+  Database.install_schema
+  puts "initialized"
+elsif command == "create"
+  Database.transaction do
+    company = Company.create(name: "Analytical Engines")
+    contact = Contact.create(company_id: company.id, name: "Ada", email: " ADA@example.org ")
+    puts contact.id
+    puts contact.email
+    puts contact.company.name
+  end
+elsif command == "update"
+  contact = Contact.find(1)
+  contact.email = " ADA.NEW@example.org "
+  contact.save
+  puts contact.email
+elsif command == "async"
+  await do
+    contact = Contact.find(1)
+    contact.email = " ADA.ASYNC@example.org "
+    contact.save
+    company = contact.company
+    puts contact.email
+    puts company.contacts.where(name: "Ada").to_a.length
+  end
+elsif command == "find"
+  contact = Contact.find(1)
+  puts contact.email
+else
+  abort("commands: init, create, update, async, find")
+end
+```
+
+Then run from your new application directory:
+
+```sh
+bundle install
+ruby2rust build app.rb --out app
+./app init
+./app create
+./app update
+./app async
+./app find
+```
+
 `schema.rb` declares callable model constants, required typed fields, a required
 `belongs_to` foreign key, and its inverse `has_many`. It is parsed statically;
 it is never loaded as executable Ruby. Model operations need no Rust code,
@@ -95,7 +156,7 @@ Configuration is read when the executable runs, not when it is compiled:
 - Select the environment with `RUBY2RUST_ENV`, then `RACK_ENV`, then `development`.
 - The supported YAML subset is an environment mapping with two-space-indented
   scalar `adapter: sqlite3`, `database: path`, optional positive `pool:` (default 1), or `url:`.
-  Single/double quotes are accepted without escape processing. Relative database
+  Single/double quotes are accepted only around plain values; backslash escapes and embedded matching quotes (including YAML doubled quotes) are rejected. Relative database
   paths resolve from the working directory. ERB, tags, anchors, nested mappings,
   aliases, duplicate keys/sections, and arbitrary Ruby are rejected.
 
