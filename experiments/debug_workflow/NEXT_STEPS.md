@@ -7,7 +7,7 @@ uses a debugger when writing Ruby and wants the findings and working proof kept
 so the work can resume if he changes his mind. Do not treat the earlier IDE plan
 or estimates as approval to implement it. Preserve the existing prototype.
 
-This decision concerns further debugger investment, not abandoning ruby2rust or
+This decision concerns further debugger investment, not abandoning rustyruby or
 its compile/test workflow. No new IDE integration is required by this checkpoint.
 
 ## What is preserved
@@ -34,7 +34,7 @@ commit or push was performed as part of this checkpoint.
 
 ## Implemented proof and validation
 
-`ruby2rust debug-build [--test] FILE.rb --out NEW_DIRECTORY` retains a native
+`rustyrb debug-build [--test] FILE.rb --out NEW_DIRECTORY` retains a native
 executable, generated Rust, a versioned line map, source/artifact hashes, an LLDB
 adapter, and startup commands. macOS debug-symbol bundles are retained too.
 
@@ -55,10 +55,10 @@ JSON smoke check was separate; it is not part of that verifier.
 
 Implementation entry points:
 
-- [debug_build.rb](../../lib/ruby2rust/debug_build.rb): persistent build and manifest.
-- [debugger.py](../../lib/ruby2rust/debugger.py): LLDB commands, mapping, stepping, locals.
-- [commands.rb](../../lib/ruby2rust/commands.rb): debug compiler flags and Cargo artifacts.
-- [CLI](../../bin/ruby2rust) and [gemspec](../../ruby2rust.gemspec): command dispatch and packaging.
+- [debug_build.rb](../../lib/rustyruby/debug_build.rb): persistent build and manifest.
+- [debugger.py](../../lib/rustyruby/debugger.py): LLDB commands, mapping, stepping, locals.
+- [commands.rb](../../lib/rustyruby/commands.rb): debug compiler flags and Cargo artifacts.
+- [CLI](../../bin/rustyrb) and [gemspec](../../rustyruby.gemspec): command dispatch and packaging.
 
 Important lessons from implementation: generated closing braces must not appear
 as a jump back to the Ruby method declaration; macOS symbol retention must be

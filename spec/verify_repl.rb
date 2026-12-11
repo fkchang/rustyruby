@@ -3,15 +3,15 @@ require "open3"
 require "rbconfig"
 require "tmpdir"
 require "pty"
-require_relative "../lib/ruby2rust/commands"
-require_relative "../lib/ruby2rust/repl_compiler"
+require_relative "../lib/rustyruby/commands"
+require_relative "../lib/rustyruby/repl_compiler"
 
 module ReplChecks
-  CLI = [RbConfig.ruby, File.expand_path("../bin/ruby2rust", __dir__)]
+  CLI = [RbConfig.ruby, File.expand_path("../bin/rustyrb", __dir__)]
 
   def self.verify
-    Dir.mktmpdir("ruby2rust-repl-check-") do |directory|
-      compiler = Ruby2Rust::ReplCompiler.new(File.join(directory, "session.rb"))
+    Dir.mktmpdir("rustyruby-repl-check-") do |directory|
+      compiler = RustyRuby::ReplCompiler.new(File.join(directory, "session.rb"))
       cell = compiler.prepare("score = 12\nputs \"ONCE\"\n")
       compiler.commit(cell)
       next_cell = compiler.prepare("score += 3\n")
@@ -20,13 +20,13 @@ module ReplChecks
       begin
         compiler.prepare("score += true\n")
         raise "invalid input accepted"
-      rescue Ruby2Rust::Unsupported
+      rescue RustyRuby::Unsupported
         # Rejected input must not contaminate the next candidate.
       end
       begin
         compiler.prepare("score = \"wrong type\"\n")
         raise "type-changing assignment accepted"
-      rescue Ruby2Rust::Unsupported
+      rescue RustyRuby::Unsupported
       end
       raise "local state lost" unless compiler.prepare("puts score\n").rust.include?("v_score")
       raise "multiline def not recognized" unless compiler.incomplete?("def double(value)\n")
@@ -37,12 +37,12 @@ module ReplChecks
       begin
         compiler.prepare("values = [1, 2]\n")
         raise "arrays accepted by scalar prototype"
-      rescue Ruby2Rust::Unsupported
+      rescue RustyRuby::Unsupported
       end
     end
     puts "Incremental compiler: emits only new work, retains locals/helpers, and rejects unsupported/type-changing inputs."
 
-    engine = ENV.fetch("RUBY2RUST_EVCXR") { abort "Set RUBY2RUST_EVCXR to evcxr 0.23.x for the live REPL check." }
+    engine = ENV.fetch("RUSTYRUBY_EVCXR") { abort "Set RUSTYRUBY_EVCXR to evcxr 0.23.x for the live REPL check." }
     input = <<~'RUBY'
       score = 12
       puts "SIDE_EFFECT_ONCE"

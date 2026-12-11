@@ -7,18 +7,18 @@ function and eight selected upstream cases, not the full library.
 
 This experiment reorganizes all eight `strsim` 0.11.1 unit tests for the public
 string `levenshtein` function into a shared Minitest::Spec contract. It also
-implements that one function in Ruby and compiles it with ruby2rust. It does not
+implements that one function in Ruby and compiles it with rustyruby. It does not
 port the whole strsim library or its generic sequence API.
 
 From the repository root, with Ruby 3.4+, rustc, and Cargo:
 
 ```sh
 # Real upstream Rust implementation, called through a small typed adapter:
-bin/ruby2rust test --plugin experiments/strsim_spec/binding.rb \
+bin/rustyrb test --plugin experiments/strsim_spec/binding.rb \
   --format documentation experiments/strsim_spec/rust_spec.rb
 
 # Ruby implementation, compiled to a native executable:
-bin/ruby2rust test --format documentation experiments/strsim_spec/ruby_spec.rb
+bin/rustyrb test --format documentation experiments/strsim_spec/ruby_spec.rb
 
 # The same contract and Ruby implementation, under CRuby/Minitest:
 ruby experiments/strsim_spec/ruby_spec.rb

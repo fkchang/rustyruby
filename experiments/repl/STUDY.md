@@ -1,4 +1,4 @@
-# Rust REPL engines as a ruby2rust backend
+# Rust REPL engines as a rustyruby backend
 
 Studied December 8, 2026. The assumed candidates are **Evcxr** and **IRust**;
 Forrest referred to two existing Rust REPL projects without naming them. The
@@ -38,14 +38,14 @@ Both projects have dependency-management and async-runtime facilities. Evcxr's
 docs describe Cargo dependencies, local crate paths, async/await with Tokio, and
 variable inspection. IRust has dependency commands, executor selection, source
 editing, and debugger integration. These are documented/source-inspected
-capabilities, not verified ruby2rust integrations.
+capabilities, not verified rustyruby integrations.
 
 ## Proposed integration
 
 ```text
 Ruby prompt and multiline input
             |
-incremental ruby2rust compilation
+incremental rustyruby compilation
             |
 structured request to a Rust helper process
             |
@@ -63,7 +63,7 @@ This saves us implementing dynamic-library loading, much of live-state retention
 and native evaluation process management. It does not remove the need for a
 session-aware compiler frontend.
 
-## Work still belonging to ruby2rust
+## Work still belonging to rustyruby
 
 - Keep local names, inferred types, helper definitions, and bindings across inputs.
   Prism needs the previous local-name scope when parsing another submission.
@@ -79,7 +79,7 @@ session-aware compiler frontend.
   the original Ruby input.
 - Manage and package the Rust helper, its version, and its compatible toolchain.
 
-The inspected Evcxr workspace requires Rust 1.98. ruby2rust currently accepts a
+The inspected Evcxr workspace requires Rust 1.98. rustyruby currently accepts a
 working Rust 1.92+ toolchain and installs 1.98.1 when bootstrapping one. A REPL
 backend would therefore need its own version check; ordinary compilation and REPL
 execution should not be assumed to have the same toolchain floor.
@@ -111,7 +111,7 @@ completion, or a polished terminal before the state contract works.
 ## Follow-up: classes and redefinition
 
 Executed two raw Evcxr 0.23.0 sessions with Rust 1.98.1 after the scalar frontend
-proof. These are backend experiments, not class support in `ruby2rust repl`:
+proof. These are backend experiments, not class support in `rustyrb repl`:
 
 | Operation | Observed result |
 | --- | --- |

@@ -9,7 +9,7 @@ mod seaorm_cancellation {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all().build().unwrap();
         runtime.block_on(async {
-            let path = format!("/tmp/ruby2rust-seaorm/cancel-{}.sqlite", std::process::id());
+            let path = format!("/tmp/rustyruby-seaorm/cancel-{}.sqlite", std::process::id());
             let url = format!("sqlite://{path}?mode=rwc");
             let store = Rc::new(Store::open(url.clone()).await.unwrap());
             assert!(store.install_schema(&[

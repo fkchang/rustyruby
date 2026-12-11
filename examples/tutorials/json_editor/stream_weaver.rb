@@ -1,6 +1,6 @@
-require "ruby2rust/ratatui/widgets"
-require "ruby2rust/ratatui/json_data"
-require "ruby2rust/stream_weaver"
+require "rustyruby/ratatui/widgets"
+require "rustyruby/ratatui/json_data"
+require "rustyruby/stream_weaver"
 # The same editor expressed with StreamWeaver declarations. The native widgets
 # and rects are still ordinary typed calls inside `view`.
 rust_import 'ratatui::UI', as: :UI

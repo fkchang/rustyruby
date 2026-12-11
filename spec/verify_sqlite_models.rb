@@ -5,24 +5,24 @@ require "rbconfig"
 require "tmpdir"
 ROOT = File.expand_path("..", __dir__)
 RUBY = RbConfig.ruby
-work = Dir.mktmpdir("ruby2rust-models-")
+work = Dir.mktmpdir("rustyruby-models-")
 warn "Model artifacts: #{work}"
 app = File.join(work, "app")
 gems = File.join(work, "gems")
 FileUtils.mkdir_p([app, gems, File.join(app, "config")])
 FileUtils.cp_r(File.join(ROOT, "examples/sqlite/"), File.join(work, "legacy"))
-%w[Gemfile Gemfile.lock schema.rb ruby2rust-locks].each { |file| FileUtils.cp_r(File.join(ROOT, "examples/sqlite", file), app) }
+%w[Gemfile Gemfile.lock schema.rb rustyruby-locks].each { |file| FileUtils.cp_r(File.join(ROOT, "examples/sqlite", file), app) }
 environment = {"CARGO_TARGET_DIR" => File.join(ROOT, "target/model-tests"), "LANG" => "en_US.UTF-8", "LC_ALL" => "en_US.UTF-8", "GEM_HOME" => gems, "GEM_PATH" => gems, "RUBYLIB" => nil, "RUBYOPT" => nil,
   "BUNDLE_GEMFILE" => nil, "BUNDLE_PATH" => nil, "BUNDLE_FROZEN" => "true",
   "RUSTUP_TOOLCHAIN" => "1.94.0", "CARGO_NET_OFFLINE" => "true", "DATABASE_URL" => nil,
-  "RUBY2RUST_DATABASE_CONFIG" => nil, "RUBY2RUST_ENV" => nil, "RACK_ENV" => nil}
+  "RUSTYRUBY_DATABASE_CONFIG" => nil, "RUSTYRUBY_ENV" => nil, "RACK_ENV" => nil}
 run = ->(directory, *args) { Open3.capture3(environment, *args, chdir: directory) }
 checked = ->(directory, *args) {
   out, err, status = run.call(directory, *args)
   raise "#{args.inspect}: #{out}#{err}" unless status.success?
   out
 }
-[[ROOT, "ruby2rust.gemspec", "compiler.gem"], [File.join(ROOT, "packages/ruby2rust-seaorm"), "ruby2rust-seaorm.gemspec", "adapter.gem"]].each do |directory, spec, output|
+[[ROOT, "rustyruby.gemspec", "compiler.gem"], [File.join(ROOT, "packages/rustyruby-seaorm"), "rustyruby-seaorm.gemspec", "adapter.gem"]].each do |directory, spec, output|
   gem = File.join(work, output)
   checked.call(directory, RUBY, "-S", "gem", "build", spec, "--output", gem)
   checked.call(work, RUBY, "-S", "gem", "install", "--local", "--ignore-dependencies", "--no-document", gem)
@@ -51,7 +51,7 @@ File.write(File.join(app, "schema.rb"), <<~SOURCE)
   end
 SOURCE
 File.write(File.join(app, "models.rb"), <<~SOURCE)
-  require "ruby2rust/sqlite"
+  require "rustyruby/sqlite"
   command = ARGV.fetch(0, "")
   if command == "init"
     Database.install_schema
@@ -111,7 +111,7 @@ SOURCE
 config = File.join(app, "config/database.yml")
 File.write(config, "development:\n  adapter: sqlite3\n  database: contacts.sqlite # local database\n  pool: 3\n")
 binary = File.join(app, "models")
-checked.call(work, RUBY, File.join(gems, "bin/ruby2rust"), "build", File.join(app, "models.rb"), "--out", binary)
+checked.call(work, RUBY, File.join(gems, "bin/rustyrb"), "build", File.join(app, "models.rb"), "--out", binary)
 checked.call(app, binary, "init")
 raise "create output" unless checked.call(app, binary, "create") == "ada@example.org\n1\nchanged@example.org\n3\nAnalytical Engines\n1\n"
 raise "reload output" unless checked.call(app, binary) == "changed@example.org\n"
@@ -145,24 +145,24 @@ raise "missing config accepted" unless !status.success? && err.include?("cannot 
 puts "Installed model core checks passed"
 
 File.write(File.join(app, "scoped.rb"), <<~SOURCE)
-  require "ruby2rust/sqlite"
+  require "rustyruby/sqlite"
   Database.with(ARGV.fetch(0, "")) do |db|
     contact = Contact.find(1)
     puts contact.email
   end
 SOURCE
 scoped = File.join(app, "scoped")
-checked.call(work, RUBY, File.join(gems, "bin/ruby2rust"), "build", File.join(app, "scoped.rb"), "--out", scoped)
+checked.call(work, RUBY, File.join(gems, "bin/rustyrb"), "build", File.join(app, "scoped.rb"), "--out", scoped)
 raise "explicit-only scoped connection" unless checked.call(work, scoped, "sqlite://#{app}/contacts.sqlite") == "async@example.org\n"
 puts "Scoped connection checks passed"
 
 {
-  "alias.rb" => ["Contact = Data.define(:name)\nrequire \"ruby2rust/sqlite\"\n", "conflicting native alias Contact"],
-  "helper.rb" => ["require \"ruby2rust/sqlite\"\ndef lookup\n  Contact.find(1)\nend\nlookup\n", "requires application scope"],
-  "nested.rb" => ["require \"ruby2rust/sqlite\"\nawait do\n  await do\n    Contact.find(1)\n  end\nend\n", "nested async scope"]
+  "alias.rb" => ["Contact = Data.define(:name)\nrequire \"rustyruby/sqlite\"\n", "conflicting native alias Contact"],
+  "helper.rb" => ["require \"rustyruby/sqlite\"\ndef lookup\n  Contact.find(1)\nend\nlookup\n", "requires application scope"],
+  "nested.rb" => ["require \"rustyruby/sqlite\"\nawait do\n  await do\n    Contact.find(1)\n  end\nend\n", "nested async scope"]
 }.each do |file, (source, diagnostic)|
   File.write(File.join(app, file), source)
-  _, err, status = run.call(work, RUBY, File.join(gems, "bin/ruby2rust"), "emit", File.join(app, file))
+  _, err, status = run.call(work, RUBY, File.join(gems, "bin/rustyrb"), "emit", File.join(app, file))
   raise "missing diagnostic #{diagnostic}: #{err}" unless !status.success? && err.include?(diagnostic)
 end
 puts "Model scope diagnostics passed"

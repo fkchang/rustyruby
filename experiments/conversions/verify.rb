@@ -5,7 +5,7 @@ require "rbconfig"
 
 module ConversionChecks
   ROOT = File.expand_path("../..", __dir__)
-  CLI = [RbConfig.ruby, File.join(ROOT, "bin/ruby2rust")]
+  CLI = [RbConfig.ruby, File.join(ROOT, "bin/rustyrb")]
   SUM = File.join(ROOT, "experiments/conversions/sum.rb")
   INDEX = File.join(ROOT, "experiments/conversions/each_with_index.rb")
   REPORT = File.join(ROOT, "experiments/conversions/totals.rb")
@@ -51,7 +51,7 @@ module ConversionChecks
           s.name = "score_ext"
           s.version = "1.0"
           s.summary = "A fixture conversion"
-          s.authors = ["ruby2rust"]
+          s.authors = ["rustyruby"]
           s.files = ["lib/score_ext/sum.rb"]
         end
       GEM

@@ -1,4 +1,4 @@
-require "ruby2rust/ratatui"
+require "rustyruby/ratatui"
 # Counter App: one frame per iteration, followed by one press event.
 rust_import 'ratatui::UI', as: :UI
 

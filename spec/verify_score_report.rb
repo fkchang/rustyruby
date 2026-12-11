@@ -5,7 +5,7 @@ require "rbconfig"
 
 module ScoreReportChecks
   ROOT = File.expand_path("..", __dir__)
-  CLI = [RbConfig.ruby, File.join(ROOT, "bin/ruby2rust")]
+  CLI = [RbConfig.ruby, File.join(ROOT, "bin/rustyrb")]
   EXAMPLES = File.join(ROOT, "examples/score_report")
   SAMPLE = "Zulu,92\r\nAda & Bo,80\r\nmalformed\nMissing,\n,88\nExtra,90,extra\nIgnored,79\nZulu,90\nLast,0D85"
 

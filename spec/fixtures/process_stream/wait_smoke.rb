@@ -1,4 +1,4 @@
-require "ruby2rust/process_stream"
+require "rustyruby/process_stream"
 
 def check_wait
   stream = ProcessStream.command(ARGV.fetch(0)).arg(ARGV.fetch(1)).arg(ARGV.fetch(2)).start

@@ -3,7 +3,7 @@ require "rbconfig"
 
 module Koans
   RUBY = RbConfig.ruby
-  COMPILER = ENV["RUBY2RUST"] ? [ENV.fetch("RUBY2RUST")] : [RUBY, File.expand_path("../bin/ruby2rust", __dir__)]
+  COMPILER = ENV["RUSTYRUBY"] ? [ENV.fetch("RUSTYRUBY")] : [RUBY, File.expand_path("../bin/rustyrb", __dir__)]
 
   def self.check(*command, directory: __dir__)
     out, err, status = Open3.capture3(*command, chdir: directory)

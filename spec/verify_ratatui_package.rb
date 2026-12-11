@@ -4,7 +4,7 @@ require "rbconfig"
 require "tmpdir"
 
 source = File.expand_path("..", __dir__)
-root = ENV["R2R_PACKAGE_WORK"] || Dir.mktmpdir("ruby2rust-ratatui-package-")
+root = ENV["R2R_PACKAGE_WORK"] || Dir.mktmpdir("rustyruby-ratatui-package-")
 compiler = File.join(root, "compiler")
 wrapper = File.join(root, "wrapper")
 app = File.join(root, "app")
@@ -13,14 +13,14 @@ artifacts = File.join(root, "artifacts")
 frames = File.join(root, "frames")
 [compiler, wrapper, app, gems, artifacts, frames].each { |path| FileUtils.mkdir_p(path) }
 
-%w[lib bin README.md ruby2rust.gemspec].each do |path|
+%w[lib bin README.md rustyruby.gemspec].each do |path|
   FileUtils.cp_r(File.join(source, path), compiler)
 end
 FileUtils.mkdir_p(File.join(compiler, "docs"))
 %w[for_llms installed-workflow].each do |name|
   FileUtils.cp(File.join(source, "docs/#{name}.md"), File.join(compiler, "docs"))
 end
-FileUtils.cp_r(File.join(source, "packages/ruby2rust-ratatui/."), wrapper)
+FileUtils.cp_r(File.join(source, "packages/rustyruby-ratatui/."), wrapper)
 
 ruby = RbConfig.ruby
 gem_command = File.join(File.dirname(ruby), "gem")
@@ -29,10 +29,10 @@ run = lambda do |directory, environment, *command|
   raise "#{command.join(' ')} failed (#{status.exitstatus}):\n#{output}#{error}" unless status.success?
   puts "#{command.join(' ')} => #{status.exitstatus}"
 end
-compiler_gem = File.join(artifacts, "ruby2rust-0.0.1.gem")
-wrapper_gem = File.join(artifacts, "ruby2rust-ratatui-0.1.0.gem")
-run.call(compiler, {}, ruby, gem_command, "build", "ruby2rust.gemspec", "--output", compiler_gem)
-run.call(wrapper, {}, ruby, gem_command, "build", "ruby2rust-ratatui.gemspec", "--output", wrapper_gem)
+compiler_gem = File.join(artifacts, "rustyruby-0.0.1.gem")
+wrapper_gem = File.join(artifacts, "rustyruby-ratatui-0.1.0.gem")
+run.call(compiler, {}, ruby, gem_command, "build", "rustyruby.gemspec", "--output", compiler_gem)
+run.call(wrapper, {}, ruby, gem_command, "build", "rustyruby-ratatui.gemspec", "--output", wrapper_gem)
 
 environment = {"GEM_HOME" => gems, "GEM_PATH" => gems, "RUBYLIB" => nil,
                "RUBYOPT" => nil, "BUNDLE_GEMFILE" => nil}
@@ -56,7 +56,7 @@ end
   FileUtils.cp(File.join(source, "examples/tutorials", name), File.join(app, "examples/tutorials", name))
 end
 
-cli = File.join(gems, "bin/ruby2rust")
+cli = File.join(gems, "bin/rustyrb")
 test_env = environment.merge("R2R_TUTORIAL_ROOT" => app,
   "R2R_TUTORIAL_CLI" => cli, "R2R_TUTORIAL_FRAMES_DIR" => frames,
   "R2R_TUTORIAL_ONLY" => nil)

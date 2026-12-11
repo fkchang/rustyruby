@@ -16,9 +16,9 @@ From the repository root:
 
 ```sh
 ruby experiments/debug_workflow/main.rb
-bin/ruby2rust run experiments/debug_workflow/main.rb
+bin/rustyrb run experiments/debug_workflow/main.rb
 ruby experiments/debug_workflow/test/rules_test.rb
-bin/ruby2rust test experiments/debug_workflow/test
+bin/rustyrb test experiments/debug_workflow/test
 ```
 
 Both programs print `30`; both test runs pass two tests.
@@ -29,8 +29,8 @@ Choose a new output directory for each build. Existing directories are refused
 so a running debug session cannot silently acquire a different executable/map.
 
 ```sh
-bin/ruby2rust debug-build experiments/debug_workflow/main.rb --out .ruby2rust/debug-example
-lldb -s .ruby2rust/debug-example/debug.lldb
+bin/rustyrb debug-build experiments/debug_workflow/main.rb --out .rustyruby/debug-example
+lldb -s .rustyruby/debug-example/debug.lldb
 ```
 
 At the LLDB prompt:
@@ -56,8 +56,8 @@ every line is a stoppable location.
 ## Debug one test, including a failure
 
 ```sh
-bin/ruby2rust debug-build --test experiments/debug_workflow/test/rules_test.rb --out .ruby2rust/debug-test
-lldb -s .ruby2rust/debug-test/debug.lldb
+bin/rustyrb debug-build --test experiments/debug_workflow/test/rules_test.rb --out .rustyruby/debug-test
+lldb -s .rustyruby/debug-test/debug.lldb
 ```
 
 ```text

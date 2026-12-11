@@ -1,18 +1,18 @@
-# Writing applications with ruby2rust
+# Writing applications with rustyruby
 
-Use Ruby 3.4+, rustc (edition 2021) and Cargo for crate-backed libraries. Start with an ordinary Ruby entry point. Use the installed ruby2rust executable from the application directory. The source checkout uses bin/ruby2rust.
+Use Ruby 3.4+, rustc (edition 2021) and Cargo for crate-backed libraries. Start with an ordinary Ruby entry point. Use the installed rustyrb executable from the application directory. The source checkout uses bin/rustyrb.
 
 ```sh
-ruby2rust setup
-ruby2rust doctor
+rustyrb setup
+rustyrb doctor
 ruby main.rb
-ruby2rust main.rb -- arg1 arg2
+rustyrb main.rb -- arg1 arg2
 ./main arg1 arg2
-ruby2rust run main.rb -- arg1 arg2
-ruby2rust build --release main.rb --out program
-ruby2rust emit main.rb
-ruby2rust explain main.rb lib/rules.rb:3
-ruby2rust debug-build main.rb --out .ruby2rust/debug-session
+rustyrb run main.rb -- arg1 arg2
+rustyrb build --release main.rb --out program
+rustyrb emit main.rb
+rustyrb explain main.rb lib/rules.rb:3
+rustyrb debug-build main.rb --out .rustyruby/debug-session
 ```
 
 Setup verifies native tools and offers a minimal Rust installation if missing.
@@ -65,7 +65,7 @@ end
 ```
 
 Prefer Minitest::Spec for new tests, using descriptions to organize behavior and
-reveal intent. Run `ruby test/rules_spec.rb` and `ruby2rust test`; documentation
+reveal intent. Run `ruby test/rules_spec.rb` and `rustyrb test`; documentation
 output is the default. Class-based `Minitest::Test` remains supported. Discovery
 includes `*_test.rb`, `test_*.rb`, and `*_spec.rb` under the supplied directory
 (default `test`), or explicit paths. Keep setup in each example. Compare both
@@ -96,8 +96,8 @@ See [the spec and hand-written Rust examples](../experiments/spec_workflow/READM
 - `Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)` returns a process-relative monotonic millisecond count in native code. Its epoch differs from CRuby's platform clock; subtract readings from the same process to measure elapsed time.
 - Known imports include open3 (Open3.capture2 with separate arguments), parallel (Parallel.map with literal in_threads), json (JSON.parse and fetch), net/http (GET request construction and headers) and phlex (HTML rendering). A method-level single hash fetch can rescue KeyError with a fallback expression. General exception handling and HTTP transport are incomplete.
 - With `require "json"`, a parsed JSON value supports `is_a?(Array/Hash/String/Integer/Float)`, object `key?`, `fetch`, and `length` on arrays, objects, and strings. After a type check, `to_s` extracts a JSON string and `to_i` extracts a signed integer. Invalid JSON and invalid extraction fail rather than returning a default. General rescue of `JSON::ParserError` is not yet supported; parse offline files before entering a native terminal.
-- Bundler selects wrappers through the Gemfile. Use require for features declared by a gem's ruby2rust.features metadata. Raw rust_import needs a binding. A gem working under CRuby alone does not imply native support. Commit Gemfile.lock and generated ruby2rust-locks for packaged apps.
-- For a standalone SQLite app, the installed `ruby2rust-seaorm` gem supplies `require "ruby2rust/sqlite"`. Put static model declarations in `schema.rb` beside the application's Gemfile, then use `Store.run(url) { |db| ... }` and explicit `.await` on database operations. See [the contacts example](../examples/sqlite/README.md). The application needs no schema gem or binding file.
+- Bundler selects wrappers through the Gemfile. Use require for features declared by a gem's rustyruby.features metadata. Raw rust_import needs a binding. A gem working under CRuby alone does not imply native support. Commit Gemfile.lock and generated rustyruby-locks for packaged apps.
+- For a standalone SQLite app, the installed `rustyruby-seaorm` gem supplies `require "rustyruby/sqlite"`. Put static model declarations in `schema.rb` beside the application's Gemfile, then use `Store.run(url) { |db| ... }` and explicit `.await` on database operations. See [the contacts example](../examples/sqlite/README.md). The application needs no schema gem or binding file.
 - A trusted native surface binding can register namespaced Rust helper items with `rust_items(source)` before its feature source imports the surface. They are emitted once per surface path. An additional crate dependency may declare `features: ["name"]` alongside `version:`; requirements for a shared crate must currently match exactly rather than merging feature sets. The process-stream package shows this pattern without an application-specific compiler entry point.
 
 ## Reporting a gap

@@ -1,7 +1,7 @@
 require "tmpdir"
-require_relative "../packages/ruby2rust-seaorm/lib/ruby2rust/seaorm/ruby_schema"
+require_relative "../packages/rustyruby-seaorm/lib/rustyruby/seaorm/ruby_schema"
 
-Dir.mktmpdir("ruby2rust-sqlite-schema-") do |directory|
+Dir.mktmpdir("rustyruby-sqlite-schema-") do |directory|
   path = File.join(directory, "schema.rb")
   marker = File.join(directory, "executed")
   File.write(path, <<~RUBY)
@@ -13,7 +13,7 @@ Dir.mktmpdir("ruby2rust-sqlite-schema-") do |directory|
     end
   RUBY
   begin
-    Ruby2Rust::SeaORM::RubySchema.load(path)
+    RustyRuby::SeaORM::RubySchema.load(path)
     raise "accepted executable schema code"
   rescue ArgumentError => error
     raise error unless error.message.include?("expected integer or string or boolean declaration")
@@ -27,14 +27,14 @@ Dir.mktmpdir("ruby2rust-sqlite-schema-") do |directory|
       string :email, unique: true
     end
   RUBY
-  schema = Ruby2Rust::SeaORM::RubySchema.load(path)
+  schema = RustyRuby::SeaORM::RubySchema.load(path)
   raise "model class lost" unless schema.tables.first.model_name == "Contact"
   raise "wrong table" unless schema.tables.map(&:name) == ["contacts"]
   raise "wrong fields" unless schema.tables.first.columns.map(&:name) == %w[id email]
 
   File.write(path, File.read(path).sub("unique: true", "unique: ENV.fetch('FLAG')"))
   begin
-    Ruby2Rust::SeaORM::RubySchema.load(path)
+    RustyRuby::SeaORM::RubySchema.load(path)
     raise "accepted dynamic schema flag"
   rescue ArgumentError => error
     raise error unless error.message.include?("literal boolean")
@@ -55,14 +55,14 @@ Dir.mktmpdir("ruby2rust-sqlite-schema-") do |directory|
     end
   RUBY
   begin
-    Ruby2Rust::SeaORM::RubySchema.load(path)
+    RustyRuby::SeaORM::RubySchema.load(path)
     raise "accepted noninteger association foreign key"
   rescue ArgumentError => error
     raise error unless error.message.include?("requires integer contacts.company_id")
   end
 
   begin
-    Ruby2Rust::SeaORM::RubySchema.load(File.join(directory, "missing.rb"))
+    RustyRuby::SeaORM::RubySchema.load(File.join(directory, "missing.rb"))
     raise "accepted missing schema"
   rescue ArgumentError => error
     raise error unless error.message.include?("missing schema.rb")

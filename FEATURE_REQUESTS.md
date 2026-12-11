@@ -44,7 +44,7 @@ IDE debugger expansion is currently on hold. The working LLDB proof and
 [resume checkpoint](experiments/debug_workflow/NEXT_STEPS.md) are preserved for a future decision.
 
 The [language and tooling study](docs/language-and-tooling-study.md) records the
-goal of authoring new ruby2rust applications with compile, test, and source-level
+goal of authoring new rustyruby applications with compile, test, and source-level
 debugging support. Ruby syntax is not a ceiling: preserve a familiar compatible
 core and explore explicit Rust-oriented extensions. The study order is
 Roundhouse, Crisp, Ipê, then Fable. It includes proposed acceptance criteria and

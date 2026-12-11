@@ -1,20 +1,20 @@
 # SQLite contacts
 
-This application uses the installed `ruby2rust` compiler and `ruby2rust-seaorm` adapter. Its `schema.rb` declares the typed `Contact` schema with integer, string, and boolean fields. The adapter reads this file as static declarations during compilation; it does not execute the file. The compiler finds `schema.rb` beside the application's `Gemfile`, regardless of the current working directory. A missing file or unsupported Ruby in it stops the build with a location or path diagnostic.
+This application uses the installed `rustyruby` compiler and `rustyruby-seaorm` adapter. Its `schema.rb` declares the typed `Contact` schema with integer, string, and boolean fields. The adapter reads this file as static declarations during compilation; it does not execute the file. The compiler finds `schema.rb` beside the application's `Gemfile`, regardless of the current working directory. A missing file or unsupported Ruby in it stops the build with a location or path diagnostic.
 
-With Ruby 3.4+ and Rust 1.94+, install the `ruby2rust` and `ruby2rust-seaorm` gems in the same gem environment. Until these gems are published, build their archives from the checkout root:
+With Ruby 3.4+ and Rust 1.94+, install the `rustyruby` and `rustyruby-seaorm` gems in the same gem environment. Until these gems are published, build their archives from the checkout root:
 
 ```sh
-gem build ruby2rust.gemspec
-(cd packages/ruby2rust-seaorm && gem build ruby2rust-seaorm.gemspec)
-gem install --local ruby2rust-0.0.1.gem packages/ruby2rust-seaorm/ruby2rust-seaorm-0.1.0.gem
+gem build rustyruby.gemspec
+(cd packages/rustyruby-seaorm && gem build rustyruby-seaorm.gemspec)
+gem install --local rustyruby-0.0.1.gem packages/rustyruby-seaorm/rustyruby-seaorm-0.1.0.gem
 ```
 
 Copy `examples/sqlite` wherever you want; the app does not use checkout paths. Enter the copied directory and run:
 
 ```sh
 bundle check
-ruby2rust build contacts.rb --out contacts
+rustyrb build contacts.rb --out contacts
 DB="sqlite://$(pwd)/contacts.sqlite?mode=rwc"
 ./contacts init "$DB"                 # once for a new SQLite file
 ./contacts create "$DB" Ada ada@example.org
@@ -28,7 +28,7 @@ DB="sqlite://$(pwd)/contacts.sqlite?mode=rwc"
 ./contacts create "$DB" Duplicate ada.new@example.org # constraint
 ```
 
-The database file persists across invocations. `init` is an initial bootstrap, not a migration: running it again reports `schema` and exits with status 1. A missing strict `find`, a uniqueness failure, and other database errors also exit with status 1 after `Store.run` closes. `filter` prints the match count followed by every matching email in ID order; an empty result prints `0`. The deliberate `rollback` prints `rolled_back` and exits successfully. `Store.run` opens and closes a scoped connection, and `.await` executes each operation. A `Contact` row is available through `db.contacts` or `tx.contacts`; it does not hold a global connection. Rows and relations stay inside that scope; ordinary Ruby helpers cannot yet accept opaque database values, so pass scalar fields instead. The schema supports non-null integer, string, and boolean fields, exactly one integer primary key, and optional unique fields. Keep `Gemfile.lock` and the generated `ruby2rust-locks/*.lock` when distributing an application build.
+The database file persists across invocations. `init` is an initial bootstrap, not a migration: running it again reports `schema` and exits with status 1. A missing strict `find`, a uniqueness failure, and other database errors also exit with status 1 after `Store.run` closes. `filter` prints the match count followed by every matching email in ID order; an empty result prints `0`. The deliberate `rollback` prints `rolled_back` and exits successfully. `Store.run` opens and closes a scoped connection, and `.await` executes each operation. A `Contact` row is available through `db.contacts` or `tx.contacts`; it does not hold a global connection. Rows and relations stay inside that scope; ordinary Ruby helpers cannot yet accept opaque database values, so pass scalar fields instead. The schema supports non-null integer, string, and boolean fields, exactly one integer primary key, and optional unique fields. Keep `Gemfile.lock` and the generated `rustyruby-locks/*.lock` when distributing an application build.
 
 The application owns only these Ruby files and its lockfiles. The adapter owns the native binding and generated Rust. No application schema gem, feature manifest, or hand-written Rust is needed.
 
@@ -38,8 +38,8 @@ In a new directory, use this `Gemfile`:
 
 ```ruby
 source "https://rubygems.org"
-gem "ruby2rust", "= 0.0.1"
-gem "ruby2rust-seaorm", "= 0.1.0"
+gem "rustyruby", "= 0.0.1"
+gem "rustyruby-seaorm", "= 0.1.0"
 ```
 
 Put this `schema.rb` beside it:
@@ -56,7 +56,7 @@ end
 Then write `notes.rb` without loading the schema file yourself:
 
 ```ruby
-require "ruby2rust/sqlite"
+require "rustyruby/sqlite"
 
 url = ARGV.fetch(0, "")
 result = Store.run(url) do |db|
@@ -70,7 +70,7 @@ unless result.ok?
 end
 ```
 
-Run `bundle check`, `ruby2rust build notes.rb --out notes`, then `./notes "sqlite://$(pwd)/notes.sqlite?mode=rwc"`. `db.notes` is generated from `table :notes`, and `create` takes every declared field except the primary key. Inside a `Store.run` block, list matching rows like this:
+Run `bundle check`, `rustyrb build notes.rb --out notes`, then `./notes "sqlite://$(pwd)/notes.sqlite?mode=rwc"`. `db.notes` is generated from `table :notes`, and `create` takes every declared field except the primary key. Inside a `Store.run` block, list matching rows like this:
 
 ```ruby
 rows = db.notes.where(done: false).order("id", "asc").to_a.await.value!
@@ -86,7 +86,7 @@ The list wrapper supports `length`, `first`, and checked `fetch(index)`; it is n
 For a later update, parse a command-line ID with `Integer(text, 10, exception: false)`; general `String#to_i` is outside this compiler subset:
 
 ```ruby
-require "ruby2rust/sqlite"
+require "rustyruby/sqlite"
 
 url = ARGV.fetch(0, "")
 id = Integer(ARGV.fetch(1, ""), 10, exception: false)
@@ -109,7 +109,7 @@ end
 To try a write without keeping it, use a connection-bound transaction and request a rollback. Check the inserted row before requesting rollback so a database failure still reaches the outer result:
 
 ```ruby
-require "ruby2rust/sqlite"
+require "rustyruby/sqlite"
 
 url = ARGV.fetch(0, "")
 result = Store.run(url) do |db|

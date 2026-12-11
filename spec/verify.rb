@@ -7,7 +7,7 @@ require_relative "fixtures/threshold_search"
 
 Dir.chdir(File.expand_path("..", __dir__))
 fixture = "spec/fixtures/project_switching.rb"
-cli = [RbConfig.ruby, "bin/ruby2rust", "--param=i64"]
+cli = [RbConfig.ruby, "bin/rustyrb", "--param=i64"]
 def run(*args)
   out, err, status = Open3.capture3(*args)
   abort "#{args.first} failed: #{err}\n#{out}" unless status.success?
@@ -39,7 +39,7 @@ Dir.mktmpdir do |dir|
 end
 
 search_fixture = "spec/fixtures/collection_search.rb"
-search_cli = [RbConfig.ruby, "bin/ruby2rust", "--param=[i64]"]
+search_cli = [RbConfig.ruby, "bin/rustyrb", "--param=[i64]"]
 inputs = [[], [-3, 0], [1], [-1, 0, 4], [2, 9, 1], [-(2**63), 2**63 - 1]]
 
 Dir.mktmpdir do |dir|
@@ -77,7 +77,7 @@ Dir.mktmpdir do |dir|
 end
 
 Dir.mktmpdir do |dir|
-  cli = [RbConfig.ruby, "bin/ruby2rust", "--param=[i64]", "--param=i64"]
+  cli = [RbConfig.ruby, "bin/rustyrb", "--param=[i64]", "--param=i64"]
   fixture = "spec/fixtures/threshold_search.rb"
   crate = File.join(dir, "rules")
   run(*cli, "--out", crate, fixture)
@@ -96,7 +96,7 @@ Dir.mktmpdir do |dir|
     edition = "2021"
 
     [dependencies]
-    ruby2rust_rules = { path = "../rules" }
+    rustyruby_rules = { path = "../rules" }
   TOML
   cases = [
     [[], 0], [[-3, 1], 2], [[3, 5, 4], 3], [[3, 5, 4], 4],
@@ -109,14 +109,14 @@ Dir.mktmpdir do |dir|
     "    assert_eq!(first_at_least(&#{values.inspect}, #{minimum}), #{expected});"
   end
   File.write(File.join(consumer, "src/main.rs"), <<~RUST)
-    use ruby2rust_rules::first_at_least;
+    use rustyruby_rules::first_at_least;
     fn main() {
     #{assertions.join("\n")}
     }
   RUST
   Dir.chdir(consumer) { run("cargo", "run", "--quiet", "--offline") }
 
-  out, err, status = Open3.capture3(RbConfig.ruby, "bin/ruby2rust", "--param=[i64]", fixture)
+  out, err, status = Open3.capture3(RbConfig.ruby, "bin/rustyrb", "--param=[i64]", fixture)
   unless !status.success? && out.empty? && err.include?("#{fixture}:2:")
     abort "missing diagnostic for parameter count mismatch"
   end

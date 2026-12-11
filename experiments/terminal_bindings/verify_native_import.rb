@@ -7,7 +7,7 @@ module NativeImportChecks
   ROOT = File.expand_path("../..", __dir__)
   PLUGIN = File.join(ROOT, "experiments/terminal_bindings/bindings/semver.rb")
   EXAMPLE = File.join(ROOT, "experiments/terminal_bindings/native/versions.rb")
-  CLI = [RbConfig.ruby, File.join(ROOT, "bin/ruby2rust")]
+  CLI = [RbConfig.ruby, File.join(ROOT, "bin/rustyrb")]
   INPUT = %w[2.4.1 1.0.0-beta.3+abc broken 01.0.0 18446744073709551615.1.2 18446744073709551616.0.0]
 
   def self.capture(*command)

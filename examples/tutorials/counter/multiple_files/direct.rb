@@ -1,4 +1,4 @@
-require "ruby2rust/ratatui"
+require "rustyruby/ratatui"
 require_relative "update"
 require_relative "view"
 rust_import "ratatui::UI", as: :UI

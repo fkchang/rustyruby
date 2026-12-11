@@ -1,4 +1,4 @@
-require "ruby2rust/sqlite"
+require "rustyruby/sqlite"
 
 command = ARGV.fetch(0, "")
 url = ARGV.fetch(1, "")

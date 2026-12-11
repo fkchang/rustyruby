@@ -1,8 +1,0 @@
-{
-  "features": {
-    "ruby2rust/ratatui": {"binding": "ruby2rust/bindings/interactive.rb"},
-    "ruby2rust/ratatui/widgets": {"binding": "ruby2rust/bindings/widgets.rb"},
-    "ruby2rust/ratatui/json_data": {"binding": "ruby2rust/bindings/json_data.rb"},
-    "ruby2rust/stream_weaver": {"binding": "ruby2rust/bindings/stream_weaver.rb"}
-  }
-}

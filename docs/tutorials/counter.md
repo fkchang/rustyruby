@@ -14,10 +14,10 @@ Ratatui's [Counter App index](https://ratatui.rs/tutorials/counter-app/) progres
 Run each from the repository root in an interactive terminal:
 
 ```sh
-bin/ruby2rust run examples/tutorials/counter/direct.rb
-bin/ruby2rust run examples/tutorials/counter/stream_weaver.rb
-bin/ruby2rust run examples/tutorials/counter/error_handling.rb
-bin/ruby2rust run examples/tutorials/counter/error_handling_stream_weaver.rb
+bin/rustyrb run examples/tutorials/counter/direct.rb
+bin/rustyrb run examples/tutorials/counter/stream_weaver.rb
+bin/rustyrb run examples/tutorials/counter/error_handling.rb
+bin/rustyrb run examples/tutorials/counter/error_handling_stream_weaver.rb
 ```
 
 ## From the basic app to a running loop

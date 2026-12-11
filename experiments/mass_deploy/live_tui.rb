@@ -1,4 +1,4 @@
-require "ruby2rust/process_stream"
+require "rustyruby/process_stream"
 require_relative "live_discovery"
 
 def run_live(repo, bridge_path)

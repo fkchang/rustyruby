@@ -34,7 +34,7 @@ shared compiler capability, then implement editor and debugger consumers over it
    are skipped. The map's `names` array is empty: this is location mapping, not
    source-variable reconstruction.
 
-For ruby2rust: use file identity and ranges internally, with explicit conversion
+For rustyruby: use file identity and ranges internally, with explicit conversion
 at each consumer boundary. Keep source snapshots tied to a build. Preserve both
 the originating span and whether an operation was generated: inheriting a span
 is useful for explaining an error, but insufficient to decide whether a debugger
@@ -54,7 +54,7 @@ re-analyzes the app. This enables responsive queries with an explicitly stale
 snapshot tradeoff. It supports hover, hints, completion, definitions, references,
 diagnostics, and request-trace CodeLens. Request tracing is static analysis.
 
-For ruby2rust: share an analysis/query API among CLI `explain`, editor tooling,
+For rustyruby: share an analysis/query API among CLI `explain`, editor tooling,
 and agent tools. Preserve a source-oriented analysis snapshot separately from
 lowered output. Version queries and diagnostics so unsaved edits are not confused
 with the executable being debugged. Incremental compilation need not precede a
@@ -75,9 +75,9 @@ generated method's first mapped location. This is useful test navigation but not
 exact failing-assertion mapping or runtime stepping. The documented limitation
 is therefore supported by the implementation, not merely a roadmap statement.
 
-For ruby2rust: emit stable test IDs, declaration spans, and assertion spans
+For rustyruby: emit stable test IDs, declaration spans, and assertion spans
 directly. Avoid reverse-engineering locations from lossy test names. Our
-[test emitter](../lib/ruby2rust/test_program.rb) already marks assertions and
+[test emitter](../lib/rustyruby/test_program.rb) already marks assertions and
 embeds their source location in failure messages; build on that foundation.
 
 Roundhouse's independent [response comparison oracle](../reference/roundhouse/docs/guide/verifying.md)
@@ -102,7 +102,7 @@ Searches of the Rust emitter, editor integration, and executable entry points
 found no LLDB/DWARF/debug-adapter integration establishing original-Ruby native
 breakpoints. We still need the proposed Rust debugger feasibility experiment.
 
-## Practical next steps for ruby2rust
+## Practical next steps for rustyruby
 
 These are recommendations for the implementation session, not changes made here.
 
@@ -139,4 +139,4 @@ detection. A map file existing is not sufficient evidence.
 - No built Roundhouse executable was present at the checked local debug/release
   paths. Did not build the compiler, run the browser suite, launch Spinel, or
   validate native debugging. Source tests inspected are not reported as executed.
-- No Roundhouse source or ruby2rust compiler code was changed by this study.
+- No Roundhouse source or rustyruby compiler code was changed by this study.

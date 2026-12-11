@@ -1,4 +1,4 @@
-require "ruby2rust/process_stream"
+require "rustyruby/process_stream"
 
 def run_example
   command = ProcessStream.command("/usr/bin/printf").arg("hello\n")

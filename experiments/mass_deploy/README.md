@@ -17,11 +17,11 @@ There is no default live fallback. The offline modes do not contact Jira, deploy
 
 ## Build from installed gems
 
-Copy `Gemfile`, `Gemfile.lock`, `tui.rb`, `model.rb`, `replay.rb`, `live_tui.rb`, `live_discovery.rb`, `live_bridge.rb`, and `launch` into a disposable directory. Copy `admin-v4512.jsonl` too if you want to run the replay command below. Install the `ruby2rust`, `ruby2rust-ratatui`, and `ruby2rust-process-stream` gems there. From that directory:
+Copy `Gemfile`, `Gemfile.lock`, `tui.rb`, `model.rb`, `replay.rb`, `live_tui.rb`, `live_discovery.rb`, `live_bridge.rb`, and `launch` into a disposable directory. Copy `admin-v4512.jsonl` too if you want to run the replay command below. Install the `rustyruby`, `rustyruby-ratatui`, and `rustyruby-process-stream` gems there. From that directory:
 
 ```sh
 bundle lock --local
-CARGO_NET_OFFLINE=true ruby2rust build tui.rb --out mass_deploy_tui
+CARGO_NET_OFFLINE=true rustyrb build tui.rb --out mass_deploy_tui
 ./mass_deploy_tui --test
 ./mass_deploy_tui --replay admin-v4512.jsonl
 ./launch --live /absolute/path/to/original/rancher-deploy-tool
@@ -59,11 +59,11 @@ From the repo root, run either form and type **y** followed by **Enter**:
 
 ```sh
 ruby experiments/mass_deploy/workflow.rb
-bin/ruby2rust build experiments/mass_deploy/workflow.rb --out ./deploy-workflow
+bin/rustyrb build experiments/mass_deploy/workflow.rb --out ./deploy-workflow
 ./deploy-workflow
 ```
 
-CRuby uses the `parallel` gem and standard-library `open3`. ruby2rust recognizes these imports and emits scoped Rust threads and subprocess calls. The default subprocess is a [Ruby replay executable](replay_runner), so the fixture walkthrough uses Ruby for that child process in both cases. Each worker prints its output when it finishes. Exit status 1 reports a failed batch.
+CRuby uses the `parallel` gem and standard-library `open3`. rustyruby recognizes these imports and emits scoped Rust threads and subprocess calls. The default subprocess is a [Ruby replay executable](replay_runner), so the fixture walkthrough uses Ruby for that child process in both cases. Each worker prints its output when it finishes. Exit status 1 reports a failed batch.
 
 The first optional argument selects a recording file or directory of single-service JSONL recordings. The second selects the runner executable. Its `systems PATH` command prints one selected service per line. Its `run PATH NAME` command runs one service and reports success or failure through its exit status. This boundary lets tests substitute a runner whose workers must overlap. For a recording of interleaved output from an entire mass deploy, use the separate terminal viewer below.
 
@@ -74,21 +74,21 @@ The first optional argument selects a recording file or directory of single-serv
 [The Ruby app](app.rb) declares a timed deployment plan, table, status labels and keys. From the repo root:
 
 ```sh
-bin/ruby2rust run --plugin ./experiments/mass_deploy/bindings/timed_batch.rb experiments/mass_deploy/app.rb -- --test
+bin/rustyrb run --plugin ./experiments/mass_deploy/bindings/timed_batch.rb experiments/mass_deploy/app.rb -- --test
 ```
 
 Press **y** to start, **n** to cancel at confirmation, and **q** to quit. Admin takes two seconds. Billing-engine and marketing then start together and finish three and four seconds later, respectively. The completed table stays on screen until you quit.
 
 The original Rancher tool classifies the seeded card as `admin` and `billing-engine`, with `labs` deployed separately. The example adds `marketing` to exercise overlap. To run just the original pair, append `admin billing-engine` after `--test`. The simulation uses local monotonic time and a static plan. Running it requires no Jira, Rancher or credentials.
 
-`ruby experiments/mass_deploy/verify_mass_deploy.rb` drives the native binary through a pseudo-terminal. It checks cancellation, ordered and overlapping starts, individual completion times, a Ruby duration edit, automatic progress, and terminal cleanup. For a manual walkthrough, set `RUBY2RUST_MANUAL_CLOCK=1` and press **.** to advance one second.
+`ruby experiments/mass_deploy/verify_mass_deploy.rb` drives the native binary through a pseudo-terminal. It checks cancellation, ordered and overlapping starts, individual completion times, a Ruby duration edit, automatic progress, and terminal cleanup. For a manual walkthrough, set `RUSTYRUBY_MANUAL_CLOCK=1` and press **.** to advance one second.
 
 **Source comparison.** Using `o200k_base`, excluding comment-only and blank lines, the Ruby example is 161 tokens. The original 236-line entry point is 1,725 tokens and also handles Jira, subprocess output, failures, and speech. The original timer/progress loop alone (lines 150–179) is 290 tokens, including speech notifications. The new plan declaration is 52. The [Ruby binding](bindings/timed_batch.rb) and [Rust runtime](bindings/_timed_batch.rs) together cost roughly 3,400 tokens. They implement the scheduling and UI behavior that the application omits. These counts describe the initial timer-only implementation.
 
 ### Replay the admin session
 
 ```sh
-bin/ruby2rust run --plugin ./experiments/mass_deploy/bindings/timed_batch.rb experiments/mass_deploy/app.rb -- --replay experiments/mass_deploy/admin-v4512.jsonl
+bin/rustyrb run --plugin ./experiments/mass_deploy/bindings/timed_batch.rb experiments/mass_deploy/app.rb -- --replay experiments/mass_deploy/admin-v4512.jsonl
 ```
 
 Press **y** to replay, **End** to skip to the final event, and **q** to close. Replay reads the systems from the recording and shows the last 12 output lines. The v4512 fixture contains the supplied admin migration, Airbrake, upgrade, and rollout messages. The timestamps, `deploying admin` marker, completion marker and exit status are synthetic. The PTY spec also exercises an injected failure and a truncated file.

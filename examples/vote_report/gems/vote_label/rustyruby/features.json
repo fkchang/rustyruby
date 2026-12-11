@@ -1,0 +1,6 @@
+{
+  "features": {
+    "vote_label": {"source": "rustyruby/vote_label.rb"},
+    "vote_label/itoa": {"binding": "rustyruby/itoa.rb"}
+  }
+}

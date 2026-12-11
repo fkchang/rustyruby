@@ -2,8 +2,8 @@ require "tmpdir"
 require "open3"
 require "fileutils"
 
-Dir.mktmpdir("ruby2rust-config-") do |directory|
-  parser = File.read(File.expand_path("../packages/ruby2rust-seaorm/lib/ruby2rust/seaorm/_configuration.rs", __dir__))
+Dir.mktmpdir("rustyruby-config-") do |directory|
+  parser = File.read(File.expand_path("../packages/rustyruby-seaorm/lib/rustyruby/seaorm/_configuration.rs", __dir__))
   source = <<~RUST
     #[derive(Debug)]
     pub struct Error { kind: &'static str, message: String }
@@ -24,7 +24,7 @@ Dir.mktmpdir("ruby2rust-config-") do |directory|
   File.write(rust, source)
   output, error, status = Open3.capture3("rustc", "--edition=2021", rust, "-o", binary)
   raise "parser compile: #{output}#{error}" unless status.success?
-  environment = {"DATABASE_URL" => nil, "RUBY2RUST_DATABASE_CONFIG" => config, "RUBY2RUST_ENV" => "development"}
+  environment = {"DATABASE_URL" => nil, "RUSTYRUBY_DATABASE_CONFIG" => config, "RUSTYRUBY_ENV" => "development"}
   ["'db/O''Brien.sqlite3'", '"db/a"b.sqlite3"', '"db/a\\nb.sqlite3"', '"'].each do |value|
     File.write(config, "development:\n  adapter: sqlite3\n  database: #{value}\n")
     _, error, status = Open3.capture3(environment, binary)

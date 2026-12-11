@@ -120,7 +120,7 @@ fn run_batch(mut spec: BatchSpec) -> io::Result<()> {
         }
     }
     let manual =
-        std::env::var_os("RUBY2RUST_MANUAL_CLOCK").as_deref() == Some(std::ffi::OsStr::new("1"));
+        std::env::var_os("RUSTYRUBY_MANUAL_CLOCK").as_deref() == Some(std::ffi::OsStr::new("1"));
     let (jobs, finish) = schedule(&spec.stages);
     let finish = replay
         .as_ref()

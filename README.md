@@ -1,4 +1,72 @@
-# ruby2rust
+# RustyRuby
+
+The command is **`rustyrb`**. Install the `rustyruby` gem; integrations are
+separate `rustyruby-*` gems. The old `ruby2rust` command remains an alias.
+
+<p align="center">
+  <img src="assets/concepts/rustyruby-mascot-v1.png" alt="Rusty spots a ruby worth keeping" width="160">
+</p>
+
+**An elaborate operation. A very short script.**
+
+![The Ruby Job: Rusty opens the vault with a short Ruby script and already has the getaway ready](assets/concepts/rustyruby-heist-v3.png)
+
+You've got good taste.
+
+Ruby. Beautiful syntax. Blocks that say what you mean. A few lines that do a
+surprising amount of work. You weren't planning on giving that up.
+
+You also want native executables, static checking, and access to Rust libraries
+through Ruby bindings. Something you can build and hand over without installing
+Ruby on the other end.
+
+Expensive taste. **We know a guy.**
+
+RustyRuby compiles a statically checked dialect of Ruby into Rust. You write the
+plan in clear, expressive code. Rust supplies the native machinery.
+
+**Keep the Ruby. Rusty handles the getaway.**
+
+Written by you or your agents, the code still needs to be understood. Clear intent
+and concise programs mean less to generate, less to review, and less to maintain.
+
+> **Pre-release / WIP:** The installation path below builds local gems; the
+> public RubyGems release is still WIP. This is a bounded Ruby dialect: arbitrary
+> Ruby applications and gems will not automatically compile. See the
+> [authoring guide](docs/for_llms.md) for the supported subset.
+
+## You're in — install locally
+
+With Ruby 3.4 or newer active, run from this checkout:
+
+```sh
+gem build rustyruby.gemspec --output rustyruby-0.0.1.gem
+gem install --local rustyruby-0.0.1.gem --no-document
+rustyrb setup
+```
+
+Setup checks the native toolchain and offers to install missing Rust tools with
+your consent. `rustyrb doctor` checks without installing or reconfiguring tools.
+See the [installed-gem workflow](docs/installed-workflow.md) for requirements.
+
+## Rusty's usual — the house selection (WIP)
+
+**One monorepo, separately installable gems.** The compiler lives at the root;
+integrations live under [`packages/`](packages/). Choose the packages your
+application needs, or write a custom native binding for your own specialist.
+
+| Offering | Package | Readiness |
+| --- | --- | --- |
+| Terminal UI | [rustyruby-ratatui](packages/rustyruby-ratatui/README.md) | Packaged bindings and installed-gem tutorials. |
+| Child-process streaming | [rustyruby-process-stream](packages/rustyruby-process-stream/README.md) | Packaged native and CRuby APIs for macOS/Linux. |
+| SQLite / SeaORM | [rustyruby-seaorm](packages/rustyruby-seaorm/README.md) | Experimental adapter with local-install examples. |
+| Desktop UI / GPUI Kit | Planned separate gem | In development; installation guide to follow. |
+| Web | [Warp](experiments/warp/README.md), [Loco](experiments/loco/README.md) | Checkout prototypes; no curated web gem yet. |
+
+The curated project-setup flow and higher-level terminal component selection
+are still WIP. **Good defaults. Open menu.**
+
+## Know the vault
 
 Write standalone programs and library rules in a statically checked subset of
 Ruby. Ruby 3.4 and Prism compile the source. The resulting Rust executable runs
@@ -13,8 +81,8 @@ See the [feature requests](FEATURE_REQUESTS.md) for proposed compiler extensions
 
 The [installed-gem workflow](docs/installed-workflow.md) covers local installation,
 native tests, prerequisites, and plain versus Ruby-aware LLDB debugging.
-Run `ruby2rust setup` to check the environment and install missing Rust tools with
-consent, or `ruby2rust doctor` for diagnostics without installation/configuration
+Run `rustyrb setup` to check the environment and install missing Rust tools with
+consent, or `rustyrb doctor` for diagnostics without installation/configuration
 changes. Native commands also offer setup when tools are missing.
 
 The Evcxr-backed [REPL prototype](experiments/repl/README.md) and
@@ -25,11 +93,11 @@ requirements and documented limits.
 
 ```sh
 printf 'puts "hello"\n' > hello.rb
-ruby2rust hello.rb
+rustyrb hello.rb
 ./hello
 ```
 
-The first command invocation builds and runs the source. The executable stays in the current directory. Subsequent runs refresh a binary previously built from that same source. Pass arguments after `--`. Use `ruby2rust build --out PATH` to pick a different destination.
+The first command invocation builds and runs the source. The executable stays in the current directory. Subsequent runs refresh a binary previously built from that same source. Pass arguments after `--`. Use `rustyrb build --out PATH` to pick a different destination.
 
 ## Try the Ruby Koans
 
@@ -37,29 +105,29 @@ Run `ruby koans/verify.rb` to compare the same Minitest lessons under CRuby and 
 
 ## Write, package, and test a three-class app
 
-The [vote report](examples/vote_report/votes.rb) composes [Report](examples/vote_report/lib/report.rb), [Tally](examples/vote_report/lib/tally.rb), and [VoteLabel](examples/vote_report/gems/vote_label/lib/vote_label_class.rb). It counts votes in a hash and prints candidates in first-seen order. The entry point is the same for CRuby and ruby2rust.
+The [vote report](examples/vote_report/votes.rb) composes [Report](examples/vote_report/lib/report.rb), [Tally](examples/vote_report/lib/tally.rb), and [VoteLabel](examples/vote_report/gems/vote_label/lib/vote_label_class.rb). It counts votes in a hash and prints candidates in first-seen order. The entry point is the same for CRuby and rustyruby.
 
 ```sh
 cd examples/vote_report
 bundle install
 bundle exec ruby votes.rb pear apple pear
-ruby2rust votes.rb -- pear apple pear
+rustyrb votes.rb -- pear apple pear
 ./votes pear apple pear
 bundle exec ruby test/report_test.rb
-ruby2rust test
+rustyrb test
 ```
 
 Both programs print `pear: 2` followed by `apple: 1`. The [same four Minitest methods](examples/vote_report/test/report_test.rb) run under CRuby and Rust's native test harness. The native runner discovers `*_test.rb`, `test_*.rb`, and `*_spec.rb` under the selected directory (default `test`), or accepts file paths. It supports ordinary `test_*` methods with `assert_equal`, boolean `assert`, and boolean `refute`. A failed assertion prints its Ruby file and line and exits nonzero.
 
 **Minitest::Spec is the recommended style for new tests**, with nested
-`describe`/`it` descriptions and basic expectations. `ruby2rust test` prints
+`describe`/`it` descriptions and basic expectations. `rustyrb test` prints
 documentation-style output by default; `--format native` selects Rust's normal
 harness output. Class-based Minitest tests remain supported. The
 [walkthrough](experiments/spec_workflow/README.md) also demonstrates specs of a
 hand-written Rust crate through a typed binding. Hooks, mocks, `let`, and
 `subject` remain outside the subset.
 
-**Libraries.** `require_relative` follows a source file. For `require "vote_label"`, Bundler selects the gem from the project's Gemfile and lockfile. The [gemspec](examples/vote_report/gems/vote_label/vote_label.gemspec) advertises a JSON manifest through `metadata["ruby2rust.features"]`. Each feature declares a Ruby source file, a compiler binding, or both. A source-only package needs just the source entry. This example's [native entry](examples/vote_report/gems/vote_label/ruby2rust/vote_label.rb) uses `rust_import` and then imports the same Ruby class as CRuby. Its [binding](examples/vote_report/gems/vote_label/ruby2rust/itoa.rb) declares the crate version and supported operation. The application only sees `VoteLabel`. To use the bound Rust API directly, run `../../bin/ruby2rust raw_decimal.rb` in the example directory. [Raw crate example](examples/vote_report/raw_decimal.rb). Bundled native builds persist Cargo's selected versions in `ruby2rust-locks/`, one lock per declared dependency set. Commit these alongside Gemfile.lock.
+**Libraries.** `require_relative` follows a source file. For `require "vote_label"`, Bundler selects the gem from the project's Gemfile and lockfile. The [gemspec](examples/vote_report/gems/vote_label/vote_label.gemspec) advertises a JSON manifest through `metadata["rustyruby.features"]`. Each feature declares a Ruby source file, a compiler binding, or both. A source-only package needs just the source entry. This example's [native entry](examples/vote_report/gems/vote_label/rustyruby/vote_label.rb) uses `rust_import` and then imports the same Ruby class as CRuby. Its [binding](examples/vote_report/gems/vote_label/rustyruby/itoa.rb) declares the crate version and supported operation. The application only sees `VoteLabel`. To use the bound Rust API directly, run `../../bin/rustyrb raw_decimal.rb` in the example directory. [Raw crate example](examples/vote_report/raw_decimal.rb). Bundled native builds persist Cargo's selected versions in `rustyruby-locks/`, one lock per declared dependency set. Commit these alongside Gemfile.lock.
 
 **Current subset.** An ordinary class can initialize typed fields, expose readers, invoke instance methods, and pass instances between methods. Field types come from constructor calls and one inferred argument signature is supported per method. Instance mutation after construction, inheritance of ordinary classes, and reopening classes are outside this subset. Hashes preserve insertion order, support String, Symbol and Integer keys, and infer homogeneous types. The supported surface includes literals, scalar defaults, indexed assignment, integer `+=`, lookup, `fetch`, `keys`, `values`, `key?`, pair iteration, and stable `sort_by`. A defaultless indexed lookup produces an optional value. Arrays also support `find` and `group_by` with a single-expression block in application mode.
 
@@ -69,7 +137,7 @@ The [RSpec acceptance spec](spec/developer_ux_spec.rb) exercises the one-line UX
 
 Build Hello Ratatui, a counter, and a modal JSON editor in two Ruby styles. Each lesson pairs explicit Ratatui calls with a StreamWeaver-style view and key handlers. Start with the [tutorial index](docs/tutorials/README.md).
 
-The tutorials use the installable [ruby2rust-ratatui package](packages/ruby2rust-ratatui/README.md) through ordinary Bundler `require` entries. Its guide includes a small independent app, the native API, and clean install/build commands. The tutorial sources build without `--plugin`.
+The tutorials use the installable [rustyruby-ratatui package](packages/rustyruby-ratatui/README.md) through ordinary Bundler `require` entries. Its guide includes a small independent app, the native API, and clean install/build commands. The tutorial sources build without `--plugin`.
 
 ## Run a program
 
@@ -77,19 +145,19 @@ From the project root with Ruby 3.4 active:
 
 ```sh
 ruby examples/programs/scores.rb 72 91 85
-ruby2rust run examples/programs/scores.rb -- 72 91 85
-ruby2rust explain examples/programs/scores.rb:2
-ruby2rust build --release examples/programs/scores.rb
+rustyrb run examples/programs/scores.rb -- 72 91 85
+rustyrb explain examples/programs/scores.rb:2
+rustyrb build --release examples/programs/scores.rb
 ./scores 72 91 85
 ```
 
-CRuby, `ruby2rust run`, and the built executable all print `91`.
+CRuby, `rustyrb run`, and the built executable all print `91`.
 Use `--out PATH` to choose the binary path and `--force` to replace a prior build.
 The call to `first_at_least(scores, 80)` supplies enough information to infer
 the helper’s input types. The generated function borrows the integer slice
 and returns an optional integer. `explain` shows the Ruby line, the
 corresponding Rust, and the reason for borrowing. To read the full native
-program or compile it yourself, run `ruby2rust emit examples/programs/scores.rb > scores.rs`.
+program or compile it yourself, run `rustyrb emit examples/programs/scores.rb > scores.rs`.
 
 Program mode accepts UTF-8 command-line arguments and uses signed 64-bit
 integers. Source string literals currently support printable ASCII. CRuby can represent larger integers. The executable reports a range
@@ -104,9 +172,9 @@ See the [public example index](examples/README.md) for the runnable set. Run
 ## Render HTML with Ruby methods and blocks
 
 ```sh
-ruby2rust run examples/phlex/score_card.rb
-ruby2rust run examples/phlex/nested_cards.rb -- 'A & B qualified'
-ruby2rust explain examples/phlex/score_card.rb:7
+rustyrb run examples/phlex/score_card.rb
+rustyrb run examples/phlex/nested_cards.rb -- 'A & B qualified'
+rustyrb explain examples/phlex/score_card.rb:7
 ```
 
 A user-defined wrapper such as `score_card(title)` compiles into a Rust
@@ -130,11 +198,11 @@ The compiler and generated binary run independently of that gem.
 ## Build a multi-file score report
 
 ```sh
-ruby2rust run examples/score_report/classify.rb -- 79 80 95
-printf 'Zoe,95\nAda & Bo,80\nbad row\n' | ruby2rust run examples/score_report/list.rb
-ruby2rust build --release examples/score_report/report.rb --out ./score-report
+rustyrb run examples/score_report/classify.rb -- 79 80 95
+printf 'Zoe,95\nAda & Bo,80\nbad row\n' | rustyrb run examples/score_report/list.rb
+rustyrb build --release examples/score_report/report.rb --out ./score-report
 printf 'Zoe,95\nAda & Bo,80\nbad row\n' | ./score-report
-ruby2rust explain examples/score_report/report.rb examples/score_report/rules.rb:2
+rustyrb explain examples/score_report/report.rb examples/score_report/rules.rb:2
 ```
 
 The third example compiles the entry point and its literal `require_relative`
@@ -166,7 +234,7 @@ From the project root, run this with Ruby 3.4 active (verified with Ruby 3.4.10
 and Prism 1.9.0). Choose a new directory under an existing parent for the output.
 
 ```sh
-ruby bin/ruby2rust '--param=[i64]' --param=i64 --out /tmp/threshold_rules spec/fixtures/threshold_search.rb
+ruby bin/rustyrb '--param=[i64]' --param=i64 --out /tmp/threshold_rules spec/fixtures/threshold_search.rb
 cargo test --offline --manifest-path /tmp/threshold_rules/Cargo.toml
 ```
 
@@ -183,11 +251,11 @@ A Rust package can depend on the generated crate by path in its Cargo.toml.
 
 ```toml
 [dependencies]
-ruby2rust_rules = { path = "/tmp/threshold_rules" }
+rustyruby_rules = { path = "/tmp/threshold_rules" }
 ```
 
 ```rust
-use ruby2rust_rules::first_at_least;
+use rustyruby_rules::first_at_least;
 
 assert_eq!(first_at_least(&[3, 8, 5], 4), Some(8));
 assert_eq!(first_at_least(&[], 4), None);

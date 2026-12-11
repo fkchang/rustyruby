@@ -4,7 +4,7 @@ require "rbconfig"
 require "tmpdir"
 
 module AssignmentReturnChecks
-  CLI = [RbConfig.ruby, File.expand_path("../bin/ruby2rust", __dir__)]
+  CLI = [RbConfig.ruby, File.expand_path("../bin/rustyrb", __dir__)]
 
   def self.capture(*args)
     out, err, status = Open3.capture3([args.first, args.first], *args.drop(1))
@@ -12,7 +12,7 @@ module AssignmentReturnChecks
   end
 
   def self.verify
-    Dir.mktmpdir("ruby2rust-assignment-") do |directory|
+    Dir.mktmpdir("rustyruby-assignment-") do |directory|
       source = File.join(directory, "cases.rb")
       File.write(source, <<~RUBY)
         def increment(value)

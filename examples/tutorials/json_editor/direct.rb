@@ -1,5 +1,5 @@
-require "ruby2rust/ratatui/widgets"
-require "ruby2rust/ratatui/json_data"
+require "rustyruby/ratatui/widgets"
+require "rustyruby/ratatui/json_data"
 # Ratatui's JSON editor in ordinary Ruby calls to a typed native surface.
 rust_import 'ratatui::UI', as: :UI
 

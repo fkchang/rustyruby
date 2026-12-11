@@ -9,7 +9,7 @@ require "timeout"
 module RatatuiTutorialChecks
   ROOT = ENV.fetch("R2R_TUTORIAL_ROOT", File.expand_path("..", __dir__))
   CLI = ENV["R2R_TUTORIAL_CLI"] ? [ENV.fetch("R2R_TUTORIAL_CLI")] :
-    [RbConfig.ruby, File.join(ROOT, "bin/ruby2rust")].freeze
+    [RbConfig.ruby, File.join(ROOT, "bin/rustyrb")].freeze
   GEMFILE = ENV["R2R_TUTORIAL_CLI"] ? File.join(ROOT, "examples/tutorials/Gemfile") :
     File.join(ROOT, "spec/fixtures/ratatui/Gemfile")
 
@@ -395,7 +395,7 @@ module RatatuiTutorialChecks
     source = File.join(dir, 'three_fields.rb')
     binary = File.join(dir, 'three_fields')
     File.write(source, <<~'RUBY')
-      require "ruby2rust/stream_weaver"
+      require "rustyruby/stream_weaver"
 
       first = ''
       second = ''
@@ -431,7 +431,7 @@ module RatatuiTutorialChecks
     selected = ENV["R2R_TUTORIAL_ONLY"]
     lessons = selected ? [selected.to_sym] : %i[hello counter json_editor]
     check((lessons - %i[hello counter json_editor]).empty?, "unknown tutorial: #{selected}")
-    Dir.mktmpdir("ruby2rust-tutorials-") do |dir|
+    Dir.mktmpdir("rustyruby-tutorials-") do |dir|
       lessons.each do |lesson|
         results = {}
         %i[direct stream_weaver].each do |style|

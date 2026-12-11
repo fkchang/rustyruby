@@ -1,4 +1,4 @@
-# Learn ruby2rust with executable examples
+# Learn rustyruby with executable examples
 
 Predict the result of one test, run it under Ruby, then compile that same test. Change the input and the assertion together. The checked-in answers keep the entire suite runnable as a regression test.
 
@@ -6,11 +6,11 @@ From the checkout, use Ruby 3.4+, Minitest, Parallel, Phlex, Bundler, rustc and 
 
 ```sh
 ruby koans/test/03_optional_values_test.rb
-bin/ruby2rust test koans/test/03_optional_values_test.rb
+bin/rustyrb test koans/test/03_optional_values_test.rb
 ruby koans/verify.rb
 ```
 
-To exercise an installed gem, run `RUBY2RUST="$(command -v ruby2rust)" ruby koans/verify.rb`. For the core chapters alone, `ruby2rust test koans/test` runs the native tests.
+To exercise an installed gem, run `RUSTYRUBY="$(command -v rustyruby)" ruby koans/verify.rb`. For the core chapters alone, `rustyrb test koans/test` runs the native tests.
 
 | Chapter | Try this edit |
 | --- | --- |
@@ -28,7 +28,7 @@ To exercise an installed gem, run `RUBY2RUST="$(command -v ruby2rust)" ruby koan
 | [JSON](test/12_json_test.rb) | Compare a JSON boolean, a string, and null inside a nested object. |
 | [KeyError](test/13_rescue_test.rb) | Supply an explicit port. Check when the fallback runs. |
 | [Decimals](test/14_decimals_test.rb) | Try a fractional day, a rounding tie and a wider name. |
-| [Gems and a complete app](../examples/vote_report/test/report_test.rb) | Trace VoteLabel through its [feature manifest](../examples/vote_report/gems/vote_label/ruby2rust/features.json). Compare the [direct Rust import](../examples/vote_report/raw_decimal.rb) with the [application](../examples/vote_report/votes.rb). |
+| [Gems and a complete app](../examples/vote_report/test/report_test.rb) | Trace VoteLabel through its [feature manifest](../examples/vote_report/gems/vote_label/rustyruby/features.json). Compare the [direct Rust import](../examples/vote_report/raw_decimal.rb) with the [application](../examples/vote_report/votes.rb). |
 
 ## Current boundaries
 

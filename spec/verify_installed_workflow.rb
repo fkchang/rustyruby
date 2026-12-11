@@ -19,21 +19,21 @@ module InstalledWorkflowChecks
   end
 
   def self.verify
-    Dir.mktmpdir("ruby2rust-installed-") do |directory|
+    Dir.mktmpdir("rustyruby-installed-") do |directory|
       directory = File.realpath(directory)
       gems = File.join(directory, "gems")
-      artifact = File.join(directory, "ruby2rust.gem")
+      artifact = File.join(directory, "rustyruby.gem")
       gem_command = File.join(File.dirname(RUBY), "gem")
-      run({}, ROOT, RUBY, gem_command, "build", "ruby2rust.gemspec", "--output", artifact)
+      run({}, ROOT, RUBY, gem_command, "build", "rustyruby.gemspec", "--output", artifact)
       environment = {"GEM_HOME" => gems, "GEM_PATH" => gems, "RUBYLIB" => nil, "RUBYOPT" => nil,
                      "BUNDLE_GEMFILE" => nil, "PATH" => "#{File.dirname(RUBY)}:#{ENV.fetch('PATH')}"}
       installation = run(environment, directory, RUBY, gem_command, "install", "--local", artifact,
                          "--install-dir", gems, "--bindir", File.join(gems, "bin"), "--no-document")
-      includes(installation, "ruby2rust setup")
-      cli = File.join(gems, "bin/ruby2rust")
+      includes(installation, "rustyrb setup")
+      cli = File.join(gems, "bin/rustyrb")
       includes(run(environment, directory, cli, "doctor"), "Passed: native program and spec")
       includes(run(environment, directory, cli, "setup"), "Ready: compile, run, and test")
-      if (engine = ENV["RUBY2RUST_EVCXR"])
+      if (engine = ENV["RUSTYRUBY_EVCXR"])
         output = run(environment, directory, cli, "repl", "--evcxr", engine,
                      input: "count = 1\nputs \"ONCE\"\ncount += 1\nputs count\n:quit\n")
         includes(output, "ONCE\n2\n")

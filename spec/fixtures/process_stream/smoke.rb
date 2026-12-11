@@ -1,4 +1,4 @@
-require "ruby2rust/process_stream"
+require "rustyruby/process_stream"
 
 def run_stream
   command = ProcessStream.command(ARGV.fetch(0))

@@ -6,7 +6,7 @@ require "tmpdir"
 module StrsimStudyChecks
   ROOT = File.expand_path("../..", __dir__)
   EXAMPLE = File.join(ROOT, "experiments/strsim_spec")
-  CLI = [RbConfig.ruby, File.join(ROOT, "bin/ruby2rust")]
+  CLI = [RbConfig.ruby, File.join(ROOT, "bin/rustyrb")]
 
   def self.capture(*command, success: true)
     out, err, status = Open3.capture3([command.first, command.first], *command.drop(1))
@@ -28,7 +28,7 @@ module StrsimStudyChecks
     raise "documentation differs across implementations" unless ruby_output == rust_output
     includes(rust_output, "8 examples, 0 failures")
 
-    Dir.mktmpdir("ruby2rust-strsim-") do |dir|
+    Dir.mktmpdir("rustyruby-strsim-") do |dir|
       words = [""] + (1..3).flat_map { |length| %w[a b é].repeated_permutation(length).map(&:join) }
       pairs = words.product(words)
       pairs += [["é", "e\u0301"], ["😀", ""], ["a😀b", "a😀c"], ["", "\u0301"]]

@@ -12,7 +12,7 @@ score-report parsing fixture so this experiment stands alone.
 A project can teach the application compiler a Ruby method by loading a trusted Ruby conversion file. Each conversion declares the receiver and result or yielded types. The application stays ordinary Ruby and can run directly under CRuby. Changing a conversion takes effect on the next build with the same compiler installation.
 
 ```sh
-printf 'Zoe,95\nAda,80\nbad row\n' | ruby bin/ruby2rust run \
+printf 'Zoe,95\nAda,80\nbad row\n' | ruby bin/rustyrb run \
   --plugin ./experiments/conversions/sum.rb \
   --plugin ./experiments/conversions/each_with_index.rb experiments/conversions/totals.rb
 ```

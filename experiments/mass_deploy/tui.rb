@@ -1,4 +1,4 @@
-require "ruby2rust/ratatui/widgets"
+require "rustyruby/ratatui/widgets"
 require_relative "model"
 require_relative "replay"
 require_relative "live_tui"

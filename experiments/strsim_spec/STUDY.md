@@ -17,7 +17,7 @@ not unique users. All four candidates have substantial registry usage.
 | strsim | Dependency-free string algorithms, simple public inputs/results, and a small complete API slice with semantic edge cases. Best first choice. |
 | heck | Good second candidate for word boundaries and Unicode casing; its existing macro-generated test tables are already concise, and Unicode semantics make a port less trivial than its size suggests. |
 | itoa | Very small public surface and compact macro-based tests; most interesting cases involve integer-width boundaries, including 128-bit types outside our current ordinary-integer subset. Less useful as the first behavioral-domain example. |
-| semver | Already has an adapter in ruby2rust and rich behavior worth describing. Deferred: parsing and requirement matching make a broader first contract than the chosen single algorithm. |
+| semver | Already has an adapter in rustyruby and rich behavior worth describing. Deferred: parsing and requirement matching make a broader first contract than the chosen single algorithm. |
 
 Selected release: **strsim 0.11.1**, tag commit
 `f72cd1cbbfc0b43db217a9c57c543b025bdba863`. The source was initially inspected at
@@ -67,7 +67,7 @@ a claim that the full upstream test suite was run.
 Ran the exact same `contract.rb` through:
 
 1. `strsim::levenshtein` using a typed native binding.
-2. The Ruby implementation compiled by ruby2rust.
+2. The Ruby implementation compiled by rustyruby.
 3. The Ruby implementation under CRuby and real Minitest.
 
 All eight examples / nine assertions passed. The two native documentation reports

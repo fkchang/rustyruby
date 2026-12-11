@@ -6,7 +6,7 @@ require "tmpdir"
 
 module DebugWorkflowChecks
   ROOT = File.expand_path("../..", __dir__)
-  CLI = [RbConfig.ruby, File.join(ROOT, "bin/ruby2rust")]
+  CLI = [RbConfig.ruby, File.join(ROOT, "bin/rustyrb")]
 
   def self.capture(*command, success: true)
     out, err, status = Open3.capture3([command.first, command.first], *command.drop(1))
@@ -24,7 +24,7 @@ module DebugWorkflowChecks
   end
 
   def self.verify
-    Dir.mktmpdir("ruby2rust-debug-check-") do |dir|
+    Dir.mktmpdir("rustyruby-debug-check-") do |dir|
       dir = File.realpath(dir)
       app = File.join(dir, "app with spaces")
       FileUtils.cp_r(File.join(ROOT, "experiments/debug_workflow"), app)

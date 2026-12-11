@@ -24,18 +24,18 @@ def expect(actual, expected, label)
 end
 
 def reject_schema(table, expected)
-  Ruby2Rust::SeaORM::Schema.new("tables" => [table])
+  RustyRuby::SeaORM::Schema.new("tables" => [table])
   raise "schema accepted #{expected}"
 rescue ArgumentError => error
   raise "wrong schema diagnostic: #{error.message}" unless error.message.include?(expected)
 end
 
-artifact_base = ENV.fetch("RUBY2RUST_SEAORM_ARTIFACT_DIR", "/tmp/ruby2rust-seaorm/artifacts")
+artifact_base = ENV.fetch("RUSTYRUBY_SEAORM_ARTIFACT_DIR", "/tmp/rustyruby-seaorm/artifacts")
 FileUtils.mkdir_p(artifact_base)
 directory = Dir.mktmpdir("verify-", artifact_base)
 warn "SeaORM verifier artifacts: #{directory}"
 begin
-  require File.join(ROOT, "packages/ruby2rust-seaorm/lib/ruby2rust/seaorm/schema")
+  require File.join(ROOT, "packages/rustyruby-seaorm/lib/rustyruby/seaorm/schema")
   columns = [
     {"name" => "id", "type" => "integer", "primary_key" => true},
     {"name" => "name", "type" => "string"}
@@ -48,7 +48,7 @@ begin
   reject_schema({"name" => "items", "columns" => [columns.first, columns.last.merge("unique" => "true")]}, "unique in items must be boolean")
   reject_schema({"name" => "items", "columns" => [columns.first.merge("primary_key" => 1), columns.last]}, "primary_key in items must be boolean")
   begin
-    Ruby2Rust::SeaORM::Schema.new("tables" => [{"name" => "items", "columns" => columns}], "nullable" => true)
+    RustyRuby::SeaORM::Schema.new("tables" => [{"name" => "items", "columns" => columns}], "nullable" => true)
     raise "schema accepted unknown top-level key"
   rescue ArgumentError => error
     raise "wrong schema diagnostic: #{error.message}" unless error.message.include?("schema has unknown key nullable")
@@ -67,10 +67,10 @@ begin
     "CARGO_NET_OFFLINE" => "true"
   }
   packages = [
-    [ROOT, "ruby2rust.gemspec", "ruby2rust-0.0.1.gem"],
-    [File.join(ROOT, "packages/ruby2rust-seaorm"), "ruby2rust-seaorm.gemspec", "ruby2rust-seaorm-0.1.0.gem"],
-    [File.join(ROOT, "experiments/seaorm/schema_app"), "schema_app.gemspec", "ruby2rust-seaorm-example-0.1.0.gem"],
-    [File.join(ROOT, "experiments/seaorm/ledger_schema_app"), "ledger_schema_app.gemspec", "ruby2rust-seaorm-ledger-0.1.0.gem"]
+    [ROOT, "rustyruby.gemspec", "rustyruby-0.0.1.gem"],
+    [File.join(ROOT, "packages/rustyruby-seaorm"), "rustyruby-seaorm.gemspec", "rustyruby-seaorm-0.1.0.gem"],
+    [File.join(ROOT, "experiments/seaorm/schema_app"), "schema_app.gemspec", "rustyruby-seaorm-example-0.1.0.gem"],
+    [File.join(ROOT, "experiments/seaorm/ledger_schema_app"), "ledger_schema_app.gemspec", "rustyruby-seaorm-ledger-0.1.0.gem"]
   ]
   archives = packages.map do |path, spec, name|
     archive = File.join(directory, name)
@@ -79,7 +79,7 @@ begin
   end
   checked(environment, RUBY, "-S", "gem", "install", "--local", "--bindir", File.join(home, "bin"),
     "--ignore-dependencies", "--no-document", *archives)
-  compiler = File.join(home, "bin/ruby2rust")
+  compiler = File.join(home, "bin/rustyrb")
 
   app = File.join(directory, "app")
   FileUtils.cp_r(File.join(ROOT, "experiments/seaorm/app"), app)
@@ -87,11 +87,11 @@ begin
   checked(app_env, RUBY, "-S", "bundle", "check", chdir: app)
   app_lock = File.join(app, "Gemfile.lock")
   expect(File.binread(app_lock), File.binread(File.join(ROOT, "experiments/seaorm/app/Gemfile.lock")), "primary bundle lock retained")
-  app_cargo_lock = Dir[File.join(app, "ruby2rust-locks/*.lock")].fetch(0)
+  app_cargo_lock = Dir[File.join(app, "rustyruby-locks/*.lock")].fetch(0)
   raise "missing primary Cargo lock" unless File.file?(app_cargo_lock)
   binary = File.join(app, "seaorm-cli")
   checked(app_env, RUBY, compiler, "build", File.join(app, "cli.rb"), "--out", binary, chdir: app)
-  expect(File.binread(app_cargo_lock), File.binread(File.join(ROOT, "experiments/seaorm/app/ruby2rust-locks", File.basename(app_cargo_lock))), "primary Cargo lock retained")
+  expect(File.binread(app_cargo_lock), File.binread(File.join(ROOT, "experiments/seaorm/app/rustyruby-locks", File.basename(app_cargo_lock))), "primary Cargo lock retained")
   url = "sqlite://#{directory}/users.sqlite?mode=rwc"
   run = ->(*args) { checked(app_env, binary, *args, chdir: app) }
 
@@ -155,11 +155,11 @@ begin
   checked(ledger_env, RUBY, "-S", "bundle", "check", chdir: ledger)
   ledger_lock = File.join(ledger, "Gemfile.lock")
   expect(File.binread(ledger_lock), File.binread(File.join(ROOT, "experiments/seaorm/ledger_app/Gemfile.lock")), "ledger bundle lock retained")
-  ledger_cargo_lock = Dir[File.join(ledger, "ruby2rust-locks/*.lock")].fetch(0)
+  ledger_cargo_lock = Dir[File.join(ledger, "rustyruby-locks/*.lock")].fetch(0)
   raise "missing ledger Cargo lock" unless File.file?(ledger_cargo_lock)
   ledger_binary = File.join(ledger, "ledger-cli")
   checked(ledger_env, RUBY, compiler, "build", File.join(ledger, "cli.rb"), "--out", ledger_binary, chdir: ledger)
-  expect(File.binread(ledger_cargo_lock), File.binread(File.join(ROOT, "experiments/seaorm/ledger_app/ruby2rust-locks", File.basename(ledger_cargo_lock))), "ledger Cargo lock retained")
+  expect(File.binread(ledger_cargo_lock), File.binread(File.join(ROOT, "experiments/seaorm/ledger_app/rustyruby-locks", File.basename(ledger_cargo_lock))), "ledger Cargo lock retained")
   ledger_url = "sqlite://#{directory}/ledger.sqlite?mode=rwc"
   expect(checked(ledger_env, ledger_binary, "init", ledger_url), "none\n", "second schema install")
   expect(checked(ledger_env, ledger_binary, "init", ledger_url), "schema\n", "second schema repeat install")
@@ -294,7 +294,7 @@ begin
   FileUtils.mkdir_p(File.join(cargo, "src"))
   File.write(File.join(cargo, "Cargo.toml"), <<~TOML)
     [package]
-    name = "ruby2rust_seaorm_cancellation"
+    name = "rustyruby_seaorm_cancellation"
     version = "0.1.0"
     edition = "2021"
     [dependencies]

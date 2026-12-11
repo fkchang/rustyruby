@@ -1,4 +1,4 @@
-# Run: bin/ruby2rust run --plugin experiments/mass_deploy/bindings/timed_batch.rb experiments/mass_deploy/app.rb
+# Run: bin/rustyrb run --plugin experiments/mass_deploy/bindings/timed_batch.rb experiments/mass_deploy/app.rb
 # This sample simulates a deployment. Labs has its own deployment workflow.
 batch 'Mass Deploy (TEST MODE)' do
   plan do

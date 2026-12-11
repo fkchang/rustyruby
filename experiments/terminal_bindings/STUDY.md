@@ -20,8 +20,8 @@ end.run!
 Use Ruby 3.4 with Prism, Cargo, and a Rust toolchain compatible with ratcn 0.1.1. Cargo downloads the dependencies on the first build. The panel uses Ratatui 0.30.2. The earlier tutorials use their own 0.29 adapter.
 
 ```sh
-bin/ruby2rust run --plugin ./experiments/terminal_bindings/bindings/ratcn.rb experiments/terminal_bindings/ratcn/direct.rb
-bin/ruby2rust run --plugin ./experiments/terminal_bindings/bindings/ratcn_stream_weaver.rb experiments/terminal_bindings/ratcn/stream_weaver.rb
+bin/rustyrb run --plugin ./experiments/terminal_bindings/bindings/ratcn.rb experiments/terminal_bindings/ratcn/direct.rb
+bin/rustyrb run --plugin ./experiments/terminal_bindings/bindings/ratcn_stream_weaver.rb experiments/terminal_bindings/ratcn/stream_weaver.rb
 ```
 
 Press Space to toggle Build. Press Tab, then Enter to review Build. Tab again and toggle Release independently. Shift-Tab moves focus backward. Press `q` or Ctrl-C to exit.
@@ -71,8 +71,8 @@ The Ruby method's name is its declaration. Inside a panel, a component call plac
 Choose the component set at build time with the plugin. The default panel adapter uses ratcn's native Button. The other adapter draws the button with a Ratatui Paragraph and handles keyboard activation. Both use the same panel compiler and application file.
 
 ```sh
-bin/ruby2rust run --plugin ./experiments/terminal_bindings/bindings/stream_weaver.rb experiments/terminal_bindings/component_sets/review.rb
-bin/ruby2rust run --plugin ./experiments/terminal_bindings/bindings/plain_stream_weaver_panel.rb experiments/terminal_bindings/component_sets/review.rb
+bin/rustyrb run --plugin ./experiments/terminal_bindings/bindings/stream_weaver.rb experiments/terminal_bindings/component_sets/review.rb
+bin/rustyrb run --plugin ./experiments/terminal_bindings/bindings/plain_stream_weaver_panel.rb experiments/terminal_bindings/component_sets/review.rb
 ```
 
 Enter or Space increments the counter. Press `q` to exit. The portable surface in this experiment covers buttons and status text. The earlier ratcn-specific review panel also supports checkboxes. A higher-level component built entirely from portable primitives can run on either set.

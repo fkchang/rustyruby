@@ -1,0 +1,8 @@
+{
+  "features": {
+    "ledger/database": {
+      "source": "rustyruby/database_entry.rb",
+      "binding": "rustyruby/bindings/database.rb"
+    }
+  }
+}

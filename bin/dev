@@ -5,10 +5,10 @@ if ARGV == ["--help"]
 end
 abort "Usage: bin/dev [LOCO_RUBY_APP]" if ARGV.size > 1
 abort "bin/dev requires Ruby 3.4 or newer (running #{RUBY_VERSION})" if Gem::Version.new(RUBY_VERSION) < Gem::Version.new("3.4")
-require_relative "../lib/ruby2rust/loco_dev"
+require_relative "../lib/rustyruby/loco_dev"
 
 begin
-  Ruby2Rust::LocoDev.new(ARGV.first).run
+  RustyRuby::LocoDev.new(ARGV.first).run
 rescue ArgumentError, SystemCallError => error
   abort "bin/dev: #{error.message}"
 end

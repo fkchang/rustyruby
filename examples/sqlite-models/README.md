@@ -4,9 +4,9 @@ With Ruby 3.4+ and Rust 1.94+, install both gems in the same Ruby gem environmen
 Until these gems are published, run these commands from the repository root:
 
 ```sh
-gem build ruby2rust.gemspec
-(cd packages/ruby2rust-seaorm && gem build ruby2rust-seaorm.gemspec)
-gem install --local ruby2rust-0.0.1.gem packages/ruby2rust-seaorm/ruby2rust-seaorm-0.1.0.gem
+gem build rustyruby.gemspec
+(cd packages/rustyruby-seaorm && gem build rustyruby-seaorm.gemspec)
+gem install --local rustyruby-0.0.1.gem packages/rustyruby-seaorm/rustyruby-seaorm-0.1.0.gem
 ```
 
 The [installation guide](../../docs/installed-workflow.md) covers compiler setup
@@ -15,7 +15,7 @@ and toolchain checks. With both gems installed, run:
 ```sh
 cd examples/sqlite-models
 bundle install
-ruby2rust build contacts.rb --out contacts
+rustyrb build contacts.rb --out contacts
 ./contacts init
 ./contacts create
 ./contacts update
@@ -30,14 +30,14 @@ new database; startup never creates or migrates tables automatically.
 
 To author a separate application, make a directory containing this Gemfile,
 run `bundle install`, add `schema.rb` and `config/database.yml`, and begin your
-entry script with `require "ruby2rust/sqlite"`. Compile with
-`ruby2rust build app.rb --out app` and deploy that binary with runtime config.
+entry script with `require "rustyruby/sqlite"`. Compile with
+`rustyrb build app.rb --out app` and deploy that binary with runtime config.
 
 ```ruby
 # Gemfile
 source "https://rubygems.org"
-gem "ruby2rust", "= 0.0.1"
-gem "ruby2rust-seaorm", "= 0.1.0"
+gem "rustyruby", "= 0.0.1"
+gem "rustyruby-seaorm", "= 0.1.0"
 ```
 
 The complete schema for this example is:
@@ -78,7 +78,7 @@ Save this complete entry as `app.rb`. The explicit `init` branch provisions the
 tables from `schema.rb`; run it once before creating any records.
 
 ```ruby
-require "ruby2rust/sqlite"
+require "rustyruby/sqlite"
 
 command = ARGV.fetch(0, "")
 if command == "init"
@@ -118,7 +118,7 @@ Then run from your new application directory:
 
 ```sh
 bundle install
-ruby2rust build app.rb --out app
+rustyrb build app.rb --out app
 ./app init
 ./app create
 ./app update
@@ -160,9 +160,9 @@ must stay within that scope.
 Configuration is read when the executable runs, not when it is compiled:
 
 - `DATABASE_URL` overrides file configuration.
-- `RUBY2RUST_DATABASE_CONFIG` selects a file; otherwise use `config/database.yml`
+- `RUSTYRUBY_DATABASE_CONFIG` selects a file; otherwise use `config/database.yml`
   relative to the process working directory.
-- Select the environment with `RUBY2RUST_ENV`, then `RACK_ENV`, then `development`.
+- Select the environment with `RUSTYRUBY_ENV`, then `RACK_ENV`, then `development`.
 - The supported YAML subset is an environment mapping with two-space-indented
   scalar `adapter: sqlite3`, `database: path`, optional positive `pool:` (default 1), or `url:`.
   Single/double quotes are accepted only around plain values; backslash escapes and embedded matching quotes (including YAML doubled quotes) are rejected. Relative database
@@ -180,7 +180,7 @@ implemented.
 An explicit scoped connection needs no configuration file or default database:
 
 ```ruby
-require "ruby2rust/sqlite"
+require "rustyruby/sqlite"
 Database.with(ARGV.fetch(0, "")) do |db|
   contact = Contact.find(1)
   puts contact.email

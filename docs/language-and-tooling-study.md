@@ -1,4 +1,4 @@
-# ruby2rust language and development tooling study
+# rustyruby language and development tooling study
 
 The subsequent [async/concurrency and database direction](async-concurrency-and-database-direction.md)
 records the preferred readable Rust-oriented concurrency vocabulary and the
@@ -17,7 +17,7 @@ claim that proposed tooling exists or assign work to the other running session.
 
 ## Goal and decisions
 
-The immediate goal is to develop ruby2rust programs from scratch with the
+The immediate goal is to develop rustyruby programs from scratch with the
 expected development cycle: write code, compile, test, and debug in the source
 language. Standalone applications using Rust libraries are the primary design
 target. Warp and Loco are motivating examples; whole-Rails-app conversion is
@@ -34,7 +34,7 @@ Developer tooling is part of the language, not a final layer to add after syntax
 and code generation. Successful compilation alone does not establish readiness
 for ordinary application development.
 
-The first [ruby2rust development-loop proof](../experiments/debug_workflow/README.md)
+The first [rustyruby development-loop proof](../experiments/debug_workflow/README.md)
 now provides persistent `debug-build` artifacts and Ruby-aware LLDB commands.
 Its executed verifier covers a multi-file native program, passing and failing
 tests, an original-source assertion breakpoint, helper stepping, scalar locals,
@@ -47,7 +47,7 @@ an IDE adapter or complete Ruby-native debug metadata.
 
 The [Roundhouse tooling findings](roundhouse-tooling-findings.md) contain the
 completed first source study, executed map-consumer check, and proposed next
-steps for ruby2rust. Native source debugging remains unverified.
+steps for rustyruby. Native source debugging remains unverified.
 
 Inspected local reference commit `7e73ab520`, dated December 3, 2026. These are
 source/documentation findings, not a fresh execution of its debugger or tests.
@@ -93,7 +93,7 @@ remains a draft and its documented generic/trait coverage has limitations.
 Study output: run a small program, inspect borrowing/copying decisions, introduce
 an error, and evaluate whether diagnostics remain in the source language.
 Investigate original-source debugging explicitly; it has not been verified.
-Consider extending `ruby2rust explain` with inferred types and ownership rather
+Consider extending `rustyrb explain` with inferred types and ownership rather
 than merely displaying generated lines.
 
 ### 3. Ipê: the application development loop
@@ -154,7 +154,7 @@ be assumed to work unchanged with existing Ruby editor tooling.
 ## Source mapping architecture to investigate
 
 Current foundations include `Program::Result` mappings and `Application#result`
-source locations, used by `ruby2rust explain`. They are not a complete debugger.
+source locations, used by `rustyrb explain`. They are not a complete debugger.
 
 Proposed path:
 
@@ -183,16 +183,16 @@ References: [Rust debug information](https://rustc-dev-guide.rust-lang.org/debug
 
 Hypothesis: most typical application code can use familiar Ruby constructs,
 allowing agents to reuse existing Ruby knowledge while learning a smaller set of
-native concepts. This is plausible but has not been measured for ruby2rust.
+native concepts. This is plausible but has not been measured for rustyruby.
 
 [Bumi](https://bumi.thuron.net/index.html) pursues concise Rust-targeting source
 for model authors. Its published experiment reports that unfamiliar-language
 context and repair costs outweighed source concision in that setting. This does
-not establish that agents generally write poor Rust or that ruby2rust will have
+not establish that agents generally write poor Rust or that rustyruby will have
 the same outcome. It motivates measuring the complete task cost.
 
 Compare equivalent feature and debugging tasks in ordinary Rust, the compatible
-Ruby subset, and an extended ruby2rust prototype. Hold model, task requirements,
+Ruby subset, and an extended rustyruby prototype. Hold model, task requirements,
 and independent acceptance tests constant. Count language-reference context,
 generated code, tool calls, repair rounds, and total tokens through passing
 tests. Record handwritten adapter work separately. Check runtime behavior and
@@ -205,7 +205,7 @@ erase the intended advantage. Recognizable explicit extensions may preserve it.
 ## Coordination with the implementation session
 
 The other running session's stated objective is sufficient tooling to author
-new ruby2rust programs through compile, test, and debug. This study supports that
+new rustyruby programs through compile, test, and debug. This study supports that
 objective; it should not turn into a prerequisite for implementing every Rust
 feature or redesigning the entire language.
 

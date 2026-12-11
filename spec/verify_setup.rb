@@ -4,11 +4,11 @@ require "open3"
 require "rbconfig"
 require "stringio"
 require "tmpdir"
-require_relative "../lib/ruby2rust/commands"
+require_relative "../lib/rustyruby/commands"
 
 module SetupChecks
   RUBY = RbConfig.ruby
-  CLI = File.expand_path("../bin/ruby2rust", __dir__)
+  CLI = File.expand_path("../bin/rustyrb", __dir__)
 
   def self.script(path, body)
     File.write(path, "#!#{RUBY}\n" + body)
@@ -18,7 +18,7 @@ module SetupChecks
   def self.expect_error(text)
     begin
       yield
-    rescue Ruby2Rust::Toolchain::Error => error
+    rescue RustyRuby::Toolchain::Error => error
       raise "wrong error: #{error.message}" unless error.message.include?(text)
       return
     end
@@ -34,7 +34,7 @@ module SetupChecks
   end
 
   def self.verify
-    Dir.mktmpdir("ruby2rust-setup-check-") do |dir|
+    Dir.mktmpdir("rustyruby-setup-check-") do |dir|
       bin = File.join(dir, "bin")
       templates = File.join(dir, "templates")
       FileUtils.mkdir_p([bin, templates])
@@ -53,8 +53,8 @@ module SetupChecks
         source = File.read(ARGV.find { |arg| arg.end_with?(".rs") })
         message = if ARGV.include?("--test")
           "test result: ok. 1 passed; 0 failed"
-        elsif source.include?("ruby2rust-ready")
-          "ruby2rust-ready"
+        elsif source.include?("rustyruby-ready")
+          "rustyruby-ready"
         else
           "application-ran"
         end
@@ -87,26 +87,38 @@ module SetupChecks
                      "FAKE_CARGO" => cargo, "FAKE_RUSTUP" => rustup}
       Dir.chdir(dir) do
         with_environment(environment) do
-          toolchain = Ruby2Rust::Toolchain.new
+          toolchain = RustyRuby::Toolchain.new
           output = StringIO.new
-          setup = Ruby2Rust::Setup.new(toolchain, input: StringIO.new, output: output)
+          setup = RustyRuby::Setup.new(toolchain, input: StringIO.new, output: output)
           raise "missing doctor passed" if setup.doctor
           raise "doctor installed tools" if File.exist?(log) || File.exist?(toolchain.preference_file)
           expect_error("setup --yes") { setup.run }
           input = StringIO.new("n\n")
           input.define_singleton_method(:tty?) { true }
-          expect_error("declined") { Ruby2Rust::Setup.new(toolchain, input: input, output: output).run }
+          expect_error("declined") { RustyRuby::Setup.new(toolchain, input: input, output: output).run }
           raise "decline installed tools" if File.exist?(log)
 
           approval = StringIO.new("\n")
           approval.define_singleton_method(:tty?) { true }
-          Ruby2Rust::Setup.new(toolchain, input: approval, output: output).run
+          RustyRuby::Setup.new(toolchain, input: approval, output: output).run
           events = File.read(log)
           raise "installer flags wrong" unless events.include?("--no-modify-path --default-toolchain none")
           raise "changed global default" if events.lines.any? { |line| line.start_with?("default ") }
           raise "no per-command selection" unless toolchain.environment["RUSTUP_TOOLCHAIN"] == "1.98.1"
           setup.run
           raise "repeat setup reinstalled tools" unless File.read(log) == events
+          legacy_preference = File.join(dir, "config/ruby2rust/toolchain.json")
+          FileUtils.mkdir_p(File.dirname(legacy_preference))
+          FileUtils.mv(toolchain.preference_file, legacy_preference)
+          legacy_contents = File.read(legacy_preference)
+          toolchain.refresh
+          raise "legacy preference ignored" unless toolchain.environment["RUSTUP_TOOLCHAIN"] == "1.98.1"
+          raise "reading legacy preference wrote new state" if File.exist?(toolchain.preference_file)
+          toolchain.remember("1.98.2")
+          toolchain.refresh
+          raise "new preference did not take precedence" unless toolchain.environment["RUSTUP_TOOLCHAIN"] == "1.98.2"
+          raise "legacy preference changed" unless File.read(legacy_preference) == legacy_contents
+          toolchain.remember("1.98.1")
           raise "ready doctor failed" unless setup.doctor
           raise "doctor changed installation" unless File.read(log) == events
           with_environment("FAKE_LINK_FAIL" => "1") { expect_error("compile/link") { setup.doctor } }
@@ -124,15 +136,15 @@ module SetupChecks
             out, err, status = Open3.capture3(RUBY, CLI, "run", app)
             raise "missing first-run guidance: #{out}#{err}" unless !status.success? && err.include?("setup --yes")
             with_environment("RUSTUP_TOOLCHAIN" => "user-choice") do
-              expect_error("explicitly selected") { Ruby2Rust::Setup.new(output: output).run(yes: true) }
+              expect_error("explicitly selected") { RustyRuby::Setup.new(output: output).run(yes: true) }
             end
             File.write("rust-toolchain.toml", "[toolchain]\nchannel = \"user-choice\"\n")
-            expect_error("explicitly selected") { Ruby2Rust::Setup.new(output: output).run(yes: true) }
+            expect_error("explicitly selected") { RustyRuby::Setup.new(output: output).run(yes: true) }
             File.delete("rust-toolchain.toml")
             with_environment("FAKE_INSTALL_FAIL" => "1") do
-              expect_error("rustup failed") { Ruby2Rust::Setup.new(output: output).run(yes: true) }
+              expect_error("rustup failed") { RustyRuby::Setup.new(output: output).run(yes: true) }
             end
-            raise "failed install saved preference" if File.exist?(Ruby2Rust::Toolchain.new.preference_file)
+            raise "failed install saved preference" if File.exist?(RustyRuby::Toolchain.new.preference_file)
             out, err, status = Open3.capture3(RUBY, CLI, "setup", "--yes")
             raise "unattended setup failed: #{out}#{err}" unless status.success? && err.include?("Ready:")
           end

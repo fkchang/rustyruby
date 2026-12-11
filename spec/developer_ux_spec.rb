@@ -8,10 +8,10 @@ require "json"
 RSpec.describe "Ruby developer workflow" do
   let(:root) { File.expand_path("..", __dir__) }
   let(:ruby) { RbConfig.ruby }
-  let(:cli) { [ruby, File.join(root, "bin/ruby2rust")] }
+  let(:cli) { [ruby, File.join(root, "bin/rustyrb")] }
 
   around do |example|
-    Dir.mktmpdir("ruby2rust-ux-") do |dir|
+    Dir.mktmpdir("rustyruby-ux-") do |dir|
       @dir = dir
       example.run
     end
@@ -63,7 +63,7 @@ RSpec.describe "Ruby developer workflow" do
 
     File.write(report, packaged)
     FileUtils.mv(label, File.join(provider, "lib/local_label.rb"))
-    manifest = File.join(provider, "ruby2rust/features.json")
+    manifest = File.join(provider, "rustyruby/features.json")
     native = File.read(manifest)
     File.write(manifest, JSON.generate(features: {vote_label: {source: "lib/local_label.rb"}}))
     ruby_entry = File.join(provider, "lib/vote_label.rb")
@@ -74,7 +74,7 @@ RSpec.describe "Ruby developer workflow" do
     File.write(manifest, native)
     File.write(ruby_entry, original)
     verify.call(true)
-    expect(Dir[File.join(@dir, "ruby2rust-locks/*.lock")].size).to eq(1)
+    expect(Dir[File.join(@dir, "rustyruby-locks/*.lock")].size).to eq(1)
     expect(invoke(*cli, "run", "raw_decimal.rb")).to eq("-42\n")
     expect(invoke(*cli, "emit", "votes.rb")).to include("itoa::Buffer::new()")
 

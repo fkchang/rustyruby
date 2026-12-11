@@ -1,0 +1,8 @@
+{
+  "features": {
+    "rustyruby/ratatui": {"binding": "rustyruby/bindings/interactive.rb"},
+    "rustyruby/ratatui/widgets": {"binding": "rustyruby/bindings/widgets.rb"},
+    "rustyruby/ratatui/json_data": {"binding": "rustyruby/bindings/json_data.rb"},
+    "rustyruby/stream_weaver": {"binding": "rustyruby/bindings/stream_weaver.rb"}
+  }
+}

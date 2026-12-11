@@ -1,0 +1,8 @@
+{
+  "features": {
+    "rustyruby/sqlite": {
+      "source": "rustyruby/sqlite_entry.rb",
+      "binding": "rustyruby/bindings/sqlite.rb"
+    }
+  }
+}

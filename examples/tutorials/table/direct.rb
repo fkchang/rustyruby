@@ -1,4 +1,4 @@
-require "ruby2rust/ratatui/widgets"
+require "rustyruby/ratatui/widgets"
 rust_import "ratatui::UI", as: :UI
 
 UI.run do |terminal|

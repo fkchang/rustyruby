@@ -9,7 +9,7 @@ module DeployWorkflowChecks
   RUBY = RbConfig.ruby
 
   def self.build(source, binary)
-    out, err, status = Open3.capture3(RUBY, File.join(ROOT, "bin/ruby2rust"), "build", source, "--out", binary, "--force")
+    out, err, status = Open3.capture3(RUBY, File.join(ROOT, "bin/rustyrb"), "build", source, "--out", binary, "--force")
     raise "workflow build failed: #{out}#{err}" unless status.success?
     binary
   end

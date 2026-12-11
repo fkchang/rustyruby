@@ -11,7 +11,7 @@ fi
 app=$(mktemp -d "$work/posts-run.XXXXXX")
 trap 'rm -rf "$app"' EXIT
 cp -R "$host"/{src,config,migration,Cargo.toml,Cargo.lock} "$app/"
-"$root/bin/ruby2rust" loco-controller "${1:-$root/experiments/loco/posts.rb}" > "$app/src/controllers/posts.rs"
+"$root/bin/rustyrb" loco-controller "${1:-$root/experiments/loco/posts.rb}" > "$app/src/controllers/posts.rs"
 export CARGO_TARGET_DIR="$work/build"
 export DATABASE_URL="sqlite://$work/posts_demo.sqlite?mode=rwc"
 if [ -z "${RUSTUP_TOOLCHAIN:-}" ] && rustup run 1.94.0 rustc --version >/dev/null 2>&1; then

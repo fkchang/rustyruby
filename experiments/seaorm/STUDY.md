@@ -1,10 +1,10 @@
 # Standalone SeaORM experiment
 
-Status: **provisional experiment**, built December 2026 on `experiment/standalone-seaorm`. These choices do not settle ruby2rust's general async, exception, or concurrency language design. The experiment keeps the existing Warp/Loco paths separate and makes no inference about `concurrently` or `parallel_map`.
+Status: **provisional experiment**, built December 2026 on `experiment/standalone-seaorm`. These choices do not settle rustyruby's general async, exception, or concurrency language design. The experiment keeps the existing Warp/Loco paths separate and makes no inference about `concurrently` or `parallel_map`.
 
 ## Architecture
 
-An application gem declares a static JSON schema and a ruby2rust feature. The generic `ruby2rust-seaorm` gem validates the schema and generates SeaORM entities, ActiveModels, typed connection-bound relations, rows, outcomes, and native operations. The compiler receives only generic native surface metadata: Cargo crate alias/features, typed keywords, scoped block/result types, and required/exclusive capabilities. No table or model name is embedded in the compiler or generic adapter runtime.
+An application gem declares a static JSON schema and a rustyruby feature. The generic `rustyruby-seaorm` gem validates the schema and generates SeaORM entities, ActiveModels, typed connection-bound relations, rows, outcomes, and native operations. The compiler receives only generic native surface metadata: Cargo crate alias/features, typed keywords, scoped block/result types, and required/exclusive capabilities. No table or model name is embedded in the compiler or generic adapter runtime.
 
 `Store.run(url) { |db| ... }` owns one current-thread Tokio runtime and one SQLite pool for the duration of the block. It closes the pool on success and on a checked-value error. A separate invocation reopens persisted rows. There is no global database handle. The pinned Cargo dependencies are `sea_orm` aliasing package `sea-orm` `=2.0.4` with `sqlx-sqlite`, `runtime-tokio`, and `macros`, with default features disabled, and Tokio `=1.54.1` with `macros` and `rt`. Build with `RUSTUP_TOOLCHAIN=1.94.0`; the machine's default toolchain is unchanged. The emitted crate retains `#![forbid(unsafe_code)]`.
 
@@ -31,14 +31,14 @@ The app also provides `db.install_schema.await` for an **init-once bootstrap**. 
 
 ## Add an application schema
 
-Create an application gem using the [example schema gem](schema_app) as a template. Put a declarative `ruby2rust/schema.json` in that gem with a `tables` array. Each table has a lowercase identifier `name` and `columns`; each column has `name` and `type` (`integer`, `string`, or `boolean`). Mark exactly one integer column `primary_key: true` and optionally mark fields `unique: true`. The primary key can have an app-chosen name, as `entry_key` does in the ledger schema. All columns are non-null. Unknown schema/table/column keys and non-boolean flags are rejected, so deferred options such as `nullable` or `default` cannot be silently accepted. The schema belongs to the application, not to the compiler or generic adapter.
+Create an application gem using the [example schema gem](schema_app) as a template. Put a declarative `rustyruby/schema.json` in that gem with a `tables` array. Each table has a lowercase identifier `name` and `columns`; each column has `name` and `type` (`integer`, `string`, or `boolean`). Mark exactly one integer column `primary_key: true` and optionally mark fields `unique: true`. The primary key can have an app-chosen name, as `entry_key` does in the ledger schema. All columns are non-null. Unknown schema/table/column keys and non-boolean flags are rejected, so deferred options such as `nullable` or `default` cannot be silently accepted. The schema belongs to the application, not to the compiler or generic adapter.
 
 Here is a complete independent `books-schema` gem. Place these files under a new `books_schema/` directory:
 
 ```text
 books_schema/
   books_schema.gemspec
-  ruby2rust/
+  rustyruby/
     schema.json
     features.json
     database_entry.rb
@@ -51,16 +51,16 @@ books_schema/
 Gem::Specification.new do |spec|
   spec.name = "books-schema"
   spec.version = "0.1.0"
-  spec.summary = "Typed books database for ruby2rust"
+  spec.summary = "Typed books database for rustyruby"
   spec.authors = ["Application contributors"]
   spec.required_ruby_version = ">= 3.4"
-  spec.files = Dir["ruby2rust/**/*"].select { |path| File.file?(path) }
-  spec.metadata["ruby2rust.features"] = "ruby2rust/features.json"
-  spec.add_dependency "ruby2rust-seaorm", "= 0.1.0"
+  spec.files = Dir["rustyruby/**/*"].select { |path| File.file?(path) }
+  spec.metadata["rustyruby.features"] = "rustyruby/features.json"
+  spec.add_dependency "rustyruby-seaorm", "= 0.1.0"
 end
 ```
 
-`ruby2rust/schema.json`:
+`rustyruby/schema.json`:
 
 ```json
 {
@@ -76,27 +76,27 @@ end
 }
 ```
 
-`ruby2rust/features.json` (paths are relative to the schema gem root):
+`rustyruby/features.json` (paths are relative to the schema gem root):
 
 ```json
 {
   "features": {
     "books/database": {
-      "source": "ruby2rust/database_entry.rb",
-      "binding": "ruby2rust/bindings/database.rb"
+      "source": "rustyruby/database_entry.rb",
+      "binding": "rustyruby/bindings/database.rb"
     }
   }
 }
 ```
 
-`ruby2rust/bindings/database.rb`:
+`rustyruby/bindings/database.rb`:
 
 ```ruby
-require "ruby2rust/seaorm"
-Ruby2Rust::SeaORM.register(self, File.expand_path("../schema.json", __dir__))
+require "rustyruby/seaorm"
+RustyRuby::SeaORM.register(self, File.expand_path("../schema.json", __dir__))
 ```
 
-`ruby2rust/database_entry.rb`:
+`rustyruby/database_entry.rb`:
 
 ```ruby
 rust_import "sea_orm::Store", as: :Store
@@ -107,8 +107,8 @@ Create a separate `app/` directory with this `Gemfile` and these three entry scr
 ```ruby
 # Gemfile
 source "https://rubygems.org"
-gem "ruby2rust", "= 0.0.1"
-gem "ruby2rust-seaorm", "= 0.1.0"
+gem "rustyruby", "= 0.0.1"
+gem "rustyruby-seaorm", "= 0.1.0"
 gem "books-schema", "= 0.1.0"
 ```
 
@@ -152,34 +152,34 @@ end
 puts result.error_kind unless result.ok?
 ```
 
-With those files under `/tmp/ruby2rust-seaorm-guide-books/books_schema` and `/tmp/ruby2rust-seaorm-guide-books/app`, these commands build from local compiler and adapter gems and run outside the checkout:
+With those files under `/tmp/rustyruby-seaorm-guide-books/books_schema` and `/tmp/rustyruby-seaorm-guide-books/app`, these commands build from local compiler and adapter gems and run outside the checkout:
 
 ```sh
-R2R_ROOT=/tmp/ruby2rust-seaorm-worktree
-R2R_WORK=/tmp/ruby2rust-seaorm-guide-books
+R2R_ROOT=/tmp/rustyruby-seaorm-worktree
+R2R_WORK=/tmp/rustyruby-seaorm-guide-books
 R2R_RUBY=/Users/fkchang/.rvm/rubies/ruby-3.4.10/bin/ruby
 R2R_GEMS="$R2R_WORK/gems"
 mkdir -p "$R2R_GEMS"
 export GEM_HOME="$R2R_GEMS" GEM_PATH="$R2R_GEMS"
 export RUSTUP_TOOLCHAIN=1.94.0 CARGO_NET_OFFLINE=true
 unset RUBYLIB RUBYOPT BUNDLE_GEMFILE
-(cd "$R2R_ROOT" && "$R2R_RUBY" -S gem build ruby2rust.gemspec --output "$R2R_WORK/ruby2rust-0.0.1.gem")
-(cd "$R2R_ROOT/packages/ruby2rust-seaorm" && "$R2R_RUBY" -S gem build ruby2rust-seaorm.gemspec --output "$R2R_WORK/ruby2rust-seaorm-0.1.0.gem")
+(cd "$R2R_ROOT" && "$R2R_RUBY" -S gem build rustyruby.gemspec --output "$R2R_WORK/rustyruby-0.0.1.gem")
+(cd "$R2R_ROOT/packages/rustyruby-seaorm" && "$R2R_RUBY" -S gem build rustyruby-seaorm.gemspec --output "$R2R_WORK/rustyruby-seaorm-0.1.0.gem")
 (cd "$R2R_WORK/books_schema" && "$R2R_RUBY" -S gem build books_schema.gemspec --output "$R2R_WORK/books-schema-0.1.0.gem")
-"$R2R_RUBY" -S gem install --local --bindir "$R2R_GEMS/bin" --ignore-dependencies --no-document "$R2R_WORK/ruby2rust-0.0.1.gem" "$R2R_WORK/ruby2rust-seaorm-0.1.0.gem" "$R2R_WORK/books-schema-0.1.0.gem"
+"$R2R_RUBY" -S gem install --local --bindir "$R2R_GEMS/bin" --ignore-dependencies --no-document "$R2R_WORK/rustyruby-0.0.1.gem" "$R2R_WORK/rustyruby-seaorm-0.1.0.gem" "$R2R_WORK/books-schema-0.1.0.gem"
 cd "$R2R_WORK/app"
 "$R2R_RUBY" -S bundle lock --local
 "$R2R_RUBY" -S bundle check
-"$R2R_RUBY" "$R2R_GEMS/bin/ruby2rust" build init.rb --out init
-"$R2R_RUBY" "$R2R_GEMS/bin/ruby2rust" build create.rb --out create
-"$R2R_RUBY" "$R2R_GEMS/bin/ruby2rust" build read.rb --out read
+"$R2R_RUBY" "$R2R_GEMS/bin/rustyrb" build init.rb --out init
+"$R2R_RUBY" "$R2R_GEMS/bin/rustyrb" build create.rb --out create
+"$R2R_RUBY" "$R2R_GEMS/bin/rustyrb" build read.rb --out read
 R2R_DB_URL="sqlite://$R2R_WORK/books.sqlite?mode=rwc"
 ./init "$R2R_DB_URL"
 ./create "$R2R_DB_URL"
 ./read "$R2R_DB_URL"
 ```
 
-The first `bundle lock --local` creates `app/Gemfile.lock`; the first successful `ruby2rust build` creates `app/ruby2rust-locks/<graph>.lock`. Later builds use that Cargo lock with `--locked`. Commit both lockfiles to retain the tested transitive graph. The example uses a disposable file and `init` runs once. This experiment supports **one schema feature per compiled program**, because each feature registers `sea_orm::Store`; a single schema feature can declare multiple tables. No `--plugin`, app-specific compiler branch, or custom program entry is needed.
+The first `bundle lock --local` creates `app/Gemfile.lock`; the first successful `rustyrb build` creates `app/rustyruby-locks/<graph>.lock`. Later builds use that Cargo lock with `--locked`. Commit both lockfiles to retain the tested transitive graph. The example uses a disposable file and `init` runs once. This experiment supports **one schema feature per compiled program**, because each feature registers `sea_orm::Store`; a single schema feature can declare multiple tables. No `--plugin`, app-specific compiler branch, or custom program entry is needed.
 
 ## Provisional API and exact outcomes
 
@@ -210,7 +210,7 @@ The native test aborts a current-thread local task after a package transaction r
 
 ## Reproduce and limits
 
-Run `RUSTUP_TOOLCHAIN=1.94.0 CARGO_NET_OFFLINE=true /Users/fkchang/.rvm/wrappers/ruby-3.4.10/ruby experiments/seaorm/verify.rb`. The verifier builds and installs the compiler, adapter, and two app-owned schema gems in a fresh isolated `GEM_HOME`/`GEM_PATH`; clears inherited Ruby source and bundle injection; copies both app sources outside the checkout; checks the committed Gemfile/Cargo locks; compiles native CLIs using the installed compiler and feature manifests; invokes commands in separate processes; checks rows independently with Python's SQLite driver; checks compiler diagnostics; and runs the native drop test. It prints and **preserves** its artifact directory. Set `RUBY2RUST_SEAORM_ARTIFACT_DIR=/tmp/my-seaorm-artifacts` to choose the parent directory for a fresh run. The schemas are `users(id, name, active)` and the independent ledger `entries(entry_key, code, points, done)` plus `markers(id, label, enabled)`.
+Run `RUSTUP_TOOLCHAIN=1.94.0 CARGO_NET_OFFLINE=true /Users/fkchang/.rvm/wrappers/ruby-3.4.10/ruby experiments/seaorm/verify.rb`. The verifier builds and installs the compiler, adapter, and two app-owned schema gems in a fresh isolated `GEM_HOME`/`GEM_PATH`; clears inherited Ruby source and bundle injection; copies both app sources outside the checkout; checks the committed Gemfile/Cargo locks; compiles native CLIs using the installed compiler and feature manifests; invokes commands in separate processes; checks rows independently with Python's SQLite driver; checks compiler diagnostics; and runs the native drop test. It prints and **preserves** its artifact directory. Set `RUSTYRUBY_SEAORM_ARTIFACT_DIR=/tmp/my-seaorm-artifacts` to choose the parent directory for a fresh run. The schemas are `users(id, name, active)` and the independent ledger `entries(entry_key, code, points, done)` plus `markers(id, label, enabled)`.
 
 The example CLIs are demonstration harnesses. A handled operation failure prints its kind to stdout and exits with status 0; this is not a process exit convention for real applications. The returned outcomes let a caller choose an exit status after inspecting the result. The [example guide](README.md) maps the commands.
 

@@ -1,4 +1,4 @@
-require "ruby2rust/stream_weaver"
+require "rustyruby/stream_weaver"
 # Recoverable failure path declared alongside the view and key handlers.
 rust_import 'ratatui::UI', as: :UI
 

@@ -13,7 +13,7 @@ module LocoDevChecks
   ROOT = File.expand_path("../..", __dir__)
   VALIDATED = "class Post < ApplicationRecord\n  validates :title, presence: true\nend\n"
   PLAIN = "class Post < ApplicationRecord\nend\n"
-  DEADLINE = Integer(ENV.fetch("RUBY2RUST_DEV_TEST_TIMEOUT", "300"))
+  DEADLINE = Integer(ENV.fetch("RUSTYRUBY_DEV_TEST_TIMEOUT", "300"))
 
   def self.port
     server = TCPServer.new("127.0.0.1", 0)
@@ -136,7 +136,7 @@ module LocoDevChecks
     raise "missing generated SQLite Loco scaffold: #{scaffold}" unless File.file?(File.join(scaffold, "Cargo.toml"))
     raise "missing bin/dev" unless File.file?(File.join(ROOT, "bin/dev"))
     chosen_port = port unless in_process
-    Dir.mktmpdir("ruby2rust-loco-dev-") do |dir|
+    Dir.mktmpdir("rustyruby-loco-dev-") do |dir|
       app = File.join(dir, "ruby_app")
       FileUtils.mkdir_p(app)
       FileUtils.cp_r(%w[config app].map { |name| File.join(ROOT, "experiments/loco", name) }, app)
@@ -148,7 +148,7 @@ module LocoDevChecks
       client = FifoClient.new(dir) if in_process
       host = File.join(dir, "host")
       copy_scaffold(scaffold, host) if in_process
-      if (seed = ENV["RUBY2RUST_DEV_TEST_SEED"])
+      if (seed = ENV["RUSTYRUBY_DEV_TEST_SEED"])
         build = File.join(dir, "build", "build")
         FileUtils.mkdir_p(File.dirname(build))
         FileUtils.cp_r(seed, build) unless system("cp", "-cR", seed, build, out: File::NULL, err: File::NULL)
@@ -157,8 +157,8 @@ module LocoDevChecks
         "PORT" => chosen_port&.to_s,
         "BINDING" => "127.0.0.1",
         "DATABASE_URL" => "sqlite://#{dir}/posts.sqlite?mode=rwc",
-        "RUBY2RUST_DEV_DIR" => File.join(dir, "build"),
-        "RUBY2RUST_LOCO_HOST" => in_process ? host : scaffold,
+        "RUSTYRUBY_DEV_DIR" => File.join(dir, "build"),
+        "RUSTYRUBY_LOCO_HOST" => in_process ? host : scaffold,
         "CARGO_TARGET_DIR" => ENV.fetch("CARGO_TARGET_DIR", File.join(ROOT, "target/loco/build")),
         "MAILER_SMTP_ENABLE" => "false"
       }

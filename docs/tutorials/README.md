@@ -10,19 +10,19 @@ Start with the **direct Ruby** version of each lesson to see the order of operat
 
 ## Run your first pair
 
-With Ruby 3.4, Cargo, rustc, and the `ruby2rust` and `ruby2rust-ratatui`
+With Ruby 3.4, Cargo, rustc, and the `rustyruby` and `rustyruby-ratatui`
 gems installed, run the following from the repository root. The tutorial
 sources use ordinary `require` statements resolved through [their Gemfile](../../examples/tutorials/Gemfile).
-The [package guide](../../packages/ruby2rust-ratatui/README.md) shows how to
+The [package guide](../../packages/rustyruby-ratatui/README.md) shows how to
 install both gems locally. Cargo needs the required crates cached or access to
 crates.io for the first build.
 
 ```sh
-ruby2rust run examples/tutorials/hello/direct.rb
-ruby2rust run examples/tutorials/hello/stream_weaver.rb
+rustyrb run examples/tutorials/hello/direct.rb
+rustyrb run examples/tutorials/hello/stream_weaver.rb
 ```
 
-Each lesson links to complete sources. Use `build --release` in place of `run` and specify `--out PATH` to keep the executable. Use `explain` with `FILE.rb:LINE` to inspect the Rust emitted for a particular declaration. The [package guide](../../packages/ruby2rust-ratatui/README.md) includes an installed-gem build outside this checkout and a small independent app.
+Each lesson links to complete sources. Use `build --release` in place of `run` and specify `--out PATH` to keep the executable. Use `explain` with `FILE.rb:LINE` to inspect the Rust emitted for a particular declaration. The [package guide](../../packages/rustyruby-ratatui/README.md) includes an installed-gem build outside this checkout and a small independent app.
 
 ## Who owns the next frame?
 

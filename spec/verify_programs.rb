@@ -4,7 +4,7 @@ require "rbconfig"
 
 module ProgramChecks
   ROOT = File.expand_path("..", __dir__)
-  CLI = [RbConfig.ruby, File.join(ROOT, "bin/ruby2rust")]
+  CLI = [RbConfig.ruby, File.join(ROOT, "bin/rustyrb")]
 
   def self.capture(*args)
     out, err, status = Open3.capture3(*args)
@@ -53,8 +53,8 @@ module ProgramChecks
         status == 0 && text.include?("values.find") && text.include?(".iter()") &&
         text.include?("Option<i64>") && text.match?(/borrow/i)
 
-      require_relative "../lib/ruby2rust/program"
-      generated = Ruby2Rust::Program.new(scores).compile
+      require_relative "../lib/rustyruby/program"
+      generated = RustyRuby::Program.new(scores).compile
       emitted, err, status = capture(*CLI, "emit", scores)
       abort "emit disagrees with compiled source: #{err}" unless status == 0 && emitted == generated.source
       rust_line = generated.source.lines.index { |line| line.include?(".copied().find(") }

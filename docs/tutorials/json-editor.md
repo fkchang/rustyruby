@@ -7,11 +7,11 @@ This is a runnable adaptation of Ratatui's [JSON Editor tutorial](https://ratatu
 Run either program with Ruby 3.4 or newer from the repository root:
 
 ```sh
-bin/ruby2rust run examples/tutorials/json_editor/direct.rb
-bin/ruby2rust run examples/tutorials/json_editor/stream_weaver.rb
+bin/rustyrb run examples/tutorials/json_editor/direct.rb
+bin/rustyrb run examples/tutorials/json_editor/stream_weaver.rb
 ```
 
-Use `> saved.json` after either command to write the confirmed JSON. `bin/ruby2rust build` with the same source argument builds a standalone native executable.
+Use `> saved.json` after either command to write the confirmed JSON. `bin/rustyrb build` with the same source argument builds a standalone native executable.
 
 Try the direct command with `> saved.json`, then press `e`, type `name`, press Enter, type `Forrest`, press Enter, then press `q` and `y`. After the terminal is restored, `saved.json` contains:
 
@@ -153,6 +153,6 @@ end
 
 Resize events redraw using the current frame's rectangles. The adapter uses an ordered map for reproducible list and JSON order. Empty keys and values are allowed, as in the upstream tutorial.
 
-The direct Ruby program owns the draw loop and key dispatch. The StreamWeaver version declares its fields and key bindings inside `tui`. Its Ruby callbacks decide when to save, clear the draft, or leave the current screen. [The package](../../packages/ruby2rust-ratatui/README.md) supplies separate list and rectangle operations and JSON data operations. Ruby formats the rows and chooses their color. Both forms render real Ratatui paragraphs, list items, blocks, clearing regions, and rectangles.
+The direct Ruby program owns the draw loop and key dispatch. The StreamWeaver version declares its fields and key bindings inside `tui`. Its Ruby callbacks decide when to save, clear the draft, or leave the current screen. [The package](../../packages/rustyruby-ratatui/README.md) supplies separate list and rectangle operations and JSON data operations. Ruby formats the rows and chooses their color. Both forms render real Ratatui paragraphs, list items, blocks, clearing regions, and rectangles.
 
 The upstream tutorial explains the [state](https://ratatui.rs/tutorials/json-editor/app/), [event loop and terminal cleanup](https://ratatui.rs/tutorials/json-editor/main/), [main view](https://ratatui.rs/tutorials/json-editor/ui-main/), [editing popup](https://ratatui.rs/tutorials/json-editor/ui-editing/), and [exit popup](https://ratatui.rs/tutorials/json-editor/ui-exit/). This version keeps its controls and draft behavior. The stderr backend also follows its stdout piping design. The compact footer and ordered map are presentation choices in this adaptation.

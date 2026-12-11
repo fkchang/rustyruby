@@ -11,7 +11,7 @@ Rusby's useful product idea is **opt in one method, preserve its callers**. Its
 README describes a `rusby!` marker before an ordinary Ruby method. A class extends
 `Rusby::Core`; the method body and normal invocation remain Ruby-shaped.
 
-That fits a separate ruby2rust use case: a Rails application retains its routing,
+That fits a separate rustyruby use case: a Rails application retains its routing,
 models, and runtime while selected CPU-heavy methods execute natively. Our current
 standalone executables and Rust-library tests do not yet implement that CRuby
 extension path. It needs an additional native-library target and Ruby-call bridge.
@@ -42,7 +42,7 @@ does not enforce a meaningful requirement that native execution be faster.
 
 ## What we should change in a modern implementation
 
-| Rusby mechanism | Proposed ruby2rust approach |
+| Rusby mechanism | Proposed rustyruby approach |
 | --- | --- |
 | Marker on a method | Keep opt-in selection and unchanged call sites. |
 | First-call sample determines types | Use static inference plus explicit boundary signatures where needed; observed test inputs may inform a proposed signature, not establish a universal contract. |
@@ -71,7 +71,7 @@ CString::new(result).unwrap().as_ptr()
 ```
 
 The temporary CString is dropped, leaving the returned raw pointer invalid.
-Unlike the earlier ruby2rust array-return compiler error, raw pointers do not
+Unlike the earlier rustyruby array-return compiler error, raw pointers do not
 carry the borrow lifetime required to reject this return as a type error.
 
 A compile-only reproduction on the available modern rustc exited successfully
@@ -124,7 +124,7 @@ Illustrative only:
 
 ```ruby
 class Similarity
-  extend Ruby2Rust::Native
+  extend RustyRuby::Native
 
   native def distance(left, right)
     # Ordinary supported Ruby implementation.
@@ -133,7 +133,7 @@ end
 ```
 
 Prism accepted a `native def ... end` declaration in a parse-only check. That
-spelling does not require new Ruby grammar, but the `Ruby2Rust::Native` module
+spelling does not require new Ruby grammar, but the `RustyRuby::Native` module
 and its semantics do not exist. `native :distance` after a definition is another
 possible surface; no syntax choice has been finalized.
 

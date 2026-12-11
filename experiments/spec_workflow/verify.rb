@@ -5,7 +5,7 @@ require "tmpdir"
 
 module SpecWorkflowChecks
   ROOT = File.expand_path("../..", __dir__)
-  CLI = [RbConfig.ruby, File.join(ROOT, "bin/ruby2rust")]
+  CLI = [RbConfig.ruby, File.join(ROOT, "bin/rustyrb")]
 
   def self.capture(*command, success: true)
     out, err, status = Open3.capture3([command.first, command.first], *command.drop(1))
@@ -22,7 +22,7 @@ module SpecWorkflowChecks
   end
 
   def self.verify
-    Dir.mktmpdir("ruby2rust-spec-") do |directory|
+    Dir.mktmpdir("rustyruby-spec-") do |directory|
       app = File.join(directory, "spec app with spaces")
       FileUtils.cp_r(File.join(ROOT, "experiments/spec_workflow"), app)
       ruby_spec = File.join(app, "test/rules_spec.rb")

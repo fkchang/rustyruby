@@ -1,4 +1,4 @@
-require "ruby2rust/process_stream"
+require "rustyruby/process_stream"
 
 def check_late_cancel
   stream = ProcessStream.command(ARGV.fetch(0)).arg(ARGV.fetch(1)).arg("leader_exits").arg(ARGV.fetch(2)).start

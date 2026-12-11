@@ -3,9 +3,9 @@
 **Question:** How far can project-local native surfaces, Ruby screen DSLs, and
 component definitions go without changing the compiler? **Status:** Legacy
 checkout-plugin probes, with focused verifiers under `spec/`. **Reproduce:**
-Use the `bin/ruby2rust --plugin` commands below from the repository root.
+Use the `bin/rustyrb --plugin` commands below from the repository root.
 **Limits:** These adapters are local research code. For installed terminal
-applications, use the canonical `ruby2rust-ratatui` package and the public
+applications, use the canonical `rustyruby-ratatui` package and the public
 [tutorials](../../docs/tutorials/README.md).
 
 ## Compose ratcn components
@@ -26,11 +26,11 @@ end
 The [runnable example](native/versions.rb) accepts versions on the command line. With Ruby 3.4, RBS 4.x and Cargo available:
 
 ```sh
-bin/ruby2rust run --plugin ./experiments/terminal_bindings/bindings/semver.rb experiments/terminal_bindings/native/versions.rb -- 2.4.1 broken
-bin/ruby2rust explain --plugin ./experiments/terminal_bindings/bindings/semver.rb experiments/terminal_bindings/native/versions.rb:4
+bin/rustyrb run --plugin ./experiments/terminal_bindings/bindings/semver.rb experiments/terminal_bindings/native/versions.rb -- 2.4.1 broken
+bin/rustyrb explain --plugin ./experiments/terminal_bindings/bindings/semver.rb experiments/terminal_bindings/native/versions.rb:4
 ```
 
-The first command prints `2` on stdout and `invalid version: broken` on stderr. `emit` and `explain` work without fetching the dependency. `build` and `run` use Cargo to resolve the binding’s pinned version and build an executable. Cargo needs access to the crate on first build, then can use its cache offline. The import is a ruby2rust compile-time declaration.
+The first command prints `2` on stdout and `invalid version: broken` on stderr. `emit` and `explain` work without fetching the dependency. `build` and `run` use Cargo to resolve the binding’s pinned version and build an executable. Cargo needs access to the crate on first build, then can use its cache offline. The import is a rustyruby compile-time declaration.
 
 The [RBS file](bindings/semver.rbs) declares the Ruby methods. Its [companion binding](bindings/semver.rb) selects the crate, version, Rust function and field. This first binding API supports two shapes:
 
@@ -48,7 +48,7 @@ Run `ruby experiments/terminal_bindings/verify_native_import.rb` to compare the 
 Run the [Ruby demo](native/ratatui.rb) from an interactive terminal:
 
 ```sh
-bin/ruby2rust run --plugin ./experiments/terminal_bindings/bindings/ratatui.rb experiments/terminal_bindings/native/ratatui.rb
+bin/rustyrb run --plugin ./experiments/terminal_bindings/bindings/ratatui.rb experiments/terminal_bindings/native/ratatui.rb
 ```
 
 It draws a yellow, horizontally centered greeting inside a border titled “Welcome”, holds the screen for five seconds, then returns to the shell. To keep the executable, replace `run` with `build --release` and add `--out ./welcome`.
@@ -72,11 +72,11 @@ end.run!(seconds: 5)
 ```
 
 ```sh
-bin/ruby2rust run --plugin ./experiments/terminal_bindings/bindings/stream_weaver.rb experiments/terminal_bindings/native/stream_weaver.rb
-bin/ruby2rust explain --plugin ./experiments/terminal_bindings/bindings/stream_weaver.rb experiments/terminal_bindings/native/stream_weaver.rb:3
+bin/rustyrb run --plugin ./experiments/terminal_bindings/bindings/stream_weaver.rb experiments/terminal_bindings/native/stream_weaver.rb
+bin/rustyrb explain --plugin ./experiments/terminal_bindings/bindings/stream_weaver.rb experiments/terminal_bindings/native/stream_weaver.rb:3
 ```
 
-The [wrapper plugin](bindings/stream_weaver.rb) recognizes `tui … do … end.run!` and expands it into calls to the existing Ratatui binding. A plugin author registers the outer method and receiver shape with `rewrite_statement(:run!, receiver_call: :tui)`. For each line of ordinary Ruby the wrapper emits, it identifies the DSL node that supplied it. This lets `explain` show the generated widget, styling and rendering at the original `text` line. The compiler checks expanded calls through the same typed binding as the direct example. You can edit or distribute the wrapper independently of ruby2rust.
+The [wrapper plugin](bindings/stream_weaver.rb) recognizes `tui … do … end.run!` and expands it into calls to the existing Ratatui binding. A plugin author registers the outer method and receiver shape with `rewrite_statement(:run!, receiver_call: :tui)`. For each line of ordinary Ruby the wrapper emits, it identifies the DSL node that supplied it. This lets `explain` show the generated widget, styling and rendering at the original `text` line. The compiler checks expanded calls through the same typed binding as the direct example. You can edit or distribute the wrapper independently of rustyruby.
 
 This static adapter renders one panel. Its border uses the box title when supplied, falling back to the screen title. Text lines in one panel share a style and alignment. Locals and interpolation can supply the content. The native `align:` and `seconds:` options control the greeting’s placement and display time. StreamWeaverCharm also reruns views on input and supports state, events and focus. The [interactive lessons](../../docs/tutorials/README.md) use the same plugin with persistent Ruby locals, key handlers, modal focus, and redraws.
 

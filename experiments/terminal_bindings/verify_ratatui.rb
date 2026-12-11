@@ -8,7 +8,7 @@ require "timeout"
 
 module RatatuiChecks
   ROOT = File.expand_path("../..", __dir__)
-  CLI = [RbConfig.ruby, File.join(ROOT, "bin/ruby2rust")]
+  CLI = [RbConfig.ruby, File.join(ROOT, "bin/rustyrb")]
   EXAMPLE = File.join(ROOT, "experiments/terminal_bindings/native/ratatui.rb")
   PLUGIN = File.join(ROOT, "experiments/terminal_bindings/bindings/ratatui.rb")
 

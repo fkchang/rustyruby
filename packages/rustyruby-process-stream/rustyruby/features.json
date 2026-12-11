@@ -1,0 +1,8 @@
+{
+  "features": {
+    "rustyruby/process_stream": {
+      "source": "rustyruby/process_stream_entry.rb",
+      "binding": "rustyruby/bindings/process_stream.rb"
+    }
+  }
+}

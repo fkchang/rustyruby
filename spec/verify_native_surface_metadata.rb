@@ -1,9 +1,9 @@
 require "tmpdir"
-require_relative "../lib/ruby2rust/conversions"
-require_relative "../lib/ruby2rust/commands"
+require_relative "../lib/rustyruby/conversions"
+require_relative "../lib/rustyruby/commands"
 
-Dir.mktmpdir("ruby2rust-surface-metadata-") do |directory|
-  registry = Ruby2Rust::Conversions.new
+Dir.mktmpdir("rustyruby-surface-metadata-") do |directory|
+  registry = RustyRuby::Conversions.new
   local = registry.native_surface("local_crate::Widget", version: {path: File.realpath(directory)}) do
     operation(:ready, on: :class, args: [], returns: :bool) { |_receiver, _args| "true" }
   end
@@ -20,7 +20,7 @@ Dir.mktmpdir("ruby2rust-surface-metadata-") do |directory|
   compiled = Struct.new(:source, :dependencies).new("fn main() {}",
     {"local_crate" => local.requirement, "sea_orm" => aliased.requirement,
       "tokio" => aliased.dependencies.fetch("tokio")})
-  Ruby2Rust::Commands.write_cargo_project(compiled, File.join(directory, "cargo"))
+  RustyRuby::Commands.write_cargo_project(compiled, File.join(directory, "cargo"))
   manifest = File.read(File.join(directory, "cargo/Cargo.toml"))
   raise "path Cargo dependency lost" unless manifest.include?(%Q{"local_crate" = { path = "#{File.realpath(directory)}" }})
   raise "alias Cargo dependency lost" unless manifest.include?('"sea_orm" = { version = "=2.0.4", package = "sea-orm", features = ["sqlx-sqlite","runtime-tokio","macros"], default-features = false }')

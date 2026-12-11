@@ -10,8 +10,8 @@ Our Ruby versions share two small files. [update.rb](../../examples/tutorials/co
 | [StreamWeaver](../../examples/tutorials/counter/multiple_files/stream_weaver.rb) | Describe the box in `view`, update state in `on_key`, and set `tick_ms: 250` on `run!`. |
 
 ```sh
-bin/ruby2rust run examples/tutorials/counter/multiple_files/direct.rb
-bin/ruby2rust run examples/tutorials/counter/multiple_files/stream_weaver.rb
+bin/rustyrb run examples/tutorials/counter/multiple_files/direct.rb
+bin/rustyrb run examples/tutorials/counter/multiple_files/stream_weaver.rb
 ```
 
 Press `j` or Right to increment and `k` or Left to decrement. Esc, Ctrl-C, and `q` quit. At zero, another decrement leaves zero on screen. The upper bound is 255.

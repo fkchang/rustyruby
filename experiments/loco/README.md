@@ -18,7 +18,7 @@ class Post < ApplicationRecord
 end
 ```
 
-Inspect the generated Rust with `bin/ruby2rust loco-controller experiments/loco/posts.rb`. Run the experiment with Ruby 3.4+:
+Inspect the generated Rust with `bin/rustyrb loco-controller experiments/loco/posts.rb`. Run the experiment with Ruby 3.4+:
 
 ```sh
 ./experiments/loco/prepare
@@ -39,7 +39,7 @@ curl -s -H 'Content-Type: application/json' -d '{"title":"Ada & Bo"}' http://loc
 open http://localhost:5151/posts/1
 ```
 
-`GET /api/posts/1` returns the same row as JSON. The browser route in [routes.rb](config/routes.rb) dispatches to [PostsController#show](app/controllers/posts_controller.rb), which loads the row and renders [PostPage](app/views/posts/show.rb). Change the heading in the view, save, and refresh the page after the restart. Inspect the generated controller and renderer with `bin/ruby2rust loco-controller experiments/loco`. This first HTML action supports lookup by ID and rendering a Phlex component with the post's title.
+`GET /api/posts/1` returns the same row as JSON. The browser route in [routes.rb](config/routes.rb) dispatches to [PostsController#show](app/controllers/posts_controller.rb), which loads the row and renders [PostPage](app/views/posts/show.rb). Change the heading in the view, save, and refresh the page after the restart. Inspect the generated controller and renderer with `bin/rustyrb loco-controller experiments/loco`. This first HTML action supports lookup by ID and rendering a Phlex component with the post's title.
 
 To try validation, create a blank post:
 

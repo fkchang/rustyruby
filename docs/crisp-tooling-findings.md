@@ -4,7 +4,7 @@ December 8, 2026. Inspected and built Crisp 1.11.1 at commit
 `2f37e567d66989b9b6369f74e1c405be5808f05c` (November 6, 2026).
 This is a bounded experiment, not a general quality verdict on the project.
 
-## Conclusion for ruby2rust
+## Conclusion for rustyruby
 
 Adopt the idea of making inferred decisions inspectable. Do not assume that
 ownership inference, a `check` command, an LSP, or a source-map data structure
@@ -76,7 +76,7 @@ give a precise allocation/copy inventory. Ownership display code can print
 auto-clone and fallback notes, but our executed outputs do not establish that
 every emitted clone is explained.
 
-Recommendation: extend `ruby2rust explain` to report inferred type, borrowing,
+Recommendation: extend `rustyrb explain` to report inferred type, borrowing,
 mutation, error behavior, and generated code. Any claim about copies or allocations
 should describe actual lowering decisions, not generic notes about Rust scope.
 
@@ -97,7 +97,7 @@ failed with Rust E0382, borrow of moved value `scores`. Generated Rust used
 
 This does not prove that Crisp's assignment should alias like Ruby. It shows
 that this invalid native program escaped its `check` path and failed later with
-a backend error. For ruby2rust, assignment/aliasing semantics must be explicit,
+a backend error. For rustyruby, assignment/aliasing semantics must be explicit,
 and checks need an honest distinction between frontend acceptance and validated
 native compilation.
 
@@ -142,7 +142,7 @@ its mapping lookup accepts a line and a source string rather than a generated
 file identity. Multi-file error mapping therefore needs closer investigation
 before reuse. This is not a native debugger integration.
 
-For ruby2rust, retain structured rustc diagnostics, generated file identity, and
+For rustyruby, retain structured rustc diagnostics, generated file identity, and
 source ranges. Do not suggest that changing generated Rust is the normal fix.
 Distinguish unsupported source, an incorrect declared native signature, and a
 compiler defect, while preserving the detailed backend evidence.
@@ -187,7 +187,7 @@ versions. Having an LSP executable is only the starting point.
    explicitly instead of relying on familiar assignment spelling alone.
 3. Prioritize one consistent lowering path for programs and tests, precise
    diagnostics, and unsaved-buffer analysis.
-4. Proceed with ruby2rust's source-breakpoint/stepping/locals feasibility gate.
+4. Proceed with rustyruby's source-breakpoint/stepping/locals feasibility gate.
    Crisp did not supply an off-the-shelf solution to that requirement.
 5. Next comparative study remains Ipê's application development loop, followed
    by Fable's Rust backend. Neither needs to block the implementation session.

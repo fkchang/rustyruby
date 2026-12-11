@@ -5,17 +5,17 @@
 Evcxr and Rust components, then run the command below. **Limits:** This prompt
 supports a bounded scalar subset and resets state after native failure.
 
-This is the small feasibility prototype: ruby2rust compiles Ruby submissions,
+This is the small feasibility prototype: rustyruby compiles Ruby submissions,
 while an Evcxr process retains the resulting native values. Earlier statements
 are re-analyzed as compiler input, but are not executed again.
 
 It is verified with Evcxr **0.23.0**, Rust **1.98.1**, and Ruby **3.4.10** on
 macOS arm64. This process wrapper requires a POSIX environment. It is not an
-IRB replacement or a complete interactive implementation of ruby2rust.
+IRB replacement or a complete interactive implementation of rustyruby.
 
 ## Start it
 
-The REPL backend is optional and is not installed by ordinary `ruby2rust setup`.
+The REPL backend is optional and is not installed by ordinary `rustyrb setup`.
 Use a supported Evcxr 0.23.x binary and install `rust-src` for the selected Rust
 toolchain. One installation route is:
 
@@ -23,7 +23,7 @@ toolchain. One installation route is:
 rustup toolchain install 1.98.1 --profile minimal
 rustup component add rust-src --toolchain 1.98.1
 cargo +1.98.1 install --locked evcxr_repl --version 0.23.0
-RUSTUP_TOOLCHAIN=1.98.1 ruby2rust repl
+RUSTUP_TOOLCHAIN=1.98.1 rustyrb repl
 ```
 
 Alternatively, use a [prebuilt Evcxr release](https://github.com/evcxr/evcxr/releases/tag/v0.23.0)
@@ -31,7 +31,7 @@ and pass its executable path with `--evcxr`. In the development checkout used fo
 the proof, with Ruby 3.4+ active:
 
 ```sh
-RUSTUP_TOOLCHAIN=1.98.1 ruby bin/ruby2rust repl \
+RUSTUP_TOOLCHAIN=1.98.1 ruby bin/rustyrb repl \
   --evcxr reference/evcxr-tools/evcxr-v0.23.0-aarch64-apple-darwin/evcxr
 ```
 
@@ -114,7 +114,7 @@ with an Evcxr library helper remains an option if this prototype proves valuable
 ## Verification
 
 ```sh
-RUSTUP_TOOLCHAIN=1.98.1 RUBY2RUST_EVCXR=/absolute/path/to/evcxr \
+RUSTUP_TOOLCHAIN=1.98.1 RUSTYRUBY_EVCXR=/absolute/path/to/evcxr \
   ruby spec/verify_repl.rb
 ```
 

@@ -1,4 +1,4 @@
-require "ruby2rust/process_stream"
+require "rustyruby/process_stream"
 
 def check_cancel
   stream = ProcessStream.command(ARGV.fetch(0)).arg(ARGV.fetch(1)).arg(ARGV.fetch(3, "tree")).arg(ARGV.fetch(2)).start

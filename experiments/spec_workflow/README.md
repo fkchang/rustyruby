@@ -5,7 +5,7 @@ Rust crate? **Status:** Compiler feature proof with an isolated verifier.
 **Reproduce:** Use the Ruby/native commands and `ruby experiments/spec_workflow/verify.rb`
 below. **Limits:** The supported subset and execution contract are listed below.
 
-The official name is **Minitest::Spec**, or Minitest's spec DSL. ruby2rust now
+The official name is **Minitest::Spec**, or Minitest's spec DSL. rustyruby now
 compiles a small subset of that DSL into ordinary Rust `#[test]` functions.
 Nested descriptions are retained as metadata for documentation-style reporting.
 The native executable does not embed Ruby, Minitest, or RSpec. This is the
@@ -17,7 +17,7 @@ From the repository root, with Ruby 3.4+ and rustc available:
 
 ```sh
 ruby experiments/spec_workflow/test/rules_spec.rb
-bin/ruby2rust test experiments/spec_workflow/test
+bin/rustyrb test experiments/spec_workflow/test
 ```
 
 Both runs execute three examples against the same Ruby-defined rules. The first
@@ -48,7 +48,7 @@ end
 Select by a literal substring of the full description:
 
 ```sh
-bin/ruby2rust test --name "zero score" experiments/spec_workflow/test
+bin/rustyrb test --name "zero score" experiments/spec_workflow/test
 ```
 
 `--name` uses documentation mode. A filter that matches nothing fails rather
@@ -58,7 +58,7 @@ for Rust's usual test harness output. Both formats accept spec and class-based t
 ## Test hand-written Rust
 
 Yes: the subject under test can be an independent Rust library, with no
-ruby2rust-generated application implementation. This example's
+rustyruby-generated application implementation. This example's
 [library](rust/score_rules/src/lib.rs) exports `adjusted_score(i64) -> i64`.
 The [binding](binding.rb) describes the Ruby-facing call and selects that local
 Cargo crate. The [native spec](native/score_spec.rb) calls it directly:
@@ -76,7 +76,7 @@ end
 Run with Cargo and rustc available:
 
 ```sh
-bin/ruby2rust test --plugin experiments/spec_workflow/binding.rb \
+bin/rustyrb test --plugin experiments/spec_workflow/binding.rb \
   --format documentation experiments/spec_workflow/native
 ```
 
@@ -138,7 +138,7 @@ are stored separately, so duplicate descriptions do not overwrite tests.
 
 ## Verification
 
-The spec frontend and reporter ship inside the `ruby2rust` gem, alongside the
+The spec frontend and reporter ship inside the `rustyruby` gem, alongside the
 compiler and CLI. Native test execution does not require installing Minitest;
 running these specs under CRuby does require the ordinary Minitest gem. A separate
 testing-support gem is not needed for this subset.

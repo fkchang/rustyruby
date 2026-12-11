@@ -5,7 +5,7 @@ December 8, 2026. Executed the macOS arm64 `ipe-v0.7.5` release (tag
 `a3d6e14dc476e3febe5a134154fb2f8622a837e6`, with targeted comparisons against the
 release tag. These are distinct revisions, although both report version 0.7.5.
 
-## Conclusion for ruby2rust
+## Conclusion for rustyruby
 
 Ipê's strongest lesson is an integrated development product: scaffolding,
 version-matched documentation, structured diagnostics, runnable tests, and a
@@ -15,7 +15,7 @@ that makes selected application behavior replaceable as data. They are not free
 benefits of emitting Rust.
 
 Its application-state debugger is a useful additional concept, not a substitute
-for the source breakpoints, local variables, and stepping ruby2rust needs.
+for the source breakpoints, local variables, and stepping rustyruby needs.
 
 ## Setup and evidence
 
@@ -69,7 +69,7 @@ exact original assertion location. Also, `--json` test output included the human
 test summary before the JSON verdict; do not assume the entire stream is one
 JSON document.
 
-For ruby2rust: provide version-matched discoverable documentation and structured
+For rustyruby: provide version-matched discoverable documentation and structured
 diagnostics, distinguish no-tests from tests-passed, compile tests through normal
 language semantics, and preserve source spans in assertion results.
 
@@ -155,7 +155,7 @@ integration was found in the bounded backend/LSP search. No LLDB experiment was
 performed here. The verified `Debug.todo` source location is a narrower runtime
 diagnostic capability, not evidence of breakpoint support.
 
-## Recommendations for ruby2rust
+## Recommendations for rustyruby
 
 1. Adopt a coherent create/check/build/run/test workflow, integrated explanation
    commands, and stable diagnostic records. These help both humans and agents.

@@ -43,7 +43,7 @@ Rust executor tasks can run across threads. Neither language automatically makes
 sequential awaited calls concurrent.
 
 Ruby threads, scheduler-backed fibers, and Ractors coexist. They are background
-analogies, not APIs ruby2rust is required to reproduce. The desired language
+analogies, not APIs rustyruby is required to reproduce. The desired language
 surface should express Rust's choices directly.
 
 ## Proposed vocabulary
@@ -167,7 +167,7 @@ Count binding/runtime code as well as application code when evaluating the resul
 - [SeaORM runtime configuration](https://www.sea-ql.org/SeaORM/docs/install-and-config/database-and-async-runtime/)
 - [diesel-async](https://docs.rs/diesel-async/latest/diesel_async/)
 - [TideORM configuration](https://tideorm.com/getting-started.html)
-- [Existing Loco generator](../lib/ruby2rust/loco.rb)
+- [Existing Loco generator](../lib/rustyruby/loco.rb)
 
 These sources were consulted in the discussion; verify selected library versions
 and APIs before implementation. This document records intent and proposed scope,

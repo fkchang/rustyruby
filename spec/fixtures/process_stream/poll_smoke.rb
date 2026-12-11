@@ -1,4 +1,4 @@
-require "ruby2rust/process_stream"
+require "rustyruby/process_stream"
 
 def check_poll
   stream = ProcessStream.command(ARGV.fetch(0)).arg(ARGV.fetch(1)).arg("idle").start

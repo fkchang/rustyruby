@@ -22,7 +22,7 @@ def expect(actual, expected, label)
   raise "#{label}: expected #{expected.inspect}, got #{actual.inspect}" unless actual == expected
 end
 
-work = Dir.mktmpdir("ruby2rust-sqlite-example-")
+work = Dir.mktmpdir("rustyruby-sqlite-example-")
 warn "SQLite example artifacts: #{work}"
 gems = File.join(work, "gems")
 app = File.join(work, "app")
@@ -36,16 +36,16 @@ environment = {
   "CARGO_NET_OFFLINE" => "true", "XDG_CONFIG_HOME" => File.join(work, "config")
 }
 
-compiler_gem = File.join(work, "ruby2rust-0.0.1.gem")
-adapter_gem = File.join(work, "ruby2rust-seaorm-0.1.0.gem")
-checked(environment, ROOT, RUBY, "-S", "gem", "build", "ruby2rust.gemspec", "--output", compiler_gem)
-checked(environment, File.join(ROOT, "packages/ruby2rust-seaorm"), RUBY, "-S", "gem", "build",
-  "ruby2rust-seaorm.gemspec", "--output", adapter_gem)
+compiler_gem = File.join(work, "rustyruby-0.0.1.gem")
+adapter_gem = File.join(work, "rustyruby-seaorm-0.1.0.gem")
+checked(environment, ROOT, RUBY, "-S", "gem", "build", "rustyruby.gemspec", "--output", compiler_gem)
+checked(environment, File.join(ROOT, "packages/rustyruby-seaorm"), RUBY, "-S", "gem", "build",
+  "rustyruby-seaorm.gemspec", "--output", adapter_gem)
 checked(environment, work, RUBY, "-S", "gem", "install", "--local", "--bindir", File.join(gems, "bin"),
   "--ignore-dependencies", "--no-document", compiler_gem, adapter_gem)
 checked(environment, app, RUBY, "-S", "bundle", "check")
 
-cli = File.join(gems, "bin/ruby2rust")
+cli = File.join(gems, "bin/rustyrb")
 binary = File.join(app, "contacts")
 checked(environment, build_cwd, RUBY, cli, "build", File.join(app, "contacts.rb"), "--out", binary)
 

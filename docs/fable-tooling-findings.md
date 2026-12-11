@@ -5,13 +5,13 @@ December 8, 2026. Executed NuGet Fable **5.28.0** with Fable.Core **5.6.1**,
 `2482795b2b524b9d7d2bbebb8e0f5869065dd83e` and the runtime bundled with the installed
 compiler. Main and the installed package are not assumed to be identical.
 
-## Finding for ruby2rust
+## Finding for rustyruby
 
 Fable demonstrates that an established expressive language can preserve familiar
 semantics while compiling to Rust. It does so partly through a compatibility
 runtime, not by requiring source programs to adopt Rust ownership semantics.
 That is relevant to Ruby migration, but it brings representation and safety
-decisions that must remain explicit in ruby2rust's design.
+decisions that must remain explicit in rustyruby's design.
 
 The developer workflow is strongest at the existing-language frontend and the
 native build/test backend. Original-source native debugging remains a gap in
@@ -88,7 +88,7 @@ the `atomic` feature. The fixture's records and discriminated unions also use
 `LrcPtr` wrappers; list values use the runtime's list representation. Pattern
 matching becomes an ordinary Rust `match` over the underlying enum.
 
-For ruby2rust, this is a concrete compatibility strategy, not an automatic
+For rustyruby, this is a concrete compatibility strategy, not an automatic
 recommendation to wrap all values. Reference counting, allocations, and wrapper
 boundaries should be distinguished from direct-value/borrowed representations.
 We did not benchmark these costs. An explain tool should distinguish a shared
@@ -123,7 +123,7 @@ binding and outer test attribute were exercised here.
 
 Changing the binding to a nonexistent Rust method still transpiled successfully;
 Cargo then reported E0599 at generated `Program.fs.rs`. The F# signature checks
-the source call but does not validate arbitrary embedded Rust. ruby2rust should
+the source call but does not validate arbitrary embedded Rust. rustyruby should
 include native binding validation in its compile workflow and map failures back
 to the binding declaration or call where possible.
 
@@ -141,7 +141,7 @@ Sources: [Rust attributes](../reference/fable/src/Fable.Core/Fable.Core.Rust.fs)
 | Invalid Rust binding | Cargo reported the invalid method at generated `Program.fs.rs`. |
 
 This division is useful: frontend diagnostics preserve the author's language;
-native failures still expose the translation boundary. ruby2rust should join
+native failures still expose the translation boundary. rustyruby should join
 those experiences rather than leaving users to correlate them manually.
 
 Tests in this fixture use normal application functions and native Rust test
@@ -183,7 +183,7 @@ receipts. Generated filenames containing `.fs` do not establish F# source mappin
   a runtime; explicit target features and native bindings provide an escape hatch.
 
 The recommendation after these four studies is to stop broad comparison for now
-and prove ruby2rust's own end-to-end development experience with one small
+and prove rustyruby's own end-to-end development experience with one small
 multi-file program. Start with source provenance, consistent test lowering,
 mapped failures, a source breakpoint, helper stepping, and readable locals.
 Keep compatibility/runtime choices separate from explicit native ownership

@@ -4,10 +4,10 @@ Run from this directory with the sample roster (one name per line).
 
 ```sh
 ruby team.rb
-ruby2rust build team.rb --out team
+rustyrb build team.rb --out team
 printf 'Ada\n1.25\nCy\n0.5\ndone\n0.5\n' | ./team
 ruby test/team_test.rb
-ruby2rust test
+rustyrb test
 ```
 
 The sample yields 94 available hours out of 120, or 78.33%. To compare six transcripts against a local copy of the original tool, run the following from this directory.

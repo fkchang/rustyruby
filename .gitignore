@@ -2,6 +2,7 @@
 /spec/caller/target/
 /target/
 
+.rustyruby/
 .ruby2rust/
 /examples/vote_report/votes
 /examples/vote_report/raw_decimal

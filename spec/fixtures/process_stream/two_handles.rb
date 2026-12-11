@@ -1,4 +1,4 @@
-require "ruby2rust/process_stream"
+require "rustyruby/process_stream"
 
 def check_two
   first = ProcessStream.command(ARGV.fetch(0)).arg("first").start

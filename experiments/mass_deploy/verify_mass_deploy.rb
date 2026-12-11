@@ -7,7 +7,7 @@ require_relative "../../spec/verify_ratatui_tutorials"
 
 module MassDeployChecks
   ROOT = File.expand_path("../..", __dir__)
-  CLI = [RbConfig.ruby, File.join(ROOT, "bin/ruby2rust")].freeze
+  CLI = [RbConfig.ruby, File.join(ROOT, "bin/rustyrb")].freeze
   PLUGIN = File.join(ROOT, "experiments/mass_deploy/bindings/timed_batch.rb")
   SOURCE = File.join(ROOT, "experiments/mass_deploy/app.rb")
 
@@ -23,7 +23,7 @@ module MassDeployChecks
   end
 
   def self.with_session(binary, *args, manual: true)
-    env = {"RUBY2RUST_MANUAL_CLOCK" => manual ? "1" : nil}
+    env = {"RUSTYRUBY_MANUAL_CLOCK" => manual ? "1" : nil}
     session = RatatuiTutorialChecks::Session.new(binary, *args, columns: 96, env: env)
     yield session
   ensure
@@ -199,7 +199,7 @@ module MassDeployChecks
   end
 
   def self.verify
-    Dir.mktmpdir("ruby2rust-mass-deploy-") do |dir|
+    Dir.mktmpdir("rustyruby-mass-deploy-") do |dir|
       binary = build(SOURCE, File.join(dir, "mass-deploy"))
       verify_interactions(binary)
       verify_candidates(binary)

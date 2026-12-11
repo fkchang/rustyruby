@@ -1,22 +1,22 @@
 require "tmpdir"
-require_relative "../lib/ruby2rust/program"
-require_relative "../lib/ruby2rust/application"
+require_relative "../lib/rustyruby/program"
+require_relative "../lib/rustyruby/application"
 
-Dir.mktmpdir("ruby2rust-model-metadata-") do |directory|
+Dir.mktmpdir("rustyruby-model-metadata-") do |directory|
   path = File.join(directory, "app.rb")
   compile = ->(registry, source) {
     File.write(path, source)
-    Ruby2Rust::Application.new(path, conversions: registry).compile
+    RustyRuby::Application.new(path, conversions: registry).compile
   }
   reject = ->(registry, source, message) {
     begin
       compile.call(registry, source)
       raise "accepted #{message}"
-    rescue Ruby2Rust::Unsupported => error
+    rescue RustyRuby::Unsupported => error
       raise error unless error.message.include?(message)
     end
   }
-  registry = Ruby2Rust::Conversions.new
+  registry = RustyRuby::Conversions.new
   owner = Object.new
   %w[Alpha Beta].each do |name|
     registry.native_surface("demo::#{name}", version: "1") do
@@ -30,7 +30,7 @@ Dir.mktmpdir("ruby2rust-model-metadata-") do |directory|
   registry.native_types.fetch("demo::Beta").application_model(:Beta) { |body| body }
   reject.call(registry, source, "conflicting application runtime owners")
 
-  registry = Ruby2Rust::Conversions.new
+  registry = RustyRuby::Conversions.new
   registry.native_surface("demo::First", version: "1") do
     operation(:ready, on: :class, args: [], returns: :bool) { |_receiver, _args| "true" }
   end
@@ -40,7 +40,7 @@ Dir.mktmpdir("ruby2rust-model-metadata-") do |directory|
   end
   reject.call(registry, "rust_import \"demo::First\", as: :First\nrust_import \"demo::Second\", as: :Second\n", "conflicting versions for crate demo")
 
-  registry = Ruby2Rust::Conversions.new
+  registry = RustyRuby::Conversions.new
   registry.native_surface("demo::Scope", version: "1") do
     operation :within, on: :class, args: [], yields: :context, returns: :unit, block_arity: 0 do |_receiver, _args, _param, body|
       "{ #{body} }"

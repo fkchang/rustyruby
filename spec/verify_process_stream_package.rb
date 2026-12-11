@@ -5,7 +5,7 @@ require "tmpdir"
 require "timeout"
 
 source = File.expand_path("..", __dir__)
-root = ENV["R2R_PROCESS_WORK"] || Dir.mktmpdir("ruby2rust-process-package-")
+root = ENV["R2R_PROCESS_WORK"] || Dir.mktmpdir("rustyruby-process-package-")
 compiler = File.join(root, "compiler")
 wrapper = File.join(root, "wrapper")
 app = File.join(root, "app")
@@ -13,17 +13,17 @@ gems = File.join(root, "gems")
 artifacts = File.join(root, "artifacts")
 [compiler, wrapper, app, gems, artifacts].each { |path| FileUtils.mkdir_p(path) }
 
-%w[lib bin README.md ruby2rust.gemspec].each do |path|
+%w[lib bin README.md rustyruby.gemspec].each do |path|
   FileUtils.cp_r(File.join(source, path), compiler)
 end
 FileUtils.mkdir_p(File.join(compiler, "docs"))
 %w[for_llms installed-workflow].each do |name|
   FileUtils.cp(File.join(source, "docs/#{name}.md"), File.join(compiler, "docs"))
 end
-FileUtils.cp_r(File.join(source, "packages/ruby2rust-process-stream/."), wrapper)
+FileUtils.cp_r(File.join(source, "packages/rustyruby-process-stream/."), wrapper)
 FileUtils.cp_r(File.join(source, "examples/process_stream/."), app)
 FileUtils.cp_r(File.join(source, "spec/fixtures/process_stream/."), app)
-FileUtils.cp(File.join(source, "packages/ruby2rust-process-stream/test/fixtures/child.rb"), app)
+FileUtils.cp(File.join(source, "packages/rustyruby-process-stream/test/fixtures/child.rb"), app)
 
 ruby = RbConfig.ruby
 gem_command = File.join(File.dirname(ruby), "gem")
@@ -36,10 +36,10 @@ run = lambda do |directory, env, *command|
   output
 end
 
-compiler_gem = File.join(artifacts, "ruby2rust-0.0.1.gem")
-wrapper_gem = File.join(artifacts, "ruby2rust-process-stream-0.1.0.gem")
-run.call(compiler, {}, ruby, gem_command, "build", "ruby2rust.gemspec", "--output", compiler_gem)
-run.call(wrapper, {}, ruby, gem_command, "build", "ruby2rust-process-stream.gemspec", "--output", wrapper_gem)
+compiler_gem = File.join(artifacts, "rustyruby-0.0.1.gem")
+wrapper_gem = File.join(artifacts, "rustyruby-process-stream-0.1.0.gem")
+run.call(compiler, {}, ruby, gem_command, "build", "rustyruby.gemspec", "--output", compiler_gem)
+run.call(wrapper, {}, ruby, gem_command, "build", "rustyruby-process-stream.gemspec", "--output", wrapper_gem)
 installer = <<~'CODE'
   require "rubygems/installer"
   ARGV.each do |path|
@@ -50,7 +50,7 @@ installer = <<~'CODE'
 CODE
 run.call(root, environment, ruby, "-e", installer, compiler_gem, wrapper_gem)
 run.call(app, environment, ruby, "-S", "bundle", "lock", "--local")
-cli = File.join(gems, "bin/ruby2rust")
+cli = File.join(gems, "bin/rustyrb")
 
 %w[smoke wait_smoke cancel_smoke late_cancel_smoke env_smoke poll_smoke poll_latency spawn_smoke two_handles readme_example].each do |name|
   run.call(app, environment, ruby, cli, "build", "#{name}.rb", "--out", name)
@@ -99,7 +99,7 @@ end
 
 check.call(native.call("two_handles", "/bin/echo").lines.sort == ["first:first\n", "second:second\n"], "two handles")
 check.call(native.call("poll_smoke", ruby, fixture) == "kind:pending\nexit_code:-1\nfast:true\n", "poll was blocking")
-Dir.mktmpdir("ruby2rust-process-env-") do |directory|
+Dir.mktmpdir("rustyruby-process-env-") do |directory|
   output = native.call("env_smoke", ruby, fixture, directory,
     env: {"BUNDLE_GEMFILE" => File.join(root, "foreign-Gemfile")})
   expected = ["cwd=#{File.realpath(directory)}", "arg=value with spaces", "token=present", "bundle=false", "stdin=true"]
@@ -120,7 +120,7 @@ wait_for_gone = lambda do |path|
   end
 end
 
-Dir.mktmpdir("ruby2rust-process-tree-") do |directory|
+Dir.mktmpdir("rustyruby-process-tree-") do |directory|
   pid_path = File.join(directory, "child.pid")
   output = native.call("cancel_smoke", ruby, fixture, pid_path)
   check.call(output == "signal:-1:15\nafter:closed\n", "group cancel: #{output.inspect}")
@@ -134,7 +134,7 @@ end
 
 double_import = File.join(app, "double_import.rb")
 File.write(double_import, <<~RUBY)
-  require "ruby2rust/process_stream"
+  require "rustyruby/process_stream"
   rust_import "os_pipe::ProcessStream", as: :OtherStream
   first = ProcessStream.command("/bin/echo").arg("first").start
   second = OtherStream.command("/bin/echo").arg("second").start

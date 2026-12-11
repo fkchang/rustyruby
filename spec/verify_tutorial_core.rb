@@ -3,9 +3,9 @@ require "rbconfig"
 require "tmpdir"
 
 root = File.expand_path("..", __dir__)
-cli = [RbConfig.ruby, File.join(root, "bin/ruby2rust")]
+cli = [RbConfig.ruby, File.join(root, "bin/rustyrb")]
 
-Dir.mktmpdir("ruby2rust-tutorial-core-") do |directory|
+Dir.mktmpdir("rustyruby-tutorial-core-") do |directory|
   loop_source = File.join(directory, "loops.rb")
   File.write(loop_source, <<~RUBY)
     finished = false
@@ -66,10 +66,10 @@ Dir.mktmpdir("ruby2rust-tutorial-core-") do |directory|
     source.include?("while !(v_finished)") && source.include?("v_finished = true;") &&
     !source.include?("let mut v_finished = true;")
 
-  require File.join(root, "lib/ruby2rust/program")
-  registry = Ruby2Rust::Conversions.new
+  require File.join(root, "lib/rustyruby/program")
+  registry = RustyRuby::Conversions.new
   registry.load(extension)
-  result = Ruby2Rust::Program.new(program, conversions: registry).compile
+  result = RustyRuby::Program.new(program, conversions: registry).compile
   abort "surface dependency was not imported" unless result.dependencies ==
     {"ratatui" => "=0.29.0", "itoa" => "=1.0.17", "serde_json" => "=1.0.151"}
 

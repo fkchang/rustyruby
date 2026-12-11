@@ -3,7 +3,7 @@ require "tmpdir"
 
 module PhlexChecks
   ROOT = File.expand_path("..", __dir__)
-  CLI = [RbConfig.ruby, File.join(ROOT, "bin/ruby2rust")]
+  CLI = [RbConfig.ruby, File.join(ROOT, "bin/rustyrb")]
 
   def self.success(*command)
     out, err, status = Open3.capture3(*command)
