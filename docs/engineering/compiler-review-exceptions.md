@@ -1,0 +1,63 @@
+# Compiler method-length review decisions
+
+Scope: the compiler/REPL methods named below. These decisions apply only to
+length-based findings from the generic 15-line method guideline. They do not
+waive correctness, ownership, unused-code, duplication, API, or other checks.
+They do not raise the file-size threshold or exempt future compiler methods.
+
+The user approved reviewing these methods individually rather than mechanically
+splitting every method over 15 lines. The earlier DHH review found no blocking
+maintainability issue in this scope. This cleanup separates two mixed concerns:
+
+- `AppResults#result_match` delegates pattern validation to `result_pattern` and
+  individual arm binding/compilation to `compile_result_arm`. The coordinator
+  retains ownership consumption, exhaustiveness and branch-move merging together.
+- `AppAggregation#array_predicate` delegates block parameter/type validation and
+  expression compilation to `compile_array_predicate`. The runtime loop and its
+  short-circuit/count actions remain together.
+
+## Retained length-only exceptions
+
+Names below are exact Ruby method names, not whole-file exemptions. Reassess an
+exception when the method gains another responsibility or becomes harder to test.
+
+| Module/class | Methods | Reason for retaining the current boundary |
+| --- | --- | --- |
+| AppAggregation | `aggregation_expr` | Dispatches the supported aggregate forms and their empty/type rules; the individual operations already have separate lowerers. |
+| AppAggregation | `array_sum` | One typed fold: initializer evaluation, promotion, checked addition and emission must retain their order. |
+| AppAggregation | `array_predicate` | After extraction, the remaining method chooses the reduction action and emits one contiguous Rust loop. |
+| AppHashes | `hash_assignment_expr` | Key/RHS evaluation order, old-value lookup and write-back are one assignment operation. |
+| AppInspection | `pretty_value` | Recursive type-to-document dispatch; separate trivial helpers per variant would scatter the formatter. |
+| AppIteration | `integer_iteration` | One lowering for bounded integer iteration, including captured receiver/limit and its return value. |
+| AppIteration | `array_each_with_index` | Captures the receiver, releases item borrows before user code, and returns the correct handle/value. Keep those lifetime boundaries visible together. |
+| AppOwnedValues | `result_iteration` | Establishes/restores the callback boundary and rejects outer-value moves; splitting the scope/ensure pairing would obscure the invariant. |
+| AppPrint | `inspect_value`, `puts_value`, `interpolation_value` | Related but deliberately different recursive formatting rules; each keeps its type dispatch visible. |
+| AppPrint | `output_expr` | Evaluates output arguments before printing and preserves borrowed Result inspection. |
+| AppResults | `result_expr` | Dispatches the bounded Result operations, keeping consuming operations visibly distinct from predicates. |
+| AppResults | `result_match` | After extraction, coordinates exhaustiveness, result types and ownership merging across both arms. |
+| AppRules | `helper_arguments` | Centralizes copy/borrow/move selection for argument passing. |
+| AppRules | `rule_expr` | Coordinates branch environments and result/move merging for one conditional expression. |
+| AppStrings | `string_array_join` | Preserves receiver/argument evaluation order and distinguishes shared handles from borrowed/temporary arrays. |
+| Application | `collect_aliases` | One AST traversal collects the related sharing constraints. |
+| Application | `expr_uncached` | Central AST dispatch, largely moved from the pre-existing `expr` method; judge new lowering branches rather than treating the rename as newly invented complexity. |
+| EvcxrProcess | `install_panic_hook` | Most physical lines are the generated Rust hook; keeping that small Rust program together aids review. |
+| ReceiverMethods | `for` | A single type-to-supported-method catalog dispatch. |
+| Repl | `submit` | The success, frontend-rejection and native-reset paths describe one evaluation lifecycle. |
+| ReplCompiler | `validate` | A single recursive walk enforces the REPL's accepted surface. |
+| ReplCompletion | `candidates`, `receiver_candidates` | Context filtering and receiver dispatch are already separate; preserve the checks that avoid evaluation and inappropriate suggestions. |
+| ReplDiagnostic | `render` | Maps one error back to an original submission and formats its associated context. |
+| ReplEnvironment | `resolve_backend`, `select_rust` | Discovery precedence and explicit-selection preservation must remain easy to audit. This is a length-only decision, not a new functional review of setup. |
+| ReplLineEditor | `initialize`, `save` | Editor setup and the locked history read/merge/write sequence are separate cohesive operations. |
+| ReplSubmission | `prepare`, `capture_receiver` | The AST rewrite and byte-origin transformations must stay synchronized; the receiver rewrite is already extracted. |
+
+## How to use this record
+
+A length-only hit on a named method is an acknowledged intentional pattern, not
+an automatic failure. Still report new unused code or a concrete clarity/correctness
+problem in that method. Do not use this record to ignore a blocking DHH finding.
+For an unlisted method, assess its responsibilities normally rather than extending
+this list automatically. New exceptions need an explicit rationale.
+
+Do not count embedded test fixtures or generated-language blocks as proof of poor
+Ruby design merely because they occupy physical lines; inspect the actual Ruby
+control flow. Conversely, moving complex Ruby logic into a string does not exempt it.

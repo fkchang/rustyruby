@@ -82,8 +82,7 @@ module RustyRuby
       node.compact_child_nodes.each { |child| check_predicate_control(child) }
     end
 
-    def array_predicate(call, env, base)
-      setup, shared = aggregate_receiver(call, env, base)
+    def compile_array_predicate(call, env, base)
       binding = ""
       names, body = iteration_parameters(call, 1)
       reject(call.block, "predicate block must return Boolean") if body.empty?
@@ -96,6 +95,12 @@ module RustyRuby
       end
       result, predicate = result_iteration(call, env, inner, callback: true) { app_branch_value(call.block.body, inner, call) }
       type_mismatch(call.block, :bool, result, context: "#{call.name} predicate") unless result == :bool
+      [binding, predicate]
+    end
+
+    def array_predicate(call, env, base)
+      setup, shared = aggregate_receiver(call, env, base)
+      binding, predicate = compile_array_predicate(call, env, base)
       initial = call.name == :count ? "0_i64" : (call.name == :any? ? "false" : "true")
       action = case call.name
       when :count

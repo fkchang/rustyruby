@@ -86,31 +86,40 @@ module RustyRuby
       branches = []
       types = []
       arms = node.conditions.map do |condition|
-        pattern = condition.pattern
-        unless pattern.is_a?(Prism::ArrayPatternNode) && pattern.constant.is_a?(Prism::ConstantReadNode) &&
-            %i[Ok Err].include?(pattern.constant.name) && pattern.requireds.one? && !pattern.rest && pattern.posts.empty? &&
-            pattern.requireds.first.is_a?(Prism::LocalVariableTargetNode)
-          reject(condition, "expected in Ok(value) or in Err(error) with one named payload")
-        end
-        variant = pattern.constant.name
-        reject(pattern, "duplicate #{variant} arm; match both Ok and Err") if variants.include?(variant)
+        variant, payload = result_pattern(condition)
+        reject(condition.pattern, "duplicate #{variant} arm; match both Ok and Err") if variants.include?(variant)
         variants << variant
-        payload = pattern.requireds.first
-        reject(payload, "use a named Result payload; _ is reserved for the REPL result") if payload.name == :_
-        payload_type = type[variant == :Ok ? 1 : 2]
-        binding = affine_type?(payload_type) ? fresh_owned_name("r2r_payload") : var(payload.name)
-        inner = env.merge(payload.name => (affine_type?(payload_type) ? [:owned, payload_type, binding] : payload_type))
-        result_type, code = with_result_control { app_branch_value(condition.statements, inner, condition) }
+        result_type, code, inner = compile_result_arm(condition, variant, payload, type, env)
         types << result_type if result_type
         branches << inner
-        mutable = payload_type == :string && condition.statements.body.any? { |part| local_reassigned?(part, payload.name) }
-        "#{variant}(#{mutable ? 'mut ' : ''}#{binding}) => {\n#{app_indent(code)}\n}"
+        code
       end
       reject(node, "Result match arms must return the same type") unless types.uniq.size <= 1
       merge_owned_moves(env, *branches)
       result_type = types.first || @app_active_return
       reject(node, "cannot infer Result match value") unless result_type
       [result_type, "match #{value} {\n#{arms.join(",\n")}\n}"]
+    end
+
+    def result_pattern(condition)
+      pattern = condition.pattern
+      unless pattern.is_a?(Prism::ArrayPatternNode) && pattern.constant.is_a?(Prism::ConstantReadNode) &&
+          %i[Ok Err].include?(pattern.constant.name) && pattern.requireds.one? && !pattern.rest && pattern.posts.empty? &&
+          pattern.requireds.first.is_a?(Prism::LocalVariableTargetNode)
+        reject(condition, "expected in Ok(value) or in Err(error) with one named payload")
+      end
+      [pattern.constant.name, pattern.requireds.first]
+    end
+
+    def compile_result_arm(condition, variant, payload, type, env)
+      reject(payload, "use a named Result payload; _ is reserved for the REPL result") if payload.name == :_
+      payload_type = type[variant == :Ok ? 1 : 2]
+      binding = affine_type?(payload_type) ? fresh_owned_name("r2r_payload") : var(payload.name)
+      inner = env.merge(payload.name => (affine_type?(payload_type) ? [:owned, payload_type, binding] : payload_type))
+      result_type, code = with_result_control { app_branch_value(condition.statements, inner, condition) }
+      mutable = payload_type == :string && condition.statements.body.any? { |part| local_reassigned?(part, payload.name) }
+      arm = "#{variant}(#{mutable ? 'mut ' : ''}#{binding}) => {\n#{app_indent(code)}\n}"
+      [result_type, arm, inner]
     end
   end
 end

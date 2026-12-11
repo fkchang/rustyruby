@@ -66,7 +66,7 @@ module RustyRuby
 
     def array_each_with_index(call, env, discard:)
       reject(call, "each_with_index takes no arguments") unless args(call).empty?
-      type, receiver = expr(call.receiver, env)
+      type, = expr(call.receiver, env)
       base = type.is_a?(Array) && type.first == :ref ? type.last : type
       require_present(call.receiver, base, "each_with_index")
       reject(call.receiver, "each_with_index currently requires a typed Array") unless base.is_a?(Array) && base.first == :vec && base.last

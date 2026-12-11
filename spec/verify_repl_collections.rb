@@ -1,6 +1,5 @@
 require "open3"
 require "rbconfig"
-require "tmpdir"
 
 module ReplCollectionChecks
   CLI = [RbConfig.ruby, File.expand_path("../bin/rustyrb", __dir__)]
