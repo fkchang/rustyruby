@@ -3,13 +3,19 @@ require_relative 'compiler'
 
 module RustyRuby::Desktop
   module Developer
+    SCAFFOLDS = {
+      'field' => 'text input', 'activity' => 'activity label', 'display' => 'title and text renderer',
+      'decorator' => 'field help trigger', 'dialog' => 'confirmation dialog',
+      'menu' => 'dropdown and context menu', 'command_palette' => 'searchable command palette'
+    }.freeze
+
     def self.generate(arguments)
       kind = 'field'
       if (index = arguments.index('--kind'))
         kind = arguments[index + 1]
         arguments.slice!(index, 2)
       end
-      raise ArgumentError, '--kind must be field or activity' unless %w[field activity].include?(kind)
+      raise ArgumentError, "--kind must be one of #{Components::KINDS.join(', ')}" unless SCAFFOLDS.key?(kind)
       name, destination = RustyRuby::Generators.destination(arguments, 'gpui-kit-component')
       builtin = File.join(__dir__, 'components', name)
       if File.directory?(builtin) && File.expand_path(destination) != File.expand_path(builtin)
@@ -19,25 +25,15 @@ module RustyRuby::Desktop
         return
       end
       templates = File.join(__dir__, 'templates')
-      example = <<~RUBY
-        desktop '#{name.tr('_', ' ')} example' do
-          use_component :#{name}, from: '.'
-          #{"import_csv Sample, progress: :#{name}, spinner: :#{name}" if kind == 'activity'}
-          editor :sample, model: Sample do
-            field :name, required: true
-            #{"field :value, as: :#{name}" if kind == 'field'}
-          end
-        end
-      RUBY
       files = {
         'component.rs' => File.read(File.join(templates, "#{kind}.rs")),
         'test.rs' => File.read(File.join(templates, "#{kind}_test.rs")),
-        'example.rb' => example.lines.map(&:rstrip).join("\n") + "\n",
+        'example.rb' => example(name, kind),
         'schema.rb' => "class Sample\n  table :samples\n  integer :id, primary_key: true\n  string :name\n#{"  string :value\n" if kind == 'field'}end\n",
         'README.md' => <<~MD
           # #{name.tr('_', ' ')}
 
-          This generated bundle is a working #{kind == 'field' ? 'text-input' : 'activity-label'} seed, not an inferred implementation of its name. Replace component.rs and expand test.rs for the intended control.
+          This bundle starts with a working #{SCAFFOLDS.fetch(kind)}. Update component.rs and test.rs for the intended behavior.
 
           From this directory:
 
@@ -49,7 +45,7 @@ module RustyRuby::Desktop
 
           In an app, load the bundle explicitly with `use_component :#{name}, from: 'components/#{name}'` inside `desktop`. A packaged upstream component can be referenced by name without a local import.
 
-          The version-1 #{kind} contract is in the SDK's component_api.rs. Field controls retain their state and subscriptions, report user changes through the supplied callback, and must not report programmatic set_value as a user edit. validate runs before persistence. Activity renderers receive progress data and must not start work during rendering.
+          The version-1 #{kind} contract is in the SDK's component_api.rs and the component contribution guide.
 
           Add any Rust crates to the manifest dependencies map. Keep every exported file in files. Do not put credentials or application data in this bundle. Checking compiles and executes the component's native tests; use trusted source.
 
@@ -60,6 +56,31 @@ module RustyRuby::Desktop
         component_kind: kind, **(kind == 'field' ? {schema_type: 'string'} : {}), dependencies: {},
         files: ['component.json', *files.keys]) + "\n"
       puts RustyRuby::ContributionBundle.create(destination, files)
+    end
+
+    def self.example(name, kind)
+      declaration = case kind
+      when 'activity' then "import_csv Sample, progress: :#{name}, spinner: :#{name}"
+      when 'display' then "feedback :#{name}"
+      when 'dialog' then "import_csv Sample, review_dialog: true, dialog: :#{name}"
+      when 'menu' then "menu 'Samples', actions: [:new_sample, :save], component: :#{name}"
+      when 'command_palette' then "command_palette shortcut: 'primary-k', component: :#{name}"
+      end
+      field = 'field :name, required: true'
+      field += ", tooltip: 'Helpful text', tooltip_component: :#{name}" if kind == 'decorator'
+      lines = ["desktop '#{name.tr('_', ' ')} example' do", "  use_component :#{name}, from: '.'"]
+      if %w[menu command_palette].include?(kind)
+        lines.concat ['', "  action :new_sample, label: 'New sample' do", '    new_record :sample', '  end', '']
+      end
+      lines << "  #{declaration}" if declaration
+      lines.concat ['', '  editor :sample, model: Sample do', "    #{field}"]
+      lines << "    field :value, as: :#{name}" if kind == 'field'
+      if kind == 'menu'
+        lines << '    table :name'
+        lines << "    context_menu actions: [:open_selected], component: :#{name}"
+      end
+      lines.concat ['  end', 'end']
+      lines.join("\n") + "\n"
     end
 
     def self.call(arguments)

@@ -1,0 +1,15 @@
+{
+  "api_version": 1,
+  "kind": "gpui-kit-component",
+  "name": "tooltip",
+  "component_kind": "decorator",
+  "dependencies": {},
+  "files": [
+    "component.json",
+    "component.rs",
+    "test.rs",
+    "example.rb",
+    "schema.rb",
+    "README.md"
+  ]
+}

@@ -31,7 +31,53 @@ class EditorDslTest < Minitest::Test
     assert_equal 'Full name', result.definitions.first.fields.first.label
   end
   def test_actions_have_the_conventional_default
-    compile(source.sub('actions :save, :revert', ''))
+    result = compile(source.sub('actions :save, :revert', '')).program.source
+    assert_includes result, 'id: "new_record", label: "New record", shortcut: Some("primary-n")'
+    assert_includes result, 'id: "save", label: "Save", shortcut: Some("primary-s")'
+    assert_includes result, 'static PALETTE_SPEC: Option<PaletteSpec> = None;'
+  end
+
+  def test_model_action_replaces_the_implicit_shortcut
+    result = compile(with_action_declarations(<<~RUBY)).program.source
+      action :add_contact, label: 'Add contact', shortcut: 'primary-n', enabled: :ready do
+        new_record :contact
+      end
+    RUBY
+    assert_includes result, 'id: "new_record", label: "New record", shortcut: None'
+    assert_includes result, 'id: "add_contact", label: "Add contact", shortcut: Some("primary-n"), handler: ActionHandler::NewRecord(Some("Contact")), predicate: Some(ActionPredicate::Ready)'
+  end
+
+  def test_action_block_requires_one_bounded_intent_with_literal_arguments
+    reject(with_action_declarations("action(:other, label: 'Other') { delete_record }"), 'unsupported action handler')
+    reject(with_action_declarations("action(:other, label: 'Other') { save; revert }"), 'exactly one supported handler')
+    reject(with_action_declarations("action(:other, label: 'Other') { new_record }"), 'new_record expects 1 arguments')
+    reject(with_action_declarations("action(:other, label: 'Other') { save true }"), 'save expects 0 arguments')
+    reject(with_action_declarations("action(:other, label: 'Other') { new_record :missing }"), 'unknown action editor missing')
+    reject(with_action_declarations("action(:other, label: 'Other') { import_csv }"), 'import_csv action requires an import_csv declaration')
+  end
+
+  def test_action_validates_predicates_duplicates_and_shortcuts
+    reject(with_action_declarations("action(:other, label: 'Other', enabled: :maybe) { save }"), 'unknown action predicate maybe')
+    reject(with_action_declarations("action(:other, label: 'Other', enabled: true) { save }"), 'expected a lowercase symbol name')
+    reject(with_action_declarations("action(:save, label: 'Other') { save }"), 'action save is reserved')
+    reject(with_action_declarations("action(:one, label: 'One') { save }\naction(:one, label: 'Two') { revert }"), 'duplicate action one')
+    reject(with_action_declarations("action(:one, label: 'One', shortcut: 'primary-shift-alt-n') { save }\naction(:two, label: 'Two', shortcut: 'primary-alt-shift-n') { revert }"), 'duplicate shortcut primary-alt-shift-n')
+    %w[primary-q primary-w primary-v].each do |key|
+      reject(with_action_declarations("action(:other, label: 'Other', shortcut: '#{key}') { save }"), "shortcut #{key} is reserved")
+    end
+    reject(with_action_declarations("action(:other, label: 'Other', shortcut: 'enter') { save }"), 'shortcut: expects primary-')
+    reject(with_action_declarations("action(:other, label: 'Other', shortcut: 'primary-k') { save }\ncommand_palette"), 'duplicate shortcut primary-k')
+  end
+
+  def test_action_surfaces_validate_references_components_and_row_scope
+    reject(with_action_declarations("menu 'Invalid', actions: [:missing]"), 'unknown action missing')
+    reject(with_action_declarations("menu 'Invalid', actions: [:save, :save]"), 'nonempty array of distinct action symbols')
+    reject(with_action_declarations("menu 'Invalid', actions: [:save], component: :alert"), 'alert is not a menu component')
+    reject(with_action_declarations("command_palette component: :dialog"), 'dialog is not a command_palette component')
+    reject(source.sub('actions :save, :revert', 'context_menu actions: [:open_selected]'), 'context_menu requires a table')
+    code = source.sub('actions :save, :revert', "table :name\n    context_menu actions: [:save]")
+    reject(code, 'action save cannot target a record row')
+    reject(with_action_declarations("command_palette\ncommand_palette"), 'one command_palette declaration')
   end
   def test_unknown_model
     reject(source.sub('model: Contact', 'model: Missing'), 'unknown schema model')
@@ -83,6 +129,36 @@ class EditorDslTest < Minitest::Test
     assert_equal %w[Planned Active Done], task.fields.find { |f| f.column.name == 'status' }.options
     assert task.fields.find { |f| f.column.name == 'project_id' }.searchable
     assert_equal %w[title project_id status priority due_on], task.columns
+    assert_equal '1 is highest priority.', priority.tooltip
+    assert_equal({component: 'badge', tones: {'Planned' => 'neutral', 'Active' => 'info', 'Done' => 'success'}}, task.column_styles.fetch('status'))
+  end
+
+  def test_feedback_and_tooltip_reject_components_of_the_wrong_kind
+    code = source.sub('editor :contact', "feedback :progress\n  editor :contact")
+    reject(code, 'progress is not a display component')
+    code = source.sub('field :name, required: true', 'field :name, required: true, tooltip: "Help", tooltip_component: :badge')
+    reject(code, 'badge is not a decorator component')
+  end
+
+  def test_feedback_rejects_unknown_components
+    reject(source.sub('editor :contact', "feedback :missing\n  editor :contact"), 'unknown display component missing')
+  end
+
+  def test_column_requires_a_declared_table_field_and_valid_tone
+    code = File.read(File.expand_path('../../../examples/project_desk/app.rb', __dir__))
+    assert_includes assert_raises(RustyRuby::Unsupported) { project_desk(code.sub('Done: :success', 'Done: :bad')) }.message,
+      'tone must be neutral, info, success, warning or danger'
+    assert_includes assert_raises(RustyRuby::Unsupported) { project_desk(code.sub('column :status', 'column :notes')) }.message,
+      'column presentation requires a declared table column notes'
+  end
+
+  def test_review_dialog_is_opt_in_and_checks_component_kind
+    code = source('projects').sub('editor :project', "import_csv Task\n  editor :project")
+    assert_includes compile(code, app: 'projects').program.source, 'review_dialog: false'
+    reject(code.sub('import_csv Task', 'import_csv Task, review_dialog: true, dialog: :alert'),
+      'alert is not a dialog component', app: 'projects')
+    reject(code.sub('import_csv Task', 'import_csv Task, dialog: :dialog'),
+      'dialog: requires review_dialog: true', app: 'projects')
   end
 
   def test_multiline_requires_plain_text
@@ -110,6 +186,10 @@ class EditorDslTest < Minitest::Test
   end
 
   private
+  def with_action_declarations(declarations)
+    source.sub('  editor :contact, model: Contact do') { |editor| declarations.lines.map { |line| "  #{line}" }.join.chomp + "\n" + editor }
+  end
+
   def reject(code, message, app: 'contacts')
     error = assert_raises(RustyRuby::Unsupported) { compile(code, app: app) }
     assert_match(/app\.rb:\d+:/, error.message)

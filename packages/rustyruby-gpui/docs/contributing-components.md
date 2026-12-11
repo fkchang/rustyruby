@@ -7,8 +7,9 @@ rustyrb g gpui-kit-component date_picker
 ```
 
 This copies the packaged DatePicker into `components/date_picker` for editing.
-A new name generates a working text-input adapter, with a schema, example and
-native test. Use `--kind activity` for a progress/status renderer.
+A new name generates a working text-input adapter with a schema, example and
+native test. `--kind` accepts `field`, `activity`, `display`, `decorator`, `dialog`,
+`menu`, and `command_palette`.
 
 ```ruby
 desktop 'Project Desk' do
@@ -56,15 +57,31 @@ file to export. Field adapters currently bind string values. They implement
 - Honor the `enabled` argument during rendering.
 - Validate before persistence; use an empty string for an optional unset value.
 
-Activity renderers receive running/current/total/label values and render them.
-They do not own or start background work. Project Desk's import worker owns its
-transaction, cancellation and progress. The progress adapter shows 100% only
-after a successful commit.
+Activity renderers receive running/current/total/label values. Project Desk's
+import worker owns the transaction, cancellation, and progress. The progress
+adapter shows 100% only after a successful commit.
 
-This first contract covers field and activity adapters. Containers, multi-value
-controls and new interaction semantics may require extending the SDK contract.
-The generator creates an adapter scaffold; it does not infer behavior from a
-component name.
+| Kind | Contract | Ruby use |
+|---|---|---|
+| `display` | `render` receives an element ID, title, text, and a semantic tone. | `feedback :alert` or `column :status, as: :badge, tones: { Done: :success }` |
+| `decorator` | `decorate` wraps the supplied element while preserving its interaction and focus. | `field :priority, tooltip: '1 is highest priority.'` with optional `tooltip_component:` |
+| `dialog` | `open` renders the supplied body and delegates confirmation and cancellation to the request callbacks. Honor `can_confirm` for pointer and keyboard activation. | `import_csv Task, review_dialog: true` with optional `dialog:` |
+| `menu` | `render` builds a dropdown trigger. `build` fills the Kit popup used by both dropdown and context menus. | `menu 'Tasks', actions: [:new_task, :save]` and editor `context_menu actions: [:open_selected]` |
+| `command_palette` | `open` presents the live action provider in a modal, reports dismissal, and returns the dialog ID. | `command_palette shortcut: 'primary-k'` |
+
+Columns support `neutral`, `info`, `success`, `warning`, and `danger` tones.
+Unmapped labels use `neutral` and retain their original sorting and accessible
+text. Alerts are the default error display. CSV review is opt-in. The runtime
+owns the exact reviewed snapshot, validation, and transaction. Dialog adapters
+present the request and deliver a single confirm or cancel action.
+
+Menu and palette adapters receive entries from an `ActionItems` provider. Each
+entry includes a stable ID, label, optional shortcut, current availability, and
+guarded dispatch. Read the provider when presenting items. On activation, use
+`current_action` to resolve the displayed entry's ID and verify availability
+again. The app applies its own current checks to the dispatched action. Close
+the palette dialog and call its dismissal callback before dispatching a command,
+so the command can open its own modal or prompt.
 
 ## Ruby features
 

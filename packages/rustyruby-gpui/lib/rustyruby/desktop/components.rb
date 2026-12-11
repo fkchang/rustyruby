@@ -3,6 +3,7 @@ require 'rustyruby/contribution_bundle'
 
 module RustyRuby::Desktop
   class Components
+    KINDS = %w[field activity display decorator dialog menu command_palette].freeze
     attr_reader :used
 
     def initialize(root)
@@ -18,7 +19,9 @@ module RustyRuby::Desktop
     end
 
     def fetch(name, kind:)
-      bundle = @local[name] || load_bundle(File.join(__dir__, 'components', name))
+      path = File.join(__dir__, 'components', name)
+      bundle = @local[name] || (load_bundle(path) if File.directory?(path))
+      raise ArgumentError, "unknown #{kind} component #{name}" unless bundle
       raise ArgumentError, "#{name} is not a #{kind} component" unless bundle.manifest['component_kind'] == kind
       @used[name] = bundle
       bundle
@@ -28,7 +31,7 @@ module RustyRuby::Desktop
       bundle = RustyRuby::ContributionBundle.new(path)
       manifest = bundle.manifest
       raise ArgumentError, 'expected a gpui-kit-component bundle' unless bundle.kind == 'gpui-kit-component'
-      raise ArgumentError, 'component_kind must be field or activity' unless %w[field activity].include?(manifest['component_kind'])
+      raise ArgumentError, "component_kind must be one of #{KINDS.join(', ')}" unless KINDS.include?(manifest['component_kind'])
       if manifest['component_kind'] == 'field'
         raise ArgumentError, 'field components currently bind string values' unless manifest['schema_type'] == 'string'
       end
@@ -40,15 +43,36 @@ module RustyRuby::Desktop
 
     def emit
       @used.values.map do |bundle|
-        imports = bundle.manifest['component_kind'] == 'field' ? 'use super::validate; use super::super::Value;' : 'use super::super::Activity;'
+        imports = case bundle.manifest['component_kind']
+        when 'field' then 'use super::validate; use super::super::Value;'
+        when 'activity' then 'use super::super::Activity;'
+        end
         "mod extension_#{bundle.name} {\nuse super::*;\n#{File.read(bundle.file('component.rs'))}\n#[cfg(test)] mod tests { #{imports}\n#{File.read(bundle.file('test.rs'))}\n}\n}\n"
       end.join + dispatch
     end
 
     def dispatch
-      fields = @used.values.select { |bundle| bundle.manifest['component_kind'] == 'field' }
-      activities = @used.values.select { |bundle| bundle.manifest['component_kind'] == 'activity' }
+      groups = @used.values.group_by { |bundle| bundle.manifest['component_kind'] }
+      fields, activities, displays, decorators, dialogs, menus, palettes = KINDS.map { |kind| groups.fetch(kind, []) }
       <<~RUST
+        fn render_display_component(name: &str, id: ElementId, value: &DisplayValue, window: &mut Window, cx: &mut App) -> AnyElement {
+          match name { #{displays.map { |b| "\"#{b.name}\" => extension_#{b.name}::render(id, value, window, cx)," }.join} _ => div().child(value.text.clone()).into_any_element() }
+        }
+        fn decorate_component(name: &str, id: ElementId, content: AnyElement, text: &str, window: &mut Window, cx: &mut App) -> AnyElement {
+          match name { #{decorators.map { |b| "\"#{b.name}\" => extension_#{b.name}::decorate(id, content, text, window, cx)," }.join} _ => content }
+        }
+        fn open_dialog_component(name: &str, request: DialogRequest, window: &mut Window, cx: &mut App) -> gpui_kit::component::dialog::DialogId {
+          match name { #{dialogs.map { |b| "\"#{b.name}\" => extension_#{b.name}::open(request, window, cx)," }.join} _ => panic!("unknown dialog component") }
+        }
+        fn render_menu_component(name: &str, id: ElementId, label: &'static str, items: ActionItems) -> AnyElement {
+          match name { #{menus.map { |b| "\"#{b.name}\" => extension_#{b.name}::render(id, label, items)," }.join} _ => panic!("unknown menu component") }
+        }
+        fn build_context_menu_component(name: &str, menu: gpui_kit::component::menu::PopupMenu, items: ActionItems, cx: &App) -> gpui_kit::component::menu::PopupMenu {
+          match name { #{menus.map { |b| "\"#{b.name}\" => extension_#{b.name}::build(menu, items, cx)," }.join} _ => panic!("unknown menu component") }
+        }
+        fn open_palette_component(name: &str, request: PaletteRequest, window: &mut Window, cx: &mut App) -> gpui_kit::component::dialog::DialogId {
+          match name { #{palettes.map { |b| "\"#{b.name}\" => extension_#{b.name}::open(request, window, cx)," }.join} _ => panic!("unknown command palette component") }
+        }
         fn create_field_component(name: &str, field: &'static FieldSpec, value: &Value, changed: ComponentChange, window: &mut Window, cx: &mut App) -> Box<dyn FieldControl> {
           match name { #{fields.map { |b| "\"#{b.name}\" => extension_#{b.name}::create(field, value, changed, window, cx)," }.join} _ => panic!("unknown field component") }
         }

@@ -9,6 +9,8 @@ not a published RubyGems release.
 require 'rustyruby/desktop'
 
 desktop 'Project Desk' do
+  import_csv Task, review_dialog: true
+
   editor :project, model: Project do
     field :name, required: true
     field :description, multiline: true
@@ -21,8 +23,9 @@ desktop 'Project Desk' do
     field :notes, multiline: true
     field :project, searchable: true
     field :status, options: %w[Planned Active Done]
-    field :priority, min: 1, max: 5
+    field :priority, min: 1, max: 5, tooltip: '1 is highest priority.'
     table :title, :project, :status, :priority
+    column :status, as: :badge, tones: { Planned: :neutral, Active: :info, Done: :success }
   end
 end
 ```
@@ -91,7 +94,10 @@ and unsigned; distribution/signing is separate work.
 | `belongs_to` field | Saved-record relationship menu |
 | Association with `searchable: true` | Combobox; search labels, persist IDs |
 | `table :field, ...` | DataTable with typed sorting, keyboard row selection, double-click or Enter to open |
-| Successful/failed database save | Kit Notification plus retained status/error text |
+| `column :status, as: :badge, tones: { Done: :success }` | Kit Badge and the original cell label |
+| `tooltip: 'Help text'` | Kit Tooltip on a field help button, with a keyboard-openable help popover |
+| Successful/failed database save | Kit Notification and a persistent Kit Alert for errors |
+| `import_csv Task, review_dialog: true` | CSV preview and validation in a Kit Dialog, then explicit confirmation |
 
 Select and Combobox support keyboard navigation. NumberInput's Up/Down and step
 buttons use checked integer arithmetic; incomplete numeric text stays editable
@@ -100,6 +106,38 @@ Table selection follows model/record identity through sorting and refresh.
 Sort using a header's labeled sort button; Kit cycles unsorted, descending,
 ascending. Long tables use Kit's virtualized rendering, with loaded records held
 in memory; database pagination is not implemented.
+
+`import_csv Task` imports transactionally as soon as the file is selected.
+`review_dialog: true` first previews the parsed file and enables Import only
+when validation passes. Confirmation uses the reviewed snapshot and rechecks
+database constraints inside the write transaction. Both modes use the packaged
+Progress and Spinner unless the app names other activity adapters.
+
+### Menus and commands
+
+Declare an action once and refer to its ID in menus and table context menus.
+The command palette can search the same registry. Put these declarations inside
+the `desktop` block.
+
+```ruby
+action :new_task, label: 'New task', shortcut: 'primary-n' do
+  new_record :task
+end
+menu 'Tasks', actions: [:new_task, :save, :import_csv]
+command_palette shortcut: 'primary-k'
+```
+
+The example assumes a task editor and `import_csv Task`. In a table editor,
+use `context_menu actions: [:open_selected]` to open the row under the pointer.
+Menus and the palette show unavailable actions as disabled. Activation checks
+current availability and record identity again. The palette filters by label
+or action ID. Enter confirms the selection. Escape dismisses the palette and
+restores the previous focus. `primary-` means Command on macOS and Control elsewhere.
+
+An `action` block accepts one of `new_record :editor_name`, `save`, `revert`,
+`open_selected`, `close_tab`, or `import_csv`. An optional
+`enabled:` predicate can require `:ready`, `:dirty`, `:selected`, or `:editor`
+in addition to the operation's normal availability checks.
 
 Save/Revert, stable editor tabs, dirty tracking and native Save/Discard/Cancel
 prompts are conventional defaults. Quit waits for an in-flight save. Save on

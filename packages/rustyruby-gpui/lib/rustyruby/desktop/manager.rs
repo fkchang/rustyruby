@@ -16,6 +16,9 @@ struct EditorApp {
     exit_ready: bool,
     busy: bool,
     picking_file: bool,
+    preparing_review: bool,
+    review: Option<OpenImportReview>,
+    palette_dialog: Option<DialogId>,
     activity: Activity,
     import_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     progress_task: Option<Task<()>>,
@@ -35,22 +38,18 @@ impl EditorApp {
             let _ = weak.update(cx, |app, cx| app.request_intent(Intent::Quit, window, cx));
             false
         });
-        route_action::<QuitEditor>(cx.weak_entity(), window.window_handle(), Self::quit, cx);
-        route_action::<NewRecord>(cx.weak_entity(), window.window_handle(), Self::new_record, cx);
-        route_action::<SaveRecord>(cx.weak_entity(), window.window_handle(), Self::save_active, cx);
-        route_action::<CloseEditor>(cx.weak_entity(), window.window_handle(), Self::close_active, cx);
-        route_action::<OpenSelected>(cx.weak_entity(), window.window_handle(), Self::open_selected, cx);
-        route_action::<ImportCsv>(cx.weak_entity(), window.window_handle(), Self::choose_import, cx);
+        route_desktop_actions(cx.weak_entity(), window.window_handle(), cx);
         let mut app = Self { records: Vec::new(), selected_model: 0, editors: Vec::new(), active: None, next_key: 0,
             search, tables: BTreeMap::new(), selected_record: None, database: Database::start(path.clone()), database_path: path, task: None, prompt_task: None, pending: None,
-            quit_requested: false, exit_ready: false, busy: false, loaded: false, picking_file: false,
+            quit_requested: false, exit_ready: false, busy: false, loaded: false, picking_file: false, preparing_review: false, review: None,
+            palette_dialog: None,
             activity: Activity::default(), import_cancel: None, progress_task: None, import_picker: None,
             status: "Loading records...".into(), error: false, _subscriptions: vec![subscription] };
         app.setup_tables(window, cx); app.load(window, cx);
         app
     }
 
-    fn locked(&self) -> bool { self.busy || self.pending.is_some() || self.picking_file }
+    fn locked(&self) -> bool { self.busy || self.pending.is_some() || self.picking_file || self.review.is_some() }
     fn active_editor(&self) -> Option<&EditorSession> { self.editors.iter().find(|e| Some(e.key) == self.active) }
 
     fn filtered(&self, cx: &App) -> Vec<Record> {

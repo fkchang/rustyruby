@@ -1,5 +1,5 @@
 #[derive(Clone, Copy)]
-struct ImportSpec { model: &'static str, progress: &'static str, spinner: &'static str }
+struct ImportSpec { model: &'static str, progress: &'static str, spinner: &'static str, review_dialog: bool, dialog: &'static str }
 
 #[derive(Clone)]
 struct ImportJob {
@@ -26,7 +26,7 @@ impl EditorApp {
                 app.picking_file = false;
                 match result {
                     Ok(Ok(Some(paths))) if paths.len() == 1 => {
-                        if let Some(path) = paths[0].to_str() { app.start_import(path.into(), window, cx); }
+                        if let Some(path) = paths[0].to_str() { app.import_selected(path.into(), window, cx); }
                         else { app.status = "CSV path must be UTF-8.".into(); app.error = true; }
                     }
                     Ok(Ok(_)) => {},
@@ -40,12 +40,18 @@ impl EditorApp {
     fn start_import(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
         if self.locked() || !self.loaded { return; }
         let Some(import) = IMPORT_SPEC else { return; };
+        let job = self.begin_import_activity("Importing new records...", cx);
+        let response = self.database.as_ref().map_err(Clone::clone).and_then(|db| db.send(Command::Import { model: import.model, path, job }));
+        self.await_import(response, window, cx);
+    }
+
+    fn begin_import_activity(&mut self, status: &str, cx: &mut Context<Self>) -> ImportJob {
         let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (progress, updates) = async_channel::bounded(8);
         let job = ImportJob { cancelled: cancelled.clone(), progress };
         self.import_cancel = Some(cancelled);
-        self.activity = Activity { running: true, label: "Reading CSV...".into(), ..Default::default() };
-        self.busy = true; self.error = false; self.status = "Importing new records...".into();
+        self.activity = Activity { running: true, label: status.into(), ..Default::default() };
+        self.busy = true; self.error = false; self.status = status.into();
         self.sync_editing(cx); cx.notify();
         self.progress_task = Some(cx.spawn(async move |this, cx| {
             while let Ok(activity) = updates.recv().await {
@@ -58,7 +64,10 @@ impl EditorApp {
                 });
             }
         }));
-        let response = self.database.as_ref().map_err(Clone::clone).and_then(|db| db.send(Command::Import { model: import.model, path, job }));
+        job
+    }
+
+    fn await_import(&mut self, response: Result<async_channel::Receiver<DbResult>, DbError>, window: &mut Window, cx: &mut Context<Self>) {
         match response {
             Err(error) => self.finish_import(Err(error), window, cx),
             Ok(response) => self.task = Some(cx.spawn_in(window, async move |this, cx| {
@@ -75,9 +84,14 @@ impl EditorApp {
         }
     }
 
-    fn finish_import(&mut self, result: DbResult, window: &mut Window, cx: &mut Context<Self>) {
+    fn end_import_activity(&mut self) -> bool {
         let cancellation_requested = self.import_cancel.take().is_some_and(|flag| flag.load(std::sync::atomic::Ordering::SeqCst));
         self.progress_task = None; self.busy = false; self.activity.running = false;
+        cancellation_requested
+    }
+
+    fn finish_import(&mut self, result: DbResult, window: &mut Window, cx: &mut Context<Self>) {
+        let cancellation_requested = self.end_import_activity();
         let successful_or_cancelled = match result {
             Ok(records) => {
                 let count = records.len();

@@ -1,7 +1,7 @@
 # Project Desk
 
-One Ruby-authored native app combines GPUI Kit Textarea, NumberInput, Select,
-Combobox, DataTable, Notification, DatePicker, Progress and Spinner through `require 'rustyruby/desktop'`.
+Project Desk is a Ruby-authored native app built with GPUI Kit through
+`require 'rustyruby/desktop'`.
 
 Install the local gems using the [package guide](../../packages/rustyruby-gpui/README.md),
 then run from this directory:
@@ -17,12 +17,20 @@ It does not depend on Python, the source checkout or the experiment launcher at
 runtime. Existing databases are not migrated or replaced.
 
 1. Create a project. Its description accepts multiple lines.
-2. Switch to Tasks and create a task. Enter multiline notes, search for a saved
+2. Choose **Tasks → New task** or press Cmd-N (Ctrl-N on other platforms).
+   Enter multiline notes, search for a saved
    project, select a status, set priority between 1 and 5, and choose an optional due date.
-3. Save. A notification confirms the result; database failures leave edits intact.
+   Hover over the priority help button or activate it with the keyboard for guidance.
+3. Save. A notification confirms the result. A persistent alert explains a
+   failure while leaving edits intact.
 4. Sort through the table header's sort button. Use arrow keys to select a row,
-   then Enter or Open selected; double-click also opens it.
+   then Enter or Open selected. Double-click or right-click a task row and
+   choose **Open selected** to open that row. Status badges keep
+   the same labels in the table while giving each status its own tone.
 5. Close a dirty editor or quit to exercise Save/Discard/Cancel.
+6. Press Cmd-K (Ctrl-K on other platforms) to open the command palette. Type
+   part of a command label, select a result with the arrow keys, and press
+   Enter. Escape returns focus to where you opened the palette.
 
 The application source is [app.rb](app.rb); persistence is declared in
 [schema.rb](schema.rb). The Gemfile has no source-checkout paths. Bundler and Cargo
@@ -40,21 +48,48 @@ binary. `--init-db` initializes without opening the UI and prints its location.
 On macOS, `bundle exec rustyrb-desktop app.rb --out 'Project Desk.app'` creates
 an unsigned local app bundle through the ordinary installed compiler.
 
+## Shared actions
+
+The **Tasks** menu, task-row context menu, command palette, and shortcuts all
+use the same action declarations. **New task** opens a Task draft even when
+the Projects tab is selected. The task context menu opens the row you clicked,
+including after sorting or filtering. Save is available for dirty drafts.
+
+```ruby
+action :new_task, label: 'New task', shortcut: 'primary-n' do
+  new_record :task
+end
+menu 'Tasks', actions: [:new_task, :save, :import_csv]
+command_palette shortcut: 'primary-k'
+```
+
+Inside the Task editor, `context_menu actions: [:open_selected]` adds the row
+action. An action block takes one editor intent with literal arguments.
+Supported intents are `new_record :editor`, `save`, `revert`, `open_selected`,
+`close_tab`, and `import_csv`. An optional `enabled:` accepts `:ready`,
+`:dirty`, `:selected`, or `:editor` and adds a requirement to the action's usual
+availability. `primary-` uses Cmd on macOS and Ctrl elsewhere. A declared
+shortcut can replace an implicit application shortcut like `primary-n`; Quit,
+Close tab, and standard text-editing shortcuts are reserved.
+
 ## CSV import
 
-Choose **Import CSV** (Cmd-I on macOS) and select `sample_tasks.csv` after creating
+Choose **Import tasks CSV…** (Cmd-I on macOS) and select `sample_tasks.csv` after creating
 a project with ID 1, or adjust its `project_id` values to your saved projects.
 Headers use writable database column names. Quoted commas/newlines and UTF-8 are
 supported; optional omitted values use editor defaults. Dates are ISO
 `YYYY-MM-DD`. Imports append new tasks; they do not update existing ones.
 
-The entire file is one transaction. Validation, a failed insert or cancellation
-rolls it back. Open drafts remain intact. Progress reflects work inside the
-transaction and reaches 100% after commit. Cancellation arriving after commit
-cannot undo a completed import. Files are limited to 16 MiB and 10,000 records.
+The review dialog shows the record count, a sample of parsed rows, and any
+validation issues. Choose **Import** to write the exact reviewed data, or
+**Cancel** to leave the database alone. Validation issues disable Import. The
+database rechecks its constraints inside one transaction. Failed inserts and
+cancellation before commit roll back the entire import. Open drafts remain
+intact, and progress reaches 100% after commit. Files are limited to 16 MiB
+and 10,000 records.
 
-These three controls were built through the
-[component contribution workflow](../../packages/rustyruby-gpui/docs/contributing-components.md).
+DatePicker, Progress, Spinner, Alert, Badge, Tooltip, Dialog, Menu, and Command are available
+through the [component contribution workflow](../../packages/rustyruby-gpui/docs/contributing-components.md).
 
 ## Updating an older Project Desk database
 

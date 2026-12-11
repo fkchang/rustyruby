@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod import_tests {
-    use super::{support::*, Database, Command, ImportJob, Activity, DbResult};
+    use super::{support::*, Database, Command, ImportJob, Activity, DbResult, Intent, IMPORT_REVIEW_ISSUES, IMPORT_SPEC};
+    use gpui_kit::component::WindowExt;
+    use gpui_kit::test::TestWindowExt;
     use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 
     const SEED: &str = "INSERT INTO projects(name,description) VALUES ('Alpha','First');";
@@ -71,7 +73,7 @@ mod import_tests {
     }
 
     #[gpui_kit::test]
-    fn import_keeps_unsaved_editor_values(cx: &mut gpui_kit::TestAppContext) {
+    fn picker_import_respects_app_configuration(cx: &mut gpui_kit::TestAppContext) {
         let fixture = Fixture::new(SEED);
         let path = fixture.0.join("import.csv");
         std::fs::write(&path, "project_id,title,due_on\n1,Imported,2026-12-31\n").unwrap();
@@ -86,10 +88,16 @@ mod import_tests {
         });
         cx.run_until_parked();
         cx.update(|_, cx| assert!(!app.read(cx).picking_file));
-        click(cx, "import-csv");
-        cx.simulate_path_prompt_response(|_| Some(vec![path.clone()]));
-        cx.run_until_parked();
+        let before = fixture.read("tasks");
+        pick_csv(cx, &path);
         settle(&app, cx);
+        let review_enabled = IMPORT_SPEC.unwrap().review_dialog;
+        cx.update(|window, cx| assert_eq!(window.has_active_dialog(cx), review_enabled));
+        if review_enabled {
+            assert_eq!(fixture.read("tasks"), before);
+            click(cx, "dialog-confirm");
+            settle(&app, cx);
+        }
         cx.update(|_, cx| {
             let app = app.read(cx);
             assert!(!app.error, "{}", app.status);
@@ -99,13 +107,188 @@ mod import_tests {
             assert!(app.records.iter().any(|row| row.model == "Task" && row.values.text("title") == "Imported"));
         });
         assert!(!fixture.read("projects").contains("Unsaved project"));
+    }
+
+    fn pick_csv(cx: &mut gpui_kit::VisualTestContext, path: &std::path::Path) {
+        click(cx, "import-csv");
+        cx.simulate_path_prompt_response(|_| Some(vec![path.to_owned()]));
+        cx.run_until_parked();
+    }
+
+    #[gpui_kit::test]
+    fn confirmation_imports_the_reviewed_snapshot_once(cx: &mut gpui_kit::TestAppContext) {
+        let fixture = Fixture::new(SEED);
         let before = fixture.read("tasks");
-        std::fs::write(&path, "project_id,title\n1,First\n999,Second\n").unwrap();
-        cx.update(|window, cx| app.update(cx, |app, cx| app.start_import(path.to_str().unwrap().into(), window, cx)));
+        let path = fixture.0.join("import.csv");
+        let long_title = "界".repeat(100);
+        let csv = format!("project_id,title\n1,{long_title}\n1,Second\n1,Third\n1,Fourth\n1,Fifth\n1,Sixth\n");
+        std::fs::write(&path, csv).unwrap();
+        let (app, cx) = start(cx, &fixture);
+        pick_csv(cx, &path);
+        settle(&app, cx);
+        let dialog = cx.update(|_, cx| {
+            let review = app.read(cx).review.as_ref().unwrap();
+            let preview = review.result.preview();
+            assert_eq!(preview.summary, "6 CSV records");
+            assert_eq!(preview.rows.len(), 5);
+            assert!(preview.rows[0].contains(&format!("{}…", "界".repeat(80))));
+            assert!(!preview.rows[0].contains(&long_title));
+            review.id
+        });
+        assert_eq!(fixture.read("tasks"), before);
+        std::fs::write(&path, "project_id,title\n1,Changed after review\n").unwrap();
+        click(cx, "dialog-confirm");
+        cx.update(|window, cx| app.update(cx, |app, cx| app.confirm_import_review(dialog, window, cx)));
+        settle(&app, cx);
+        cx.update(|window, cx| {
+            assert!(!window.has_active_dialog(cx));
+            let imported: Vec<_> = app.read(cx).records.iter().filter(|row| row.model == "Task").collect();
+            assert_eq!(imported.len(), 6);
+            assert!(imported.iter().any(|row| row.values.text("title") == long_title));
+        });
+        let persisted = fixture.read("tasks");
+        assert!(persisted.contains(&"\\u754c".repeat(100)));
+        assert!(persisted.contains("Sixth"));
+        assert!(!persisted.contains("Changed after review"));
+    }
+
+    #[gpui_kit::test]
+    fn invalid_review_blocks_confirmation_and_caps_issues(cx: &mut gpui_kit::TestAppContext) {
+        let fixture = Fixture::new(SEED);
+        let before = fixture.read("tasks");
+        let path = fixture.0.join("import.csv");
+        let mut csv = String::from("project_id,title,due_on\n1,Valid,2028-02-29\n1,Bad date,2027-02-29\n");
+        for n in 0..12 { csv.push_str(&format!("999,Missing project {n},2028-02-29\n")); }
+        std::fs::write(&path, csv).unwrap();
+        let (app, cx) = start(cx, &fixture);
+        pick_csv(cx, &path);
+        settle(&app, cx);
+        let dialog = cx.update(|_, cx| {
+            let review = app.read(cx).review.as_ref().unwrap();
+            assert!(!review.result.valid());
+            assert_eq!(review.result.issues.len(), IMPORT_REVIEW_ISSUES);
+            assert_eq!(review.result.issue_count, 13);
+            assert!(review.result.validation_message().contains("5 additional issues"));
+            review.id
+        });
+        click(cx, "dialog-confirm");
+        cx.update(|window, cx| {
+            window.press("enter", cx);
+            app.update(cx, |app, cx| app.confirm_import_review(dialog, window, cx));
+        });
+        settle(&app, cx);
+        cx.update(|window, cx| {
+            assert!(window.has_active_dialog(cx));
+            assert!(app.read(cx).review.is_some());
+            window.press("escape", cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(fixture.read("tasks"), before);
+    }
+
+    #[gpui_kit::test]
+    fn dismissing_review_preserves_draft_and_restores_focus(cx: &mut gpui_kit::TestAppContext) {
+        let fixture = Fixture::new(SEED);
+        let before = fixture.read("tasks");
+        let path = fixture.0.join("import.csv");
+        std::fs::write(&path, "project_id,title\n1,Reviewed\n").unwrap();
+        let (app, cx) = start(cx, &fixture);
+        open(&app, cx, "Project", 1);
+        edit(cx, "name", "Unsaved project");
+        for button in [None, Some("Cancel"), Some("Close")] {
+            let focus = cx.update(|window, cx| {
+                let focus = window.focused(cx).unwrap();
+                window.press("cmd-i", cx);
+                focus
+            });
+            cx.run_until_parked();
+            cx.simulate_path_prompt_response(|_| Some(vec![path.clone()]));
+            settle(&app, cx);
+            cx.update(|window, cx| {
+                assert!(window.has_active_dialog(cx));
+                assert!(!focus.is_focused(window));
+            });
+            if let Some(label) = button {
+                let point = cx.update(|window, _| window.within("dialog").find_by_label(label).bounds().center());
+                cx.simulate_click(point, gpui_kit::Modifiers::default());
+            } else { cx.update(|window, cx| window.press("escape", cx)); }
+            settle(&app, cx);
+            cx.update(|window, cx| {
+                assert!(!window.has_active_dialog(cx));
+                assert!(focus.is_focused(window));
+                let app = app.read(cx);
+                assert!(app.review.is_none());
+                assert_eq!(app.active_editor().unwrap().view.read(cx).values().text("name"), "Unsaved project");
+            });
+        }
+        assert_eq!(fixture.read("tasks"), before);
+        assert!(!fixture.read("projects").contains("Unsaved project"));
+    }
+
+    #[gpui_kit::test]
+    fn review_commit_rolls_back_when_a_reference_disappears(cx: &mut gpui_kit::TestAppContext) {
+        let fixture = Fixture::new(SEED);
+        fixture.sql("INSERT INTO projects(name,description) VALUES ('Beta','Second');");
+        let before = fixture.read("tasks");
+        let path = fixture.0.join("import.csv");
+        std::fs::write(&path, "project_id,title\n1,First\n2,Second\n").unwrap();
+        let (app, cx) = start(cx, &fixture);
+        open(&app, cx, "Project", 1);
+        edit(cx, "name", "Unsaved project");
+        pick_csv(cx, &path);
+        settle(&app, cx);
+        cx.update(|_, cx| assert!(app.read(cx).review.as_ref().unwrap().result.valid()));
+        fixture.sql("DELETE FROM projects WHERE id=2;");
+        click(cx, "dialog-confirm");
         settle(&app, cx);
         cx.update(|_, cx| {
-            assert!(app.read(cx).error);
-            assert_eq!(app.read(cx).active_editor().unwrap().view.read(cx).values().text("name"), "Unsaved project");
+            let app = app.read(cx);
+            assert!(app.error);
+            assert_eq!(app.active_editor().unwrap().view.read(cx).values().text("name"), "Unsaved project");
+        });
+        assert_eq!(fixture.read("tasks"), before);
+    }
+
+    #[gpui_kit::test]
+    fn quitting_during_preparation_or_review_protects_unsaved_drafts(cx: &mut gpui_kit::TestAppContext) {
+        let fixture = Fixture::new(SEED);
+        let before = fixture.read("tasks");
+        let path = fixture.0.join("import.csv");
+        std::fs::write(&path, "project_id,title\n1,Reviewed\n").unwrap();
+        let (app, cx) = start(cx, &fixture);
+        open(&app, cx, "Project", 1);
+        edit(cx, "name", "Unsaved project");
+        cx.update(|window, cx| app.update(cx, |app, cx| {
+            app.import_selected(path.to_str().unwrap().into(), window, cx);
+            assert!(app.preparing_review);
+            app.cancel_import(window, cx);
+        }));
+        settle(&app, cx);
+        cx.update(|window, cx| assert!(!window.has_active_dialog(cx)));
+        cx.update(|window, cx| app.update(cx, |app, cx| {
+            app.import_selected(path.to_str().unwrap().into(), window, cx);
+            assert!(app.preparing_review);
+            app.request_intent(Intent::Quit, window, cx);
+            assert!(app.quit_requested);
+        }));
+        settle(&app, cx);
+        cx.update(|window, cx| assert!(!window.has_active_dialog(cx)));
+        answer(&app, cx, "Cancel");
+
+        pick_csv(cx, &path);
+        settle(&app, cx);
+        cx.update(|window, cx| {
+            assert!(window.has_active_dialog(cx));
+            window.press("cmd-q", cx);
+        });
+        cx.run_until_parked();
+        answer(&app, cx, "Cancel");
+        cx.update(|window, cx| {
+            assert!(!window.has_active_dialog(cx));
+            let app = app.read(cx);
+            assert!(!app.exit_ready);
+            assert!(app.review.is_none());
+            assert_eq!(app.active_editor().unwrap().view.read(cx).values().text("name"), "Unsaved project");
         });
         assert_eq!(fixture.read("tasks"), before);
     }

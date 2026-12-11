@@ -1,7 +1,8 @@
 #[cfg(test)]
 mod project_desk_tests {
-    use super::{support::*, EditorApp, Values, Value, spec};
+    use super::{support::*, EditorApp, Tone, Values, Value, spec};
     use gpui_kit::{Entity, TestAppContext, VisualTestContext, Focusable};
+    use gpui_kit::base::test_support::texts;
     use gpui_kit::test::{TestWindowExt, TestQueryExt};
     use gpui_kit::component::WindowExt;
 
@@ -73,7 +74,12 @@ mod project_desk_tests {
     #[gpui_kit::test]
     fn number_input_steps_exactly_and_blocks_out_of_range_saves(cx: &mut TestAppContext) {
         let fixture = Fixture::new(SEED); let (app, cx) = start(cx, &fixture);
-        open(&app, cx, "Task", 1); type_field(&app, cx, "priority", "5");
+        open(&app, cx, "Task", 1);
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert_eq!(window.find_by_label("Field help").description(), Some("1 is highest priority."));
+        });
+        type_field(&app, cx, "priority", "5");
         cx.update(|window, cx| { window.press("up", cx); }); cx.run_until_parked();
         cx.update(|_, cx| assert_eq!(app.read(cx).active_editor().unwrap().view.read(cx).values().text("priority"), "5"));
         cx.update(|window, cx| { window.press("down", cx); }); cx.run_until_parked();
@@ -81,6 +87,28 @@ mod project_desk_tests {
         type_field(&app, cx, "priority", "99"); click(cx, "save-record");
         cx.update(|_, cx| { assert!(app.read(cx).error); assert!(!app.read(cx).busy); });
         assert!(fixture.read("tasks").contains("\"Planned\", 5"));
+    }
+
+    #[gpui_kit::test]
+    fn status_badges_keep_original_cell_labels_and_sort_order(cx: &mut TestAppContext) {
+        use gpui_kit::component::table::{ColumnSort, TableDelegate};
+
+        let fixture = Fixture::new(SEED);
+        let (app, cx) = start(cx, &fixture);
+        cx.update(|window, cx| {
+            app.update(cx, |app, cx| app.switch_model(1, window, cx));
+            let table = app.read(cx).tables["Task"].clone();
+            let style = &spec("Task").column_styles[0];
+            assert_eq!(style.tones, [("Planned", Tone::Neutral), ("Active", Tone::Info), ("Done", Tone::Success)]);
+            window.render_frame(cx);
+            let painted = texts(window);
+            for label in ["Planned", "Active"] {
+                assert!(painted.iter().any(|item| item.text() == label && item.visible()));
+            }
+            table.update(cx, |table, cx| table.delegate_mut().perform_sort(2, ColumnSort::Ascending, window, cx));
+            assert_eq!(table.read(cx).delegate().cell_label(0, 2, cx).as_deref(), Some("Active"));
+            assert_eq!(table.read(cx).delegate().cell_label(1, 2, cx).as_deref(), Some("Planned"));
+        });
     }
 
     #[gpui_kit::test]
@@ -158,6 +186,9 @@ mod project_desk_tests {
         cx.update(|window, cx| {
             assert!(app.read(cx).error); assert!(!window.notifications(cx).is_empty());
             assert_eq!(app.read(cx).active_editor().unwrap().view.read(cx).values().text("name"), "Alpha");
+            window.render_frame(cx);
+            let error = format!("Action could not be completed. {}", app.read(cx).status);
+            assert_eq!(window.find("app-error").label(), Some(error.as_str()));
         });
         assert_eq!(fixture.read("projects"), original);
     }

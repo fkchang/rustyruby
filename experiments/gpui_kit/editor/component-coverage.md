@@ -6,6 +6,19 @@ primitive. These are bounded integrations, not complete bindings of each API.
 
 ## Project Desk update
 
+The editor SDK now also packages Alert for persistent errors, Badge for styled
+table values, Tooltip for field help, and Dialog for opt-in CSV review. Each
+adapter ships as the bundle produced and checked by the contribution workflow.
+Review confirmation applies the exact parsed snapshot and rechecks database
+constraints in the write transaction.
+
+Project Desk also packages Menu for application dropdowns and DataTable row
+context menus, plus Command for a searchable command palette. These surfaces
+use the same action labels, availability rules, and handlers as keyboard
+shortcuts. Row context commands resolve the record under the pointer by model
+and ID. Ruby action declarations compose one supported editor intent with an
+optional availability predicate.
+
 The packaged runtime now integrates the six additions below: Textarea,
 NumberInput, Select, Combobox, DataTable and Notification. This brings the
 deliberately supported families across the package and earlier spikes to twelve.

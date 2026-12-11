@@ -1,5 +1,6 @@
 extern crate gpui_kit as gpui;
 use gpui_kit::*;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::component::{ActiveTheme, Disableable, Selectable};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::checkbox::Checkbox;
@@ -12,11 +13,12 @@ use std::collections::BTreeMap;
 enum FieldKind { Text, Textarea, Select, Boolean, Integer, Reference(&'static str), Custom(&'static str) }
 struct FieldSpec {
     key: &'static str, label: &'static str, kind: FieldKind, required: bool, email: bool,
-    min: Option<i64>, max: Option<i64>, options: &'static [&'static str], searchable: bool,
+    min: Option<i64>, max: Option<i64>, options: &'static [&'static str], searchable: bool, tooltip: &'static str, tooltip_component: &'static str,
 }
+struct ColumnStyle { key: &'static str, component: &'static str, tones: &'static [(&'static str, Tone)] }
 struct EditorSpec {
     model: &'static str, table: &'static str, singular: &'static str, plural: &'static str,
-    title: &'static str, fields: &'static [FieldSpec], columns: &'static [&'static str],
+    title: &'static str, fields: &'static [FieldSpec], columns: &'static [&'static str], column_styles: &'static [ColumnStyle],
 }
 fn find_spec(model: &str) -> Option<&'static EditorSpec> { EDITORS.iter().find(|editor| editor.model == model) }
 fn spec(model: &str) -> &'static EditorSpec { find_spec(model).expect("compiler-checked editor model") }

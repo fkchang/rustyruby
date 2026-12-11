@@ -113,6 +113,9 @@ impl Render for EditorView {
                 FieldKind::Custom(_) => div().id(key).test_support().flex().flex_col().gap_1().child(field.label)
                     .child(self.custom[key].render(self.editing, window, cx)).into_any_element(),
             };
+            let control = if field.tooltip.is_empty() { control } else {
+                decorate_component(field.tooltip_component, (ElementId::from("field-help"), key).into(), control, field.tooltip, window, cx)
+            };
             form = form.child(div().flex().flex_col().gap_1().child(control)
                 .children(self.errors.get(key).map(|error| div().text_sm().text_color(cx.theme().danger).child(error.clone()))));
         }

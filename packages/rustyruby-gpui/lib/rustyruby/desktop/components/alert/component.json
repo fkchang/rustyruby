@@ -1,0 +1,15 @@
+{
+  "api_version": 1,
+  "kind": "gpui-kit-component",
+  "name": "alert",
+  "component_kind": "display",
+  "dependencies": {},
+  "files": [
+    "component.json",
+    "component.rs",
+    "test.rs",
+    "example.rb",
+    "schema.rb",
+    "README.md"
+  ]
+}

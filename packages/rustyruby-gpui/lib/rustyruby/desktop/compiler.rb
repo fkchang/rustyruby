@@ -41,8 +41,10 @@ module RustyRuby::Desktop
       items += RustyRuby::SeaORM::Runtime.new(@schema).source
       items += DatabaseGenerator.new(@parsed.editors).emit
       items += @parsed.components.emit
-      items += "const IMPORT_SPEC: Option<ImportSpec> = #{@parsed.import ? "Some(ImportSpec { model: #{quote(@parsed.import[:model])}, progress: #{quote(@parsed.import[:progress])}, spinner: #{quote(@parsed.import[:spinner])} })" : 'None'};\n"
-      %w[values bootstrap component_api controls view record_table worker manager lifecycle render import_ui].each { |file| items += File.read(File.join(__dir__, "#{file}.rs")) }
+      items += action_metadata
+      items += "const FEEDBACK_COMPONENT: &str = #{quote(@parsed.feedback)};\n"
+      items += "const IMPORT_SPEC: Option<ImportSpec> = #{@parsed.import ? "Some(ImportSpec { model: #{quote(@parsed.import[:model])}, progress: #{quote(@parsed.import[:progress])}, spinner: #{quote(@parsed.import[:spinner])}, review_dialog: #{@parsed.import[:review_dialog]}, dialog: #{quote(@parsed.import[:dialog])} })" : 'None'};\n"
+      %w[values bootstrap component_api controls view record_table worker manager lifecycle actions render import_ui import_review].each { |file| items += File.read(File.join(__dir__, "#{file}.rs")) }
       items += File.read(File.join(__dir__, @parsed.import ? 'csv_import.rs' : 'no_import.rs'))
       startup = <<~RUST
         let launch = match launch_options() { Ok(options) => options, Err(message) => { eprintln!("{message}"); std::process::exit(2); } };
@@ -76,11 +78,43 @@ module RustyRuby::Desktop
             elsif field.target then "FieldKind::Reference(#{quote(field.target)})"
             else "FieldKind::#{field.kind}" end
           bounds = [field.min, field.max].map { |value| value.nil? ? 'None' : "Some(#{value})" }
-          "FieldSpec { key: #{quote(field.column.name)}, label: #{quote(field.label)}, kind: #{kind}, required: #{field.required}, email: #{field.email}, min: #{bounds.first}, max: #{bounds.last}, options: &[#{field.options.map { |v| quote(v) }.join(',')}], searchable: #{field.searchable} }"
+          "FieldSpec { key: #{quote(field.column.name)}, label: #{quote(field.label)}, kind: #{kind}, required: #{field.required}, email: #{field.email}, min: #{bounds.first}, max: #{bounds.last}, options: &[#{field.options.map { |v| quote(v) }.join(',')}], searchable: #{field.searchable}, tooltip: #{quote(field.tooltip)}, tooltip_component: #{quote(field.tooltip_component)} }"
         end
-        "EditorSpec { model: #{quote(editor.table.model_name)}, table: #{quote(editor.table.name)}, singular: #{quote(label(editor.name))}, plural: #{quote(label(editor.table.name))}, title: #{quote(editor.title)}, fields: &[#{fields.join(',')}], columns: &[#{editor.columns.map { |name| quote(name) }.join(',')}] }"
+        styles = editor.column_styles.map do |key, style|
+          tones = style[:tones].map { |value, tone| "(#{quote(value)}, Tone::#{tone.capitalize})" }.join(',')
+          "ColumnStyle { key: #{quote(key)}, component: #{quote(style[:component])}, tones: &[#{tones}] }"
+        end
+        "EditorSpec { model: #{quote(editor.table.model_name)}, table: #{quote(editor.table.name)}, singular: #{quote(label(editor.name))}, plural: #{quote(label(editor.table.name))}, title: #{quote(editor.title)}, fields: &[#{fields.join(',')}], columns: &[#{editor.columns.map { |name| quote(name) }.join(',')}], column_styles: &[#{styles.join(',')}] }"
       end
       "static EDITORS: &[EditorSpec] = &[#{definitions.join(',')}];\n"
+    end
+
+    def action_metadata
+      declarations = @parsed.action_declarations
+      optional_string = ->(value) { value ? "Some(#{quote(value)})" : 'None' }
+      action_list = ->(ids) { "&[#{ids.map { |id| quote(id) }.join(',')}]" }
+      actions = declarations.actions.values.map do |action|
+        handler = "ActionHandler::#{action.handler.split('_').map(&:capitalize).join}"
+        handler += "(#{optional_string.call(action.editor)})" if action.handler == 'new_record'
+        predicate = action.predicate ? "Some(ActionPredicate::#{action.predicate.capitalize})" : 'None'
+        "ActionSpec { id: #{quote(action.id)}, label: #{quote(action.label)}, shortcut: #{optional_string.call(action.shortcut)}, handler: #{handler}, predicate: #{predicate} }"
+      end
+      menus = declarations.menus.map do |menu|
+        "ActionMenuSpec { label: #{quote(menu.label)}, component: #{quote(menu.component)}, actions: #{action_list.call(menu.actions)} }"
+      end
+      context_menus = @parsed.editors.filter_map do |editor|
+        menu = declarations.context_menus[editor.name]
+        next unless menu
+        "ContextMenuSpec { model: #{quote(editor.table.model_name)}, component: #{quote(menu.component)}, actions: #{action_list.call(menu.actions)} }"
+      end
+      palette = declarations.palette
+      palette_spec = palette ? "Some(PaletteSpec { shortcut: #{quote(palette.shortcut)}, component: #{quote(palette.component)} })" : 'None'
+      <<~RUST
+        static DESKTOP_ACTIONS: &[ActionSpec] = &[#{actions.join(',')}];
+        static ACTION_MENUS: &[ActionMenuSpec] = &[#{menus.join(',')}];
+        static CONTEXT_MENUS: &[ContextMenuSpec] = &[#{context_menus.join(',')}];
+        static PALETTE_SPEC: Option<PaletteSpec> = #{palette_spec};
+      RUST
     end
   end
 end

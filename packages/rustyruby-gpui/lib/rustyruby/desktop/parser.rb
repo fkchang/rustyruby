@@ -1,19 +1,21 @@
 require "rustyruby/desktop"
 require_relative "syntax"
 require_relative "components"
+require_relative "action_declarations"
 
 module RustyRuby::Desktop
-  Field = Struct.new(:column, :kind, :target, :label, :required, :email, :min, :max, :options, :searchable, :component, keyword_init: true)
-  Definition = Struct.new(:name, :table, :fields, :title, :columns, keyword_init: true)
+  Field = Struct.new(:column, :kind, :target, :label, :required, :email, :min, :max, :options, :searchable, :component, :tooltip, :tooltip_component, keyword_init: true)
+  Definition = Struct.new(:name, :table, :fields, :title, :columns, :column_styles, keyword_init: true)
 
   class Parser
     include Syntax
-    attr_reader :title, :editors, :components, :import
+    attr_reader :title, :editors, :components, :import, :feedback, :action_declarations
 
     def initialize(compiler, schema, component_root: Dir.pwd)
       @compiler, @schema = compiler, schema
       @editors = []
       @components = Components.new(component_root)
+      @action_declarations = ActionDeclarations.new(compiler, @components)
     end
 
     def parse(declarations)
@@ -28,18 +30,24 @@ module RustyRuby::Desktop
         components.import(symbol(args.first), string(opts['from']))
       end
       nodes.reject { |node| call?(node, :use_component) }.each do |node|
-        if call?(node, :import_csv)
-          args, opts = options(node, 1, %w[progress spinner])
-          fail_at(node, 'one import_csv declaration is supported') if @import
-          fail_at(node, 'import_csv expects a model, progress: and spinner:') unless args.first.is_a?(Prism::ConstantReadNode) && opts.keys.sort == %w[progress spinner]
-          @import = {model: args.first.name.to_s, progress: symbol(opts['progress']), spinner: symbol(opts['spinner'])}
-          components.fetch(@import[:progress], kind: 'activity'); components.fetch(@import[:spinner], kind: 'activity')
+        if call?(node, :feedback)
+          args, = options(node, 1)
+          fail_at(node, 'one feedback declaration is supported') if @feedback
+          @feedback = symbol(args.first)
+          fetch_component(node, feedback, kind: 'display')
+        elsif call?(node, :import_csv)
+          parse_import(node)
+        elsif ActionDeclarations::APP_DECLARATIONS.any? { |name| call?(node, name) }
+          action_declarations.parse(node)
         else editor(node)
         end
       end
       fail_at(app, 'desktop requires editors') if editors.empty?
       fail_at(app, 'each schema model needs exactly one editor') unless editors.map(&:table).sort_by(&:name) == @schema.tables.sort_by(&:name)
       fail_at(app, 'unknown import_csv model') if @import && !editors.any? { |editor| editor.table.model_name == @import[:model] }
+      action_declarations.resolve(editors, @import)
+      @feedback ||= 'alert'
+      fetch_component(app, feedback, kind: 'display')
       components.used.each_value { |bundle| bundle.manifest.fetch('dependencies', {}).each { |name, version| @compiler.declaration_dependency(app, name, version) } }
       @compiler.declaration_dependency(app, 'csv', '=1.4.0') if @import
       self
@@ -48,6 +56,25 @@ module RustyRuby::Desktop
     end
 
     private
+
+    def parse_import(node)
+      args, opts = options(node, 1, %w[progress spinner review_dialog dialog])
+      fail_at(node, 'one import_csv declaration is supported') if @import
+      fail_at(node, 'import_csv expects a model') unless args.first.is_a?(Prism::ConstantReadNode)
+      review = boolean_option(node, opts, 'review_dialog')
+      fail_at(node, 'dialog: requires review_dialog: true') if opts['dialog'] && !review
+      progress, spinner, dialog = %w[progress spinner dialog].map { |key| opts[key] ? symbol(opts[key]) : key }
+      fetch_component(node, progress, kind: 'activity')
+      fetch_component(node, spinner, kind: 'activity')
+      fetch_component(node, dialog, kind: 'dialog') if review
+      @import = {model: args.first.name.to_s, progress: progress, spinner: spinner, review_dialog: review, dialog: dialog}
+    end
+
+    def fetch_component(node, name, kind:)
+      components.fetch(name, kind: kind)
+    rescue ArgumentError, Errno::ENOENT => error
+      fail_at(node, error.message)
+    end
 
     def editor(node)
       fail_at(node, 'desktop expects editor declarations') unless call?(node, :editor)
@@ -59,18 +86,29 @@ module RustyRuby::Desktop
       fail_at(model, 'unknown schema model') unless table
       fail_at(node, 'duplicate editor name or model') if editors.any? { |e| e.name == name || e.table == table }
       fields, actions, columns = [], nil, nil
+      styles = {}
       body(node).each do |item|
         if call?(item, :field)
           fields << field(item, table)
         elsif call?(item, :table)
           fail_at(item, 'table expects column names once, without a block') if columns || item.block || args(item).empty?
           columns = args(item).map { |arg| symbol(arg) }
+        elsif call?(item, :column)
+          names, style = options(item, 1, %w[as tones])
+          key = symbol(names.first)
+          fail_at(item, 'column requires as: display component') unless style['as']
+          fail_at(item, 'duplicate column presentation') if styles.key?(key)
+          component = symbol(style['as'])
+          fetch_component(item, component, kind: 'display')
+          styles[key] = {component: component, tones: tone_options(item, style['tones'])}
         elsif call?(item, :actions)
           fail_at(item, 'duplicate actions') if actions
           fail_at(item, 'actions does not take a block') if item.block
           actions = args(item).map { |arg| symbol(arg) }
           fail_at(item, 'supported actions are :save, :revert') unless actions.sort == %w[revert save]
-        else fail_at(item, 'editor expects field, table or actions')
+        elsif call?(item, :context_menu)
+          action_declarations.register_context_menu(item, name)
+        else fail_at(item, 'editor expects field, table, column or actions')
         end
       end
       fail_at(node, 'declare every model field exactly once') unless fields.map { |f| f.column.name }.sort == table.fields.map(&:name).sort
@@ -82,11 +120,17 @@ module RustyRuby::Desktop
         field.column.name
       end
       fail_at(node, 'duplicate table column') unless columns.uniq == columns
-      editors << Definition.new(name: name, table: table, fields: fields, title: title, columns: columns)
+      column_styles = styles.each_with_object({}) do |(key, style), result|
+        field = fields.find { |field| field.column.name == key || (field.target && field.column.name == "#{key}_id") }
+        fail_at(node, "column presentation requires a declared table column #{key}") unless field && columns.include?(field.column.name)
+        fail_at(node, 'duplicate column presentation') if result.key?(field.column.name)
+        result[field.column.name] = style
+      end
+      editors << Definition.new(name: name, table: table, fields: fields, title: title, columns: columns, column_styles: column_styles)
     end
 
     def field(node, table)
-      positional, opts = options(node, 1, %w[required format label multiline min max options searchable as])
+      positional, opts = options(node, 1, %w[required format label multiline min max options searchable as tooltip tooltip_component])
       name = symbol(positional.first)
       relation = table.relationships.fetch('belongs_to', []).find { |key| name == key || name == "#{key}_id" }
       column = table.fields.find { |column| column.name == (relation ? "#{relation}_id" : name) }
@@ -120,13 +164,31 @@ module RustyRuby::Desktop
       kind = 'Textarea' if multiline
       component = opts['as'] && symbol(opts['as'])
       if component
-        bundle = components.fetch(component, kind: 'field')
+        bundle = fetch_component(node, component, kind: 'field')
         fail_at(node, 'custom field component requires its declared string schema type and no other rendering options') unless column.type == bundle.manifest['schema_type'] && !relation && !format && !multiline && !opts['options']
         kind = 'Custom'
       end
+      tooltip = opts['tooltip'] ? string(opts['tooltip']) : ''
+      fail_at(node, 'tooltip: must not be empty') if opts['tooltip'] && tooltip.strip.empty?
+      fail_at(node, 'tooltip_component: requires tooltip: text') if opts['tooltip_component'] && !opts['tooltip']
+      tooltip_component = opts['tooltip_component'] ? symbol(opts['tooltip_component']) : 'tooltip'
+      fetch_component(node, tooltip_component, kind: 'decorator') unless tooltip.empty?
       Field.new(column: column, kind: kind, target: target&.model_name, required: kind == 'Reference' || required.is_a?(Prism::TrueNode),
         email: format == 'email', label: opts['label'] ? string(opts['label']) : label(relation || name),
-        min: bounds.first, max: bounds.last, options: choices, searchable: searchable, component: component)
+        min: bounds.first, max: bounds.last, options: choices, searchable: searchable, component: component, tooltip: tooltip, tooltip_component: tooltip_component)
+    end
+
+    def tone_options(node, value)
+      return {} unless value
+      fail_at(node, 'tones: expects a literal hash') unless value.is_a?(Prism::HashNode)
+      value.elements.each_with_object({}) do |pair, result|
+        fail_at(node, 'tones: expects literal labels and tones') unless pair.is_a?(Prism::AssocNode) && [Prism::SymbolNode, Prism::StringNode].any? { |type| pair.key.is_a?(type) }
+        key = pair.key.unescaped
+        tone = symbol(pair.value)
+        fail_at(node, 'tone must be neutral, info, success, warning or danger') unless %w[neutral info success warning danger].include?(tone)
+        fail_at(node, 'duplicate tone label') if result.key?(key)
+        result[key] = tone
+      end
     end
 
     def boolean_option(node, opts, key)

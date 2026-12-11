@@ -6,6 +6,7 @@ struct RecordTable {
     all: Vec<Record>,
     sort: Option<(usize, ColumnSort)>,
     selected: Option<i64>,
+    app: WeakEntity<EditorApp>,
 }
 impl RecordTable {
     fn label(&self, record: &Record, key: &str) -> String {
@@ -45,11 +46,24 @@ impl TableDelegate for RecordTable {
             else { ((484. - numeric as f32 * 100.) / text_columns.max(1) as f32).max(120.) };
         Column::new(key, field.label).width(width).sortable()
     }
-    fn render_td(&mut self, row: usize, column: usize, _: &mut Window, _: &mut Context<TableState<Self>>) -> impl IntoElement {
-        div().child(self.label(&self.rows[row], self.definition.columns[column]))
+    fn render_td(&mut self, row: usize, column: usize, window: &mut Window, cx: &mut Context<TableState<Self>>) -> impl IntoElement {
+        let key = self.definition.columns[column];
+        let text = self.label(&self.rows[row], key);
+        if let Some(style) = self.definition.column_styles.iter().find(|style| style.key == key) {
+            let tone = style.tones.iter().find(|(value, _)| *value == text).map(|(_, tone)| *tone).unwrap_or(Tone::Neutral);
+            return render_display_component(style.component, ("cell-presentation", column).into(), &DisplayValue { title: String::new(), text, tone }, window, cx);
+        }
+        div().child(text).into_any_element()
     }
     fn cell_label(&self, row: usize, column: usize, _: &App) -> Option<SharedString> {
         Some(self.label(&self.rows[row], self.definition.columns[column]).into())
+    }
+    fn context_menu(&mut self, row: usize, menu: gpui_kit::component::menu::PopupMenu, _: &mut Window,
+        cx: &mut Context<TableState<Self>>) -> gpui_kit::component::menu::PopupMenu {
+        let Some(record) = self.rows.get(row) else { return menu; };
+        let Some(configuration) = CONTEXT_MENUS.iter().find(|item| item.model == record.model) else { return menu; };
+        let target = (record.model, record.id);
+        build_context_menu_component(configuration.component, menu, action_items(self.app.clone(), Some(configuration.actions), Some(target)), cx)
     }
     fn perform_sort(&mut self, column: usize, direction: ColumnSort, _: &mut Window, cx: &mut Context<TableState<Self>>) {
         self.sort = if direction == ColumnSort::Default { None } else { Some((column, direction)) };
@@ -80,7 +94,8 @@ impl EditorApp {
     fn setup_tables(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for definition in EDITORS.iter().filter(|definition| !definition.columns.is_empty()) {
             let model = definition.model;
-            let table = cx.new(|cx| TableState::new(RecordTable { definition, rows: Vec::new(), all: Vec::new(), sort: None, selected: None }, window, cx));
+            let app = cx.weak_entity();
+            let table = cx.new(|cx| TableState::new(RecordTable { definition, rows: Vec::new(), all: Vec::new(), sort: None, selected: None, app }, window, cx));
             self._subscriptions.push(cx.subscribe_in(&table, window, move |app, table, event, window, cx| {
                 match event {
                     TableEvent::SelectRow(index) | TableEvent::DoubleClickedRow(index) => {
@@ -88,7 +103,9 @@ impl EditorApp {
                         if let Some(record) = record {
                             table.update(cx, |table, _| table.delegate_mut().selected = Some(record.id));
                             app.selected_record = Some((model, record.id));
-                            if matches!(event, TableEvent::DoubleClickedRow(_)) { app.open_record(model, record.id, window, cx); }
+                            if matches!(event, TableEvent::DoubleClickedRow(_)) {
+                                app.dispatch_action("open_selected", Some((model, record.id)), window, cx);
+                            }
                         }
                     }
                     TableEvent::ClearSelection => {
@@ -113,11 +130,6 @@ impl EditorApp {
                 if let Some(index) = selected { table.set_selected_row(index, cx); } else { table.clear_selection(cx); }
                 cx.notify();
             });
-        }
-    }
-    fn open_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((model, id)) = self.selected_record {
-            if model == EDITORS[self.selected_model].model { self.open_record(model, id, window, cx); }
         }
     }
 }

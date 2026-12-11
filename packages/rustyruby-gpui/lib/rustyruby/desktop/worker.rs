@@ -16,9 +16,9 @@ impl From<r2r_seaorm::Error> for DbError {
         Self::new(error.kind, message)
     }
 }
-enum Command { List, Save(Vec<Change>), Import { model: &'static str, path: String, job: ImportJob } }
+enum Command { List, Save(Vec<Change>), ImportSnapshot { changes: Vec<Change>, job: ImportJob }, Import { model: &'static str, path: String, job: ImportJob } }
 type DbResult = Result<Vec<Record>, DbError>;
-struct Request { command: Command, reply: async_channel::Sender<DbResult> }
+enum Request { Records { command: Command, reply: async_channel::Sender<DbResult> }, Review { model: &'static str, path: String, job: ImportJob, reply: async_channel::Sender<Result<ImportReview, DbError>> } }
 struct Database { sender: std::sync::mpsc::Sender<Request> }
 
 impl Database {
@@ -30,9 +30,15 @@ impl Database {
     }
     fn send(&self, command: Command) -> Result<async_channel::Receiver<DbResult>, DbError> {
         let (reply, receiver) = async_channel::bounded(1);
-        self.sender.send(Request { command, reply }).map_err(|_| DbError::new("worker", "The database worker stopped. Your edits are still here."))?;
+        self.sender.send(Request::Records { command, reply }).map_err(|_| DbError::new("worker", "The database worker stopped. Your edits are still here."))?;
         Ok(receiver)
     }
+    fn review(&self, model: &'static str, path: String, job: ImportJob) -> Result<async_channel::Receiver<Result<ImportReview, DbError>>, DbError> {
+        let (reply, receiver) = async_channel::bounded(1);
+        self.sender.send(Request::Review { model, path, job, reply }).map_err(|_| DbError::new("worker", "Database worker stopped."))?;
+        Ok(receiver)
+    }
+
 }
 
 fn serve(path: String, receiver: std::sync::mpsc::Receiver<Request>) {
@@ -42,9 +48,22 @@ fn serve(path: String, receiver: std::sync::mpsc::Receiver<Request>) {
         Err(error) => Err(DbError::new("runtime", error.to_string())),
     };
     for request in receiver {
+        let (command, reply) = match request {
+            Request::Records { command, reply } => (command, reply),
+            Request::Review { model, path, job, reply } => {
+                let result = match (&runtime, &store) {
+                    (Ok(rt), Ok(store)) => rt.block_on(review_import(store, model, path, job)),
+                    (_, Err(error)) => Err(error.clone()),
+                    (Err(error), _) => Err(DbError::new("runtime", error.to_string())),
+                };
+                let _ = reply.send_blocking(result);
+                continue;
+            }
+        };
         let result = match (&runtime, &store) {
             (Ok(rt), Ok(store)) => rt.block_on(async {
-                match request.command {
+                match command {
+                    Command::ImportSnapshot { changes, job } => import_snapshot(store, changes, job).await,
                     Command::List => list_records(store).await,
                     Command::Save(changes) => save_records(store, changes).await,
                     Command::Import { model, path, job } => import_records(store, model, path, job).await,
@@ -53,9 +72,15 @@ fn serve(path: String, receiver: std::sync::mpsc::Receiver<Request>) {
             (_, Err(error)) => Err(error.clone()),
             (Err(error), _) => Err(DbError::new("runtime", error.to_string())),
         };
-        let _ = request.reply.send_blocking(result);
+        let _ = reply.send_blocking(result);
     }
     if let (Ok(rt), Ok(store)) = (runtime, store) {
         if let Err(error) = rt.block_on(store.close()) { eprintln!("Database close: {}", error.message); }
     }
+}
+
+async fn import_snapshot(store: &r2r_seaorm::Store, changes: Vec<Change>, job: ImportJob) -> DbResult {
+    job.check()?;
+    job.report(0, changes.len(), format!("Importing {} records...", changes.len()));
+    save_records_observed(store, changes, Some(&job)).await
 }

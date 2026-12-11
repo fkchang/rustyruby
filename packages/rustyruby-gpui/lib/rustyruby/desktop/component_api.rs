@@ -13,3 +13,51 @@ impl Activity {
         if self.total == 0 { 0. } else { (self.current as f32 / self.total as f32 * 100.).clamp(0., 100.) }
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tone { Neutral, Info, Success, Warning, Danger }
+struct DisplayValue { title: String, text: String, tone: Tone }
+type DialogAction = std::rc::Rc<dyn Fn(&mut Window, &mut App)>;
+#[derive(Clone)]
+struct DialogRequest {
+    title: String,
+    confirm_label: String,
+    can_confirm: bool,
+    body: std::rc::Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>,
+    on_confirm: DialogAction,
+    on_cancel: DialogAction,
+}
+
+struct ActionItem {
+    id: &'static str,
+    label: &'static str,
+    shortcut: Option<&'static str>,
+    enabled: bool,
+    run: DialogAction,
+}
+
+impl ActionItem {
+    fn keystroke(&self, cx: &App) -> Option<Keystroke> {
+        let key = native_shortcut(self.shortcut?);
+        Keystroke::parse_with_os(&key, cx.platform_info().os).ok()
+    }
+}
+
+fn native_shortcut(shortcut: &str) -> std::borrow::Cow<'_, str> {
+    match shortcut.strip_prefix("primary-") {
+        Some(key) => format!("secondary-{key}").into(),
+        None => shortcut.into(),
+    }
+}
+
+type ActionItems = std::rc::Rc<dyn Fn(&App) -> Vec<ActionItem>>;
+type PaletteClose = std::rc::Rc<dyn Fn(gpui_kit::component::dialog::DialogId, &mut Window, &mut App)>;
+
+fn current_action(items: &ActionItems, id: &str, cx: &App) -> Option<ActionItem> {
+    items(cx).into_iter().find(|item| item.id == id && item.enabled)
+}
+
+struct PaletteRequest {
+    items: ActionItems,
+    on_close: PaletteClose,
+}
