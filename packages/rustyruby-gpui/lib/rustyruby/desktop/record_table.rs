@@ -1,0 +1,123 @@
+use gpui_kit::component::table::{DataTable, TableState, TableDelegate, Column, ColumnSort, TableEvent};
+
+struct RecordTable {
+    definition: &'static EditorSpec,
+    rows: Vec<Record>,
+    all: Vec<Record>,
+    sort: Option<(usize, ColumnSort)>,
+    selected: Option<i64>,
+}
+impl RecordTable {
+    fn label(&self, record: &Record, key: &str) -> String {
+        let field = self.definition.fields.iter().find(|field| field.key == key).expect("declared column");
+        match field.kind {
+            FieldKind::Boolean => if record.values.flag(key) { "Yes" } else { "No" }.into(),
+            FieldKind::Reference(model) => self.all.iter().find(|r| r.model == model && r.id.to_string() == record.values.text(key))
+                .map(Record::title).unwrap_or_else(|| "Unavailable".into()),
+            _ => record.values.text(key).into(),
+        }
+    }
+    fn sort_rows(&mut self) {
+        let Some((column, direction)) = self.sort else { self.rows.sort_by_key(|r| r.id); return; };
+        let key = self.definition.columns[column];
+        let field = self.definition.fields.iter().find(|f| f.key == key).unwrap();
+        let labels: BTreeMap<i64, String> = self.rows.iter().map(|row| (row.id, self.label(row, key).to_lowercase())).collect();
+        self.rows.sort_by(|left, right| {
+            let order = match field.kind {
+                FieldKind::Integer => left.values.text(key).parse::<i64>().expect("stored integer").cmp(&right.values.text(key).parse::<i64>().expect("stored integer")),
+                FieldKind::Boolean => left.values.flag(key).cmp(&right.values.flag(key)),
+                _ => labels[&left.id].cmp(&labels[&right.id]),
+            }.then_with(|| left.id.cmp(&right.id));
+            if direction == ColumnSort::Descending { order.reverse() } else { order }
+        });
+    }
+}
+impl TableDelegate for RecordTable {
+    fn columns_count(&self, _: &App) -> usize { self.definition.columns.len() }
+    fn rows_count(&self, _: &App) -> usize { self.rows.len() }
+    fn column(&self, index: usize, _: &App) -> Column {
+        let key = self.definition.columns[index];
+        let field = self.definition.fields.iter().find(|f| f.key == key).unwrap();
+        let numeric = self.definition.columns.iter().filter(|key| self.definition.fields.iter()
+            .any(|field| field.key == **key && matches!(field.kind, FieldKind::Integer | FieldKind::Boolean))).count();
+        let text_columns = self.definition.columns.len() - numeric;
+        let width = if matches!(field.kind, FieldKind::Integer | FieldKind::Boolean) { 100. }
+            else { ((484. - numeric as f32 * 100.) / text_columns.max(1) as f32).max(120.) };
+        Column::new(key, field.label).width(width).sortable()
+    }
+    fn render_td(&mut self, row: usize, column: usize, _: &mut Window, _: &mut Context<TableState<Self>>) -> impl IntoElement {
+        div().child(self.label(&self.rows[row], self.definition.columns[column]))
+    }
+    fn cell_label(&self, row: usize, column: usize, _: &App) -> Option<SharedString> {
+        Some(self.label(&self.rows[row], self.definition.columns[column]).into())
+    }
+    fn perform_sort(&mut self, column: usize, direction: ColumnSort, _: &mut Window, cx: &mut Context<TableState<Self>>) {
+        self.sort = if direction == ColumnSort::Default { None } else { Some((column, direction)) };
+        self.sort_rows();
+        let weak = cx.weak_entity();
+        cx.defer(move |cx| {
+            let _ = weak.update(cx, |table, cx| {
+                let position = table.delegate().selected.and_then(|id| table.delegate().rows.iter().position(|row| row.id == id));
+                if let Some(position) = position { table.set_selected_row(position, cx); }
+                else { table.clear_selection(cx); }
+                cx.notify();
+            });
+        });
+        cx.notify();
+    }
+}
+
+impl EditorApp {
+    fn switch_model(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.locked() || index >= EDITORS.len() { return; }
+        self.selected_model = index;
+        self.search.update(cx, |input, cx| input.set_value("", window, cx));
+        self.refresh_tables(cx);
+        let model = EDITORS[index].model;
+        self.selected_record = self.tables.get(model).and_then(|table| table.read(cx).delegate().selected).map(|id| (model, id));
+        cx.notify();
+    }
+    fn setup_tables(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for definition in EDITORS.iter().filter(|definition| !definition.columns.is_empty()) {
+            let model = definition.model;
+            let table = cx.new(|cx| TableState::new(RecordTable { definition, rows: Vec::new(), all: Vec::new(), sort: None, selected: None }, window, cx));
+            self._subscriptions.push(cx.subscribe_in(&table, window, move |app, table, event, window, cx| {
+                match event {
+                    TableEvent::SelectRow(index) | TableEvent::DoubleClickedRow(index) => {
+                        let record = table.read(cx).delegate().rows.get(*index).cloned();
+                        if let Some(record) = record {
+                            table.update(cx, |table, _| table.delegate_mut().selected = Some(record.id));
+                            app.selected_record = Some((model, record.id));
+                            if matches!(event, TableEvent::DoubleClickedRow(_)) { app.open_record(model, record.id, window, cx); }
+                        }
+                    }
+                    TableEvent::ClearSelection => {
+                        table.update(cx, |table, _| table.delegate_mut().selected = None);
+                        if app.selected_record.is_some_and(|(kind, _)| kind == model) { app.selected_record = None; }
+                    }
+                    _ => {}
+                }
+                cx.notify();
+            }));
+            self.tables.insert(model, table);
+        }
+    }
+
+    fn refresh_tables(&self, cx: &mut Context<Self>) {
+        for (model, table) in &self.tables {
+            let rows = self.filtered_model(model, cx);
+            table.update(cx, |table, cx| {
+                let delegate = table.delegate_mut(); delegate.rows = rows; delegate.all = self.records.clone(); delegate.sort_rows();
+                let selected = delegate.selected.and_then(|id| delegate.rows.iter().position(|record| record.id == id));
+                table.refresh(cx);
+                if let Some(index) = selected { table.set_selected_row(index, cx); } else { table.clear_selection(cx); }
+                cx.notify();
+            });
+        }
+    }
+    fn open_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((model, id)) = self.selected_record {
+            if model == EDITORS[self.selected_model].model { self.open_record(model, id, window, cx); }
+        }
+    }
+}

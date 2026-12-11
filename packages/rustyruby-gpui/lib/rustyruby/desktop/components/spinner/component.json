@@ -1,0 +1,15 @@
+{
+  "api_version": 1,
+  "kind": "gpui-kit-component",
+  "name": "spinner",
+  "component_kind": "activity",
+  "dependencies": {},
+  "files": [
+    "component.json",
+    "component.rs",
+    "test.rs",
+    "example.rb",
+    "schema.rb",
+    "README.md"
+  ]
+}

@@ -188,6 +188,14 @@ module RustyRuby
 
     def declaration_error(node, message) = reject(node, message)
 
+    # Trusted compiler extensions may add crates while lowering declarations.
+    def declaration_dependency(node, name, version)
+      reject(node, 'invalid crate name') unless name.is_a?(String) && name.match?(/\A[a-zA-Z_][a-zA-Z_0-9-]*\z/)
+      requirement = Conversions.requirement(version)
+      reject(node, "conflicting dependency #{name}") if @dependencies.key?(name) && @dependencies[name] != requirement
+      @dependencies[name] = requirement
+    end
+
     private
 
     def load_file(path, cause = nil, &consume)

@@ -1,0 +1,3 @@
+#!/usr/bin/env ruby
+require 'rustyruby/desktop/package'
+RustyRuby::Desktop.package(ARGV)

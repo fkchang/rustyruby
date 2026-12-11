@@ -10,6 +10,7 @@ are indexed in [examples](../examples/README.md).
 | --- | --- | --- |
 | [Conversions](conversions/README.md) | Verified fixture | Can local plugins add typed collection methods? |
 | [Debugger](debug_workflow/README.md) | Proof preserved; IDE work paused | Can LLDB navigate from Ruby source lines? |
+| [GPUI Kit](gpui_kit/README.md) | Native desktop DSL and packaged examples | Can concise Ruby intentions drive stateful native editors? |
 | [Loco](loco/README.md) | Prototype | Can Ruby declarations drive one native web scaffold? |
 | [Mass deploy](mass_deploy/README.md) | Research app | Can Ruby policy and installed packages drive a deployment TUI? |
 | [REPL](repl/README.md) | Optional backend prototype | Can Evcxr retain scalar native state across submissions? |

@@ -19,6 +19,9 @@ starting point within that subset.
 | [Callable SQLite models](sqlite-models/README.md) | See its guide | Model constants, configuration, hooks, relationships and transactions. |
 | [SQLite contacts](sqlite/README.md) | See its guide | Installed SeaORM adapter, static Ruby schema, and persistent CRUD. |
 | [Ratatui tutorials](../docs/tutorials/README.md) | See the tutorial index | Installed Ratatui package and terminal apps. |
+| [Project Desk](project_desk/README.md) | `cd examples/project_desk && bundle exec rustyrb app.rb` | Installed desktop package: multiline fields, numeric bounds, choices, searchable relations, sortable tables and notifications. |
+| [Desktop Contacts](desktop_contacts/README.md) | See its guide | Native record editing and protected Save/Discard/Cancel. |
+| [Desktop Projects](desktop_projects/README.md) | See its guide | Two related models through the installed desktop DSL. |
 
 The team, vote, and SQLite examples have local Gemfiles. Use their
 guides for setup and test commands. The terminal tutorials need an interactive

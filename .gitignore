@@ -6,3 +6,5 @@
 .ruby2rust/
 /examples/vote_report/votes
 /examples/vote_report/raw_decimal
+
+.rustyrb-check.json

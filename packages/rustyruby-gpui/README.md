@@ -1,0 +1,178 @@
+# rustyruby-gpui
+
+Write native GPUI Kit applications in a Ruby editor DSL. Ordinary Bundler
+`require` resolution loads the compiler binding; the resulting executable runs
+without Ruby or Python. This is an experimental, locally installable package,
+not a published RubyGems release.
+
+```ruby
+require 'rustyruby/desktop'
+
+desktop 'Project Desk' do
+  editor :project, model: Project do
+    field :name, required: true
+    field :description, multiline: true
+    table :name
+    actions :save, :revert
+  end
+
+  editor :task, model: Task do
+    field :title, required: true
+    field :notes, multiline: true
+    field :project, searchable: true
+    field :status, options: %w[Planned Active Done]
+    field :priority, min: 1, max: 5
+    table :title, :project, :status, :priority
+  end
+end
+```
+
+`schema.rb` beside the app's Gemfile declares models with the existing
+`rustyruby-seaorm` schema syntax. A `belongs_to :project` and integer
+`project_id` make `field :project` a relationship picker. Declare every model's
+non-primary-key field exactly once. See the repository's `examples/project_desk`
+for a complete app and schema, plus `desktop_contacts` and `desktop_projects`
+for the smaller applications.
+
+## Install locally and run
+
+Use Ruby 3.4+, Prism 1.9.0 and Rust 1.100.1. The examples include a
+`rust-toolchain.toml`; run commands from their directory so rustup selects it.
+Native platform build tools are required. This package was verified on macOS.
+
+Until publication, build/install the local gems from the repository root:
+
+```sh
+mkdir -p target/desktop-gems
+gem build rustyruby.gemspec --output target/desktop-gems/rustyruby-0.0.1.gem
+(cd packages/rustyruby-seaorm && gem build rustyruby-seaorm.gemspec --output ../../target/desktop-gems/rustyruby-seaorm-0.1.0.gem)
+(cd packages/rustyruby-gpui && gem build rustyruby-gpui.gemspec --output ../../target/desktop-gems/rustyruby-gpui-0.1.0.gem)
+gem install --local --no-document target/desktop-gems/rustyruby-0.0.1.gem target/desktop-gems/rustyruby-seaorm-0.1.0.gem target/desktop-gems/rustyruby-gpui-0.1.0.gem
+```
+
+Create a Gemfile with `gem 'rustyruby-gpui', '= 0.1.0'`, then:
+
+```sh
+bundle install --local
+bundle exec rustyrb app.rb
+```
+
+Or build an explicit binary, then run it without rebuilding:
+
+```sh
+bundle exec rustyrb build app.rb --out project-desk
+./project-desk
+```
+
+There are no checkout bindings, `--plugin` flags or special compiler entry points
+in application source. Commit the Bundler lock and generated `rustyruby-locks/`
+files. Example locks are provided. Native compilation can take substantial time;
+run the built binary directly for subsequent launches.
+
+On macOS, package through the same installed compiler:
+
+```sh
+bundle exec rustyrb-desktop app.rb --out 'Project Desk.app'
+open 'Project Desk.app'
+```
+
+The packaging command refuses to overwrite an existing bundle. Bundles are local
+and unsigned; distribution/signing is separate work.
+
+## Controls and behavior
+
+| Declaration | Kit control / behavior |
+|---|---|
+| String field | Input |
+| `multiline: true` | Textarea with retained multiline editing state |
+| Integer field; optional `min:` / `max:` | NumberInput; exact i64 stepping and save-time bounds validation |
+| Boolean field | Checkbox |
+| `options: %w[...]` | Select; first option is the initial value; only declared values may be saved |
+| `belongs_to` field | Saved-record relationship menu |
+| Association with `searchable: true` | Combobox; search labels, persist IDs |
+| `table :field, ...` | DataTable with typed sorting, keyboard row selection, double-click or Enter to open |
+| Successful/failed database save | Kit Notification plus retained status/error text |
+
+Select and Combobox support keyboard navigation. NumberInput's Up/Down and step
+buttons use checked integer arithmetic; incomplete numeric text stays editable
+but cannot be saved. Numeric bounds are checked again at the persistence boundary.
+Table selection follows model/record identity through sorting and refresh.
+Sort using a header's labeled sort button; Kit cycles unsorted, descending,
+ascending. Long tables use Kit's virtualized rendering, with loaded records held
+in memory; database pagination is not implemented.
+
+Save/Revert, stable editor tabs, dirty tracking and native Save/Discard/Cancel
+prompts are conventional defaults. Quit waits for an in-flight save. Save on
+Quit is atomic across dirty models; failure preserves edits. Native menus and
+Command-N/S/W/Q (Control variants elsewhere) share these operations. No deletion.
+
+## Database lifecycle
+
+First launch creates a new database natively from the compiled schema if the
+file is absent. Existing files are never reset, migrated or silently initialized.
+Schema/query errors stay visible and recoverable in the UI.
+
+Default macOS data lives under `~/Library/Application Support/rustyruby/` in a
+stable title-derived app directory. The Unix fallback is `$XDG_DATA_HOME` or
+`~/.local/share/rustyruby/`. No build-directory path is embedded in the program.
+New app data uses the `rustyruby` directory. When the new database is absent,
+an existing database under the old `ruby2rust` directory is reused in place;
+the rename does not copy or migrate databases. An explicit database path wins.
+
+Override the file with `RUSTYRUBY_DATABASE` (or the legacy `RUBY2RUST_DATABASE`) or:
+
+```sh
+./project-desk --database /absolute/path/work.sqlite
+./project-desk --database /absolute/path/work.sqlite --init-db
+```
+
+`--init-db` performs initialization without opening a window and prints the path.
+It leaves an existing database untouched. A new project must be saved before
+assigning it to a task. External-edit conflicts preserve the draft and require
+deliberate refresh/reopen recovery. Force Quit and ambiguous commit outcomes after
+I/O failure are outside the normal close/quit guarantee.
+
+## Compact declarations
+
+Frozen pre-package editor measurements illustrate the DSL's authoring surface:
+
+| Application declarations | Ruby tokens | Generated Rust metadata tokens | Fewer tokens |
+|---|---:|---:|---:|
+| Contacts | 60 | 171 | 64.9% |
+| Projects & Tasks | 92 | 329 | 72.0% |
+
+These are December 10, 2026 snapshots using `o200k_base`, excluding blank and
+standalone comment lines, schemas and shared runtime code. Current package output
+has evolved. This is a generated-declaration comparison, not a handwritten-Rust
+benchmark. [Frozen sources and reproducible evidence](docs/comparison/README.md)
+are included in the gem.
+
+## Verification and limits
+
+`spec/verify_gpui_package.rb` builds and installs the gems into an isolated gem
+home, copies Project Desk outside the checkout, compiles it with the installed
+CLI, and checks native database initialization and preservation of existing data.
+`spec/verify_gpui_controls.rb PATH_TO_RECEIPT_DIRECTORY` exercises the emitted
+installed-package app with real Kit controls, including bounds, popup keyboard
+selection, sorting/identity, multiline persistence and notifications.
+
+Verified on the development Mac: 21 DSL checks / 91 assertions, six installed-
+package native control tests, and the previous ten Contacts plus five Projects
+native tests passed. The ordinary installed CLI built a copied app outside the
+checkout; native initialization preserved existing rows on a repeated run. The
+installed `rustyrb-desktop` command built the bundle used for manual UI checks.
+
+The package owns the canonical generator and Rust support under
+`lib/rustyruby/desktop/`. Experiment entry points delegate here. The supported
+surface is the editor DSL, not arbitrary CRuby execution or every GPUI Kit API.
+Custom editor actions, migrations, nullable relationships, date types and
+large-database pagination remain future work. Rust dependency versions are pinned
+to GPUI Kit 0.13.0, SeaORM 2.0.4 and Tokio 1.54.1.
+
+## Extend the DSL
+
+Use `rustyrb g gpui-kit-component NAME` to create a local native adapter, then
+check, demo and export the same bundle for an upstream PR. The core gem also
+provides `rustyrb g ruby-feature NAME` for compiler conversion plugins.
+See [the contributor workflow](docs/contributing-components.md) for contracts,
+repository destinations and verification limits.

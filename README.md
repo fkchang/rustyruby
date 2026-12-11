@@ -60,7 +60,7 @@ application needs, or write a custom native binding for your own specialist.
 | Terminal UI | [rustyruby-ratatui](packages/rustyruby-ratatui/README.md) | Packaged bindings and installed-gem tutorials. |
 | Child-process streaming | [rustyruby-process-stream](packages/rustyruby-process-stream/README.md) | Packaged native and CRuby APIs for macOS/Linux. |
 | SQLite / SeaORM | [rustyruby-seaorm](packages/rustyruby-seaorm/README.md) | Experimental adapter with local-install examples. |
-| Desktop UI / GPUI Kit | Planned separate gem | In development; installation guide to follow. |
+| Desktop UI / GPUI Kit | [rustyruby-gpui](packages/rustyruby-gpui/README.md), [Project Desk](examples/project_desk/README.md) | Experimental native editor DSL with dates, transactional CSV import, and contribution generators. |
 | Web | [Warp](experiments/warp/README.md), [Loco](experiments/loco/README.md) | Checkout prototypes; no curated web gem yet. |
 
 The curated project-setup flow and higher-level terminal component selection
@@ -98,6 +98,8 @@ rustyrb hello.rb
 ```
 
 The first command invocation builds and runs the source. The executable stays in the current directory. Subsequent runs refresh a binary previously built from that same source. Pass arguments after `--`. Use `rustyrb build --out PATH` to pick a different destination.
+
+For local extensions, `rustyrb g gpui-kit-component NAME` and `rustyrb g ruby-feature NAME` generate portable contribution bundles. See the [check, demo, and PR-export workflow](packages/rustyruby-gpui/docs/contributing-components.md).
 
 ## Try the Ruby Koans
 

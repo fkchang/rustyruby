@@ -1,0 +1,12 @@
+{
+  "api_version": 1,
+  "kind": "ruby-feature",
+  "name": "integer_itself",
+  "files": [
+    "component.json",
+    "binding.rb",
+    "example.rb",
+    "verify.rb",
+    "README.md"
+  ]
+}

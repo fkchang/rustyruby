@@ -13,6 +13,10 @@ require_relative "setup"
 module RustyRuby
   module Commands
     HELP = {
+      "g" => "Usage: rustyrb g gpui-kit-component NAME | ruby-feature NAME [--directory PATH] [--local]",
+      "generate" => "Usage: rustyrb generate gpui-kit-component NAME | ruby-feature NAME [--directory PATH] [--local]",
+      "component" => "Usage: rustyrb component check|demo PATH | export PATH --out DIRECTORY",
+      "feature" => "Usage: rustyrb feature check PATH | export PATH --out DIRECTORY",
       "setup" => "Usage: rustyrb setup [--yes]\nCheck tools and native execution; offer a minimal Rust installation when needed.",
       "doctor" => "Usage: rustyrb doctor\nDiagnose tools with temporary build/run checks; never install or reconfigure them.",
       "repl" => "Usage: rustyrb repl [--evcxr PATH]\nExperimental persistent scalar Ruby prompt over Evcxr 0.23. Commands: :rust, :reset, :quit.",
@@ -34,6 +38,12 @@ module RustyRuby
       end
 
       case command
+      when "g", "generate"
+        require_relative "generators"
+        Generators.call(arguments)
+      when "component", "feature"
+        require_relative "generators"
+        command == "component" ? Generators.component(arguments) : Generators.feature(arguments)
       when "repl"
         require_relative "repl"
         Repl.call(arguments)

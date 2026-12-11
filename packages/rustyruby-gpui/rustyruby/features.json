@@ -1,0 +1,5 @@
+{
+  "features": {
+    "rustyruby/desktop": {"binding": "rustyruby/bindings/desktop.rb"}
+  }
+}

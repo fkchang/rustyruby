@@ -1,0 +1,18 @@
+{
+  "api_version": 1,
+  "kind": "gpui-kit-component",
+  "name": "date_picker",
+  "component_kind": "field",
+  "schema_type": "string",
+  "dependencies": {
+    "jiff": "=1.1.1"
+  },
+  "files": [
+    "component.json",
+    "component.rs",
+    "test.rs",
+    "example.rb",
+    "schema.rb",
+    "README.md"
+  ]
+}

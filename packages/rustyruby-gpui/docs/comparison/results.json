@@ -1,0 +1,62 @@
+{
+  "snapshot": "gpui-2026-12-10",
+  "encoding": "o200k_base",
+  "tiktoken_version": "0.14.0",
+  "method": "Exclude blank and standalone comment lines; preserve indentation; append one final newline. Rust formatted with rustfmt 1.8.0-stable, edition 2024.",
+  "comparisons": [
+    {
+      "name": "Contacts",
+      "category": "editor_declarations",
+      "ruby": {
+        "file": "contacts-app.rb",
+        "sha256": "bb8d4902f71afb3c7d7d4de66dc705d8717ef3cb6ac9aa8e47df57856ca30221",
+        "code_lines": 8,
+        "tokens": 60
+      },
+      "rust": {
+        "file": "contacts-metadata.rs",
+        "sha256": "f4526c75fbfc1efe6441282ff6a2f4947b7fbfb556678acdeccb2d9cdd411c57",
+        "code_lines": 31,
+        "tokens": 171
+      },
+      "ruby_tokens_fewer_percent": 64.9,
+      "rust_to_ruby_token_ratio": 2.85
+    },
+    {
+      "name": "Projects & Tasks",
+      "category": "editor_declarations",
+      "ruby": {
+        "file": "projects-app.rb",
+        "sha256": "53c694174f9e1159878d53a1cd2858709e0a0f4a621740623cb1d1c0d0cb3cf7",
+        "code_lines": 14,
+        "tokens": 92
+      },
+      "rust": {
+        "file": "projects-metadata.rs",
+        "sha256": "5aa9b680cbf3509e4e86c495adbf7606dabcfb0de5a831439ea4977a992e70a1",
+        "code_lines": 63,
+        "tokens": 329
+      },
+      "ruby_tokens_fewer_percent": 72.0,
+      "rust_to_ruby_token_ratio": 3.58
+    },
+    {
+      "name": "Interactive demo",
+      "category": "whole_program_expansion",
+      "ruby": {
+        "file": "interactive-app.rb",
+        "sha256": "24692e53346b078e6795f42fe98e8b3bdd6e6fc3cfef219b0839c4cacdacfcce",
+        "code_lines": 46,
+        "tokens": 326
+      },
+      "rust": {
+        "file": "interactive-complete.rs",
+        "sha256": "b51c3e1633719229648add890d0ef1fe0a66b39e954e03ec053ac4aa4d551e13",
+        "code_lines": 545,
+        "tokens": 3694
+      },
+      "ruby_tokens_fewer_percent": 91.2,
+      "rust_to_ruby_token_ratio": 11.33
+    }
+  ]
+}
