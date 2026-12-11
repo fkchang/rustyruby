@@ -14,6 +14,7 @@ are indexed in [examples](../examples/README.md).
 | [Loco](loco/README.md) | Prototype | Can Ruby declarations drive one native web scaffold? |
 | [Mass deploy](mass_deploy/README.md) | Research app | Can Ruby policy and installed packages drive a deployment TUI? |
 | [REPL](repl/README.md) | Optional backend prototype | Can Evcxr retain scalar native state across submissions? |
+| [Result model](result_model/README.md) | Rust semantic reference; core Result implemented | Can explicit propagation preserve native errors and ownership? |
 | [SeaORM](seaorm/README.md) | In-progress checkpoint | Can two application schemas share a generic database adapter? |
 | [Specs](spec_workflow/README.md) | Compiler feature proof | Can one small Minitest::Spec subset test Ruby and handwritten Rust? |
 | [strsim](strsim_spec/README.md) | Bounded case study | Can one contract compare upstream Rust and a compiled Ruby port? |

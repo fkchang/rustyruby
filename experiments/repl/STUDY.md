@@ -74,7 +74,7 @@ session-aware compiler frontend.
   rolled back.
 - Preserve array aliasing across submissions. Whole-file analysis currently sees
   aliases in advance; a REPL can encounter a new alias after a value already exists.
-- Render the final value and provide source-facing `:type` / `:rust` explanations.
+- Render the final value and provide source-facing `\type` / `\rust` explanations.
 - Translate engine/compiler diagnostic positions through submitted Rust back to
   the original Ruby input.
 - Manage and package the Rust helper, its version, and its compatible toolchain.
@@ -126,19 +126,39 @@ Local execution transcripts are retained in `target/repl-redefinition-study.txt`
 and `target/repl-method-redefinition-study.txt` (ignored artifacts). This table
 preserves their substantive results independently of those temporary artifacts.
 
-The current object compiler emits a Rust struct for fields and free functions
-taking `this: &O_Class` for Ruby methods. That suggests a route to adding/replacing
-behavior without changing the data type. It still needs session-aware class
-definition merging, selective emission of changed items, and tests of dependent
-callers. Ordinary compilation currently rejects reopening a class, and the REPL
-frontend explicitly rejects classes. Enabling them is not merely removing that
-frontend guard.
+The object compiler emits a Rust struct for fields and free functions taking
+`this: &O_Class` for Ruby methods. One-time class support is now implemented in
+the frontend: the compiler exposes individual generated definitions, and the
+REPL sends only additions while requiring prior definitions to remain unchanged.
+This retains live instance types when another method is first called or another
+class is constructed. Multiple instances/classes, readers, method-to-method
+calls, and helpers receiving objects have been verified against real Evcxr.
 
-Proposed first policy: preserve live instances for compatible method-only edits;
+Class reopening and method replacement remain unsupported by design. They would
+still need class-definition merging and compatibility rules; the successful
+backend experiments above do not imply that the frontend implements them.
+
+Possible later policy: preserve live instances for compatible method-only edits;
 reject field/type-layout changes before submitting them to Evcxr and require an
 explicit reset/recreation. Do not silently drop instances or rerun constructors.
 Automatic instance migration would be a separate feature, not part of the thin
 wrapper proof. Method parameter/return-type changes also require checking callers.
+
+## Collections and interactive usability
+
+The next increment retains homogeneous arrays and hashes using shared local
+storage. Live Evcxr checks cover direct aliases, mutation, rebinding, lookups,
+defaults, and iteration without replaying earlier side effects. The frontend
+captures each submission's last result in a private, versioned local; `_` resolves
+to the previous successful result without forcing a single static result type.
+The compiler supplies inspection code separately from the executable body so
+displaying a value does not rerun its producing expression.
+
+`puts` is now a nil-valued expression in the application compiler, including in
+method tails. Terminal editing belongs to the Ruby frontend: Reline supplies
+Emacs keybindings and persistent submission history while Evcxr's own readline
+remains disabled. Real PTY checks verify editing and history after restarting.
+See the [REPL guide](README.md) for supported operations and remaining limits.
 
 ## Sources
 

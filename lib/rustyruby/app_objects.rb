@@ -55,6 +55,7 @@ module RustyRuby
             previous[1] ||= type[1]
             type[1] ||= previous[1]
           end
+          reject(stmt, "Results and native errors cannot be stored in class fields yet") if affine_type?(type)
           fields[key] = type
           "f_#{key}: #{value}"
         end
@@ -94,7 +95,7 @@ module RustyRuby
       @helper_compiling ||= []
       function = "obj_#{type.last}_#{app_helper_name(method)}"
       if @helper_signatures.key?(key)
-        reject(call, "conflicting argument types for #{call.name}") unless @helper_signatures[key] == signature
+        argument_mismatch(call, parameters, @helper_signatures[key], signature) unless @helper_signatures[key] == signature
       else
         @helper_signatures[key] = signature
         fields = klass.fetch(:fields).to_h { |name, t| [name.to_sym, [[:ref, t], "&this.f_#{name}"]] }

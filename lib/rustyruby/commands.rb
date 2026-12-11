@@ -9,6 +9,7 @@ require_relative "program"
 require_relative "conversions"
 require_relative "test_reporter"
 require_relative "setup"
+require_relative "repl"
 
 module RustyRuby
   module Commands
@@ -17,9 +18,9 @@ module RustyRuby
       "generate" => "Usage: rustyrb generate gpui-kit-component NAME | ruby-feature NAME [--directory PATH] [--local]",
       "component" => "Usage: rustyrb component check|demo PATH | export PATH --out DIRECTORY",
       "feature" => "Usage: rustyrb feature check PATH | export PATH --out DIRECTORY",
-      "setup" => "Usage: rustyrb setup [--yes]\nCheck tools and native execution; offer a minimal Rust installation when needed.",
+      "setup" => "Usage: rustyrb setup [--yes] [--no-repl]\nPrepare native compilation and the REPL; offer missing Rust, rust-src and Evcxr tools with consent. --no-repl prepares compilation only.",
       "doctor" => "Usage: rustyrb doctor\nDiagnose tools with temporary build/run checks; never install or reconfigure them.",
-      "repl" => "Usage: rustyrb repl [--evcxr PATH]\nExperimental persistent scalar Ruby prompt over Evcxr 0.23. Commands: :rust, :reset, :quit.",
+      "repl" => "Usage: rustyrb repl [--evcxr PATH] [--rust-backtrace]\nExperimental Ruby prompt over Evcxr 0.23: scalars, collections, and one-time classes. Commands: \\rust, \\reset, \\quit.",
       "test" => "Usage: rustyrb test [--plugin PATH_OR_FEATURE ...] [--format documentation|native] [--name TEXT] [FILE_OR_DIRECTORY ...]\nDocumentation output is the default; both Minitest::Spec and Minitest::Test are supported.",
       "debug-build" => "Usage: rustyrb debug-build [--test] FILE.rb --out NEW_DIRECTORY\nKeep the executable, generated Rust, source map, and LLDB commands.",
       "script" => "Usage: rustyrb FILE.rb [-- ARGS...]",
@@ -45,11 +46,10 @@ module RustyRuby
         require_relative "generators"
         command == "component" ? Generators.component(arguments) : Generators.feature(arguments)
       when "repl"
-        require_relative "repl"
         Repl.call(arguments)
       when "setup"
-        raise ArgumentError, HELP.fetch(command) unless arguments.empty? || arguments == ["--yes"]
-        Setup.new(toolchain).run(yes: arguments == ["--yes"])
+        raise ArgumentError, HELP.fetch(command) unless (arguments - %w[--yes --no-repl]).empty? && arguments.uniq == arguments
+        Setup.new(toolchain).run(yes: arguments.include?("--yes"), repl: !arguments.include?("--no-repl"))
       when "doctor"
         raise ArgumentError, HELP.fetch(command) unless arguments.empty?
         exit 1 unless Setup.new(toolchain, output: $stdout).doctor

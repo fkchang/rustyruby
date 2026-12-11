@@ -1,0 +1,103 @@
+module RustyRuby
+  module AppPrint
+    def inspect_value(type, code)
+      if type.is_a?(Array)
+        case type.first
+        when :shared then return inspect_value(type.last, "&*(#{code}).borrow()")
+        when :ref then return inspect_value(type.last, code)
+        when :result
+          ok = inspect_value(type[1], "r2r_ok")
+          error = inspect_value(type[2], "r2r_error")
+          return "match (#{code}).as_ref() { Ok(r2r_ok) => format!(\"Ok({})\", #{ok}), Err(r2r_error) => format!(\"Err({})\", #{error}) }"
+        when :range
+          first, last = type.last == :inclusive ? ["start()", "end()"] : ["start", "end"]
+          separator = type.last == :inclusive ? ".." : "..."
+          return "{ let r2r_range = #{code}; format!(\"{}#{separator}{}\", r2r_range.#{first}, r2r_range.#{last}) }"
+        when :vec
+          item = inspect_value(type.last, "r2r_item")
+          return "{ let r2r_value = #{code}; let r2r_parts = r2r_value.iter().map(|r2r_item| #{item}).collect::<Vec<_>>(); format!(\"[{}]\", r2r_parts.join(\", \")) }"
+        when :hash
+          key = inspect_value(type[1], "r2r_key")
+          value = inspect_value(type[2], "r2r_item")
+          return "{ let r2r_value = #{code}; let r2r_parts = r2r_value.entries().iter().map(|(r2r_key, r2r_item)| format!(\"{} => {}\", #{key}, #{value})).collect::<Vec<_>>(); format!(\"{{{}}}\", r2r_parts.join(\", \")) }"
+        when :pair
+          first = inspect_value(type[1], "&r2r_value.0")
+          second = inspect_value(type[2], "&r2r_value.1")
+          return "{ let r2r_value = #{code}; format!(\"[{}, {}]\", #{first}, #{second}) }"
+        when :option
+          value = inspect_value(type.last, "r2r_some")
+          return "match (#{code}).as_ref() { Some(r2r_some) => #{value}, None => \"nil\".to_owned() }"
+        when :object
+          fields = @objects.fetch(type.last).fetch(:fields)
+          parts = fields.map { |field, field_type| "format!(#{rust_string("@#{field}={}")}, #{inspect_value(field_type, "&r2r_object.f_#{field}")})" }
+          return "{ let r2r_object = #{code}; let r2r_fields: Vec<String> = vec![#{parts.join(', ')}]; format!(#{rust_string("#<#{type.last}{}>")}, if r2r_fields.is_empty() { String::new() } else { format!(\" {}\", r2r_fields.join(\" \")) }) }"
+        end
+      end
+      case type
+      when :nil then "{ let _ = #{code}; \"nil\".to_owned() }"
+      when :io_error then "format!(\"IOError({:?})\", (#{code}).to_string())"
+      when :string, :float then "format!(\"{:?}\", #{code})"
+      when :int, :u64, :bool then "format!(\"{}\", #{code})"
+      when :symbol then "format!(\":{}\", (#{code}).0)"
+      else raise Unsupported, "cannot display #{type.inspect}"
+      end
+    end
+
+    def puts_value(type, code, stream)
+      if type.is_a?(Array)
+        case type.first
+        when :shared then return puts_value(type.last, "&*(#{code}).borrow()", stream)
+        when :ref then return puts_value(type.last, code, stream)
+        when :vec
+          return "{ let r2r_values = #{code}; for r2r_item in r2r_values.iter() { #{puts_value(type.last, 'r2r_item', stream)} } }"
+        when :pair
+          return "{ let r2r_pair = #{code}; #{puts_value(type[1], '&r2r_pair.0', stream)} #{puts_value(type[2], '&r2r_pair.1', stream)} }"
+        when :option
+          return "match (#{code}).as_ref() { Some(r2r_some) => { #{puts_value(type.last, 'r2r_some', stream)} }, None => #{stream}ln!() };"
+        end
+      end
+      text = interpolation_value(type, code)
+      "{ let r2r_text = #{text}; #{stream}!(\"{}\", r2r_text); if !r2r_text.ends_with('\\n') { #{stream}ln!(); } }"
+    end
+
+    def interpolation_value(type, code)
+      if type.is_a?(Array)
+        case type.first
+        when :shared then return interpolation_value(type.last, "&*(#{code}).borrow()")
+        when :ref then return interpolation_value(type.last, code)
+        when :option
+          value = interpolation_value(type.last, "r2r_some")
+          return "match (#{code}).as_ref() { Some(r2r_some) => #{value}, None => String::new() }"
+        end
+      end
+      case type
+      when :string then "(#{code}).to_string()"
+      when :symbol then "(#{code}).0.to_owned()"
+      when :io_error then "(#{code}).to_string()"
+      when :nil then "{ let _ = #{code}; String::new() }"
+      else inspect_value(type, code)
+      end
+    end
+
+    def output_expr(node, env)
+      return unless !node.receiver && %i[puts warn].include?(node.name)
+      reject(node, "output does not take a block") if node.block
+      stream = node.name == :warn ? "eprint" : "print"
+      terms = args(node).map do |argument|
+        actual_type, actual_code = expr(argument, env)
+        type = env[argument.name] if argument.is_a?(Prism::LocalVariableReadNode)
+        if affine_type?(actual_type)
+          [:string, interpolation_value(actual_type, "&(#{actual_code})")]
+        elsif type.is_a?(Array) && type.first == :shared
+          [type, "std::rc::Rc::clone(&#{var(argument.name)})"]
+        else
+          owned(argument, env)
+        end
+      end
+      bindings = terms.each_with_index.map { |(_, value), i| "let r2r_output_#{i} = #{value};" }
+      prints = terms.each_with_index.map { |(type, _), i| puts_value(type, "&r2r_output_#{i}", stream) }
+      prints << "#{stream}ln!();" if terms.empty?
+      [:nil, "{ #{bindings.join(' ')} #{prints.join(' ')} () }"]
+    end
+  end
+end

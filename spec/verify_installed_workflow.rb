@@ -27,18 +27,45 @@ module InstalledWorkflowChecks
       run({}, ROOT, RUBY, gem_command, "build", "rustyruby.gemspec", "--output", artifact)
       environment = {"GEM_HOME" => gems, "GEM_PATH" => gems, "RUBYLIB" => nil, "RUBYOPT" => nil,
                      "BUNDLE_GEMFILE" => nil, "PATH" => "#{File.dirname(RUBY)}:#{ENV.fetch('PATH')}"}
+      %w[io-console reline].each do |name|
+        dependency = Gem::Specification.find_by_name(name).cache_file
+        raise "Cache #{name} locally before running the offline install check" unless File.file?(dependency)
+        run(environment, directory, RUBY, gem_command, "install", "--local", dependency,
+            "--no-document")
+      end
       installation = run(environment, directory, RUBY, gem_command, "install", "--local", artifact,
-                         "--install-dir", gems, "--bindir", File.join(gems, "bin"), "--no-document")
+                         "--bindir", File.join(gems, "bin"), "--no-document")
       includes(installation, "rustyrb setup")
       cli = File.join(gems, "bin/rustyrb")
       includes(run(environment, directory, cli, "doctor"), "Passed: native program and spec")
-      includes(run(environment, directory, cli, "setup"), "Ready: compile, run, and test")
+      includes(run(environment, directory, cli, "setup", "--no-repl"), "Ready: compile, run, and test")
       if (engine = ENV["RUSTYRUBY_EVCXR"])
+        input = <<~'RUBY'
+          count = 1
+          puts "ONCE"
+          count += 1
+          puts count
+          class Counter
+            def initialize(value)
+              @value = value
+            end
+            def score
+              @value * 2
+            end
+          end
+          counter = Counter.new(12)
+          puts counter.score
+          other = Counter.new(5)
+          puts other.score
+          puts counter.score
+          \quit
+        RUBY
         output = run(environment, directory, cli, "repl", "--evcxr", engine,
-                     input: "count = 1\nputs \"ONCE\"\ncount += 1\nputs count\n:quit\n")
-        includes(output, "ONCE\n2\n")
+                     input: input)
+        printed = output.lines.reject { |line| line.start_with?("=> ") }.join
+        includes(printed, "ONCE\n2\n24\n10\n24\n")
         raise "installed REPL replayed output" unless output.scan(/^ONCE$/).length == 1
-        puts "Installed gem: optional Evcxr frontend retained state without replay."
+        puts "Installed gem: optional Evcxr frontend retained scalars and class instances without replay."
       end
       app = File.join(directory, "application")
       FileUtils.cp_r(File.join(ROOT, "experiments/debug_workflow"), app)

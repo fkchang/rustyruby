@@ -6,7 +6,7 @@ require_relative "phlex_program"
 module RustyRuby
   # A deliberately small, checked lowering of executable Ruby scripts.
   class Program
-    Result = Struct.new(:source, :mapping, :notes, :ruby_lines, :locations, :dependencies, :package_root, :tests, keyword_init: true) do
+    Result = Struct.new(:source, :mapping, :notes, :ruby_lines, :locations, :dependencies, :package_root, :tests, :definitions, :inspection, :local_types, :class_members, :live_owned, keyword_init: true) do
       def ruby_line_for(rust_line)
         mapping[Integer(rust_line)]
       rescue ArgumentError, TypeError
@@ -44,7 +44,9 @@ module RustyRuby
     def compile
       @ruby_lines = File.readlines(@path, encoding: "UTF-8")
       parsed = Prism.parse_file(@path)
-      reject(parsed.errors.first, parsed.errors.first.message) unless parsed.errors.empty?
+      if (error = parsed.errors.first)
+        raise Unsupported.new(error.message, path: @path, line: error.location.start_line, kind: :syntax)
+      end
       statements = parsed.value.statements&.body || []
       if @conversions&.entry_point || application?(statements) || statements.any? { |node|
           @conversions&.statement_rewrite?(node)
@@ -116,11 +118,11 @@ module RustyRuby
     end
 
     def requires_application_types?(node)
-      node.is_a?(Prism::FloatNode) || node.is_a?(Prism::HashNode) || node.is_a?(Prism::ModuleNode) ||
+      node.is_a?(Prism::CaseMatchNode) || node.is_a?(Prism::InterpolatedStringNode) || node.is_a?(Prism::RangeNode) || node.is_a?(Prism::FloatNode) || node.is_a?(Prism::HashNode) || node.is_a?(Prism::ModuleNode) ||
         node.is_a?(Prism::LocalVariableOperatorWriteNode) ||
         (node.is_a?(Prism::ConstantReadNode) && node.name == :File) ||
-        (node.is_a?(Prism::CallNode) && %i[<< to_f rjust].include?(node.name)) ||
-        (node.is_a?(Prism::ConstantReadNode) && node.name == :Hash) ||
+        (node.is_a?(Prism::CallNode) && %i[p pp + % << to_f rjust upcase downcase strip include? join each_with_index times upto sum count any? all? none? even? odd? zero? positive?].include?(node.name)) ||
+        (node.is_a?(Prism::ConstantReadNode) && %i[Hash Result].include?(node.name)) ||
         node.compact_child_nodes.any? { |child| requires_application_types?(child) }
     end
 

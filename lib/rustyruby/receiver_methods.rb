@@ -1,0 +1,33 @@
+module RustyRuby
+  # Completion catalog for the interactive subset, not CRuby's method table.
+  module ReceiverMethods
+    SCALARS = {
+      string: %w[upcase downcase strip include? chars chomp delete_prefix delete_suffix empty? end_with? length lines rjust split start_with? to_f],
+      int: %w[to_f times upto even? odd? zero? positive?], float: %w[round to_f], symbol: %w[to_s], io_error: %w[message]
+    }.freeze
+    ARRAYS = %w[count any? all? none? each each_with_index empty? fetch find group_by length map reject select sort_by].freeze
+    HASHES = %w[each empty? fetch key? keys length sort_by values].freeze
+
+    def self.for(type, classes)
+      return [] if type.is_a?(Array) && type.first == :moved
+      type = type[1] if type.is_a?(Array) && type.first == :owned
+      type = type.last while type.is_a?(Array) && %i[ref shared].include?(type.first)
+      return SCALARS.fetch(type, []) unless type.is_a?(Array)
+
+      case type.first
+      when :result then %w[ok? err? value! expect]
+      when :hash then HASHES
+      when :range then %w[each]
+      when :object then classes.fetch(type.last, [])
+      when :option then type.last == :string ? %w[nil? to_s] : %w[nil?]
+      when :vec
+        names = ARRAYS.dup
+        names << "join" if type.last == :string
+        names << "include?" if %i[string int bool u64].include?(type.last)
+        names << "sum" if %i[int float].include?(type.last)
+        names
+      else []
+      end
+    end
+  end
+end

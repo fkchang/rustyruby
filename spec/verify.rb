@@ -135,6 +135,8 @@ Dir.mktmpdir do |dir|
   puts "Standalone crate passed Cargo tests offline; independent Rust consumer matched CRuby on #{cases.size} threshold searches."
 end
 require_relative "verify_programs"
+require_relative "verify_iteration"
+require_relative "verify_aggregation"
 require_relative "verify_phlex"
 require_relative "verify_score_report"
 require_relative "verify_conversions"

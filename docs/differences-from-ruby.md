@@ -1,0 +1,360 @@
+# Differences from Ruby
+
+This guide is for people and coding agents moving Ruby code to rustyruby.
+Ruby syntax does not imply Ruby runtime semantics: rustyruby compiles a supported,
+statically checked subset into Rust. Unsupported Ruby does not fall back to CRuby.
+
+**Status matters:** “Current” describes implemented behavior; “limitation” describes
+something the compiler does not yet handle; “proposal” is a recommendation, not
+available syntax or an accepted implementation commitment. Examples marked **PROPOSED**, including `Value.wrap`, must not be used in
+application code yet. `Hash.of(...).new` and typed nesting are implemented.
+
+For the supported application surface, see [the application guide](for_llms.md).
+The [REPL inventory](../experiments/repl/README.md#ruby-feature-inventory) separately
+records interactive limits. Bindings may support features absent from the REPL.
+
+## The differences you are most likely to encounter
+
+| Area | Ruby expectation | rustyruby today | Status / action |
+| --- | --- | --- | --- |
+| Conditions | Everything except `false` and `nil` is truthy. | Ordinary conditions require booleans; an older optional-local `if`/`unless` exception remains. | Boolean-only is the intended direction. Use explicit comparisons/predicates; see the legacy exception below. |
+| Local types | A local can hold an integer, then a string or nil. | A named local retains its inferred type. | Static typing. Return or bind a separately named value when its type differs. REPL `_` is a special, versioned result binding. |
+| Integers | Ruby integers grow beyond machine-word size. | Ordinary integers are signed 64-bit; supported arithmetic checks overflow. | Representation difference. Do not assume arbitrary precision. |
+| Arrays | Elements can mix unrelated types. | Elements have one inferred type. | Static typing; implicit dynamic boxing is not implemented. |
+| Hashes | Keys and values can mix unrelated types and contain objects. | One key type and one value type. Keys: String, Symbol, or Integer. Values: String, Symbol, Boolean, Integer, Float, or recursively typed hashes. | Array/object-valued literals remain a compiler limitation, not a Rust restriction. |
+| Nested hashes | Ordinary hash values can themselves be hashes. | Hash-valued entries work with consistent recursive types; array/object-valued entries remain restricted. | Use literals or `Hash.of` for hash nesting. |
+| Empty REPL collections | Create now; decide contents later. | Types must be established before the submission is committed. | Use `Hash.of(KeyType, ValueType).new` when inference has no entries. |
+| Missing values | `nil` is an ordinary Ruby object accepted in many contexts. | Bare nil lowers to Rust unit; potentially missing lookups use `Option<T>`. | No general nil/value union or full NilClass API; see below. |
+| Aliasing and mutation | Assigning a collection usually creates another reference to the same object. | Hashes share storage through assignments, nested fetches, helpers, and class fields. Direct local array aliases share storage, but array/helper/field identity has separate limits. | Hash identity is preserved; this does not imply general Ruby object identity or cyclic/heterogeneous graphs. |
+| Methods | A method can accept many unrelated argument types at different calls. | One inferred argument signature per method. | Current limitation; dynamic dispatch and overloading are not implied. |
+| Ordinary classes | Reopening, inheritance, and field setters are normal. | Constructor-initialized fields, readers, and ordinary methods work; general reopening, inheritance, and later field mutation do not. | Current limitation. REPL class changes require a reset. |
+| Symbols | Full Symbol API, interning, dynamic creation, and object identity. | A distinct Rust wrapper over static text; literals, supported hash keys, and `to_s` work. | Not a String alias. Direct symbol comparisons and dynamic `to_sym` remain gaps. |
+| Result values | Failures commonly raise exceptions; assignment leaves both names usable. | Results are ordinary Ok/Err values. Assignment/matching/value! consume them; predicates and display borrow. | Major departure: see the [Result guide](result-model.md). General rescue is deferred. |
+| Exceptions | Many failures can be rescued dynamically. | General Ruby exception handling is incomplete; native panics are possible. | Do not assume `rescue` catches every native failure. A native REPL failure resets the session. |
+| Libraries | A gem installed for CRuby can generally be required. | A library needs supported Ruby source, a declared rustyruby feature, or a native binding. | Installed does not mean compilable. The current REPL rejects imports. |
+
+Operators are not uniformly missing: String `+`, string interpolation, numeric
+arithmetic, integer `%`, and bounded integer range `each` are implemented.
+Integer division rounds down, and `%` follows the divisor's sign, as in Ruby.
+Local String `+=`, `upcase`/`downcase`/`strip`, String `include?`, and bounded
+Array<String> `join` are implemented. Float `%` and the full Range/Enumerable APIs
+remain incomplete.
+
+## Aggregation and Boolean predicates
+
+Array `sum` handles Integer/Float elements with zero/one numeric initializer.
+An Integer sum checks every addition; unlike Ruby's arbitrary-precision sum, even
+an intermediate overflow fails. Float sums use ordinary left-to-right Rust f64
+arithmetic, not Ruby's compensated/exact-integer accumulation strategy. For
+example, `[1.0e16, 1.0, -1.0e16].sum` is `0.0` here and `1.0` in CRuby. A typed empty
+Float array sums to `0.0`; Ruby's empty array with the default initializer returns
+Integer `0`. Pass `0.0` explicitly when comparing that empty case with CRuby.
+
+Array `count` without a block returns the checked length. Literal `[].count` is
+zero; an untyped empty local still needs element-type information. Predicate
+`count`, `any?`, `all?`, and `none?` require actual Boolean block results. No-block
+any?/all?/none? accept Boolean arrays only, without Ruby truthiness or pattern
+arguments. Empty count is zero, any? false, and all?/none? true. Any/all/none
+short-circuit; count visits all elements. Shared-array block traversal releases
+each item borrow before user code, so alias appends are safe and visited.
+
+The first block surface accepts zero/one simple parameter and statements followed
+by a Boolean expression. Return/next/break inside the predicate, sum blocks,
+count(item), pattern arguments, and Hash/Range aggregation remain unsupported.
+Nested Array items retain read-only snapshot restrictions; wider identity rules
+are not implied. Integer even?/odd?/zero?/positive? support signed 64-bit values,
+including negatives; Float/native unsigned receiver variants remain separate work.
+
+## Iteration helpers
+
+Array `each_with_index`, Integer `times`, and Integer `upto` are implemented with
+blocks and return their original receiver. The index starts at zero; upto includes
+its limit. Numeric receivers/bounds are evaluated once and remain signed 64-bit.
+Zero/negative times and descending upto perform no iterations.
+
+Shared-array each_with_index copies one item out before running the block, so the
+body can append directly or through an alias without retaining a RefCell borrow.
+Appended items are visited. A local receiver rebind does not change the active
+iteration's array. Direct assignment of its return value preserves the array
+alias; helper/deep-expression array-copy limitations remain. Nested Array items
+retain borrowed-array mutation restrictions rather than silently modifying a
+detached snapshot. This is a deliberate
+runtime cost, not a zero-cost iterator claim.
+
+Only simple block parameters are supported, with omitted trailing parameters
+allowed. Blocks are required: Enumerator objects, Hash/Range each_with_index,
+destructuring/default parameters, and break/break values remain gaps. Do not infer
+broader Enumerable support from these methods. Existing Array each mutation limits
+have not been broadened by this increment.
+
+## String operations
+
+String `upcase`, `downcase`, and `strip` return new strings. Default downcasing uses
+context-independent character mappings to match Ruby's treatment of Greek sigma,
+rather than Rust's whole-string final-sigma behavior. `strip` removes NUL plus
+ASCII whitespace at the ends; NBSP and em-space remain. Case mapping tables come
+from the selected Rust toolchain, so exact parity for newly added Unicode characters
+can depend on the Ruby/Rust Unicode versions. Locale/options arguments and bang
+variants are not supported.
+
+Local String `+=` rebinds the value and leaves earlier aliases unchanged. It
+supports expression results, helper parameters, and ordinary String block/pattern
+bindings. A right-hand side that reassigns the same local uses its original left
+value: `s = "a"; s += (s += "b")` produces `"aab"`. Instance-field/hash-entry String
+compound assignment and rebinding a narrowed borrowed optional String are not
+included; copy a borrowed value to an owned local where needed.
+
+`String#include?` accepts a String and is case-sensitive. `Array<String>#join`
+accepts zero/one String separator; no argument means `""`. An empty array literal
+can infer its element type from join. Numeric/nested arrays, implicit element
+conversions, nil separators, and Ruby's global output-field separator are not
+implemented. See the [text-processing example](../examples/programs/text_processing.rb).
+
+## Current hashes: familiar syntax, narrower types
+
+This works and preserves insertion order:
+
+```ruby
+counts = {apples: 2, pears: 1}
+counts[:apples] += 1
+counts[:plums] = 4
+puts counts.fetch(:apples)
+```
+
+The type is Symbol keys and Integer values. A later String value or Integer key
+is rejected; it does not silently turn the hash into a dynamic container.
+`Hash.new` now behaves like `{}`. `Hash.new(0)` supplies a scalar default, but
+that default establishes only the value type, not the key type.
+
+Rust can also store user-defined structs as keys and values; suitable key types
+need equality and hashing. Our restricted key vocabulary and remaining array/object hash
+value restrictions are compiler limits, not proof that Rust cannot represent those objects.
+
+The current Rust runtime combines an ordered entries vector with an index map;
+using Rust underneath does **not** discard Ruby's insertion-order behavior.
+
+### Starting empty in the REPL
+
+In a whole program, later insertions can supply the types of an initially empty
+hash. In the REPL, use a type declaration to create an empty hash now and add
+entries in later submissions:
+
+```ruby
+h = Hash.of(Symbol, String).new  # => {}
+# A later submission:
+h[:a] = "one"
+```
+
+`h = Hash.new; h[:a] = "one"` in one submission still works by inference.
+An unseeded, untyped `h = {}` submission is still rejected. The old seed-and-rebind
+workaround is no longer necessary when you declare the types.
+
+## What nil does and does not imply
+
+`nil` itself, and the return value of `puts`, use a distinct compiler type that
+lowers to Rust `()`, the unit value. This introduces no null pointer.
+
+A lookup that may be missing instead has a type such as `Option<String>`:
+`Some(text)` or `None`. The REPL displays the text or `nil`, hiding the wrapper.
+It is still optional when passed to subsequent expressions. Use supported nil
+checks where appropriate, or `fetch` for a definite value; a failed `fetch` is an
+error, not a way to eliminate missing-data risk.
+
+An Integer local cannot later become nil. Arbitrary nil/value unions, general
+Ruby truthiness, and the full NilClass API are not implemented. Even `nil.nil?`
+is not implied by the existing optional-value `nil?` operation.
+
+### Legacy optional condition exception
+
+The compiler still accepts a bare optional local in `if`, `unless`, and a ternary
+condition, with presence-based narrowing. For Optional<Boolean>, both a missing
+value and a present false select the false branch; for other optional types, a
+present value (including zero) selects the true branch. This does not extend to
+ordinary Integer/String conditions or to optional loop conditions.
+
+This older behavior is inconsistent with the desired Boolean-only rule. It is
+preserved during the diagnostics change to avoid silently breaking existing
+programs and the optional-values koan. Migrating those callers to explicit nil
+checks and then removing the exception is separate work. Agents should use explicit
+nil checks in new code and must not expand this exception into general truthiness.
+
+## Diagnostics
+
+Type mismatches show expected and received Ruby-facing types. Optional values used
+without an appropriate check receive a missing-value diagnostic. Unsupported
+syntax/calls are labeled separately from parse errors and type mismatches. File
+compilation retains original paths and lines; REPL diagnostics show original
+submission numbers, line numbers, and source excerpts, including deferred helper
+bodies. See [the REPL diagnostic guide](../experiments/repl/README.md#reading-diagnostics).
+These improvements do not add missing language features. Native panics now use
+concise runtime messages, with Ruby locations for tagged checks and an opt-in
+`--rust-backtrace`. They still reset the REPL; this is not general rescue support.
+See [runtime errors](runtime-errors-and-recovery.md) and the revised
+[Result guide](result-model.md). Core Results are implemented with explicit
+propagation and owned moves; binding-specific outcomes still follow their own APIs.
+
+## Interpolation and display
+
+`p` and `pp` accept zero/one value and return it. `pp` adds width-aware formatting
+and terminal colors; piped output stays plain. Inspection statements and REPL peeks
+borrow Results, but assigning/returning an inspected Result follows normal moves.
+Multiple arguments and custom inspect/pretty_print overrides are not implemented.
+
+Interpolation works with symbols and nested collections as well as scalars:
+`stats.each {|k, v| puts "key: #{k} val: #{v}"}` is supported. A symbol becomes its
+name; nil and missing optional values become empty text. Arrays/hashes use the
+existing inspection formatter, so their contents are shown without executing
+custom Ruby `to_s` or `inspect` methods. Formatting can differ from CRuby: symbol
+hash keys currently use `{:wins => 3}` rather than Ruby 3.4's `{wins: 3}`. Do not
+use display strings as a serialization format or assume byte-for-byte inspection
+compatibility for every supported type.
+
+## Typed hashes and nested data
+
+### 1. Current: infer typed nesting from ordinary Ruby literals
+
+Nested value types use ordinary literal syntax:
+
+```ruby
+stats = {
+  "alice" => {"wins" => 3, "losses" => 1},
+  "bob"   => {"wins" => 5, "losses" => 2}
+}
+puts stats.fetch("alice").fetch("wins")
+```
+
+This infers an ordered hash from String to an ordered hash from String to Integer.
+The runtime preserves insertion order at each level.
+Each level has a consistent type. Different numbers of entries and different
+key names are fine; differing value types or nesting depths are not automatically
+compatible. Access keeps Ruby's `[]` and `fetch` spelling, with optional
+lookup types checked by the compiler.
+
+Hash references preserve identity. This updates the nested value in `stats`:
+
+```ruby
+row = stats.fetch("alice")
+row["wins"] += 1
+stats.fetch("alice")["losses"] = 2
+```
+
+The same identity is preserved when the inner hash is passed to a helper, stored
+in a class field, or obtained through `values`. Rebinding `row` to a new hash does
+not redirect existing aliases. `stats["alice"]` is optional; use `fetch` or a
+supported nil guard before treating it as a hash.
+
+Iteration reads entries in insertion order. Updating an existing entry during
+`each` is supported, including via an alias; later entries observe updated values.
+Adding a new key to the hash being iterated raises a native error, as Ruby rejects
+that operation. The REPL resets on that native error. Iterating an outer hash and
+adding keys to a distinct inner hash is permitted.
+
+The shared hash runtime is currently single-threaded (`Rc`/`RefCell`), not a
+`Send`/`Sync` map. Do not assume these hash values can cross native thread boundaries.
+This is not a general Ruby GC/object graph implementation.
+
+### 2. Current: declare types when inference has no information
+
+```ruby
+names = Hash.of(Symbol, String).new
+names[:alice] = "Alice"
+
+stats = Hash.of(String, Hash.of(String, Integer)).new
+stats["alice"] = {"wins" => 3}
+stats["bob"] = {}  # inner types are inferred from the declared outer value type
+stats.fetch("bob")["wins"] = 1
+```
+
+Use `Hash.of(KeyType, ValueType).new` directly at construction. Normal nonempty
+literals still need no annotation. Supported key types are `String`, `Symbol`,
+and `Integer`. Values can be `String`, `Symbol`, `Integer`, `Float`, `Boolean`, or
+another `Hash.of(...)`. `Boolean` is a rustyruby type marker covering both true
+and false, not an ordinary CRuby constant.
+
+Typed `.new` currently accepts no default or block. Plain `Hash.new(default)`
+continues to work. Default-bearing and defaultless hash types remain distinct;
+a nested descriptor denotes a defaultless inner hash. Array, object, optional,
+and dynamic value descriptors, stored type aliases, and arbitrary class type
+parameters are not implemented.
+
+This uses Ruby method-call syntax, while making the static choice visible. These
+calls do not work under ordinary CRuby without a compatibility library. Ruby's `Hash[...]` construction spelling is not repurposed for type declarations.
+
+### 3. Proposed: make arbitrarily nested, mixed data an explicit choice
+
+**Suggested syntax, not yet accepted or implemented:**
+
+```ruby
+# PROPOSED
+payload = Value.wrap({
+  users: [{name: "Alice", age: 42}],
+  enabled: true,
+  note: nil
+})
+
+age = payload.fetch(:users).fetch(0).fetch(:age)
+if age.is_a?(Integer)
+  puts age + 1
+else
+  puts "age must be an Integer"
+end
+```
+
+For a fixed record such as a person with known name and age fields, prefer an
+ordinary class with typed fields; differing field types do not require a dynamic
+hash. This wrapper is for data whose branches or shapes genuinely vary.
+
+`Value.wrap` would explicitly build a recursive data value containing supported
+scalars, nil, arrays, and ordered maps. Different branches can have different
+types and depths. This is a data tree, not arbitrary Ruby objects, executable
+objects, cyclic graphs, or unrestricted object keys.
+
+The recommended map-key vocabulary starts with today's String, Symbol, and
+Integer keys, preserving their distinctions using an explicit key representation.
+That requires a rustyruby data type; a JSON-only map is not a drop-in substitute.
+JSON conversion must have its own key-conversion rules. Existing JSON import
+support is separate and does not make this proposed API available today.
+
+Retain familiar `[]`, `fetch`, `each`, and `is_a?` spelling where supported. A
+literal `is_a?(Integer)` check would narrow the value to Integer in that branch,
+similar to the existing typed JSON direction. Without a suitable check, numeric
+operations on an unknown variant should be rejected. Wrong container shapes or
+missing `fetch` entries can still fail at runtime; boxing is not a promise of
+static validation for every path.
+
+Do not silently box every hash. Dynamic values require tags and runtime checks,
+and may require allocations or copies depending on representation. Keep ordinary
+hashes statically typed; make the dynamic boundary explicit once at construction.
+The same rule applies to truthiness: a wrapped value does not become an implicit
+boolean condition.
+
+### Remaining direction
+
+Typed empty hashes and typed hash nesting are implemented. `Value.wrap` remains
+deferred until a concrete data-processing example needs mixed recursive values.
+That design needs its own mutation and sharing contract; typed nesting does not
+imply that arbitrary dynamic or cyclic graphs are now supported.
+
+## Rules for agents and maintainers
+
+- Read this guide and the relevant application/REPL guide before assuming a Ruby idiom compiles.
+- Treat every **PROPOSED** example above as unavailable until implemented and tested. Never invent a compatibility shim silently.
+- Distinguish a Rust type-system constraint from a rustyruby compiler gap and from a deliberate language decision.
+- Preserve the user's boolean-only condition decision; do not add truthiness as an incidental compatibility fix.
+- When adding an idiom, update this guide, the feature inventory, and the supported API documentation together. Move a proposal into current behavior only after verification.
+- For semantic changes, compare a small program with CRuby and separately check REPL persistence and failure behavior when relevant. A successful compile alone does not establish Ruby parity.
+
+## Implementation and verification references
+
+These are repository references; verification scripts are not shipped in the gem.
+
+- [Hash operations and type checks](../lib/rustyruby/app_hashes.rb)
+- [Typed hash declarations](../lib/rustyruby/app_hash_types.rb)
+- [Ordered shared hash runtime](../lib/rustyruby/app_hash_runtime.rb)
+- [Typed and nested hash verification](../spec/verify_typed_hashes.rb)
+- [Compiler types and expression handling](../lib/rustyruby/application.rb)
+- [Optional lookups and collection operations](../lib/rustyruby/app_data.rb)
+- [REPL commit and type-inference boundaries](../lib/rustyruby/repl_compiler.rb)
+- [Live collection checks](../spec/verify_repl_collections.rb)
+- [Operator and range parity checks](../spec/verify_ruby_idioms.rb)
+- [Assignment/return checks](../spec/verify_assignment_returns.rb)

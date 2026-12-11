@@ -68,7 +68,7 @@ module RustyRuby
 
     def ensure!
       return self if @ready || refresh
-      Setup.new(self).run
+      Setup.new(self).run(repl: false)
       self
     end
 

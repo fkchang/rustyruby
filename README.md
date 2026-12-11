@@ -1,7 +1,9 @@
 # RustyRuby
 
-The command is **`rustyrb`**. Install the `rustyruby` gem; integrations are
-separate `rustyruby-*` gems. The old `ruby2rust` command remains an alias.
+The command is **`rustyrb`**: `rustyrb repl`, `rustyrb run`, `rustyrb build`, and
+`rustyrb test`. Install the `rustyruby` gem; integrations are separate
+`rustyruby-*` gems. In this checkout, use `bin/rustyrb`. The old `ruby2rust`
+command remains an alias; application imports now use `rustyruby/...`.
 
 <p align="center">
   <img src="assets/concepts/rustyruby-mascot-v1.png" alt="Rusty spots a ruby worth keeping" width="160">
@@ -31,40 +33,32 @@ Written by you or your agents, the code still needs to be understood. Clear inte
 and concise programs mean less to generate, less to review, and less to maintain.
 
 > **Pre-release / WIP:** The installation path below builds local gems; the
-> public RubyGems release is still WIP. This is a bounded Ruby dialect: arbitrary
-> Ruby applications and gems will not automatically compile. See the
-> [authoring guide](docs/for_llms.md) for the supported subset.
+> public RubyGems release is still WIP. The gem is `rustyruby`, the command is
+> `rustyrb`, and native bindings use the `RustyRuby` namespace.
+> This is a bounded Ruby dialect: arbitrary Ruby applications and gems will not
+> automatically compile. See [Differences from Ruby](docs/differences-from-ruby.md).
 
 ## You're in — install locally
 
-With Ruby 3.4 or newer active, run from this checkout:
+Until the RubyGems release, install from source. On macOS, install Apple's
+Command Line Tools (`xcode-select --install`) if they are missing. With Ruby
+3.4 or newer active:
 
 ```sh
+git clone https://github.com/fkchang/rustyruby.git
+cd rustyruby
 gem build rustyruby.gemspec --output rustyruby-0.0.1.gem
 gem install --local rustyruby-0.0.1.gem --no-document
 rustyrb setup
 ```
 
-Setup checks the native toolchain and offers to install missing Rust tools with
-your consent. `rustyrb doctor` checks without installing or reconfiguring tools.
-See the [installed-gem workflow](docs/installed-workflow.md) for requirements.
-
-## Rusty's usual — the house selection (WIP)
-
-**One monorepo, separately installable gems.** The compiler lives at the root;
-integrations live under [`packages/`](packages/). Choose the packages your
-application needs, or write a custom native binding for your own specialist.
-
-| Offering | Package | Readiness |
-| --- | --- | --- |
-| Terminal UI | [rustyruby-ratatui](packages/rustyruby-ratatui/README.md) | Packaged bindings and installed-gem tutorials. |
-| Child-process streaming | [rustyruby-process-stream](packages/rustyruby-process-stream/README.md) | Packaged native and CRuby APIs for macOS/Linux. |
-| SQLite / SeaORM | [rustyruby-seaorm](packages/rustyruby-seaorm/README.md) | Experimental adapter with local-install examples. |
-| Desktop UI / GPUI Kit | [rustyruby-gpui](packages/rustyruby-gpui/README.md), [Project Desk](examples/project_desk/README.md) | Experimental native editor DSL with dates, transactional CSV import, and contribution generators. |
-| Web | [Warp](experiments/warp/README.md), [Loco](experiments/loco/README.md) | Checkout prototypes; no curated web gem yet. |
-
-The curated project-setup flow and higher-level terminal component selection
-are still WIP. **Good defaults. Open menu.**
+On macOS and Linux, setup checks compilation and the REPL, offering to install
+missing Rust tools, Rust sources, and Evcxr with your consent. The first Evcxr
+build can take several minutes; progress is shown. Then start `rustyrb repl`,
+enter `6 * 7` (result: `=> 42`), and leave with `\quit`. See the
+[installed-gem walkthrough](docs/installed-workflow.md) for PATH help, platform
+requirements, and the first standalone build. Extra packages can require newer
+toolchains.
 
 ## Know the vault
 
@@ -76,6 +70,12 @@ See the [public examples](examples/README.md) for programs to run with the
 installed compiler, and [experiments](experiments/README.md) for bounded
 prototypes and research harnesses. The [application guide for coding
 agents](docs/for_llms.md) covers the supported subset and testing workflow.
+
+Start with [Differences from Ruby](docs/differences-from-ruby.md) for type rules,
+collection limits, nil behavior, and explicitly labeled design proposals.
+
+The [Result guide](docs/result-model.md) covers first-class error values, explicit
+propagation, and ownership; try the [runnable example](examples/results/README.md).
 
 See the [feature requests](FEATURE_REQUESTS.md) for proposed compiler extensions.
 
@@ -93,13 +93,70 @@ requirements and documented limits.
 
 ```sh
 printf 'puts "hello"\n' > hello.rb
-rustyrb hello.rb
+rustyrb build hello.rb
 ./hello
 ```
 
-The first command invocation builds and runs the source. The executable stays in the current directory. Subsequent runs refresh a binary previously built from that same source. Pass arguments after `--`. Use `rustyrb build --out PATH` to pick a different destination.
+`rustyrb build` prints the executable path; `./hello` prints `hello`. The binary
+runs without Ruby. The first native build may take longer than later builds.
+Use `rustyrb build --force hello.rb` to replace it after an edit, or
+`rustyrb run hello.rb` to compile and run in one step.
+
+## Test the first idea
+
+RustyRuby's spec-style DSL compiles `describe` and `it` examples to Rust's native
+test harness. It needs no Minitest gem when run with `rustyrb test`:
+
+```sh
+mkdir -p test
+cat > test/first_spec.rb <<'RUBY'
+describe "Addition" do
+  it "adds two numbers" do
+    _(2 + 3).must_equal 5
+  end
+end
+RUBY
+rustyrb test test/first_spec.rb
+```
+
+The default reporter prints `Addition`, `adds two numbers`, then
+`1 example, 0 failures`. A failing expectation exits nonzero and shows its Ruby
+source line. See the [first-test walkthrough](docs/installed-workflow.md#first-native-spec)
+for limits and the optional Minitest-compatible forms.
+
+## Rusty's usual — the house selection (WIP)
+
+You came to build something. The house selection is where we're assembling the
+tools, examples, and conventions to help you get there.
+
+**One monorepo, separately installable gems.** The compiler lives at the root;
+integrations live under [`packages/`](packages/). Choose the packages your
+application needs. Custom native bindings remain available when your job needs
+a specialist we haven't put on the menu; the
+[binding example](examples/vote_report/gems/vote_label/rustyruby/itoa.rb) and
+[authoring guide](docs/for_llms.md) show the extension path.
+
+The table describes the code and guides currently in this checkout. A package
+directory or verifier is not a stable-release guarantee; experimental APIs can
+change. Follow each package's guide for its supported scope.
+
+| Offering | Current entry point | Readiness |
+| --- | --- | --- |
+| Compiler and CLI | [`rustyruby`](rustyruby.gemspec), [install guide](docs/installed-workflow.md) | Local gem workflow documented. Public release is WIP. |
+| Terminal UI | [`rustyruby-ratatui`](packages/rustyruby-ratatui/README.md), [tutorials](docs/tutorials/README.md) | Packaged bindings and installed-gem examples. Higher-level component selection is WIP. |
+| Child-process streaming | [`rustyruby-process-stream`](packages/rustyruby-process-stream/README.md) | Packaged native and CRuby APIs; macOS/Linux scope. |
+| SQLite models / SeaORM | [`rustyruby-seaorm`](packages/rustyruby-seaorm/README.md), [callable models](examples/sqlite-models/README.md) | Experimental package with local-install examples. Schema/bootstrap contract is provisional; not a general migration system. |
+| Desktop UI / GPUI Kit | [`rustyruby-gpui`](packages/rustyruby-gpui/README.md), [Project Desk](examples/project_desk/app.rb), [DSL study](experiments/gpui_kit/README.md) | **WIP:** package, desktop examples, and installed-package verifier are present. Release polish remains unfinished; current walkthrough is macOS-focused. |
+| Web | [Warp](experiments/warp/README.md), [Loco](experiments/loco/README.md) | **WIP:** checkout prototypes with bounded route/model support. No curated web gem yet. |
+| Interactive REPL | [REPL guide](experiments/repl/README.md) | **Experimental:** Evcxr-backed frontend with additional requirements and its own supported subset. |
 
 For local extensions, `rustyrb g gpui-kit-component NAME` and `rustyrb g ruby-feature NAME` generate portable contribution bundles. See the [check, demo, and PR-export workflow](packages/rustyruby-gpui/docs/contributing-components.md).
+
+**Still on the menu board:** a convenient curated project-setup flow, the
+proposed `rustcn` terminal layer (exact upstream dependency to confirm), and the
+choice of a packaged web stack. These are plans, not installed features.
+
+**Good defaults. Open menu.**
 
 ## Try the Ruby Koans
 
@@ -121,17 +178,18 @@ rustyrb test
 
 Both programs print `pear: 2` followed by `apple: 1`. The [same four Minitest methods](examples/vote_report/test/report_test.rb) run under CRuby and Rust's native test harness. The native runner discovers `*_test.rb`, `test_*.rb`, and `*_spec.rb` under the selected directory (default `test`), or accepts file paths. It supports ordinary `test_*` methods with `assert_equal`, boolean `assert`, and boolean `refute`. A failed assertion prints its Ruby file and line and exits nonzero.
 
-**Minitest::Spec is the recommended style for new tests**, with nested
+**RustyRuby's spec-style DSL is the recommended native test style**, with nested
 `describe`/`it` descriptions and basic expectations. `rustyrb test` prints
 documentation-style output by default; `--format native` selects Rust's normal
-harness output. Class-based Minitest tests remain supported. The
-[walkthrough](experiments/spec_workflow/README.md) also demonstrates specs of a
-hand-written Rust crate through a typed binding. Hooks, mocks, `let`, and
-`subject` remain outside the subset.
+harness output. The same syntax can test a hand-written Rust crate through an
+explicit [typed binding](experiments/spec_workflow/README.md#test-hand-written-rust);
+the production crate remains Rust. Class-based Minitest-compatible tests remain
+supported, and the DSL can run under CRuby with Minitest installed. Hooks, mocks,
+`let`, and `subject` remain outside the native subset.
 
 **Libraries.** `require_relative` follows a source file. For `require "vote_label"`, Bundler selects the gem from the project's Gemfile and lockfile. The [gemspec](examples/vote_report/gems/vote_label/vote_label.gemspec) advertises a JSON manifest through `metadata["rustyruby.features"]`. Each feature declares a Ruby source file, a compiler binding, or both. A source-only package needs just the source entry. This example's [native entry](examples/vote_report/gems/vote_label/rustyruby/vote_label.rb) uses `rust_import` and then imports the same Ruby class as CRuby. Its [binding](examples/vote_report/gems/vote_label/rustyruby/itoa.rb) declares the crate version and supported operation. The application only sees `VoteLabel`. To use the bound Rust API directly, run `../../bin/rustyrb raw_decimal.rb` in the example directory. [Raw crate example](examples/vote_report/raw_decimal.rb). Bundled native builds persist Cargo's selected versions in `rustyruby-locks/`, one lock per declared dependency set. Commit these alongside Gemfile.lock.
 
-**Current subset.** An ordinary class can initialize typed fields, expose readers, invoke instance methods, and pass instances between methods. Field types come from constructor calls and one inferred argument signature is supported per method. Instance mutation after construction, inheritance of ordinary classes, and reopening classes are outside this subset. Hashes preserve insertion order, support String, Symbol and Integer keys, and infer homogeneous types. The supported surface includes literals, scalar defaults, indexed assignment, integer `+=`, lookup, `fetch`, `keys`, `values`, `key?`, pair iteration, and stable `sort_by`. A defaultless indexed lookup produces an optional value. Arrays also support `find` and `group_by` with a single-expression block in application mode.
+**Current subset.** An ordinary class can initialize typed fields, expose readers, invoke instance methods, and pass instances between methods. Field types come from constructor calls and one inferred argument signature is supported per method. Instance mutation after construction, inheritance of ordinary classes, and reopening classes are outside this subset. Hashes preserve insertion order, support String, Symbol and Integer keys, and infer homogeneous types including nested hashes. `Hash.of(Symbol, String).new` creates an empty typed hash; value types may recursively use `Hash.of`. Hash aliases share mutations through nested access, helpers, and fields. The supported surface includes literals, scalar defaults, indexed assignment, integer `+=`, lookup, `fetch`, `keys`, `values`, `key?`, pair iteration, and stable `sort_by`. A defaultless indexed lookup produces an optional value. Arrays also support `find` and `group_by` with a single-expression block in application mode.
 
 The [RSpec acceptance spec](spec/developer_ux_spec.rb) exercises the one-line UX and runs the vote report at three stages: all-local classes, a Ruby-only path gem, and a gem with an internal Rust dependency. Run `rspec spec/developer_ux_spec.rb` from the repository root.
 

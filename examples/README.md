@@ -9,7 +9,11 @@ starting point within that subset.
 | Program | Run | What it shows |
 | --- | --- | --- |
 | [Hello](programs/hello.rb) | `rustyrb run examples/programs/hello.rb` | One-line output. |
+| [Results](results/README.md) | `rustyrb run examples/results/main.rb` | Native Result values, explicit propagation, matching, and a fallback. |
 | [Numbers](programs/numbers.rb) | `rustyrb run examples/programs/numbers.rb -- 1 2 3` | Arguments, integer parsing, and blocks. |
+| [Text processing](programs/text_processing.rb) | `rustyrb run examples/programs/text_processing.rb` | String transformations, filtering, join, and String +=. |
+| [Iteration helpers](programs/iteration.rb) | `rustyrb run examples/programs/iteration.rb` | Array indices, integer repetition, inclusive iteration, and receiver returns. |
+| [Aggregation](programs/aggregation.rb) | `rustyrb run examples/programs/aggregation.rb` | Sum, count, short-circuit predicates, and Integer predicates. |
 | [Scores](programs/scores.rb) | `rustyrb run examples/programs/scores.rb -- 72 91 85` | Inferred helper types and collection search. |
 | [Phlex](phlex/score_card.rb) | `rustyrb run examples/phlex/score_card.rb` | HTML components written in Ruby. |
 | [Score report](score_report/report.rb) | `rustyrb run examples/score_report/report.rb` (supply score lines on stdin) | Multi-file parsing, filtering, and HTML output. |

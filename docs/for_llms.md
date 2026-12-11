@@ -1,5 +1,8 @@
 # Writing applications with rustyruby
 
+Read [Differences from Ruby](differences-from-ruby.md) before assuming a Ruby idiom
+is supported. `Hash.of(...).new` and nested typed hashes work; `Value.wrap` remains a proposal.
+
 Use Ruby 3.4+, rustc (edition 2021) and Cargo for crate-backed libraries. Start with an ordinary Ruby entry point. Use the installed rustyrb executable from the application directory. The source checkout uses bin/rustyrb.
 
 ```sh
@@ -84,12 +87,18 @@ See [the spec and hand-written Rust examples](../experiments/spec_workflow/READM
 
 - Local numeric `+=` works at top level, in helpers, and in loops, including as
   a helper's returned expression. It shares ordinary arithmetic's checked integer
-  behavior and requires the local's type to remain consistent. String/array `+=`,
-  attribute `+=`, and other local compound operators are not implied by this support.
+  behavior and requires the local's type to remain consistent. Local String `+=`
+  also works and preserves rebinding/alias semantics. Array `+=`, attribute `+=`,
+  and other local compound operators are not implied by this support.
 
 - Use literal require_relative statements, top-level methods, ordinary classes with initialize, instance fields initialized in the constructor, attr_reader, instance methods, and static module includes. Use required positional parameters. The compiler infers one signature per method. Pass changed state as arguments or return new values. Field setters and general inheritance are incomplete.
-- Prefer signed 64-bit integers, booleans, strings, interpolation, checked +, - and *, if/elsif/else, early returns, and while/until. Float literals use f64. Use to_f on strings or integers, / with at least one Float operand, and Float#round with a literal precision of 1 through 15. String#to_f accepts decimal prefixes and returns 0.0 for invalid input. Float output can differ from Ruby for scientific notation and infinities. Use Integer(text, 10, exception: false) and guard the result with nil? before arithmetic.
-- Use homogeneous arrays and hashes. Try length, empty?, each, map, select, reject, find, sort_by, group_by, include?, all?, fetch, keys, values, Hash.new(0), local array append, and local hash indexed assignment. Use explicit blocks with simple parameters and a single expression for map/filter. Prefer fetch(index, default) for arrays. Hash lookups without a default return optional values. Local array aliases share storage. Mutable hash aliases and mutations through borrowed arguments are limited.
+- Interpolation supports scalars, symbols, nil, nested hashes/arrays, ranges, and optional values. Symbols become names, nil/missing values become empty text, and collections use the REPL inspection format. Custom Ruby `to_s`/`inspect` dispatch is not implemented.
+- Prefer signed 64-bit integers, booleans, strings, interpolation, checked +, - and *, if/elsif/else, early returns, and while/until. Float literals use f64. The application compiler supports String + without mutating operands, bounded integer ranges with each, and integer % with Ruby sign semantics. Integer / rounds down; a Float operand selects floating division. Use to_f on strings or integers, and Float#round with a literal precision of 1 through 15. String#to_f accepts decimal prefixes and returns 0.0 for invalid input. Float output can differ from Ruby for scientific notation and infinities. Use Integer(text, 10, exception: false) and guard the result with nil? before arithmetic.
+- Use Array `each_with_index`, Integer `times`, and Integer `upto` with blocks. The index is zero-based; upto includes its limit. Negative/zero times and descending upto are empty. These return their original receiver. Shared-array each_with_index releases item borrows before the body and supports appends through aliases. Omitted trailing block parameters work; Enumerator forms, destructuring, Hash/Range each_with_index, and break remain unsupported.
+- Arrays support numeric `sum` with an optional numeric initializer, no-block `count`, Boolean-block `count`/`any?`/`all?`/`none?`, and no-block Boolean-array `any?`/`all?`/`none?`. Predicates short-circuit except count. Integer sums/counts check overflow; float sum uses ordinary Rust f64 addition and can differ from Ruby compensated summation. Empty typed Float sums are 0.0, Integer sums/counts 0, any? false, all?/none? true. Predicate blocks must end in Boolean and do not support return/next/break; sum blocks and item/pattern arguments are not supported. Signed Integer predicates even?/odd?/zero?/positive? are available.
+- Use homogeneous arrays and hashes. Try length, empty?, each, map, select, reject, find, sort_by, group_by, include?, all?, fetch, keys, values, Hash.new(0), local array append, and local hash indexed assignment. Use explicit blocks with simple parameters and a single expression for map/filter. Prefer fetch(index, default) for arrays. Hash lookups without a default return optional values. Local array aliases share storage. Hash aliases, including nested values and helper arguments, share mutations. Use `Hash.of(Symbol, String).new` for an empty typed hash; values can recursively be `Hash.of(...)`. Other value type markers are String, Symbol, Integer, Float, and Boolean. Typed constructors take no defaults. Nested `[]` lookups remain optional; use fetch or a nil guard before mutation. The shared hash runtime is single-threaded.
+- For inspection, `p(value)` prints the inspected value and `pp(value)` adds width-aware nesting and optional terminal colors. Both return the value; zero arguments return nil without printing. Multiple arguments/blocks and custom formatting overrides are unsupported. Standalone/REPL inspection borrows Results, while transferring the returned Result follows move rules.
+- Strings support zero-argument `upcase`, `downcase`, and `strip`, plus `include?(String)`. These transformations return new strings. `strip` removes NUL and ASCII whitespace at the ends, not arbitrary Unicode spaces. Case conversion uses locale-independent Unicode mappings; locale/options arguments are unsupported. `Array<String>#join` accepts zero/one String separator; no argument means an empty separator. Empty literals infer String elements from join. Numeric/nested array joining and nil separators are not implemented.
 - For text I/O use puts, warn, ARGV, STDIN.gets.to_s.chomp, File.read(path).lines.map { |line| line.chomp }, File.join and __dir__. String#rjust(width) pads with spaces. split(",", -1) preserves empty fields. Use a Ruby source location to isolate unsupported calls.
 - A nonempty literal separator other than exactly one space works with `String#split(separator, -1)`. `String#chars` returns one-character Strings. `start_with?`, `end_with?`, `delete_prefix`, and `delete_suffix` accept one String argument. `format("%.2f", float)` formats a two-decimal duration. Dynamic `Array#fetch(index)` accepts a nonnegative Integer and checks bounds; negative indices remain outside this subset.
 - A boolean `attr_reader` from an ordinary class can be used directly as an `if`, ternary, or loop condition; the referenced field is read once for the condition.
@@ -101,5 +110,20 @@ See [the spec and hand-written Rust examples](../experiments/spec_workflow/READM
 - A trusted native surface binding can register namespaced Rust helper items with `rust_items(source)` before its feature source imports the surface. They are emitted once per surface path. An additional crate dependency may declare `features: ["name"]` alongside `version:`; requirements for a shared crate must currently match exactly rather than merging feature sets. The process-stream package shows this pattern without an application-specific compiler entry point.
 
 ## Reporting a gap
+
+REPL frontend errors now include original submission lines/excerpts and explicit
+syntax/type/missing-value/unsupported-feature categories. Prefer the expected and
+received types to guessing from generated Rust. A deferred helper may point back
+to its definition and name the triggering submission. Preserve that context in
+bug reports. Native panics use concise runtime messages (source-mapped for tagged checks), with
+`--rust-backtrace` for native details. They still reset the REPL. See
+[runtime errors and recovery](runtime-errors-and-recovery.md); general rescue
+remains deferred. [Core Result](result-model.md) is implemented:
+use `Result.of(T, E).ok/err`, a first-statement `returns Result.of(T, E)` declaration,
+`Ok`/`Err` constructors in that context, `.value!` inside declared helpers, and
+exhaustive `case/in` matching. `File.read_result` returns `Result.of(String, IOError)`
+with a concrete native error. Assignment/matching/propagation consume Results;
+predicates/display borrow. Consult the guide for move and callback limits.
+
 
 Try the simplest natural Ruby version first. Keep a small failing Ruby example, the command, the diagnostic, the expected CRuby behavior, and any workaround. Mark behavioral differences explicitly. Application acceptance tests should run with an installed compiler. Keep compiler edits, custom plugins and generated Rust patches out of the application. If a workaround changes behavior, report the gap so it can be fixed in the compiler.

@@ -1,0 +1,99 @@
+# Ruby idioms: coverage and next increments
+
+This reconciles the [submitted list](studies/ruby-idioms-submitted.md) with the
+current compiler. It is a planning inventory, not a measured ranking of Ruby
+method usage or a commitment to ship the entire proposed Tier 1 in one release.
+Receiver type and execution mode matter: an Array method is not automatically a
+Range method, and a native binding's API is not necessarily part of the core.
+
+## Coverage snapshot
+
+| Area | Current bounded core support | Remaining work from the list |
+| --- | --- | --- |
+| Iteration | Array/Hash `each`, Array `each_with_index`, Integer `times`/`upto`; bounded Integer Range `each`. Compiled scripts also have a specialized `STDIN.each_line.with_index`. | Hash/Range `each_with_index`, blockless Enumerators, range `step`, wider range Enumerable operations. |
+| Transform | Array `map`, `select`, `reject`, `find`, `sort_by`, numeric `sum`, `count`; Hash `sort_by` returns ordered pairs. | `filter`/`detect` aliases, `min`/`max`, `sort`, `first`/`last`, `take`, `reverse`, `uniq`, `flatten`; range versions need their own support. |
+| Accumulate | Array `group_by` with supported key types. | `reduce`/`inject`, `each_with_object`, `tally`, `zip`, `partition`. |
+| Predicates | `empty?` on strings/arrays/hashes; Hash `key?`; Array `include?` for supported scalar types; Boolean-block `any?`/`all?`/`none?`, their Boolean-array no-block forms, Integer `even?`/`odd?`/`zero?`/`positive?`, and optional-value `nil?`. | Wider receiver types and pattern-argument forms. Bare `nil.nil?` is not implied by optional-value nil checks. |
+| Strings | Interpolation, String `+`/local `+=`, `upcase`/`downcase`/`strip`, String `include?`, Array<String> `join`, `length`, `empty?`, `chars`, `lines`, `chomp`, `to_f`, `rjust`, prefix/suffix tests and removal. `split` has literal-separator/limit restrictions. Symbol and optional String have limited `to_s`. | Broader array joining, general `to_s`/`to_i`, literal `sub`/`gsub`, `center`/`ljust`, broader split behavior. |
+| Control flow | Boolean conditions, if/elsif/else/unless, modifiers, while/until, no-value `next`, helper returns. Result-only exhaustive `case/in`. | `loop`, `break` and break values, general `case/when`, wider pattern matching. Value-producing conditionals have extra limits. |
+| Definitions | Required positional helper arguments; constructor-initialized ordinary classes, readers and methods; static module includes and Data-style records in compiled applications. | Defaults/keywords for ordinary Ruby methods, general module namespaces, `Struct.new`. Native operations may already expose declared keywords; that does not add Ruby method keyword support. |
+| I/O/inspection | `puts`, `warn`, `p`, `pp`; compiled scripts support ARGV, explicit STDIN reads, File.read/join and related bounded forms. File.read_result returns a native Result. | `print`, bare `gets`, File.write, filesystem predicates/globs. `p`/`pp` currently accept zero or one value. |
+| Time and other libraries | Compiled applications have monotonic millisecond timing; JSON.parse and typed JSON access through the JSON import; specific native bindings expose additional APIs. | Core Time, duration helpers, JSON.generate, Set, ENV.fetch, Random, sampling/shuffling. Do not infer core JSON.generate from a binding-specific serializer. |
+
+Consult the [REPL inventory](../experiments/repl/README.md#ruby-feature-inventory)
+and [application guide](for_llms.md) for exact argument/type restrictions. Some
+compiled-program forms remain outside the REPL's accepted nodes/constants/imports.
+
+## Changes since the submitted list
+
+- Bounded integer ranges, String `+`, integer modulo, typed empty hashes, and typed
+  nested hashes work. The text-processing batch (local String `+=`, transforms,
+  substring testing, and String-array join) now works. Broader Enumerable chains remain gaps.
+- Result values, exhaustive Ok/Err matching, explicit `.value!` propagation, and
+  native IO errors work. Broad rescue remains deferred; do not replace this model
+  with implicit propagation or generic exception boxing.
+- `p`/`pp` now support inspected returns, pretty nesting, and terminal colors, with
+  plain deterministic piped output. Inspection uses the compiler's formatter,
+  not arbitrary Ruby `inspect` or `pretty_print` overrides.
+- Completion, source-facing diagnostics, and concise runtime failures are implemented.
+  Submitted-source syntax highlighting remains a separate REPL polish item.
+
+## Recommended next batches
+
+The text, iteration, and aggregation/predicate batches below are implemented.
+Remaining items are proposals, not release commitments.
+
+1. **Text work shipped:** local String `+=`, `upcase`, `downcase`, `strip`, String
+   `include?`, and `Array<String>#join`. Next, consider `filter`/`detect` aliases alongside their
+   existing Array operations, keeping completion and documentation in sync.
+2. **Iteration shipped:** Array `each_with_index`, Integer `times`, and `upto`.
+   Verified direct/alias appends, empty/negative bounds, endpoint overflow avoidance,
+   binding behavior, evaluation order, and return values. Signed `step`, broader
+   receiver support, and harmonizing existing Array each mutation behavior remain work.
+3. **Aggregation and predicates shipped:** numeric `sum`, `count`, Boolean-block
+   `any?`/`all?`/`none?`, and the four Integer predicates. Empty/overflow/float
+   differences are documented. Next: `first`/`last`, `take`, `reverse`, and `sort`,
+   with explicit missing/empty result types.
+4. **Accumulators:** `reduce`/`inject`, `tally`, and `each_with_object`. Establish
+   accumulator types from an initializer or declaration; verify mutation and
+   ownership instead of assuming a Ruby-like alias graph.
+5. **Wider surface:** Range chains, keyword/default arguments, general case/when,
+   bounded `&:method` shorthand, and filesystem/data libraries based on real examples.
+
+Small runnable applications should determine priorities within these batches.
+The submitted Tier 1 is several compiler/stdlib increments, not one small patch.
+
+## Semantics to settle rather than translate mechanically
+
+- Rust iterators can eliminate adapter overhead, but mapping may allocate a Vec,
+  sorting does work, grouping allocates, and hash sharing has a runtime cost.
+  Do not describe these operations as universally “no runtime cost.” Fusing eager
+  Ruby chains into lazy iterators can also change observable side-effect order.
+- Define Ruby-compatible whitespace and Unicode behavior before mapping `strip`
+  or case conversion directly to a Rust method. Literal substitution still needs
+  a decision about Ruby replacement-string escapes and backreferences.
+- Permissive `to_i` parsing and fixed-width overflow need an explicit contract.
+  Checked parsing/Result alternatives must remain distinguishable.
+- Wall-clock `Time.now` is useful for timestamps. Elapsed durations should use a
+  monotonic clock; that does not require imitating every Ruby Time behavior.
+- Keep Boolean-only conditions as the intended direction. The existing legacy
+  optional-local truthiness exception is documented migration work, not approval
+  to add assignment-based truthiness or `or`-based unwrapping.
+- `&.` and `dig` should be designed around typed optional values and missing paths.
+  Do not assume they are just textual aliases for `fetch` or implicit propagation.
+- `Hash.of(...)` already parses as Ruby method-call syntax. Running it under CRuby
+  requires a compatibility implementation. Moving a type hint into a comment does
+  not, by itself, make runtime semantics compatible.
+- Dynamic class reopening, method_missing/eval/send, arbitrary heterogeneous values,
+  full Symbol APIs, and arbitrary-precision integers remain separate decisions.
+
+The Ruby2JS comparisons in the submitted note are research leads, not claims this
+roadmap independently verified. RustyRuby already has conversion/native-binding
+extension mechanisms; inspect those before introducing another filter system.
+
+## Acceptance rule for each increment
+
+Specify receiver types, argument/block forms, empty/missing/error behavior, mutation
+and ownership, and evaluation order. Compare with CRuby where semantics are intended
+to match. Exercise REPL persistence separately, add completion entries, and update
+[Differences from Ruby](differences-from-ruby.md) when behavior deliberately differs.

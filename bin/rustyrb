@@ -70,9 +70,9 @@ elsif ARGV.first == "--help" || ARGV.first == "-h"
   puts <<~HELP
     Usage: rustyrb FILE.rb [-- ARGS...]   Build ./FILE and run it
            rustyrb COMMAND [OPTIONS]
-      setup [--yes]                       Check tools; offer Rust installation if missing
+      setup [--yes] [--no-repl]            Prepare compilation and REPL tools; --no-repl skips REPL setup
       doctor                              Diagnose tools without installing or configuring
-      repl [--evcxr PATH]                  Experimental persistent scalar Ruby prompt
+      repl [--evcxr PATH]                  Experimental Ruby prompt with scalars and classes
       test [--format documentation] [--name TEXT] [--plugin PATH] [FILE_OR_DIRECTORY ...]
                                            Compile and run native Minitest tests/specs
       debug-build [--test] FILE.rb --out DIR
@@ -86,7 +86,6 @@ elsif ARGV.first == "--help" || ARGV.first == "-h"
       explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE
                                            Explain generated Rust for a Ruby line
       loco-controller FILE.rb|APP_DIR      Print the generated Loco controller
-
       g gpui-kit-component NAME           Generate a portable GPUI component bundle
       g ruby-feature NAME                 Generate a Ruby/native compiler-extension fixture
       component check|demo PATH | export PATH --out DIRECTORY

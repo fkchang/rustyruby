@@ -1,0 +1,14 @@
+# PROPOSED ONLY. Native.read_text and Native::IoError are illustrative binding names.
+def load_text(path)
+  returns Result.of(String, Native::IoError)
+  text = Native.read_text(path).value!
+  Ok(text)
+end
+
+outcome = load_text("settings.txt")
+case outcome
+in Ok(text)
+  puts text
+in Err(error)
+  puts error.message
+end

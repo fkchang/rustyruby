@@ -176,12 +176,13 @@ module RustyRuby
       if operation.yielded
         arity = operation.block_arity
         names, body = block_parts(call, arity)
+        reject_owned_native_capture(call.block, env)
         param = names.empty? ? nil : var(names.first)
         inner = names.empty? ? env.dup : env.merge(names.first => surface.tag(operation.yielded))
         previous = @native_capabilities
         @native_capabilities = operation.scope.to_set
         begin
-          compiled_body = body.map { |part| statement(part, inner) }.join("\n")
+          compiled_body = result_iteration(call, env, inner, callback: true) { body.map { |part| statement(part, inner) }.join("\n") }
         ensure
           @native_capabilities = previous
         end

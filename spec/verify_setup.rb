@@ -92,20 +92,20 @@ module SetupChecks
           setup = RustyRuby::Setup.new(toolchain, input: StringIO.new, output: output)
           raise "missing doctor passed" if setup.doctor
           raise "doctor installed tools" if File.exist?(log) || File.exist?(toolchain.preference_file)
-          expect_error("setup --yes") { setup.run }
+          expect_error("setup --yes") { setup.run(repl: false) }
           input = StringIO.new("n\n")
           input.define_singleton_method(:tty?) { true }
-          expect_error("declined") { RustyRuby::Setup.new(toolchain, input: input, output: output).run }
+          expect_error("declined") { RustyRuby::Setup.new(toolchain, input: input, output: output).run(repl: false) }
           raise "decline installed tools" if File.exist?(log)
 
           approval = StringIO.new("\n")
           approval.define_singleton_method(:tty?) { true }
-          RustyRuby::Setup.new(toolchain, input: approval, output: output).run
+          RustyRuby::Setup.new(toolchain, input: approval, output: output).run(repl: false)
           events = File.read(log)
           raise "installer flags wrong" unless events.include?("--no-modify-path --default-toolchain none")
           raise "changed global default" if events.lines.any? { |line| line.start_with?("default ") }
           raise "no per-command selection" unless toolchain.environment["RUSTUP_TOOLCHAIN"] == "1.98.1"
-          setup.run
+          setup.run(repl: false)
           raise "repeat setup reinstalled tools" unless File.read(log) == events
           legacy_preference = File.join(dir, "config/ruby2rust/toolchain.json")
           FileUtils.mkdir_p(File.dirname(legacy_preference))
@@ -136,16 +136,16 @@ module SetupChecks
             out, err, status = Open3.capture3(RUBY, CLI, "run", app)
             raise "missing first-run guidance: #{out}#{err}" unless !status.success? && err.include?("setup --yes")
             with_environment("RUSTUP_TOOLCHAIN" => "user-choice") do
-              expect_error("explicitly selected") { RustyRuby::Setup.new(output: output).run(yes: true) }
+              expect_error("explicitly selected") { RustyRuby::Setup.new(output: output).run(yes: true, repl: false) }
             end
             File.write("rust-toolchain.toml", "[toolchain]\nchannel = \"user-choice\"\n")
-            expect_error("explicitly selected") { RustyRuby::Setup.new(output: output).run(yes: true) }
+            expect_error("explicitly selected") { RustyRuby::Setup.new(output: output).run(yes: true, repl: false) }
             File.delete("rust-toolchain.toml")
             with_environment("FAKE_INSTALL_FAIL" => "1") do
-              expect_error("rustup failed") { RustyRuby::Setup.new(output: output).run(yes: true) }
+              expect_error("rustup failed") { RustyRuby::Setup.new(output: output).run(yes: true, repl: false) }
             end
             raise "failed install saved preference" if File.exist?(RustyRuby::Toolchain.new.preference_file)
-            out, err, status = Open3.capture3(RUBY, CLI, "setup", "--yes")
+            out, err, status = Open3.capture3(RUBY, CLI, "setup", "--yes", "--no-repl")
             raise "unattended setup failed: #{out}#{err}" unless status.success? && err.include?("Ready:")
           end
         end

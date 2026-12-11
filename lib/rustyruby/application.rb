@@ -10,6 +10,15 @@ require_relative "app_data"
 require_relative "app_processes"
 require_relative "app_views"
 require_relative "conversions"
+require_relative "app_print"
+require_relative "app_diagnostics"
+require_relative "app_runtime_diagnostics"
+require_relative "app_owned_values"
+require_relative "app_results"
+require_relative "app_inspection"
+require_relative "app_strings"
+require_relative "app_iteration"
+require_relative "app_aggregation"
 
 module RustyRuby
   # A compilation unit shares types, declarations and source locations across
@@ -18,12 +27,21 @@ module RustyRuby
     include TestProgram
     include AppLibraries
     include AppObjects
+    include AppOwnedValues
+    include AppResults
+    include AppInspection
+    include AppStrings
+    include AppIteration
+    include AppAggregation
+    include AppRuntimeDiagnostics
+    include AppDiagnostics
     include AppHashes
     include AppRules
     include AppNative
     include AppProcesses
     include AppData
     include AppViews
+    include AppPrint
 
     # Keep the source for each generated line until Prism has parsed the
     # complete replacement, including any do/end spanning several lines.
@@ -61,9 +79,13 @@ module RustyRuby
       end
     end
 
-    def initialize(path, conversions: Conversions.new, tests: false)
+    def initialize(path, conversions: Conversions.new, tests: false, persistent_locals: false, inspect_local: nil)
       @path = path
+      @persistent_locals = persistent_locals
+      @inspect_local = inspect_local
       @objects = {}
+      @expr_cache = {}.compare_by_identity
+      @owned_binding_sequence = 0
       @mixins = {}
       @tests = tests
       @test_definitions = []
@@ -93,7 +115,9 @@ module RustyRuby
       main = []
       declarations = []
       env = {}
+      @top_assignments = {}
       load_file(@path) do |node|
+        @top_assignments[node.name] = node if node.is_a?(Prism::LocalVariableWriteNode)
         entry = @conversions.entry_point
         if entry && node.is_a?(Prism::CallNode) && !node.receiver && entry.methods.include?(node.name)
           declarations << node
@@ -157,14 +181,36 @@ module RustyRuby
         main = [@native_lifecycle.call(main.join("\n"))]
       end
       @runtime[:html_text] = PhlexProgram::HTML_TEXT unless @views.empty?
+      if @persistent_locals
+        env.each do |name, type|
+          label = name == @inspect_local ? "result" : name
+          if type.is_a?(Array) && type.flatten.include?(nil)
+            reject(@top_assignments.fetch(name), "Cannot infer collection #{label}'s element/key/value type; create and populate it in one submission.
+For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :type_mismatch)
+          end
+        end
+      end
+      if @inspect_local
+        inspect_type, inspect_code = local_value(@inspect_local, env, @top_assignments.fetch(@inspect_local))
+        inspection = inspect_value(inspect_type, "&#{inspect_code}")
+      end
+      live_owned = env.filter_map do |name, type|
+        next if name.to_s.start_with?("__r2r_repl_result_") && name != @inspect_local
+        type[2] if type.is_a?(Array) && type.first == :owned
+      end.uniq
+      definitions = [*Array(items), *Array(test_items), *object_items, *records, *@runtime.values, *@functions.values, *@views.values]
       sources = ["#![forbid(unsafe_code)]", "#![allow(non_snake_case, non_camel_case_types, unused_variables, unused_parens, unused_mut)]",
-                 *Array(items), *Array(test_items), *object_items, *records, *@runtime.values, *@functions.values, *@views.values, "fn main() {\n#{main.join("\n")}\n}"]
-      result(sources.join("\n\n"))
+                 *definitions, "fn main() {\n#{main.join("\n")}\n}"]
+      class_members = @objects.transform_values { |klass| (klass[:methods].keys + klass[:readers]).map(&:to_s).uniq - ["initialize"] }
+      result(sources.join("\n\n"), definitions: definitions, inspection: inspection,
+             local_types: env.dup, class_members: class_members, live_owned: live_owned)
     end
 
     # Compile the handler with the same Ruby expression compiler as an ordinary
     # program. Rust arguments bind positionally, and Ruby may ignore trailing ones.
     def typed_callback(call, arguments:, returns:)
+      previous_result_boundary = @declared_result
+      @declared_result = returns.is_a?(Array) && returns.first == :result ? returns : nil
       block = call.block
       reject(call, "expected a handler block") unless block.is_a?(Prism::BlockNode) && block.body.is_a?(Prism::StatementsNode)
       params = block.parameters
@@ -184,6 +230,8 @@ module RustyRuby
       reject(statements.last, "handler must return #{returns}") unless type == returns
       body << mark(statements.last, value)
       mark(call, "|#{signature.join(', ')}| {\n#{app_indent(body.join("\n"))}\n}")
+    ensure
+      @declared_result = previous_result_boundary
     end
 
     def declaration_error(node, message) = reject(node, message)
@@ -203,7 +251,7 @@ module RustyRuby
       return unless @loaded.add?(real)
       parsed = Prism.parse_file(path)
       error = parsed.errors.first
-      raise Unsupported, "#{path}:#{error.location.start_line}: #{error.message}" if error
+      raise Unsupported.new(error.message, path: path, line: error.location.start_line, kind: :syntax) if error
       locate = lambda do |node|
         @locations[node] = path
         node.compact_child_nodes.each { |child| locate.call(child) }
@@ -293,12 +341,30 @@ module RustyRuby
       names = Set.new if node.is_a?(Prism::DefNode)
       if node.is_a?(Prism::LocalVariableWriteNode)
         @shared_candidates[node] = names
-        if node.value.is_a?(Prism::LocalVariableReadNode)
+        names.add(node.name) if @persistent_locals && names.equal?(@top_level_aliases)
+        names.add(node.name) if iteration_call(node.value)&.name == :each_with_index
+        if (reference = direct_local_reference(node.value) || (inspection_call(node.value) && direct_local_reference(args(inspection_call(node.value)).first)))
           names.add(node.name)
-          names.add(node.value.name)
+          names.add(reference.name)
         end
       end
+      if node.is_a?(Prism::CallNode) && node.name == :join && (receiver = direct_local_reference(node.receiver))
+        names.add(receiver.name) if args(node).any? { |argument| collection_changed?(argument, receiver.name) }
+      end
+      if node.is_a?(Prism::CallNode) && node.name == :each_with_index && (receiver = direct_local_reference(node.receiver))
+        names.add(receiver.name)
+      end
+      if node.is_a?(Prism::CallNode) && AGGREGATES.include?(node.name) && (receiver = direct_local_reference(node.receiver))
+        names.add(receiver.name) if node.block || args(node).any? { |argument| collection_changed?(argument, receiver.name) }
+      end
       node.compact_child_nodes.each { |child| collect_aliases(child, names) }
+    end
+
+    def direct_local_reference(node)
+      while node.is_a?(Prism::ParenthesesNode) && node.body&.body&.one?
+        node = node.body.body.first
+      end
+      node if node.is_a?(Prism::LocalVariableReadNode)
     end
 
     def reserve_source_names(node)
@@ -396,11 +462,15 @@ module RustyRuby
       when :bool then "bool"
       when :process_status then "std::process::ExitStatus"
       when :unit then "()"
+      when :nil then "()"
+      when :io_error then "std::io::Error"
       when Array
         case t.first
+        when :result then "Result<#{rust_type(t[1])}, #{rust_type(t[2])}>"
         when :pair then "(#{rust_type(t[1])}, #{rust_type(t[2])})"
         when :object then "O_#{t.last}"
         when :hash then "R2rHash<#{rust_type(t[1])}, #{rust_type(t[2])}>"
+        when :range then t.last == :inclusive ? "std::ops::RangeInclusive<i64>" : "std::ops::Range<i64>"
         when :vec then "Vec<#{rust_type(t.last)}>"
         when :option then "Option<#{rust_type(t.last)}>"
         when :native then t.last
@@ -430,6 +500,10 @@ module RustyRuby
     def owned(node, env)
       t, code = expr(node, env)
       reject(node, "unit native operation can only be used as a statement") if t == :unit
+      if affine_type?(t)
+        consume_local(direct_local_reference(node), env)
+        return [t, code]
+      end
       reject(node, "scoped native receiver cannot escape its block") if surface_scoped?(t) ||
         (t.is_a?(Array) && t.first == :ref && surface_scoped?(t.last))
       if t.is_a?(Array) && t.first == :ref
@@ -443,7 +517,7 @@ module RustyRuby
         else
           "(*(#{code})).clone()"
         end
-      elsif node.is_a?(Prism::LocalVariableReadNode) && ![:int, :float, :u64, :bool].include?(t) &&
+      elsif direct_local_reference(node) && ![:int, :float, :u64, :bool].include?(t) &&
           !(t.is_a?(Array) && t.first == :surface)
         code = "(#{code}).clone()"
       end
@@ -457,16 +531,35 @@ module RustyRuby
     end
 
     def expr(node, env)
+      return local_value(node.name, env, node) if node.is_a?(Prism::LocalVariableReadNode)
+      cache = @expr_cache[env] ||= {}.compare_by_identity
+      return cache[node] if cache.key?(node)
+      cache[node] = expr_uncached(node, env)
+    end
+
+    def discarded_expr(node, env)
+      previous = @discarded_expression
+      @discarded_expression = node
+      expr(node, env).last
+    ensure
+      @discarded_expression = previous
+    end
+
+    def expr_uncached(node, env)
       case node
       when Prism::LocalVariableOperatorWriteNode then compound_local(node, env)
-      when Prism::LocalVariableReadNode
-        reject(node, "unbound local #{node.name}") unless env.key?(node.name)
-        type = env.fetch(node.name)
-        return [[:ref, type.last], "&*#{var(node.name)}.borrow()"] if type.is_a?(Array) && type.first == :shared
-        [type, var(node.name)]
       when Prism::InstanceVariableReadNode then env.dig(OBJECT_FIELDS, node.name.to_s.delete_prefix("@").to_sym) || app_reader_expr(node,env) || reject(node, "unknown instance variable")
       when Prism::TrueNode then [:bool, "true"]
       when Prism::FalseNode then [:bool, "false"]
+      when Prism::RangeNode
+        reject(node, "ranges require both integer endpoints") unless node.left && node.right
+        first_type, first = owned(node.left, env)
+        last_type, last = owned(node.right, env)
+        reject(node, "ranges require integer endpoints") unless first_type == :int && last_type == :int
+        kind = node.exclude_end? ? :exclusive : :inclusive
+        operator = node.exclude_end? ? ".." : "..="
+        [[:range, kind], "{ let r2r_start = #{first}; let r2r_end = #{last}; r2r_start#{operator}r2r_end }"]
+      when Prism::NilNode then [:nil, "()"]
       when Prism::SymbolNode
         @runtime[:symbol] ||= "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)] struct R2rSymbol(&'static str);"
         [:symbol, "R2rSymbol(#{rust_string(node.unescaped)})"]
@@ -483,25 +576,31 @@ module RustyRuby
           if part.is_a?(Prism::StringNode)
             rust_string(part.unescaped)
           elsif part.is_a?(Prism::EmbeddedStatementsNode) && part.statements.body.one?
-            t, code = owned(part.statements.body.first, env)
-            reject(part, "expected a printable scalar") unless [:int,:float,:u64,:bool,:string].include?(t)
-            t == :float ? %Q{format!("{:?}", #{code})} : code
+            argument = part.statements.body.first
+            t, code = expr(argument, env)
+            t, code = owned(argument, env) unless affine_type?(t)
+            interpolation_value(t, "&(#{code})")
           else
             reject(part, "unsupported interpolation")
           end
         end
         [:string, "format!(\"#{'{}' * pieces.size}\", #{pieces.join(', ')})"]
+      when Prism::CaseMatchNode then result_match(node, env)
       when Prism::HashNode then hash_literal(node, env)
       when Prism::ArrayNode
         return [[:vec,nil], "Vec::new()"] if node.elements.empty?
         elements = node.elements.map { |part| owned(part, env) }
         type = elements.first.first
-        reject(node, "array element type mismatch") unless elements.all? { |element| element.first == type }
+        reject(node, "Results and native errors cannot be stored in arrays yet") if elements.any? { |element| affine_type?(element.first) }
+        if (index = elements.index { |element| element.first != type })
+          type_mismatch(node.elements[index], type, elements[index].first, context: "array element")
+        end
         [[:vec,type], "vec![#{elements.map(&:last).join(', ')}]"]
       when Prism::OrNode, Prism::AndNode
         l, left = owned(node.left, env)
         r, right = owned(node.right, env)
-        reject(node, "expected boolean operands") unless l == :bool && r == :bool
+        type_mismatch(node.left, :bool, l, context: "boolean operand") unless l == :bool
+        type_mismatch(node.right, :bool, r, context: "boolean operand") unless r == :bool
         [:bool, "(#{left} #{node.is_a?(Prism::OrNode) ? '||' : '&&'} #{right})"]
       when Prism::ParenthesesNode
         body = node.body&.body
@@ -510,9 +609,10 @@ module RustyRuby
         [type, "(#{value})"]
       when Prism::CallNode
         reject(node, "unsupported safe navigation") if node.safe_navigation?
-        library_expr(node, env) || object_expr(node, env) || hash_expr(node, env) || parallel_map(node, env) || native_expr(node,env) || view_expr(node,env) || app_reader_expr(node,env) || record_expr(node,env) || data_expr(node,env) ||
-          operator_expr(node,env) || helper_call(node,env) || conversion_expr(node,env) || reject(node, "unsupported call #{node.name}")
+        output_expr(node, env) || inspection_expr(node, env) || result_expr(node, env) || hash_assignment_expr(node, env) || library_expr(node, env) || object_expr(node, env) || hash_expr(node, env) || parallel_map(node, env) || native_expr(node,env) || view_expr(node,env) || app_reader_expr(node,env) || record_expr(node,env) || data_expr(node,env) ||
+          operator_expr(node,env) || helper_call(node,env) || conversion_expr(node,env) || unsupported_call(node,env)
       when Prism::BeginNode then rescued_fetch(node, env)
+      when Prism::IndexOperatorWriteNode then hash_assignment_expr(node, env) || reject(node, "unsupported indexed assignment")
       when Prism::IfNode, Prism::UnlessNode then rule_expr(node,env)
       else reject(node, "unsupported expression #{node.type}")
       end
@@ -523,6 +623,7 @@ module RustyRuby
         reject(call, "wrong record constructor arguments") if call.block || args(call).size != rec[:fields].size
         values = args(call).map { |arg| owned(arg, env) }
         types = values.map(&:first)
+        reject(call, "Results and native errors cannot be stored in records yet") if types.any? { |type| affine_type?(type) }
         rec[:types] ||= types
         reject(call, "inconsistent record field types") unless rec[:types] == types
         fields = rec[:fields].zip(values).map { |f, (_,v)| "f_#{f}: #{v}" }
@@ -541,16 +642,16 @@ module RustyRuby
     def operator_expr(call, env)
       if call.receiver && call.name == :! && args(call).empty? && !call.block
         type, operand = owned(call.receiver, env)
-        reject(call, "expected boolean operand") unless type == :bool
+        type_mismatch(call.receiver, :bool, type, context: "operand of !") unless type == :bool
         return [:bool, "!(#{operand})"]
       end
       if call.receiver && call.name == :-@ && args(call).empty? && !call.block
         type, operand = owned(call.receiver, env)
         return [:float, "-(#{operand})"] if type == :float
         reject(call, "expected integer operand") unless type == :int
-        return [:int, "(#{operand}).checked_neg().expect(\"integer outside i64 range\")"]
+        return [:int, checked_runtime_value(call, "(#{operand}).checked_neg()", "integer outside i64 range")]
       end
-      ops = %i[>= > < <= == != + - * /]
+      ops = %i[>= > < <= == != + - * / %]
       return unless call.receiver && ops.include?(call.name)
       reject(call, "expected one operand") unless args(call).one? && !call.block
       a, left = owned(call.receiver, env)
@@ -558,10 +659,15 @@ module RustyRuby
       binary_operation(call, call.name, [a, left], [b, right])
     end
 
-    def compound_local(node, env)
+    def compound_local(node, env, discard: false)
       reject(node, "only local += is supported") unless node.binary_operator == :+
       reject(node, "unbound local #{node.name}") unless env.key?(node.name)
       type = env.fetch(node.name)
+      return string_append(node, env, discard: discard) if type == :string
+      if type == [:ref, :string]
+        reject(node, "cannot rebind this borrowed String here; copy it to a local before using +=")
+      end
+      reject(node, "local += requires numeric or String operands") unless [:int, :u64, :float].include?(type)
       name = var(node.name)
       result, value = binary_operation(node, :+, [type, name], owned(node.value, env))
       reject(node, "incompatible local reassignment") unless result == type
@@ -571,6 +677,25 @@ module RustyRuby
     def binary_operation(node, operator, left_term, right_term)
       a, left = left_term
       b, right = right_term
+      unless %i[== !=].include?(operator)
+        require_present(node, a, operator)
+        require_present(node, b, operator)
+      end
+      if operator == :+ && a == :string && b == :string
+        return [:string, "{ let mut r2r_left = #{left}; let r2r_right = #{right}; r2r_left.push_str(&r2r_right); r2r_left }"]
+      end
+      if operator == :%
+        reject(node, "modulo requires Integer operands") unless a == :int && b == :int
+        @runtime[:integer_modulo] = <<~RUST
+          fn r2r_integer_modulo(left: i64, right: i64, site: &str) -> i64 {
+              if right == 0 { panic!("{}integer modulo by zero", site); }
+              if right == -1 { return 0; }
+              let remainder = left % right;
+              if remainder != 0 && ((remainder < 0) != (right < 0)) { remainder + right } else { remainder }
+          }
+        RUST
+        return [:int, "r2r_integer_modulo(#{left}, #{right}, #{runtime_site(node)})"]
+      end
       if %i[== !=].include?(operator)
         (a, left), (b, right) = equality_terms([[a, left], [b, right]])
         return [:bool, "(#{left} #{operator} #{right})"] if a == b && (a == :json || (a.is_a?(Array) && a.first == :option))
@@ -579,11 +704,24 @@ module RustyRuby
         result = %i[+ - * /].include?(operator) ? :float : :bool
         return [result, "(((#{left}) as f64) #{operator} ((#{right}) as f64))"]
       end
-      reject(node, "division requires a Float operand") if operator == :/
-      reject(node, "incompatible operands") unless a == b && [:int,:u64,:string,:bool].include?(a)
+      if operator == :/ && a == :int && b == :int
+        @runtime[:integer_division] = <<~RUST
+          fn r2r_integer_division(left: i64, right: i64, site: &str) -> i64 {
+              if right == 0 { panic!("{}integer division by zero", site); }
+              let quotient = left.checked_div(right).unwrap_or_else(|| panic!("{}integer division overflow (outside i64 range)", site));
+              let remainder = left % right;
+              if remainder != 0 && ((remainder < 0) != (right < 0)) { quotient - 1 } else { quotient }
+          }
+        RUST
+        return [:int, "r2r_integer_division(#{left}, #{right}, #{runtime_site(node)})"]
+      end
+      reject(node, "division requires numeric operands") if operator == :/
+      unless a == b && [:int,:u64,:string,:bool].include?(a)
+        reject(node, "Operator #{operator} cannot combine #{type_name(a)} and #{type_name(b)}; incompatible operands.", kind: :type_mismatch)
+      end
       if (checked = {:+ => :checked_add, :- => :checked_sub, :* => :checked_mul}[operator])
         reject(node, "expected integer arithmetic") unless [:int, :u64].include?(a)
-        [a, "(#{left}).#{checked}(#{right}).expect(\"integer outside #{a} range\")"]
+        [a, checked_runtime_value(node, "(#{left}).#{checked}(#{right})", "integer outside #{rust_type(a)} range")]
       else
         [:bool, "(#{left} #{operator} #{right})"]
       end
@@ -637,23 +775,42 @@ module RustyRuby
       end
       code = case node
       when Prism::LocalVariableOperatorWriteNode
-        "#{compound_local(node, env).last};"
+        "#{compound_local(node, env, discard: true).last};"
       when Prism::LocalVariableWriteNode
-        type, value = owned(node.value, env)
-        if type.is_a?(Array) && type.first == :hash && node.value.is_a?(Prism::LocalVariableReadNode)
-          reject(node, "mutable hash aliasing is unsupported")
+        inspected = inspection_assignment(node, env)
+        return mark(node, inspected) if inspected
+        alias_code = owned_assignment(node, env)
+        return mark(node, alias_code) unless alias_code.nil?
+        previous = env[node.name]
+        previous_iteration_target = @iteration_return_target
+        begin
+          @iteration_return_target = iteration_call(node.value)
+          type, value = owned(node.value, env)
+        ensure
+          @iteration_return_target = previous_iteration_target
         end
-        if type.is_a?(Array) && type.first == :vec && @shared_candidates[node]&.include?(node.name)
-          if node.value.is_a?(Prism::LocalVariableReadNode)
-            source = env[node.value.name]
+        return mark(node, bind_owned(node, type, value, previous, env)) if affine_type?(type)
+        type_mismatch(node.value, value_type(previous), type, context: "local #{node.name}") if affine_type?(previous)
+        previous = previous.last if previous.is_a?(Array) && previous.first == :shared
+        if type.is_a?(Array) && previous.is_a?(Array) && type.first == previous.first
+          type[1] ||= previous[1] if type.first == :vec
+          if type.first == :hash && type[3] == previous[3]
+            type[1] ||= previous[1]
+            type[2] ||= previous[2]
+          end
+        end
+        reference = direct_local_reference(node.value)
+        if type.is_a?(Array) && (type.first == :vec || (@persistent_locals && type.first == :hash)) && @shared_candidates[node]&.include?(node.name)
+          if reference
+            source = env[reference.name]
             reject(node, "cannot share a borrowed array parameter") unless source.is_a?(Array) && source.first == :shared
-            value = "std::rc::Rc::clone(&#{var(node.value.name)})"
+            value = "std::rc::Rc::clone(&#{var(reference.name)})"
           else
             value = "std::rc::Rc::new(std::cell::RefCell::new(#{value}))"
           end
           type = [:shared, type]
         end
-        reject(node, "incompatible local reassignment") if env.key?(node.name) && env[node.name] != type
+        type_mismatch(node.value, env[node.name], type, context: "local #{node.name}") if env.key?(node.name) && env[node.name] != type
         declaration = env.key?(node.name) ? "" : "let mut "
         env[node.name] = type
         "#{declaration}#{var(node.name)} = #{value};"
@@ -661,13 +818,10 @@ module RustyRuby
         reject(node, "expected next without a value") if node.arguments
         "continue;"
       when Prism::CallNode
-        if node.receiver.nil? && %i[puts warn].include?(node.name)
-          reject(node, "expected one output argument") unless args(node).one? && !node.block
-          t, val = owned(args(node).first, env)
-          reject(node, "expected a printable scalar") unless [:string,:int,:float,:u64,:bool].include?(t)
-          val = %Q{format!("{:?}", #{val})} if t == :float
-          stream = node.name == :warn ? "eprint" : "print"
-          "{ let text = (#{val}).to_string(); #{stream}!(\"{}\", text); if !text.ends_with('\\n') { #{stream}ln!(); } }"
+        if inspection_call(node)
+          inspection_statement(node, env)
+        elsif node.receiver.nil? && %i[puts warn].include?(node.name)
+          "#{output_expr(node, env).last};"
         elsif !node.receiver && %i[abort exit].include?(node.name) && args(node).one? && !node.block
           type, value = owned(args(node).first, env)
           if node.name == :abort
@@ -683,15 +837,16 @@ module RustyRuby
           t = t.last if shared
           reject(node, "expected an array append") unless t.is_a?(Array) && t.first == :vec && args(node).one? && !node.block
           item, val = owned(args(node).first, env)
+          reject(node, "Results and native errors cannot be stored in arrays yet") if affine_type?(item)
           t[1] ||= item
-          reject(node, "array element type mismatch") unless t[1] == item
+          type_mismatch(args(node).first, t[1], item, context: "array element") unless t[1] == item
           if shared
             "{ let item = #{val}; #{var(node.receiver.name)}.borrow_mut().push(item); }"
           else
             "#{var(node.receiver.name)}.push(#{val});"
           end
         else
-          data_statement(node,env) || conversion_statement(node,env) || "#{expr(node,env).last};"
+          data_statement(node,env) || conversion_statement(node,env) || "#{discarded_expr(node, env)};"
         end
       else rule_statement(node,env) || reject(node, "unsupported statement #{node.type}")
       end
@@ -703,7 +858,7 @@ module RustyRuby
       "\u0001#{@origins.size}\u0002#{code}\u0001/\u0002"
     end
 
-    def result(source)
+    def result(source, definitions: [], inspection: nil, local_types: {}, class_members: {}, live_owned: [])
       mapping = {}
       locations = {}
       stack = []
@@ -725,12 +880,17 @@ module RustyRuby
         line
       end
       Program::Result.new(source: lines.join + "\n", mapping: mapping, notes: {}, ruby_lines: File.readlines(@path, encoding: "UTF-8"), locations: locations,
-        dependencies: @dependencies.dup, package_root: @package_root, tests: @test_metadata)
+        dependencies: @dependencies.dup, package_root: @package_root, tests: @test_metadata,
+        definitions: definitions.map { |item| item.gsub(/\u0001(\d+|\/)\u0002/, "") },
+        inspection: inspection&.gsub(/\u0001(\d+|\/)\u0002/, ""),
+        local_types: local_types, class_members: class_members, live_owned: live_owned)
     end
 
-    def reject(node, reason)
+    def reject(node, reason, kind: :unsupported)
       path, line = location_for(node)
-      raise Unsupported, "#{path}:#{line}: #{reason}"
+      site = node.is_a?(Prism::CallNode) && node.message_loc || node.location
+      offset = site.start_offset unless @source_origins.key?(node)
+      raise Unsupported.new(reason, path: path, line: line, offset: offset, kind: kind)
     end
   end
 end

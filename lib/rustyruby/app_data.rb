@@ -10,6 +10,8 @@ module RustyRuby
 
       receiver = node.receiver
       values = args(node)
+      text_operation = aggregation_expr(node, env) || string_transform(node, env) || string_array_join(node, env) || iteration_expr(node, env, discard: node.equal?(@discarded_expression))
+      return text_operation if text_operation
       case node.name
       when :format
         return unless receiver.nil? && values.length == 2 && !node.block &&
@@ -97,13 +99,17 @@ module RustyRuby
         return unless receiver && values.one? && !node.block
         type, list = borrowing(receiver, env)
         item_type, item = borrowing(values.first, env)
+        if type == :string
+          type_mismatch(values.first, :string, item_type, context: "String#include? argument") unless item_type == :string
+          reference = direct_local_reference(receiver)
+          if reference && local_reassigned?(values.first, reference.name)
+            _, text = owned(receiver, env)
+            return [:bool, "{ let r2r_text = #{text}; let r2r_needle: &str = #{item}; r2r_text.contains(r2r_needle) }"]
+          end
+          return [:bool, "{ let r2r_text = #{list}; let r2r_needle: &str = #{item}; r2r_text.contains(r2r_needle) }"]
+        end
         reject(node, "include? expects an Array and matching element") unless type == [:vec, item_type] && [:string, :int, :bool, :u64].include?(item_type)
         [:bool, "{ let list = #{list}; let needle = #{item}; list.iter().any(|item| item == needle) }"]
-      when :all?
-        return unless receiver && values.empty? && !node.block
-        type, list = borrowing(receiver, env)
-        reject(node, "all? expects an Array of booleans") unless type == [:vec, :bool]
-        [:bool, "(#{list}).iter().all(|item| *item)"]
       when :lines
         return unless receiver && values.empty? && !node.block
         type, text = borrowing(receiver, env)
@@ -117,6 +123,7 @@ module RustyRuby
       when :to_s
         return unless receiver && values.empty? && !node.block
         type, text = borrowing(receiver, env)
+        return [:string, "(#{text}).0.to_owned()"] if type == :symbol
         return unless type == [:option, :string]
         [:string, "(#{text}).as_deref().unwrap_or_default().to_owned()"]
       when :gets
@@ -128,7 +135,9 @@ module RustyRuby
         reject(node, "expected one expression in map block") unless body.one?
         type, list = borrowing(receiver, env)
         reject(node, "map expects a typed Array") unless type.is_a?(Array) && type.first == :vec && type.last
-        result, code = owned(body.first, env.merge(names.first => [:ref, type.last]))
+        inner = env.merge(names.first => [:ref, type.last])
+        result, code = result_iteration(node, env, inner, callback: true) { owned(body.first, inner) }
+        reject(node, "Results and native errors cannot be collected into arrays yet") if affine_type?(result)
         [[:vec, result], "(#{list}).iter().map(|#{var(names.first)}| #{code}).collect::<Vec<_>>()"]
       when :chomp
         return nil unless receiver && values.empty? && !node.block
@@ -158,21 +167,24 @@ module RustyRuby
         reject(node, 'array index requires one Integer') unless values.length == 1
         type, code = borrowing(receiver, env)
         reject(node, 'indexing requires an Array') unless type.is_a?(Array) && type[0] == :vec
-        if node.name == :[]
-          reject(node, 'array [] may return nil; use fetch after a length guard')
-        end
         index_type, index = owned(values.first, env)
         reject(node, 'array index requires an Integer') unless index_type == :int
-        [[:ref, type[1]], "(#{code}).get(usize::try_from(#{index}).expect(\"negative array index\")).expect(\"array index outside checked bounds\")"]
+        if node.name == :[]
+          return [[:option, type[1]], "{ let r2r_values = #{code}; let r2r_index = #{index}; let r2r_position = if r2r_index >= 0 { usize::try_from(r2r_index).ok() } else { usize::try_from(r2r_index.unsigned_abs()).ok().and_then(|n| r2r_values.len().checked_sub(n)) }; r2r_position.and_then(|n| r2r_values.get(n)).cloned() }"]
+        end
+        position = checked_runtime_value(node, "usize::try_from(#{index}).ok()", "negative array index")
+        [[:ref, type[1]], checked_runtime_value(node, "(#{code}).get(#{position})", "array index outside checked bounds")]
       when :length
         return nil unless receiver && values.empty? && !node.block
         type, code = borrowing(receiver, env)
+        require_present(node.receiver, type, "length")
         reject(node, 'length requires an Array or String') unless type == :string || (type.is_a?(Array) && type[0] == :vec)
         count = type == :string ? "(#{code}).chars().count()" : "(#{code}).len()"
         [:int, "i64::try_from(#{count}).expect(\"length outside i64 range\")"]
       when :empty?
         return nil unless receiver && values.empty? && !node.block
         type, code = borrowing(receiver, env)
+        require_present(node.receiver, type, "empty?")
         reject(node, 'empty? requires an Array or String') unless type == :string || (type.is_a?(Array) && type[0] == :vec)
         [:bool, "(#{code}).is_empty()"]
       when :nil?
@@ -191,7 +203,9 @@ module RustyRuby
         names, body = block_parts(node, 1)
         reject(node, "expected one block expression") unless body.one?
         item = var(names.first)
-        result, code = owned(body.first, env.merge(names.first => [:ref, type.last]))
+        inner = env.merge(names.first => [:ref, type.last])
+        result, code = result_iteration(node, env, inner, callback: true) { owned(body.first, inner) }
+        reject(node, "Results and native errors cannot be collected into arrays yet") if affine_type?(result)
         if node.name == :find
           reject(node, "find expects a boolean predicate") unless result == :bool
           return [[:option, type.last], "(#{source}).iter().find(|&#{item}| #{code}).cloned()"]
@@ -201,14 +215,10 @@ module RustyRuby
         groups = [:hash,result,type,false]
         [groups, <<~RUST.strip]
           {
-            let mut groups: #{rust_type(groups)} = R2rHash { entries: Vec::new(), indices: std::collections::HashMap::new(), default: None };
+            let mut groups: #{rust_type(groups)} = R2rHash::new(None);
             for #{item} in (#{source}).iter() {
               let key = #{code};
-              if let Some(&index) = groups.indices.get(&key) {
-                groups.entries[index].1.push((*#{item}).clone());
-              } else {
-                groups.set(key, vec![(*#{item}).clone()]);
-              }
+              groups.append(key, (*#{item}).clone());
             }
             groups
           }
@@ -222,7 +232,9 @@ module RustyRuby
         item = type[1]
         local = var(names[0])
         block_env = env.merge(names[0] => [:ref, item])
-        key_type, key_code = node.name == :sort_by ? owned(body[0], block_env) : expr(body[0], block_env)
+        key_type, key_code = result_iteration(node, env, block_env, callback: true) do
+          node.name == :sort_by ? owned(body[0], block_env) : expr(body[0], block_env)
+        end
         unless node.name == :sort_by
           reject(body[0], "#{node.name} block must return bool") unless key_type == :bool
           key_code = "!(#{key_code})" if node.name == :reject
@@ -247,7 +259,7 @@ module RustyRuby
         offset = args(node)[0].value
         reject(node, 'with_index offset must fit i64') unless (-(2**63)...2**63).cover?(offset)
         inner = env.merge(names[0] => :string, names[1] => :int)
-        source = body.map { |part| statement(part, inner) }.join("\n")
+        source = result_iteration(node, env, inner) { body.map { |part| statement(part, inner) }.join("\n") }
         return <<~RUST.strip
           {
           use std::io::BufRead as _;
@@ -267,18 +279,25 @@ module RustyRuby
       end
       return nil unless node.name == :each && args(node).empty?
       type, code = borrowing(node.receiver, env)
+      require_present(node.receiver, type, "each")
       if type.is_a?(Array) && (type.first == :hash || (type.first == :vec && type.last.is_a?(Array) && type.last.first == :pair))
         names, body = block_parts(node, 2)
         pair = type.first == :hash ? type : type.last
-        items = type.first == :hash ? "(#{code}).entries" : "(#{code})"
-        inner = env.merge(names[0] => [:ref,pair[1]], names[1] => [:ref,pair[2]])
-        return "for (#{names.map { |name| var(name) }.join(', ')}) in #{items}.iter() {\n#{body.map { |part| statement(part, inner) }.join("\n")}\n}"
+        items = "(#{code})"
+        member_types = type.first == :hash ? pair[1,2] : [[:ref,pair[1]], [:ref,pair[2]]]
+        inner = env.merge(names[0] => member_types[0], names[1] => member_types[1])
+        return "for (#{names.map { |name| var(name) }.join(', ')}) in #{items}.iter() {\n#{result_iteration(node, env, inner) { body.map { |part| statement(part, inner) }.join("\n") }}\n}"
+      end
+      if type.is_a?(Array) && type.first == :range
+        names, body = block_parts(node, 1)
+        inner = env.merge(names.first => :int)
+        return "for #{var(names.first)} in (*(#{code})).clone() {\n#{result_iteration(node, env, inner) { body.map { |part| statement(part, inner) }.join("\n") }}\n}"
       end
       names, body = block_parts(node, 1)
       reject(node, 'each requires an Array') unless type.is_a?(Array) && type[0] == :vec
       local = var(names[0])
       inner = env.merge(names[0] => [:ref, type[1]])
-      "for #{local} in (#{code}).iter() {\n#{body.map { |part| statement(part, inner) }.join("\n")}\n}"
+      "for #{local} in (#{code}).iter() {\n#{result_iteration(node, env, inner) { body.map { |part| statement(part, inner) }.join("\n") }}\n}"
     end
 
     private

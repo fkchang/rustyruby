@@ -1,0 +1,7 @@
+{
+  "pre-push": {
+    "test": {
+      "command": "ruby spec/verify.rb"
+    }
+  }
+}

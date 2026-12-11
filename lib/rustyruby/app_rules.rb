@@ -14,7 +14,7 @@ module RustyRuby
       values = helper_arguments(actual, env)
       types = values.map(&:first)
       if (signature = @helper_signatures[call.name])
-        reject(call, "conflicting argument types for #{call.name}") unless signature == types
+        argument_mismatch(call, parameters, signature, types) unless signature == types
       else
         @helper_signatures[call.name] = types
         compile_app_helper(method, parameters, types)
@@ -27,7 +27,11 @@ module RustyRuby
         type, value = expr(argument, env)
         base = type.is_a?(Array) && type.first == :ref ? type.last : type
         reject(argument, "opaque native value cannot be passed to a helper") if base.is_a?(Array) && base.first == :surface
-        if [:int, :float, :u64, :bool].include?(base)
+        if affine_type?(base)
+          reject(argument, "cannot move a borrowed Result") if base != type
+          consume_local(direct_local_reference(argument), env)
+          [base, value]
+        elsif [:int, :float, :u64, :bool].include?(base)
           [base, base == type ? value : "*(#{value})"]
         else
           [[:ref, base], base == type ? "&(#{value})" : value]
@@ -37,6 +41,8 @@ module RustyRuby
 
     def rule_statement(node, env)
       case node
+      when Prism::CaseMatchNode
+        "#{result_match(node, env).last};"
       when Prism::WhileNode, Prism::UntilNode
         loop_statement(node, env)
       when Prism::IfNode, Prism::UnlessNode
@@ -60,10 +66,11 @@ module RustyRuby
       yes_env = env.dup
       no_env = env.dup
       predicate, yes_prefix, no_prefix = app_condition(node, env, yes_env, no_env)
-      yes_type, yes_code = app_branch_value(node.statements, yes_env, node)
-      no_type, no_code = app_consequent_value(node.consequent, no_env, node)
+      yes_type, yes_code = with_result_control { app_branch_value(node.statements, yes_env, node) }
+      no_type, no_code = with_result_control { app_consequent_value(node.consequent, no_env, node) }
+      merge_owned_moves(env, yes_env, no_env)
       if yes_type && no_type
-        reject(node, "conflicting branch result types") unless yes_type == no_type
+        type_mismatch(node, yes_type, no_type, context: "conditional branch result") unless yes_type == no_type
       end
       result_type = yes_type || no_type
       reject(node, "conditional has no result") unless result_type
@@ -74,13 +81,15 @@ module RustyRuby
 
     def loop_statement(node, env)
       reject(node, "post-test loops are unsupported") if node.begin_modifier?
-      type, condition = expr(node.predicate, env)
+      before_condition = env.dup
+      type, condition = result_iteration(node, before_condition, env) { expr(node.predicate, env) }
       type, condition = :bool, "*(#{condition})" if type == [:ref, :bool]
-      reject(node.predicate, "expected boolean loop condition") unless type == :bool
+      boolean_condition(node.predicate, type) unless type == :bool
       condition = "!(#{condition})" if node.is_a?(Prism::UntilNode)
       # Existing locals are mutable across iterations; declarations within a
       # loop are scoped to its body and cannot become available afterward.
-      body = app_branch_statements(node.statements, env.dup)
+      inner = env.dup
+      body = result_iteration(node, env, inner) { app_branch_statements(node.statements, inner) }
       "while #{condition} {\n#{app_indent(body)}\n}"
     end
 
@@ -113,8 +122,10 @@ module RustyRuby
         return [truthy, "let #{value} = #{value}.as_ref().unwrap();", nil]
       end
       predicate_type, predicate = expr(condition, env)
+      yes_env.replace(env)
+      no_env.replace(env)
       predicate_type, predicate = :bool, "*(#{predicate})" if predicate_type == [:ref, :bool]
-      reject(condition, "expected boolean condition") unless predicate_type == :bool
+      boolean_condition(condition, predicate_type) unless predicate_type == :bool
       predicate = "!(#{predicate})" if node.is_a?(Prism::UnlessNode)
       [predicate, nil, nil]
     end
@@ -139,6 +150,9 @@ module RustyRuby
       @functions ||= {}
       @helper_returns ||= {}
       @helper_compiling << key
+      parent_declared_result = @declared_result
+      parent_control_depth = @result_control_depth
+      @result_control_depth = 0
       parent_return = @app_active_return
       parent_capabilities = @native_capabilities
       @native_capabilities = Set.new
@@ -150,10 +164,15 @@ module RustyRuby
         when Prism::StatementsNode then method.body.body
         else reject(method, "expected ordinary method statements")
         end
+        @declared_result, body = result_declaration(body)
         reject(method, "empty helper body") if body.empty?
-        lines = body[0...-1].map { |node| statement(node, env) }
+        parameter_bindings = mutable_string_parameters(env, parameters.map(&:name), body)
+        lines = parameter_bindings + body[0...-1].map { |node| statement(node, env) }
         tail = body.last
         if tail.is_a?(Prism::ReturnNode)
+          lines << statement(tail, env)
+          inferred = @app_active_return
+        elsif tail.is_a?(Prism::CaseMatchNode) && app_terminates?(method.body)
           lines << statement(tail, env)
           inferred = @app_active_return
         elsif tail.is_a?(Prism::IfNode) || tail.is_a?(Prism::UnlessNode)
@@ -186,6 +205,8 @@ module RustyRuby
         signature = [receiver, signature].compact.reject(&:empty?).join(", ")
         @functions[key] = mark(method, "fn #{function}(#{signature}) -> #{rust_type(result)} {\n#{app_indent(lines.join("\n"))}\n}")
       ensure
+        @declared_result = parent_declared_result
+        @result_control_depth = parent_control_depth
         @helper_compiling.pop
         @app_active_return = parent_return
         @native_capabilities = parent_capabilities
@@ -193,6 +214,7 @@ module RustyRuby
     end
 
     def app_helper_return_type(node, type)
+      type_mismatch(node, @declared_result, type, context: "declared Result return") if @declared_result && @declared_result != type
       reject(node, "opaque native value cannot be returned from a helper") if type.is_a?(Array) && type.first == :surface
       if @app_active_return && @app_active_return != type
         reject(node, "conflicting helper return types")
@@ -203,8 +225,9 @@ module RustyRuby
     def conditional_statement(node, env)
       yes_env, no_env = env.dup, env.dup
       predicate, yes_prefix, no_prefix = app_condition(node, env, yes_env, no_env)
-      yes = app_branch_statements(node.statements, yes_env)
-      no = node.consequent && app_consequent_statements(node.consequent, no_env)
+      yes = with_result_control { app_branch_statements(node.statements, yes_env) }
+      no = node.consequent && with_result_control { app_consequent_statements(node.consequent, no_env) }
+      merge_owned_moves(env, yes_env, no_env)
       code = "if #{predicate} {\n#{app_indent([yes_prefix, yes].compact.join("\n"))}\n}"
       code += " else {\n#{app_indent([no_prefix, no].compact.join("\n"))}\n}" if no
 
@@ -246,6 +269,9 @@ module RustyRuby
       if last.is_a?(Prism::ReturnNode)
         prefix << statement(last, env)
         [nil, prefix.join("\n")]
+      elsif last.is_a?(Prism::CaseMatchNode) && app_terminates?(statements)
+        prefix << statement(last, env)
+        [nil, prefix.join("\n")]
       elsif last.is_a?(Prism::IfNode) || last.is_a?(Prism::UnlessNode)
         type, code = rule_expr(last, env)
         [type, (prefix << mark(last, materialize_result(code))).join("\n")]
@@ -267,6 +293,8 @@ module RustyRuby
       last = statements&.body&.last
       case last
       when Prism::ReturnNode, Prism::NextNode then true
+      when Prism::CaseMatchNode
+        last.conditions.size == 2 && !last.else_clause && last.conditions.all? { |arm| app_terminates?(arm.statements) }
       when Prism::IfNode, Prism::UnlessNode
         last.consequent && app_terminates?(last.statements) &&
           app_consequent_terminates?(last.consequent)

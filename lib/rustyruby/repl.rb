@@ -2,12 +2,17 @@ require "tmpdir"
 require "fileutils"
 require_relative "repl_compiler"
 require_relative "evcxr_process"
+require_relative "repl_line_editor"
+require_relative "repl_environment"
 
 module RustyRuby
   class Repl
     def self.call(arguments)
+      raise ArgumentError, "The REPL prototype currently requires a POSIX environment." if Gem.win_platform?
       executable = nil
+      backtrace = false
       parser = OptionParser.new do |options|
+        options.on("--rust-backtrace") { backtrace = true }
         options.on("--evcxr PATH") do |path|
           raise ArgumentError, "--evcxr specified more than once" if executable
           executable = File.expand_path(path)
@@ -15,52 +20,39 @@ module RustyRuby
       end
       arguments.each do |argument|
         next unless argument.start_with?("--")
-        raise OptionParser::InvalidOption, argument unless argument.split("=", 2).first == "--evcxr"
+        raise OptionParser::InvalidOption, argument unless %w[--evcxr --rust-backtrace].include?(argument.split("=", 2).first)
       end
       parser.parse!(arguments)
       raise ArgumentError, Commands::HELP.fetch("repl") unless arguments.empty?
-      tools = Commands.toolchain.ensure!
-      executable ||= tools.find("evcxr")
-      unless executable && File.executable?(executable)
-        raise ArgumentError, "Evcxr is required. Install evcxr_repl 0.23 and rust-src for Rust 1.98+, then run rustyrb repl (or --evcxr PATH)."
-      end
-      version = tools.versions.fetch("rustc")[/\d+\.\d+\.\d+/]
-      if Gem::Version.new(version) < Gem::Version.new("1.98.0")
-        raise ArgumentError, "This Evcxr prototype needs Rust 1.98+. Select it with RUSTUP_TOOLCHAIN=1.98.1 and install rust-src for that toolchain."
-      end
-      engine_version, error, status = Open3.capture3(tools.environment, executable, "--version")
-      unless status.success? && engine_version.match?(/\b0\.23\.\d+\b/)
-        raise ArgumentError, "This prototype supports Evcxr 0.23.x; found #{engine_version.strip} #{error.strip}"
-      end
-      sysroot, error, status = Open3.capture3(tools.environment, tools.rustc, "--print", "sysroot")
-      unless status.success? && File.directory?(File.join(sysroot.strip, "lib/rustlib/src/rust/library"))
-        raise ArgumentError, "Rust sources are required. Run rustup component add rust-src for the selected toolchain. #{error.strip}"
-      end
+      selected = ReplEnvironment.new(Commands.toolchain).resolve(executable: executable)
+      executable = selected.executable
       Dir.mktmpdir("rustyruby-repl-") do |directory|
         config = File.join(directory, "evcxr-config")
         FileUtils.mkdir_p(config)
-        environment = tools.environment.merge("EVCXR_CONFIG_DIR" => config, "NO_COLOR" => "1")
-        new(executable, environment, File.join(directory, "session.rb")).run
+        environment = selected.environment.merge("EVCXR_CONFIG_DIR" => config, "NO_COLOR" => "1")
+        new(executable, environment, File.join(directory, "session.rb"), backtrace: backtrace).run
       end
     rescue EvcxrProcess::Error => error
       raise ArgumentError, "Evcxr startup failed: #{error.message}"
     end
 
-    def initialize(executable, environment, source, input: $stdin, output: $stdout, errors: $stderr)
+    def initialize(executable, environment, source, input: $stdin, output: $stdout, errors: $stderr, backtrace: false)
       @executable, @environment, @source = executable, environment, source
       @input, @output, @errors = input, output, errors
+      @backtrace = backtrace
     end
 
     def run
-      @errors.puts "Starting the scalar Ruby/Evcxr prototype; use puts to display values. First evaluation may compile dependencies."
+      @errors.puts "Starting Ruby/Evcxr. Results print after =>; _ holds the last result. Commands: \\rust, \\reset, \\quit."
       reset
+      if @input.tty?
+        editor = ReplLineEditor.new(@input, @output, @errors) do |target, preceding|
+          @compiler.completion.candidates(target, preceding)
+        end
+      end
       buffer = +""
       loop do
-        if @input.tty?
-          @output.print(buffer.empty? ? "r2r> " : " ... ")
-          @output.flush
-        end
-        line = @input.gets
+        line = editor ? editor.read { |text| !@compiler.incomplete?(text + "\n") } : @input.gets
         break unless line
         line.force_encoding(Encoding::UTF_8)
         unless line.valid_encoding?
@@ -68,12 +60,11 @@ module RustyRuby
           buffer = +""
           next
         end
-        if buffer.empty? && line.strip.start_with?(":")
+        if buffer.empty? && ReplCompletion::COMMANDS.include?(line.strip)
           case line.strip
-          when ":quit", ":exit" then break
-          when ":reset" then reset; @output.puts "Session reset; previous statements will not be replayed."
-          when ":rust" then @output.puts @compiler.last_rust
-          else @errors.puts "Commands: :rust, :reset, :quit"
+          when "\\quit", "\\exit" then break
+          when "\\reset" then reset; @output.puts "Session reset; previous statements will not be replayed."
+          when "\\rust" then @output.puts @compiler.last_rust
           end
           next
         end
@@ -93,7 +84,10 @@ module RustyRuby
 
     def reset
       @backend&.close
-      @backend = EvcxrProcess.new(@executable, @environment)
+      terminal = @output.tty?
+      color = terminal && !ENV.key?("NO_COLOR") && ENV["TERM"] != "dumb"
+      environment = @environment.merge("RUSTYRUBY_REPL_TTY" => terminal ? "1" : "0", "RUSTYRUBY_REPL_COLOR" => color ? "1" : "0")
+      @backend = EvcxrProcess.new(@executable, environment, backtrace: @backtrace, color: color)
       @compiler = ReplCompiler.new(@source)
     end
 
@@ -104,6 +98,17 @@ module RustyRuby
       @compiler.commit(cell)
     rescue Unsupported => error
       @errors.puts error.message
+    rescue EvcxrProcess::Panic => error
+      if @backtrace
+        @errors.puts "Rust backend output:\n#{error.output}" unless error.output.empty?
+      else
+        @output.print(error.output)
+        @output.flush
+      end
+      @errors.puts @compiler.runtime_diagnostic(error, cell)
+      @errors.puts "Session reset; prior effects are not undone or replayed."
+      @errors.puts "Use --rust-backtrace when starting the REPL for native details." unless @backtrace
+      reset
     rescue EvcxrProcess::Error => error
       @errors.puts "Native evaluation failed: #{error.message}\nSession reset; prior effects are not undone or replayed."
       reset

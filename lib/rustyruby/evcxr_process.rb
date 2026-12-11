@@ -4,17 +4,31 @@ require "securerandom"
 module RustyRuby
   class EvcxrProcess
     class Error < StandardError; end
+    class Panic < Error
+      attr_reader :output, :offset
+
+      def initialize(message, output)
+        @output = output
+        if (site = message.match(/\AR2R_SITE:(\d+):(.*)\z/m))
+          @offset, message = site[1].to_i, site[2]
+        end
+        super(message)
+      end
+    end
     SUCCESS = "\u0091".b
     FAILURE = "\u0092".b
     PROMPT = ">> ".b
     TIMEOUT = 120
     MAX_OUTPUT = 1_048_576
 
-    def initialize(executable, environment)
+    def initialize(executable, environment, backtrace: false, color: false)
+      @color = color
+      @panic_marker = "R2R_ERROR_#{SecureRandom.hex(16)}:"
       @input, @output, @waiter = Open3.popen2e(environment, executable, "--disable-readline", "--ide-mode", "--opt", "0", pgroup: true)
       @buffer = +"".b
       read_until { @buffer.include?(PROMPT) }
       @buffer.clear
+      install_panic_hook(backtrace)
     rescue Error, Interrupt
       close
       raise
@@ -51,8 +65,18 @@ module RustyRuby
       text = @buffer.dup
       ranges.sort_by(&:first).reverse_each { |offset, length| text.slice!(offset, length) }
       @buffer.clear
-      text = text.force_encoding(Encoding::UTF_8).scrub.gsub(/\e\[[0-9;]*m/, "")
-      raise Error, "#{panicked ? 'execution panicked. ' : ''}#{text.strip}" if failed
+      text = text.force_encoding(Encoding::UTF_8).scrub
+      text = text.gsub(/\e\[[0-9;]*m/, "") unless @color
+      messages = []
+      text = text.gsub(/#{Regexp.escape(@panic_marker)}([0-9a-f]*)\r?\n/) do
+        messages << [$1].pack("H*").force_encoding(Encoding::UTF_8).scrub
+        ""
+      end
+      if failed && (panicked || !messages.empty?)
+        message = messages.find { |entry| !entry.empty? } || "native execution panicked"
+        raise Panic.new(message, text)
+      end
+      raise Error, text.strip if failed
       text
     rescue Errno::EPIPE, IOError => error
       raise Error, "Evcxr connection closed: #{error.message}"
@@ -71,6 +95,24 @@ module RustyRuby
     end
 
     private
+
+    def install_panic_hook(backtrace)
+      evaluate(<<~RUST)
+        {
+          let previous_hook = std::panic::take_hook();
+          std::panic::set_hook(Box::new(move |info| {
+            let message = if let Some(value) = info.payload().downcast_ref::<String>() {
+              value.as_str()
+            } else if let Some(value) = info.payload().downcast_ref::<&str>() {
+              *value
+            } else { "native execution panicked (non-text payload)" };
+            let encoded = message.as_bytes().iter().map(|byte| format!("{:02x}", byte)).collect::<String>();
+            eprintln!("#{@panic_marker}{}", encoded);
+            if #{backtrace} { previous_hook(info); }
+          }));
+        }
+      RUST
+    end
 
     def read_until
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + TIMEOUT

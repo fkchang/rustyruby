@@ -1,0 +1,64 @@
+require_relative "receiver_methods"
+
+module RustyRuby
+  class ReplCompletion
+    COMMANDS = %w[\\rust \\reset \\quit \\exit].freeze
+    GLOBALS = %w[Hash Result File IOError puts warn p pp format _].freeze
+
+    def initialize(source = "", types: {}, classes: {}, result_name: nil)
+      @types = types.transform_keys(&:to_s)
+      @types["_"] = types[result_name] if result_name
+      @classes = classes
+      statements = Prism.parse(source).value.statements&.body || []
+      names = statements.filter_map do |node|
+        case node
+        when Prism::LocalVariableWriteNode then node.name.to_s
+        when Prism::DefNode then node.name.to_s unless node.receiver
+        when Prism::ClassNode then node.constant_path.name.to_s
+        end
+      end
+      names.reject! { |name| @types[name].is_a?(Array) && @types[name].first == :moved }
+      @names = (GLOBALS + names.reject { |name| name.start_with?(ReplSubmission::PREFIX) }).uniq.sort
+    end
+
+    def candidates(target, preceding = "")
+      if preceding.strip.empty? && target.start_with?("\\")
+        return COMMANDS.select { |name| name.start_with?(target) }.sort
+      end
+      token = Prism.lex(preceding + target).value.reverse.find { |entry| entry.first.type != :EOF }&.first
+      return [] unless token && %i[IDENTIFIER CONSTANT DOT].include?(token.type)
+      if (match = target.match(/\A([[:alpha:]_][[:alnum:]_]*)\.([[:alnum:]_]*[?!]?)\z/))
+        return [] if preceding.match?(/[.:]\s*\z/)
+        receiver, prefix = match.captures
+        return receiver_candidates(receiver, prefix).map { |name| "#{receiver}.#{name}" }
+      end
+      if (match = preceding.match(/(?:\A|[^[:alnum:]_.:])([[:alpha:]_][[:alnum:]_]*)\.\z/))
+        return receiver_candidates(match[1], target) if target.match?(/\A[[:alnum:]_]*[?!]?\z/)
+      end
+      return [] unless target.match?(/\A[[:alpha:]_][[:alnum:]_]*[?!]?\z/)
+      return [] if preceding.match?(/[.:]\s*\z/)
+
+      @names.select { |name| name.start_with?(target) }
+    end
+
+    private
+
+    def receiver_candidates(receiver, prefix)
+      return [] if receiver.start_with?(ReplSubmission::PREFIX)
+      methods = if @types.key?(receiver)
+        ReceiverMethods.for(@types[receiver], @classes)
+      elsif receiver == "Hash"
+        %w[new of]
+      elsif receiver == "Result"
+        %w[of]
+      elsif receiver == "File"
+        %w[read_result]
+      elsif @classes.key?(receiver.to_sym)
+        %w[new]
+      else
+        []
+      end
+      methods.select { |name| name.start_with?(prefix) }.uniq.sort
+    end
+  end
+end

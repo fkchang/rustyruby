@@ -68,7 +68,7 @@ module AssignmentReturnChecks
       raise "type mismatch accepted" unless status != 0 && error.include?("#{source}:2:")
       File.write(source, "count = 9223372036854775807\ncount += 1\nputs count\n")
       _, error, status = capture(*CLI, "run", source)
-      raise "integer overflow unchecked" unless status != 0 && error.include?("integer outside int range")
+      raise "integer overflow unchecked" unless status != 0 && error.include?("integer outside i64 range")
     end
     puts "Local +=, evaluation order, type/overflow checks, and owned scalar/string/branch returns passed."
   end

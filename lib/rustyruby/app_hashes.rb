@@ -1,28 +1,9 @@
+require_relative "app_hash_runtime"
+require_relative "app_hash_types"
+
 module RustyRuby
   module AppHashes
-    HASH_RUNTIME = <<~RUST
-      #[allow(dead_code)]
-      #[derive(Clone, Debug)]
-      struct R2rHash<K,V> { entries: Vec<(K,V)>, indices: std::collections::HashMap<K,usize>, default: Option<V> }
-      impl<K: Eq + std::hash::Hash + Clone,V: PartialEq> PartialEq for R2rHash<K,V> {
-          fn eq(&self, other: &Self) -> bool {
-              self.entries.len() == other.entries.len() && self.entries.iter().all(|(k,v)| other.get(k) == Some(v))
-          }
-      }
-      impl<K: Eq + std::hash::Hash + Clone,V> R2rHash<K,V> {
-          fn get<Q: ?Sized + Eq + std::hash::Hash>(&self, key: &Q) -> Option<&V> where K: std::borrow::Borrow<Q> {
-              self.indices.get(key).map(|&index| &self.entries[index].1)
-          }
-          fn set(&mut self, key: K, value: V) {
-              if let Some(&index) = self.indices.get(&key) {
-                  self.entries[index].1 = value;
-              } else {
-                  self.indices.insert(key.clone(), self.entries.len());
-                  self.entries.push((key,value));
-              }
-          }
-      }
-    RUST
+    include AppHashTypes
 
     def hash_literal(node, env)
       @runtime[:hash] = HASH_RUNTIME
@@ -31,64 +12,71 @@ module RustyRuby
         reject(pair, "expected a hash key and value") unless pair.is_a?(Prism::AssocNode)
         kt, k = owned(pair.key, env)
         vt, v = owned(pair.value, env)
-        hash_types(pair, type, kt, vt)
+        hash_types(pair, type, kt, vt, key_node: pair.key, value_node: pair.value)
         "h.set(#{k}, #{v});"
       end
-      [type, "{ let mut h = R2rHash { entries: Vec::new(), indices: std::collections::HashMap::new(), default: None }; #{items.join(' ')} h }"]
+      [type, "{ let mut h = R2rHash::new(None); #{items.join(' ')} h }"]
     end
 
-    def hash_types(node, type, kt, vt)
+    def hash_types(node, type, kt, vt, key_node: node, value_node: node)
+      fill_hash_type(vt, type[2])
+      type_mismatch(key_node, type[1], kt, context: "hash key") if type[1] && type[1] != kt
+      type_mismatch(value_node, type[2], vt, context: "hash value") if type[2] && type[2] != vt
       reject(node, "expected String, Symbol or Integer hash key") unless [:string, :symbol, :int].include?(kt)
-      reject(node, "expected scalar hash value") unless [:string, :symbol, :bool, :int, :float].include?(vt)
+      reject(node, "expected scalar or fully typed nested hash value") unless hash_value_type?(vt)
       type[1] ||= kt
       type[2] ||= vt
-      reject(node, "inconsistent hash key or value type") unless type[1,2] == [kt, vt]
     end
 
     def hash_expr(call, env)
+      typed = typed_hash_constructor(call)
+      return typed if typed
       if call.name == :new && call.receiver.is_a?(Prism::ConstantReadNode) && call.receiver.name == :Hash
-        reject(call, "expected Hash.new(default)") unless args(call).one? && !call.block
+        reject(call, "expected Hash.new or Hash.new(default)") unless args(call).size <= 1 && !call.block
+        @runtime[:hash] = HASH_RUNTIME
+        if args(call).empty?
+          return [[:hash,nil,nil,false], "R2rHash::new(None)"]
+        end
         t, v = owned(args(call).first, env)
         reject(call, "expected scalar hash default") unless [:string, :symbol, :bool, :int, :float].include?(t)
-        @runtime[:hash] = HASH_RUNTIME
-        return [[:hash,nil,t,true], "R2rHash { entries: Vec::new(), indices: std::collections::HashMap::new(), default: Some(#{v}) }"]
+        return [[:hash,nil,t,true], "R2rHash::new(Some(#{v}))"]
       end
       return unless %i[[] fetch keys values key? length empty? sort_by].include?(call.name) && call.receiver
       type, receiver = borrowing(call.receiver, env)
+      require_present(call.receiver, type, call.name) if type.is_a?(Array) && type.first == :option && type.last.is_a?(Array) && type.last.first == :hash
       return unless type.is_a?(Array) && type.first == :hash
       if call.name == :sort_by
         reject(call, "hash sort_by takes only a block") unless args(call).empty?
         names, body = block_parts(call, 2)
         reject(call, "expected one sort key expression") unless body.one?
         inner = env.merge(names[0] => [:ref,type[1]], names[1] => [:ref,type[2]])
-        key_type, key = owned(body.first, inner)
+        key_type, key = result_iteration(call, env, inner, callback: true) { owned(body.first, inner) }
         reject(call, "sort key must be integer or string") unless [:int,:string].include?(key_type)
         pattern = names.map { |name| var(name) }.join(", ")
-        return [[:vec, [:pair,type[1],type[2]]], "{ let mut pairs = (#{receiver}).entries.clone(); pairs.sort_by_cached_key(|(#{pattern})| #{key}); pairs }"]
+        return [[:vec, [:pair,type[1],type[2]]], "{ let mut pairs = (#{receiver}).entries(); pairs.sort_by_cached_key(|(#{pattern})| #{key}); pairs }"]
       end
       reject(call, "hash access does not take a block") if call.block
       if %i[keys values length empty?].include?(call.name)
         reject(call, "#{call.name} takes no arguments") unless args(call).empty?
-        items = "(#{receiver}).entries"
-        return [:bool, "#{items}.is_empty()"] if call.name == :empty?
-        return [:int, "#{items}.len() as i64"] if call.name == :length
+        return [:bool, "(#{receiver}).is_empty()"] if call.name == :empty?
+        return [:int, "(#{receiver}).len() as i64"] if call.name == :length
         index = call.name == :keys ? 0 : 1
-        return [[:vec,type[index + 1]], "#{items}.iter().map(|entry| entry.#{index}.clone()).collect::<Vec<_>>()"]
+        return [[:vec,type[index + 1]], "(#{receiver}).#{call.name}()"]
       end
       values = args(call)
       reject(call, "invalid hash lookup arguments") unless values.one? || (call.name == :fetch && values.size == 2)
       kt, k = borrowing(values.first, env)
-      reject(call, "hash key type mismatch") unless kt == type[1]
-      return [:bool, "(#{receiver}).indices.contains_key(#{k})"] if call.name == :key?
-      lookup = "h.get(#{k}).cloned()"
+      type_mismatch(values.first, type[1], kt, context: "hash key") unless kt == type[1]
+      return [:bool, "(#{receiver}).contains_key(#{k})"] if call.name == :key?
+      lookup = "h.get(#{k})"
       if call.name == :fetch && values.size == 2
         vt, fallback = owned(values.last, env)
-        reject(call, "hash fallback type mismatch") unless vt == type[2]
+        type_mismatch(values.last, type[2], vt, context: "hash fallback") unless vt == type[2]
         lookup += ".unwrap_or(#{fallback})"
       elsif call.name == :fetch
-        lookup += '.expect("key not found")'
+        lookup = checked_runtime_value(call, lookup, "key not found")
       elsif type[3]
-        lookup += ".or_else(|| h.default.clone()).unwrap()"
+        lookup += ".or_else(|| h.default_value()).unwrap()"
       else
         return [[:option,type[2]], "{ let h = #{receiver}; #{lookup} }"]
       end
@@ -110,31 +98,38 @@ module RustyRuby
       type, receiver = borrowing(lookup.receiver, env)
       reject(lookup, "rescue KeyError expects a hash") unless type.is_a?(Array) && type.first == :hash
       kt, key = borrowing(args(lookup).first, env)
-      reject(lookup, "hash key type mismatch") unless kt == type[1]
+      type_mismatch(args(lookup).first, type[1], kt, context: "hash key") unless kt == type[1]
       fallback_type, fallback = owned(handler.statements.body.first, env)
       reject(handler, "fallback must match the hash value type") unless fallback_type == type[2]
-      [type[2], "match (#{receiver}).get(#{key}).cloned() { Some(value) => value, None => #{fallback} }"]
+      [type[2], "match (#{receiver}).get(#{key}) { Some(value) => value, None => #{fallback} }"]
     end
 
     def hash_statement(node, env)
+      result = hash_assignment_expr(node, env)
+      "#{result.last};" if result
+    end
+
+    def hash_assignment_expr(node, env)
       increment = node.is_a?(Prism::IndexOperatorWriteNode)
       return unless increment || (node.is_a?(Prism::CallNode) && node.name == :[]=)
-      return unless node.receiver.is_a?(Prism::LocalVariableReadNode)
-      type = env[node.receiver.name]
+      return unless node.receiver
+      type, receiver = owned(node.receiver, env)
+      if type.is_a?(Array) && type.first == :option && type.last.is_a?(Array) && type.last.first == :hash
+        require_present(node.receiver, type, "nested hash mutation")
+      end
       return unless type.is_a?(Array) && type.first == :hash
       values = args(node).dup
       value = increment ? node.value : values.pop
       reject(node, "expected one hash key") unless values.one? && !node.block
       kt, key = owned(values.first, env)
       vt, val = owned(value, env)
-      hash_types(node, type, kt, vt)
-      name = var(node.receiver.name)
+      hash_types(node, type, kt, vt, key_node: values.first, value_node: value)
       if increment
         reject(node, "expected integer hash +=") unless node.binary_operator == :+ && vt == :int
-        prior = "#{name}.get(&key).or(#{name}.default.as_ref()).expect(\"missing integer key\")"
-        "{ let key = #{key}; let before = *#{prior}; let value = before.checked_add(#{val}).expect(\"integer overflow\"); #{name}.set(key, value); }"
+        prior = checked_runtime_value(node, "h.get(&key).or_else(|| h.default_value())", "missing integer key")
+        [vt, "{ let h = #{receiver}; let key = #{key}; let before = #{prior}; let value = #{checked_runtime_value(node, "before.checked_add(#{val})", "integer outside i64 range")}; h.set(key, value); value }"]
       else
-        "{ let key = #{key}; let value = #{val}; #{name}.set(key, value); }"
+        [vt, "{ let h = #{receiver}; let key = #{key}; let value = #{val}; h.set(key, value.clone()); value }"]
       end
     end
   end

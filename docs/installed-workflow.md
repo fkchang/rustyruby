@@ -1,32 +1,128 @@
 # Installing and using the rustyruby gem
 
-Install `rustyruby`; run `rustyrb`. Integration gems and imports use
-`rustyruby-*` and `rustyruby/...`; binding code uses the `RustyRuby` namespace
-and `rustyruby.features` metadata. `ruby2rust` remains a compatibility command.
+The `rustyruby` gem installs the `rustyrb` command. The old `ruby2rust` command
+remains an alias using the same implementation and flags. From a checkout, use
+`bin/rustyrb`. Integration gems and imports use `rustyruby-*` and `rustyruby/...`;
+binding code uses the `RustyRuby` namespace and `rustyruby.features` metadata.
 
-Toolchain preferences now use the `rustyruby` config directory. When the new
-preference file is absent, the old `ruby2rust` file is read without changing it.
-New preferences are written under the new name.
+Toolchain preferences and REPL history now live under `rustyruby` in the XDG
+config/state directories. If a new file does not yet exist, the old `ruby2rust`
+file is read. New writes use the new location and leave the old file intact.
+`RUSTYRB_EVCXR` selects an explicit REPL backend; `RUSTYRUBY_EVCXR` and the legacy
+`RUBY2RUST_EVCXR` are also accepted, in that order.
+
 
 The current gem can be built and installed locally. A clean-install verification
-exercises standalone programs, Minitest::Spec, a hand-written Rust crate, and LLDB
+exercises standalone programs, RustyRuby's native spec DSL, a hand-written Rust crate, and LLDB
 outside the source checkout. This does not mean that the gem has been published
 to RubyGems or that arbitrary Ruby programs are supported.
 
 ## Requirements and installation
 
 - Ruby 3.4 or newer for compilation and the CLI.
+- On macOS, Apple's Command Line Tools for the native compiler/linker. If they
+  are missing, run `xcode-select --install` and complete the system prompt.
 - Rust 1.92.0 or newer for native programs; Cargo for Rust crate dependencies.
+- The REPL requires Rust 1.98+, matching Rust sources, and Evcxr 0.23.x; setup
+  offers to install these on macOS and Linux.
 - LLDB with Python scripting for the optional source-debugging adapter.
 - The ordinary Minitest gem only if you also run specs directly under CRuby.
 
-From this checkout:
+From a terminal with Ruby 3.4 or newer active, clone and install the local gem:
 
 ```sh
+git clone https://github.com/fkchang/rustyruby.git
+cd rustyruby
+ruby -v
 gem build rustyruby.gemspec --output rustyruby-0.0.1.gem
 gem install --local rustyruby-0.0.1.gem --no-document
 rustyrb setup
 ```
+
+If `rustyrb` is not found after installation, check that `ruby`, `gem`, and
+the gem executable directory belong to the same Ruby installation:
+
+```sh
+command -v ruby
+command -v gem
+ruby -rrubygems -e 'puts Gem.bindir'
+```
+
+Add that printed directory to your shell's PATH, or select the Ruby installation
+used for `gem install`, then run `rustyrb setup` again. On Linux, the OS C
+compiler and linker must also be installed; Linux setup has not yet been
+validated end to end. Windows REPL setup is unsupported.
+
+After setup reports `Ready: compile, run, and test with rustyrb.`, try the
+experimental prompt:
+
+```text
+$ rustyrb repl
+6 * 7
+=> 42
+[1, 2, 3].sum
+=> 6
+"ruby".upcase
+=> "RUBY"
+\quit
+```
+
+The first REPL startup may take longer while Rust prepares its backend. If a
+line is rejected, see the [REPL guide](../experiments/repl/README.md) and
+[Differences from Ruby](differences-from-ruby.md) for the supported subset.
+
+To make a standalone executable in the same checkout:
+
+```sh
+printf 'puts "hello"\n' > hello.rb
+rustyrb build hello.rb
+./hello
+```
+
+The build prints the executable path, then `./hello` prints `hello`. The binary
+runs without Ruby. The first native build may take longer than a cached build;
+`rustyrb build --force hello.rb` replaces it after an edit.
+
+## First native spec
+
+The same installed `rustyrb` command runs RustyRuby's spec-style DSL on Rust's
+native test harness. Create a spec with no runtime Minitest dependency:
+
+```sh
+mkdir -p test
+cat > test/first_spec.rb <<'RUBY'
+describe "Addition" do
+  it "adds two numbers" do
+    _(2 + 3).must_equal 5
+  end
+end
+RUBY
+rustyrb test test/first_spec.rb
+```
+
+The default documentation reporter shows:
+
+```text
+Addition
+  adds two numbers
+
+1 example, 0 failures
+```
+
+Changing `must_equal 5` to `must_equal 6` makes the command exit nonzero; the
+failure names the Ruby file and line. `rustyrb test` also supports a bounded
+Minitest-compatible syntax, including `assert_equal`, `assert`, `refute`, and
+class-based `test_*` methods. Install the Minitest gem only if you also want to
+run compatible specs directly under CRuby. Hooks, mocks, `let`, and `subject`
+are outside the native subset; see the [spec workflow](../experiments/spec_workflow/README.md).
+
+### Test your Rust, too
+
+The same spec syntax can call a hand-written Rust crate through an explicit
+typed binding. RustyRuby compiles the spec to Rust's native test harness while
+the production crate stays Rust. The [hand-written Rust example](../experiments/spec_workflow/README.md#test-hand-written-rust)
+shows the binding and test command. It does not automatically import arbitrary
+crates.
 
 ## First-run setup and diagnostics
 
@@ -39,7 +135,27 @@ a temporary Ruby-authored program and native spec to verify linking and executio
 Those checks do not download Rust crates. LLDB is optional; its executable is
 reported separately, and Python scripting support is not probed by `doctor`.
 
-If Rust is missing or below the supported minimum, setup offers to install Rust
+By default, setup also prepares the REPL. It reuses a compatible installed Rust
+toolchain and Evcxr backend where possible. Otherwise it offers to add `rust-src`
+to the selected rustup toolchain and build Evcxr 0.23.0 with
+`cargo install --locked --version 0.23.0`. The backend is installed under
+`$CARGO_HOME/rustyruby/evcxr-0.23.0` (normally `~/.cargo/rustyruby/evcxr-0.23.0`),
+so an existing Evcxr executable is not overwritten. RustyRuby discovers that
+directory without a PATH edit. The first Cargo build downloads dependencies and
+can take several minutes; setup streams its progress.
+
+Setup starts Evcxr and evaluates a native expression before reporting the REPL
+ready. Repeating setup reuses compatible tools and repeats the checks. A failed
+installation or startup exits with an error; after correcting the reported issue,
+rerun setup. Refusing an installation leaves that step unchanged; earlier
+completed setup steps remain installed.
+
+Use `rustyrb setup --no-repl` for native compilation only, including on Windows.
+Automatic setup triggered by `run`, `build`, `test`, or `debug-build` also stays
+compile-only. `doctor` verifies native compilation and never installs REPL tools.
+
+If Rust is missing, below the supported minimum, or no installed toolchain meets
+the REPL requirements, setup offers to install Rust
 1.98.1 through rustup using the minimal profile. Automatic installation currently
 supports macOS and Linux and needs curl when rustup itself is missing. It downloads
 the official installer over HTTPS, preserves existing global toolchain defaults,
@@ -85,6 +201,13 @@ temporary Rust/Cargo/config directories also passed on macOS arm64; the working
 user Rust settings were unchanged. Linux installation uses the same official
 Unix installer but has not been exercised end to end in this workspace.
 
+`ruby spec/verify_repl_setup.rb` exercises REPL installation consent, managed
+backend discovery, repeated setup, explicit toolchains/backends, and component,
+Cargo, and backend-startup failures. A separate macOS arm64 installed-gem check
+used isolated gem/config/Cargo directories and an existing Rust 1.98.1 toolchain:
+setup built Evcxr 0.23.0 from source, repeated without rebuilding, and a plain
+`rustyrb repl` evaluated `6 * 7` as `42` without checkout tools on its load path.
+
 ## Develop a program
 
 Then, in a new application directory:
@@ -104,18 +227,30 @@ The [authoring guide](for_llms.md) defines supported source constructs and bindi
 Advanced native bindings that use RBS need that optional Ruby tooling installed;
 the clean-install proof uses the primitive native-surface API without RBS.
 
-## What plain LLDB can see
+## Experimental REPL
 
-The gem also includes an experimental `rustyrb repl` frontend. Its optional
-backend is Evcxr 0.23.x, requiring Rust 1.98+ and the matching `rust-src` component.
-Ordinary setup does not install these REPL extras. With Rust 1.98.1 selected, add
-the sources with `rustup component add rust-src --toolchain 1.98.1`, install
-`evcxr_repl` 0.23.0 or use its prebuilt executable, then run
-`RUSTUP_TOOLCHAIN=1.98.1 rustyrb repl [--evcxr PATH]`.
-The initial POSIX prototype retains scalar variables/helpers without replaying
-earlier statements; use `puts` for output and `:rust`, `:reset`, or `:quit`.
-Arrays, imports, async, redefinitions, and rich completion remain unsupported.
-Native failures reset the session; effects are not rolled back.
+The gem includes an experimental `rustyrb repl` frontend. Run `rustyrb setup`
+once to prepare Evcxr 0.23.x, Rust 1.98+, and matching `rust-src`, then start
+`rustyrb repl`. The launcher discovers Evcxr on PATH, in RustyRuby's managed
+installation, or in the development checkout, and selects a compatible
+installed Rust/rust-src pair if the default
+is unsuitable. Explicit toolchain/backend choices are honored, and discovery
+never installs tools or changes the global Rust default. `--evcxr PATH` remains
+available as an override.
+The POSIX prototype retains scalar variables/helpers, homogeneous arrays/hashes, and ordinary class instances
+without replaying earlier statements. Classes can be defined once, constructed,
+and called across submissions, including `attr_reader` access and required
+positional method arguments. Results display automatically; `_` holds the last result.
+Reline provides Emacs editing, persistent history, and Tab completion for session names, supported globals, and known receiver types. Use `\rust`, `\reset`, or `\quit`.
+Class reopening, inheritance, and post-construction field mutation are unsupported;
+rejected class edits leave existing instances intact.
+Imports, async, redefinitions, and general chained-expression completion remain unsupported.
+See the [REPL guide](../experiments/repl/README.md) for collection limits and history storage.
+Native failures reset the session; effects are not rolled back. Panics display
+concise messages by default; add `--rust-backtrace` to see native details. See
+[runtime errors and recovery](runtime-errors-and-recovery.md).
+
+## What plain LLDB can see
 
 There are two layers:
 
