@@ -1,18 +1,29 @@
 rust_import "os_pipe::ProcessStream", as: :ProcessStream
+rust_import "base64::LearnWorkspace", as: :LearnWorkspace
 
 action = ARGV.fetch(0, "")
 root = ARGV.fetch(1, "")
 id = ARGV.fetch(2, "")
 compiler = ARGV.fetch(3, "")
+workspace = ARGV.fetch(4, "")
+revision = ARGV.fetch(5, "")
+payload = ARGV.fetch(6, "")
+stop_token = ARGV.fetch(7, "")
 
+puts "version\t2"
 if action == "catalog"
-  puts "item\thello\tHello\trun"
-  puts "item\ttransform\tCollection transformation\trun"
+  puts "item\thello\tHello\tprogram"
+  puts "action\thello\trun\tRun"
+  puts "item\ttransform\tCollection transformation\tprogram"
+  puts "action\ttransform\trun\tRun"
   puts "item\tnative-spec\tNative describe/it spec\tspec"
+  puts "action\tnative-spec\trun-specs\tRun specs"
+  puts "item\thello-exercise\tHello greeting exercise\texercise"
+  puts "action\thello-exercise\tverify\tVerify exercise"
   exit 0
 end
 
-unless id == "hello" || id == "transform" || id == "native-spec"
+unless id == "hello" || id == "transform" || id == "native-spec" || id == "hello-exercise"
   puts "error\tunknown example"
   exit 2
 end
@@ -26,50 +37,83 @@ file = if id == "hello"
   "hello.rb"
 elsif id == "transform"
   "transform.rb"
-else
+elsif id == "native-spec"
   "native_spec.rb"
+else
+  "hello_exercise.rb"
 end
-path = root + "/examples/" + file
+fixture = root + "/examples/" + file
 
-if action == "source"
-  loaded = File.read_result(path)
-  missing = loaded.err?
-  source = case loaded
-  in Ok(text)
-    text
-  in Err(_error)
-    ""
-  end
-  if missing
-    puts "error\tunable to read source"
+if workspace == ""
+  puts "error\tworkspace path required"
+  exit 2
+end
+
+if action == "open"
+  opened = LearnWorkspace.open(workspace, file, fixture)
+  if opened.start_with?("error\t")
+    puts opened
     exit 2
   end
-  lines = source.lines
-  lines.each_with_index do |line, _index|
-    puts "source\t" + line.chomp
+  parts = opened.split("\t", -1)
+  puts "revision\t" + parts.fetch(1)
+  puts "source64\t" + parts.fetch(2)
+  if id == "hello-exercise"
+    puts "instruction\tChange the greeting to Hello, RustyRuby!"
+    puts "expected64\t" + LearnWorkspace.encode("Hello, RustyRuby!\n")
   end
   exit 0
 end
 
-unless action == "run" || action == "check"
+if action == "save" || action == "reset"
+  outcome = if action == "save"
+    LearnWorkspace.save(workspace, file, revision, payload)
+  else
+    LearnWorkspace.reset(workspace, file, revision, fixture)
+  end
+  puts outcome
+  exit(outcome.start_with?("saved\t") ? 0 : 2)
+end
+
+unless action == "run" || action == "run-specs" || action == "verify"
   puts "error\tunknown action"
   exit 2
 end
-
+if (action == "run-specs" && id != "native-spec") ||
+   (action == "verify" && id != "hello-exercise") ||
+   (action == "run" && (id == "native-spec" || id == "hello-exercise"))
+  puts "error\taction unavailable for example"
+  exit 2
+end
 if compiler == ""
   puts "error\tcompiler path required"
   exit 2
 end
 
+if revision == ""
+  puts "error\trevision required"
+  exit 2
+end
+unless LearnWorkspace.valid_stop_token(stop_token)
+  puts "error\tvalid stop token required"
+  exit 2
+end
+path = LearnWorkspace.snapshot(workspace, file, revision)
+if path.start_with?("error\t") || path.start_with?("conflict\t")
+  puts path
+  exit 2
+end
+if LearnWorkspace.stop_requested(stop_token)
+  LearnWorkspace.finish_snapshot(workspace, path, false)
+  puts "error\tstop already requested"
+  exit 2
+end
+
 puts "started\t" + action + "\t" + id
 command = ProcessStream.command(compiler)
-if id == "native-spec"
-  command = command.arg("test").arg(path)
-else
-  command = command.arg("run").arg(path)
-end
+command = command.arg(action == "run-specs" ? "test" : "run").arg(path)
 stream = command.start
-stream.wait
+LearnWorkspace.begin_job
 
 retained = 0
 actual = ""
@@ -78,6 +122,7 @@ stream_error = false
 finished = false
 status = "failed"
 exit_code = -1
+cancel_reason = ""
 
 until finished
   event = stream.poll
@@ -87,8 +132,7 @@ until finished
     line = kind + ": " + line unless kind == "line"
     stream_error = true unless kind == "line"
     kept = ""
-    characters = line.chars
-    characters.each_with_index do |character, _index|
+    line.chars.each_with_index do |character, _index|
       if retained < 4096
         kept = kept + character
         retained = retained + 1
@@ -118,15 +162,27 @@ until finished
     puts "output\tCannot start RustyRuby compiler: " + event.text
     status = "spawn_error"
     finished = true
+  elsif kind == "pending"
+    if cancel_reason == "" && LearnWorkspace.stop_requested(stop_token)
+      cancel_reason = "cancelled"
+      stream.cancel
+    elsif cancel_reason == "" && LearnWorkspace.job_expired
+      cancel_reason = "timed_out"
+      stream.cancel
+    else
+      LearnWorkspace.job_tick
+    end
   end
 end
 stream.close
 
-if status == "passed" && stream_error
-  status = "stream_error"
-end
-if status == "passed" && action == "check" && id != "native-spec"
-  expected = id == "hello" ? "Hello from RustyRuby\n" : "RUBY, RUST, NATIVE\n"
-  status = "failed" unless actual == expected && !truncated
+status = "stream_error" if status == "passed" && stream_error
+status = cancel_reason unless cancel_reason == ""
+if action == "verify"
+  expected = "Hello, RustyRuby!\n"
+  puts "expected64\t" + LearnWorkspace.encode(expected)
+  puts "actual64\t" + LearnWorkspace.encode(actual)
+  status = "failed" if status == "passed" && (actual != expected || truncated)
 end
 puts "result\t#{status}\t#{exit_code}"
+LearnWorkspace.finish_snapshot(workspace, path, status != "passed")

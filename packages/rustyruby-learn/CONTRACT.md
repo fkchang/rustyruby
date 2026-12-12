@@ -1,85 +1,131 @@
-# Learning examples: first increment contract
+# Editable learning examples: shared native core (v2)
 
-The shared controller is `core.rb`, compiled by `rustyrb build` to a native
-executable. CRuby runs the compiler/build commands only; no UI event or example
-is interpreted by CRuby. Both terminal and GPUI adapters launch the **same
-compiled executable** for each user action. This narrow process boundary is
-needed because the current GPUI `program_entry :desktop` accepts editor
-declarations and does not execute arbitrary compiled Ruby handlers. No shell
-owns a separate catalog, selection policy, or check rule.
+`core.rb` is compiled by RustyRuby into one native executable. Both adapters
+call that executable for catalog, copy, and compiler actions. Ruby 3.4 runs
+compiler/build tooling only; the app controller is the compiled Ruby source.
+The protocol intentionally breaks v1. Adapters must require `version\t2`
+as the first line of every response and show a useful incompatibility error.
 
-## Invocation and records
+## Arguments and records
 
-`learn-core ACTION ROOT ID RUSTYRB` uses separate argv values, never a shell
-string. `ROOT` is this package directory; `RUSTYRB` is the installed compiler
-CLI path. Actions are `catalog`, `select`, `source`, `run`, and `check`.
-`catalog` and `select` need no compiler path. Invalid action or ID yields an
-`error` record and nonzero exit. The line protocol is UTF-8, tab-separated:
+The core receives separate argv values:
 
-- `item\tID\tTITLE\tKIND` (catalog, in stable order)
-- `selected\tID` (selection)
-- `source\tLINE` (one per source line, with raw line text after first tab)
-- `started\tACTION\tID` (before one run/check child starts)
-- `output\tLINE` (merged stdout/stderr, bounded by the core)
-- `result\tSTATUS\tEXIT_CODE` (one terminal record; status is `passed`,
-  `failed`, `spawn_error`, `signal`, or `stream_error`)
-- `truncated\tLIMIT` if output retention reaches the limit
-- `error\tMESSAGE` for an invalid action/ID, missing compiler argument, or
-  unreadable source; the core exits 2 and starts no job
+```text
+learn-core ACTION ROOT ID RUSTYRB WORKSPACE REVISION PAYLOAD_PATH STOP_TOKEN_PATH
+```
 
-IDs, titles, and kinds contain no tabs or newlines. Source and output payloads
-are opaque after the first tab. `error` messages are fixed, single-line text
-with no tabs or newlines; adapters split at the first tab only. A zero exit
-from the child is necessary for a
-passed Run. Check additionally compares bounded output to each example's
-expected result; the native spec uses `rustyrb test` and its exit status for
-**both** Run and Check, with the default documentation reporter so the spec
-descriptions remain visible. The adapters offer both actions for all three IDs.
-Output retention counts the payload and one newline per line toward 4096
-characters; once full, later lines are drained without being echoed. The core
-emits `truncated\t4096` once. A truncated Check cannot pass.
+All positions are passed; empty values are allowed for unused tail positions.
+No shell interpolation is used.
+`ROOT` is the installed package directory, `RUSTYRB` is the compiler CLI,
+and `WORKSPACE` is an explicit absolute learner directory. The launcher
+chooses the workspace from an override or from
+`$XDG_DATA_HOME/rustyruby/examples` (default
+`~/.local/share/rustyruby/examples`). It must pass the same workspace to
+both adapters. Tests use a temporary workspace.
 
-The shell owns its native widget tree, one pending process handle, and a
-selected ID. It invokes `select` for selection and applies the returned ID;
-it invokes `source` after selection; it invokes `run` or `check` only on a
-user event when no action is pending. Polling the handle is paced by the
-shell's event loop. Rendering consumes a snapshot and **never starts work**.
-Each action emits at most one `started` and one `result`. An adapter retains
-one result and truncates UI display too. The child has null stdin, so these
-initial examples must be noninteractive. The current core calls `stream.wait`
-before draining events, so `output` records arrive after the compiler child
-completes; this increment does not provide live incremental example output.
+Every response starts `version\t2`, followed by tab-separated UTF-8 records.
+The adapters split records at fixed metadata fields. Base64 fields are
+unwrapped, one-line RFC 4648 standard encoding; decoding them restores source
+bytes exactly, including UTF-8, tabs, blank lines, and trailing newlines.
+Source is limited to 65,536 UTF-8 bytes. Invalid action, ID, workspace,
+revision, source, ownership, or IO emits `error\tMESSAGE` and exit 2.
+Conflict emits `conflict\tCURRENT_REVISION` and exit 2. Successful query
+and mutation actions exit 0.
 
-Normal close/quit is deferred while a Run/Check core process is pending. The
-adapter disables Run/Check, shows `Finishing current example...`, and keeps
-polling until the **core process exits and its stream is drained**. A `result`
-record alone is not a close signal. Then it closes the handle and exits; it
-must not abandon the compiler child. These shipped finite fixtures make that
-policy bounded in normal operation. A crash or forced OS kill cannot offer
-that guarantee. There is no Stop action in increment 1.
+| Action | Successful records after version | Side effect |
+| --- | --- | --- |
+| `catalog` | `item\tID\tTITLE\tKIND`; `action\tID\tCODE\tLABEL` | None |
+| `select` | `selected\tID` | None |
+| `open` | `revision\tSHA256`; `source64\tBASE64`; exercise also `instruction\tTEXT`, `expected64\tBASE64` | Initializes only a missing learner copy |
+| `save` | `saved\tSHA256` | Replaces that owned copy from `PAYLOAD_PATH` if `REVISION` matches |
+| `reset` | `saved\tSHA256` | Restores that owned copy from the fixture if `REVISION` matches |
+| `run`, `run-specs`, `verify` | `started\tACTION\tID`, bounded `output\tLINE`, optional `truncated\t4096`, then `result\tSTATUS\tEXIT_CODE` | Runs a stable snapshot of the saved revision |
 
-## Ownership and limits
+`verify` additionally emits `expected64\tBASE64` and
+`actual64\tBASE64` immediately before `result`. It passes only when the
+compiler child exits 0, output is not truncated, and actual output exactly
+matches the exercise target. The expected output includes its final newline.
+Failed compiler diagnostics remain ordinary `output` records and refer to
+the learner copy path and Ruby source line. `result` statuses are `passed`,
+`failed`, `spawn_error`, `signal`, `stream_error`, `cancelled`, or
+`timed_out`. A compiler failure
+is a completed job response (core exit 0); it is not a protocol error.
+Output retention is capped at 4096 characters as in v1. The ProcessStream
+child stdin is null. Output records can arrive while the child is still
+running; adapters keep polling until the core process exits and drains.
 
-`core.rb` owns the fixed catalog, ID validation, source path resolution,
-expected output, Run/Check command choice, and output/status mapping. The
-fixtures are compiled Ruby. The adapters in `ui/tui` and `ui/gpui` own only
-native rendering, keyboard/click wiring, and process polling. GPUI uses a
-separate `learn_browser` entry and a thin Ruby declaration; it does not alter
-the existing editor DSL or embed a second app controller. `run` invokes
-the installed `rustyrb run` toolchain; `check` invokes `rustyrb test` for the
-spec fixture. Build tooling may run on CRuby, but the example executable and
-the core executable run as native Rust. No Ruby runtime is embedded in either
-shell. Shell launch must preserve the configured compiler/Ruby `PATH`, or pass
-an explicit installed compiler launcher; this is especially important for a
-desktop app started outside a login shell. If the compiler is missing, the core
-returns `spawn_error` with its path/error text. It never falls back to CRuby
-interpretation. Package loading and executable location are integration
-responsibilities.
+The core alone chooses action availability and labels. The fixed catalog is:
 
-The ProcessStream queue is unbounded underneath its API. Core retention is
-bounded, but a child producing pathological output can still queue memory
-before it is drained. The shipped fixtures have finite output. This first
-increment does not claim a hard process memory limit or cancellation UI.
+| ID | Kind | Action |
+| --- | --- | --- |
+| `hello` | program | `run` / Run |
+| `transform` | program | `run` / Run |
+| `native-spec` | spec | `run-specs` / Run specs |
+| `hello-exercise` | exercise | `verify` / Verify exercise |
 
-Later course/progress/editable-copy work must add separate contracts; it is
-not part of this executable's first increment.
+The exercise instructs the learner to change the greeting to
+`Hello, RustyRuby!` and requires exact output
+`Hello, RustyRuby!\n`. The shipped exercise starts with a different greeting,
+so a bare run cannot pass. `run-specs` invokes `rustyrb test`; the other
+jobs invoke `rustyrb run`. A disallowed ID/action pair is an error.
+
+## Workspace and edit handoff
+
+The native helper resolves the caller-selected workspace base, including
+platform aliases such as macOS `/tmp` to `/private/tmp`, and guards all
+owned descendants. Only the allowlisted example filenames are passed from
+the core. Existing copies need a regular per-copy
+`FILENAME.rustyruby-owned` marker before any open, save, or reset. Symlinked
+or nonregular copies/markers are rejected. A workspace lock serializes copy
+initialization and revision checks. Save stages a file in the same directory
+and renames it over the copy after checking the current SHA-256 revision.
+A stale revision leaves the copy unchanged. Reset replaces only the
+selected copy; unrelated files are never deleted. The original package
+fixtures are read-only inputs to this flow. The revision is a SHA-256 digest
+of complete source bytes and file identity/mtime, so an edit followed by a
+reset to identical bytes still invalidates older UI baselines. A job requires
+the revision returned by a
+successful Save. Under the workspace lock, the helper compares that revision
+and copies the bytes into a unique read-only Ruby source snapshot under
+`WORKSPACE/.rustyruby-runs`. The compiler receives that path. A competing
+save after job start cannot substitute another revision. The snapshot file
+preserves the example filename and Ruby line numbers; its path is shown in
+diagnostics. These are single-file examples: sibling relative imports from a
+snapshot are unsupported.
+
+Successful job snapshots are removed after completion. Failed, cancelled,
+and timed-out snapshots remain for inspection; the helper keeps at most
+eight completed snapshots per workspace and removes abandoned active
+snapshots older than one hour on subsequent job completion. It removes only
+its marked snapshot directories.
+
+Each adapter keeps a draft and the revision returned by `open` or `save`.
+For Save, it calls the shared native `LearnWorkspace.stage(draft)` helper,
+passes the returned payload path as a separate argv value to `save`, then
+calls `cleanup_stage(path)`. Staging errors begin `error\t`. Source is
+never placed in argv or a shell command. On a conflict or failed save, keep
+the draft and show the error; do not start a compiler. Run, Run specs, and
+Verify must first save the current draft, then start the job only after a
+`saved` result. A conflict does not advance the saved baseline; reload or
+discard the draft to recover. Adapters confirm unsaved selection, reset, and
+quit. Before a job, call `LearnWorkspace.create_stop_token()` and pass the
+returned path as `STOP_TOKEN_PATH`. Stop and Quit call
+`LearnWorkspace.request_stop(path)`. The core polls the token and
+ProcessStream every 25 ms. On Stop or its 120-second monotonic deadline, it
+calls ProcessStream.cancel on the compiler process group, drains/closes the
+stream, and reports `cancelled` or `timed_out`. The deadline can be
+shortened for targeted tests with `R2R_LEARN_JOB_TIMEOUT_MS` (50–120000).
+After core exit and stream drain, the adapter calls
+`LearnWorkspace.cleanup_stop_token(path)`. A normal close during a job
+requests Stop and waits for the core process to exit and drain; a `result`
+record alone is not completion. ProcessStream cancellation targets the
+compiler process group; descendants that deliberately detach from that group
+are outside this small app's stop guarantee.
+Rendering alone never starts a process; selection can call `open` to safely
+initialize a missing copy.
+
+Syntax paint is native editor behavior. GPUI Kit Editor can use its
+tree-sitter-ruby highlighter and the terminal editor can use its Syntect Ruby
+highlighter. Both operate on the UNSAVED draft in-process. The core remains
+the single source of application policy, actions, and exercise verification;
+there is no per-keystroke core or CRuby launch.
