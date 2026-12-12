@@ -3,6 +3,7 @@ require "fileutils"
 require "json"
 require "open3"
 require "optparse"
+require "rbconfig"
 require "tmpdir"
 
 module RustyRuby
@@ -36,12 +37,14 @@ module RustyRuby
       check_tools(ui)
       core, destination = build_artifacts(package, ui, rebuild: rebuild)
       browser = File.join(destination, ui == "tui" ? "learn-tui" : "RustyRuby Examples.app/Contents/MacOS/LearnBrowser")
-      puts "CORE=#{core}\nUI=#{browser}\nROOT=#{package}\nRUSTYRB=#{compiler}"
-      return if build_only
+      if build_only
+        puts "CORE=#{core}\nUI=#{browser}\nROOT=#{package}\nRUSTYRB=#{compiler}"
+        return
+      end
 
       argv = ui == "tui" ? [browser, core, package, compiler] :
         [browser, "--core", core, "--root", package, "--rustyrb", compiler]
-      system(*argv)
+      system(launch_environment, *argv)
       Commands.propagate_status($?)
     end
 
@@ -76,10 +79,28 @@ module RustyRuby
         raise ArgumentError, "native build tools unavailable: #{chain.problems.join('; ')}"
       end
       return unless ui == "desktop"
-      _out, err, status = Open3.capture3({"RUSTUP_AUTO_INSTALL" => "0"}, "rustc", "+1.100.1", "--version")
+      _out, err, status = Open3.capture3(launch_environment, *desktop_command("rustc"), "--version")
       raise ArgumentError, "desktop examples require installed Rust 1.100.1 (rustup toolchain install 1.100.1): #{err.strip}" unless status.success?
     rescue Errno::ENOENT => error
       raise ArgumentError, "native build tool is missing: #{error.message}"
+    end
+
+    def launch_environment
+      environment = Commands.toolchain.environment
+      ruby_dir = File.dirname(RbConfig.ruby)
+      paths = [ruby_dir, *environment.fetch("PATH").split(File::PATH_SEPARATOR)]
+      environment.merge("PATH" => paths.uniq.join(File::PATH_SEPARATOR))
+    end
+
+    def desktop_command(tool)
+      chain = Commands.toolchain
+      rustup = chain.find("rustup")
+      return [rustup, "run", "1.100.1", tool] if rustup
+
+      version = chain.versions.fetch(tool)
+      return [chain.public_send(tool)] if version.start_with?("#{tool} 1.100.1 ")
+
+      raise ArgumentError, "desktop examples require rustup or direct Rust 1.100.1 tools"
     end
 
     def build_artifacts(package, ui, rebuild:)
@@ -126,6 +147,7 @@ module RustyRuby
         end
         staging = Dir.mktmpdir(".build-", base)
         begin
+          warn "Building native examples #{key.split('-', 2).first}..."
           yield staging
           File.write(File.join(staging, ".rustyruby-learn-build"), "rustyruby-learn 0.1.0\n")
           FileUtils.remove_entry(destination) if File.exist?(destination)
@@ -176,7 +198,7 @@ module RustyRuby
       events = File.join(staging, "cargo.jsonl")
       log = File.join(staging, "cargo.log")
       target = File.expand_path(ENV.fetch("LEARN_GPUI_TARGET_DIR", File.join(staging, "cargo-target")))
-      success = system({"RUSTUP_AUTO_INSTALL" => "0"}, "cargo", "+1.100.1", "build",
+      success = system(launch_environment, *desktop_command("cargo"), "build",
         "--manifest-path", manifest, "--target-dir", target,
         "--message-format=json-render-diagnostics", out: events, err: log)
       raise ArgumentError, "desktop build failed; see #{log}" unless success

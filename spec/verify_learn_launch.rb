@@ -64,10 +64,52 @@ Dir.mktmpdir("learn-launch-outside-") do |outside|
   repeated, error, status = invoke(env, cli, "examples", "--build-only", cwd: outside)
   check(status.success? && paths(repeated) == terminal, "repeat launch missed cache: #{error}")
 
-  PTY.spawn(env.merge("TERM" => "xterm-256color"), RbConfig.ruby, cli, "examples",
+  probe = File.join(outside, "probe")
+  FileUtils.mkdir_p(probe)
+  receipt = File.join(probe, "environment.txt")
+  File.write(File.join(probe, "learn-tui"), <<~RUBY)
+    #!/usr/bin/env ruby
+    File.write(#{receipt.inspect}, [RUBY_VERSION, ENV.fetch("PATH"),
+      ENV.fetch("GEM_HOME"), ENV.fetch("GEM_PATH"), ARGV.join("|")].join("\n"))
+  RUBY
+  FileUtils.chmod(0o755, File.join(probe, "learn-tui"))
+  cargo_home = ENV.fetch("CARGO_HOME", File.join(Dir.home, ".cargo"))
+  launch_probe = <<~RUBY
+    require #{File.join(root, "lib/rustyruby/commands.rb").inspect}
+    require #{File.join(root, "lib/rustyruby/learning.rb").inspect}
+    ENV["PATH"] = "/usr/bin:/bin"
+    ENV["CARGO_HOME"] = #{cargo_home.inspect}
+    ENV["GEM_HOME"] = "learn-gem-home"
+    ENV["GEM_PATH"] = "learn-gem-path"
+    ENV["R2R_LEARN_COMPILER"] = #{cli.inspect}
+    RustyRuby::Learning.define_singleton_method(:build_artifacts) do |_package, _ui, rebuild:|
+      [#{terminal.fetch("CORE").inspect}, #{probe.inspect}]
+    end
+    RustyRuby::Learning.call([])
+  RUBY
+  output, error, status = Open3.capture3(RbConfig.ruby, "-e", launch_probe, chdir: outside)
+  check(status.success? && output.empty? && error.empty?, "native launch environment probe failed: #{error}")
+  version, path, gem_home, gem_path, arguments = File.readlines(receipt, chomp: true)
+  check(version == RUBY_VERSION && path.split(File::PATH_SEPARATOR).first == File.dirname(RbConfig.ruby) &&
+    path.split(File::PATH_SEPARATOR).include?(File.join(cargo_home, "bin")) &&
+    gem_home == "learn-gem-home" && gem_path == "learn-gem-path" &&
+    arguments == [terminal.fetch("CORE"), package, cli].join("|"),
+    "native shell lost selected Ruby, Cargo tools, gem environment, or argv")
+
+  compiler_receipt = File.join(outside, "compiler-ruby.txt")
+  compiler_probe = File.join(outside, "compiler-probe")
+  File.write(compiler_probe, <<~RUBY)
+    #!/usr/bin/env ruby
+    File.write(#{compiler_receipt.inspect}, RUBY_VERSION)
+    puts "Hello from RustyRuby"
+  RUBY
+  FileUtils.chmod(0o755, compiler_probe)
+  PTY.spawn(env.merge("TERM" => "xterm-256color", "PATH" => "/usr/bin:/bin",
+    "CARGO_HOME" => cargo_home, "R2R_LEARN_COMPILER" => compiler_probe), RbConfig.ruby, cli, "examples",
     chdir: outside) do |reader, writer, pid|
     reader.winsize = [26, 90]
     transcript = +"".b
+    sent_run = false
     sent_quit = false
     finished = false
     reaped = false
@@ -80,7 +122,11 @@ Dir.mktmpdir("learn-launch-outside-") do |outside|
             rescue EOFError, Errno::EIO
             end
           end
-          if !sent_quit && transcript.include?("Hello") && transcript.include?("\e[?1049h")
+          if !sent_run && transcript.include?("Hello") && transcript.include?("\e[?1049h")
+            writer.write("r")
+            sent_run = true
+          end
+          if sent_run && !sent_quit && transcript.include?("passed (exit")
             writer.write("q")
             sent_quit = true
           end
@@ -100,8 +146,9 @@ Dir.mktmpdir("learn-launch-outside-") do |outside|
         end
       end
     end
-    check(finished && sent_quit && transcript.include?("\e[?1049l"),
-      "source CLI did not open and close the terminal browser")
+    check(finished && sent_quit && transcript.include?("\e[?1049l") &&
+      File.read(compiler_receipt) == RUBY_VERSION,
+      "source CLI did not run the native action with the selected Ruby and close")
   end
 
   desktop, error, status = invoke(env.merge("LEARN_GPUI_TARGET_DIR" =>
@@ -113,6 +160,15 @@ Dir.mktmpdir("learn-launch-outside-") do |outside|
   check(File.executable?(graphic.fetch("UI")), "native desktop executable is missing")
   check(graphic.fetch("ROOT") == terminal.fetch("ROOT") &&
     graphic.fetch("RUSTYRB") == terminal.fetch("RUSTYRB"), "shell launch arguments differ")
+  restricted = env.merge("PATH" => "/usr/bin:/bin", "CARGO_HOME" => cargo_home,
+    "LEARN_GPUI_TARGET_DIR" => ENV.fetch("LEARN_GPUI_TARGET_DIR",
+      File.join(root, "target/learning-app/integration/gpui-target")))
+  rebuilt, notice, status = invoke(restricted, cli, "examples", "--ui", "desktop",
+    "--build-only", "--rebuild", cwd: outside)
+  check(status.success? && paths(rebuilt) == graphic &&
+    notice.include?("Building native examples core") &&
+    notice.include?("Building native examples desktop"),
+    "Cargo-home-only desktop rebuild or build-start notice failed: #{notice}")
 
   catalog, error, status = Open3.capture3(terminal.fetch("CORE"), "catalog",
     terminal.fetch("ROOT"), "", terminal.fetch("RUSTYRB"))

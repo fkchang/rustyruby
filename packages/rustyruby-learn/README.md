@@ -14,12 +14,14 @@ ruby bin/rustyrb examples                 # terminal
 ruby bin/rustyrb examples --ui desktop    # macOS app
 ```
 
-The launcher prints the exact `CORE`, `UI`, `ROOT`, and `RUSTYRB` paths. Both
-shells receive one compiled core built from `core.rb`; neither runs a Ruby
+With `--build-only`, the launcher prints the exact `CORE`, `UI`, `ROOT`, and
+`RUSTYRB` paths. Both shells receive one compiled core built from `core.rb`;
+neither runs a Ruby
 controller at runtime. `--build-only` builds and prints paths without opening
 the interface. `--rebuild` refreshes the content-keyed cache under
 `~/.cache/rustyruby/examples` (or `R2R_LEARN_CACHE`). Keep the selected Ruby's
-`PATH`, `GEM_HOME`, and `GEM_PATH` when launching the desktop app. Desktop
+`GEM_HOME` and `GEM_PATH` when launching the desktop app. The launcher passes
+the selected Ruby and discovered Rust tool directories on `PATH`. Desktop
 builds require the installed Rust 1.100.1 toolchain and never change the
 global default. The launcher reports missing tools without installing them.
 
