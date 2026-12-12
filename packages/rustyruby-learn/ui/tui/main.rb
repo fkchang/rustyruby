@@ -1,4 +1,5 @@
 rust_import "os_pipe::ProcessStream", as: :ProcessStream
+rust_import "base64::LearnWorkspace", as: :LearnWorkspace
 rust_import "ratatui::UI", as: :UI
 
 def record_kind(line)
@@ -6,8 +7,7 @@ def record_kind(line)
 end
 
 def record_payload(line)
-  kind = record_kind(line)
-  line.delete_prefix(kind + "\t")
+  line.delete_prefix(record_kind(line) + "\t")
 end
 
 def capped(text, limit)
@@ -18,180 +18,444 @@ def capped(text, limit)
   result
 end
 
-def source_for(core, root, id, compiler)
+def core_query(core, action, root, id, compiler, workspace, revision, payload, token)
+  ProcessStream.query(core, action, root, id, compiler, workspace, revision, payload, token)
+end
+
+def response_error(response)
+  lines = response.lines
+  first = lines.fetch(0, "").chomp
+  return record_payload(first) if record_kind(first) == "error"
+  return "Incompatible learning core: protocol v2 required" unless first == "version\t2"
+  ""
+end
+
+def open_copy(core, root, id, compiler, workspace)
+  response = core_query(core, "open", root, id, compiler, workspace, "", "", "")
+  problem = response_error(response)
   source = ""
-  problem = ""
-  response = ProcessStream.query(core, "source", root, id, compiler)
-  response.lines.each_with_index do |raw, _index|
-    line = raw.chomp
-    kind = record_kind(line)
-    if kind == "source"
-      source = capped(source + record_payload(line) + "\n", 8192)
-    elsif kind == "error"
-      problem = record_payload(line)
+  revision = ""
+  instruction = ""
+  expected = ""
+  seen_source = false
+  if problem == ""
+    response.lines.each_with_index do |raw, index|
+      if index > 0
+        line = raw.chomp
+        kind = record_kind(line)
+        payload = record_payload(line)
+        if kind == "revision"
+          revision = payload
+        elsif kind == "source64"
+          seen_source = true
+          if LearnWorkspace.valid64(payload)
+            source = LearnWorkspace.decode64(payload)
+          else
+            problem = "Invalid or oversized source from core"
+          end
+        elsif kind == "instruction"
+          instruction = payload
+        elsif kind == "expected64"
+          if LearnWorkspace.valid64(payload)
+            expected = LearnWorkspace.decode64(payload)
+          else
+            problem = "Invalid exercise target from core"
+          end
+        elsif kind == "error" || kind == "conflict"
+          problem = payload
+        end
+      end
     end
   end
-  [source, problem]
+  problem = "Incomplete open response" if problem == "" && (!seen_source || revision.length != 64)
+  [source, revision, instruction, expected, problem]
+end
+
+def select_copy(core, root, id, compiler, workspace)
+  response = core_query(core, "select", root, id, compiler, workspace, "", "", "")
+  problem = response_error(response)
+  selected = false
+  if problem == ""
+    response.lines.each_with_index do |raw, index|
+      if index > 0
+        line = raw.chomp
+        selected = true if record_kind(line) == "selected" && record_payload(line) == id
+        problem = record_payload(line) if record_kind(line) == "error"
+      end
+    end
+  end
+  problem = "Selection unavailable" if problem == "" && !selected
+  problem
+end
+
+def save_copy(core, root, id, compiler, workspace, revision, draft)
+  stage = LearnWorkspace.stage(draft)
+  return ["", record_payload(stage)] if stage.start_with?("error\t")
+  response = core_query(core, "save", root, id, compiler, workspace, revision, stage, "")
+  LearnWorkspace.cleanup_stage(stage)
+  problem = response_error(response)
+  saved = ""
+  if problem == ""
+    response.lines.each_with_index do |raw, index|
+      if index > 0
+        line = raw.chomp
+        kind = record_kind(line)
+        saved = record_payload(line) if kind == "saved"
+        problem = "Revision conflict. Reload or discard draft." if kind == "conflict"
+        problem = record_payload(line) if kind == "error"
+      end
+    end
+  end
+  problem = "Incomplete save response" if problem == "" && saved.length != 64
+  [saved, problem]
+end
+
+def reset_copy(core, root, id, compiler, workspace, revision)
+  response = core_query(core, "reset", root, id, compiler, workspace, revision, "", "")
+  problem = response_error(response)
+  saved = ""
+  if problem == ""
+    response.lines.each_with_index do |raw, index|
+      if index > 0
+        line = raw.chomp
+        kind = record_kind(line)
+        saved = record_payload(line) if kind == "saved"
+        problem = "Revision conflict. Reload or discard draft." if kind == "conflict"
+        problem = record_payload(line) if kind == "error"
+      end
+    end
+  end
+  problem = "Incomplete reset response" if problem == "" && saved.length != 64
+  [saved, problem]
 end
 
 core = ARGV.fetch(0, "")
 root = ARGV.fetch(1, "")
 compiler = ARGV.fetch(2, "")
+workspace = ARGV.fetch(3, "")
 ids = []
 titles = []
 kinds = []
+codes = []
+labels = []
 problem = ""
-catalog = ProcessStream.query(core, "catalog", root, "", compiler)
-catalog.lines.each_with_index do |raw, _index|
-  line = raw.chomp
-  kind = record_kind(line)
-  if kind == "item"
-    parts = record_payload(line).split("\t", -1)
-    if parts.length == 3
-      ids << parts.fetch(0)
-      titles << parts.fetch(1)
-      kinds << parts.fetch(2)
-    else
-      problem = "Invalid catalog record"
+catalog = core_query(core, "catalog", root, "", compiler, workspace, "", "", "")
+problem = response_error(catalog)
+if problem == ""
+  catalog.lines.each_with_index do |raw, index|
+    if index > 0
+      line = raw.chomp
+      kind = record_kind(line)
+      parts = record_payload(line).split("\t", -1)
+      if kind == "item" && parts.length == 3
+        ids << parts.fetch(0)
+        titles << parts.fetch(1)
+        kinds << parts.fetch(2)
+      elsif kind == "action" && parts.length == 3
+        codes << parts.fetch(1)
+        labels << parts.fetch(2)
+      elsif kind == "error"
+        problem = record_payload(line)
+      end
     end
-  elsif kind == "error"
-    problem = record_payload(line)
   end
 end
-problem = "No examples available" if ids.empty? && problem == ""
+problem = "Invalid catalog response" if problem == "" && (ids.empty? || ids.length != codes.length)
 
 selection = 0
 source = ""
-if !ids.empty?
-  selected = ProcessStream.query(core, "select", root, ids.fetch(0), compiler)
-  selected.lines.each_with_index do |raw, _index|
-    line = raw.chomp
-    problem = record_payload(line) if record_kind(line) == "error"
+revision = ""
+instruction = ""
+expected = ""
+if problem == ""
+  problem = select_copy(core, root, ids.fetch(0), compiler, workspace)
+  if problem == ""
+    opened = open_copy(core, root, ids.fetch(0), compiler, workspace)
+    source = opened.fetch(0)
+    revision = opened.fetch(1)
+    instruction = opened.fetch(2)
+    expected = opened.fetch(3)
+    problem = opened.fetch(4)
   end
-  loaded = source_for(core, root, ids.fetch(0), compiler)
-  source = loaded.fetch(0)
-  problem = loaded.fetch(1) if loaded.fetch(1) != ""
 end
 
+editor = UI.editor(source)
 slot = ProcessStream.slot
+saved_source = source
+draft = source
+focus = "browser"
+modal = ""
+next_selection = 0
 pending = false
+stopping = false
 quitting = false
 finished = false
-focus = "examples"
-source_scroll = 0
+version_seen = false
+result_seen = false
+stop_token = ""
 output = ""
+actual = ""
+feedback_seen = false
 result = "Ready"
 action_label = ""
-result_seen = false
 
 UI.run_stderr do |terminal|
+  paste_guard = UI.paste_guard
   until finished
     terminal.draw do |frame|
       area = frame.area
-      compact = area.height < 17 || area.width < 56
+      compact = area.height < 18 || area.width < 58
       header_height = compact ? 1 : 2
       footer_height = compact ? 2 : 3
       body = area.body(header_height, footer_height)
       list_height = compact ? 4 : 6
       output_height = compact ? 2 : 7
       list_area = body.top(list_height)
-      source_area = body.body(list_height, output_height)
+      editor_area = body.body(list_height, output_height)
       output_area = body.bottom(output_height)
 
-      header = compact ? "RustyRuby examples" :
-        "RustyRuby  /  Examples browser\nCompiled Ruby core · native terminal"
-      frame.render(UI.paragraph(header).yellow, area.top(header_height))
+      heading = instruction == "" ? "RustyRuby  /  Examples" : "RustyRuby  /  " + instruction
+      header = compact ? "RustyRuby examples" : heading + "\nWorking copy: " + workspace
+      frame.render(UI.paragraph(capped(header, 180)).yellow, area.top(header_height))
 
-      list_text = compact ? "" : "Examples  [#{focus}]\n"
-      ids.each_with_index do |id, index|
+      list_text = ""
+      ids.each_with_index do |_id, index|
         marker = index == selection ? "› " : "  "
-        title = titles.fetch(index)
-        detail = kinds.fetch(index) == "spec" ? " · spec" : ""
-        list_text = list_text + marker + title + detail + "\n"
+        detail = kinds.fetch(index) == "exercise" ? " · exercise" : ""
+        list_text = list_text + marker + titles.fetch(index) + detail + "\n"
       end
       if compact
         frame.render(UI.paragraph(list_text).yellow, list_area)
       else
-        list_border = UI.bordered.rounded.title("Examples · ↑↓ select · Tab focus")
-        frame.render(UI.paragraph(list_text).block(list_border), list_area)
+        frame.render(UI.paragraph(list_text).block(UI.bordered.rounded.title("Examples · ↑↓ select")), list_area)
       end
 
-      source_line = source.empty? ? 0 : source_scroll + 1
-      source_label = "Source  [read only]  #{source_line}/#{source.lines.length}"
+      dirty = draft != saved_source
+      edit_label = "Ruby source  [" + focus + (dirty ? " · unsaved" : " · saved") + "]"
       if compact
-        frame.render(UI.paragraph(source_label).yellow, source_area.top(1))
-        frame.render(UI.paragraph(source).scroll_lines(source_scroll), source_area.body(1, 0))
+        frame.render(UI.paragraph(edit_label).yellow, editor_area.top(1))
+        frame.render_editor(editor, editor_area.body(1, 0), focus == "editor")
       else
-        frame.render(UI.paragraph(source).scroll_lines(source_scroll).block(UI.bordered.rounded.title(source_label)), source_area)
+        frame.render(UI.paragraph(edit_label).yellow, editor_area.top(1))
+        frame.render_editor(editor, editor_area.body(1, 0), focus == "editor")
       end
 
-      output_label = pending ? "Running · output after completion" : "Output"
-      output_view = compact ? output_label + "\n" + output : output
-      output_paragraph = UI.paragraph(output_view)
+      feedback = feedback_seen ? "Expected: " + expected.chomp + "\nActual: " + actual.chomp + "\n" : ""
+      output_text = feedback + output
+      output_label = pending ? (stopping ? "Stopping" : "Running") : "Output"
       if compact
-        frame.render(output_paragraph, output_area)
+        frame.render(UI.paragraph(output_label + "\n" + capped(output_text, 8192)), output_area)
       else
-        frame.render(output_paragraph.block(UI.bordered.rounded.title(output_label)), output_area)
+        frame.render(UI.paragraph(capped(output_text, 8192)).block(UI.bordered.rounded.title(output_label)), output_area)
       end
 
-      status = quitting ? "Finishing current example…" :
-        (problem == "" ? (action_label == "" ? result : action_label + ": " + result) : "Error: " + problem)
-      hints = pending ? "Run/Check disabled · q finishes action" :
-        (compact ? "↑↓/Tab  r Run  c Check  q Quit" :
-          "↑↓ select/scroll · Tab focus · PageUp/PageDown source · r Run · c Check · q Quit")
-      footer = compact ? capped(status, 120) + "\n" + capped(hints, 120) :
-        capped(status, 120) + "\n" + capped(hints, 120)
-      frame.render(UI.paragraph(footer).orange, area.bottom(footer_height))
+      status = if modal == "select" || modal == "quit"
+        "Unsaved draft: S Save / D Discard / C Cancel"
+      elsif modal == "reset"
+        "Reset working copy? Y Yes / N Cancel"
+      elsif modal == "reload"
+        "Reload saved copy and discard draft? Y/N"
+      elsif problem != ""
+        "Error: " + problem
+      elsif pending
+        stopping ? "Stopping current action…" : "Running " + action_label + "…"
+      elsif result == "Ready" && instruction != ""
+        instruction
+      else
+        action_label == "" ? result : action_label + ": " + result
+      end
+      hints = if pending
+        "s Stop · q Quit after stop"
+      elsif focus == "editor"
+        "INSERT · Esc browser · Tab indent · Ctrl-S Save"
+      else
+        action_hint = labels.empty? ? "" : labels.fetch(selection)
+        "↑↓ select · e Edit · r/Enter " + action_hint + " · Ctrl-S Save · x Reset · l Reload · q Quit"
+      end
+      frame.render(UI.paragraph(capped(status, 150) + "\n" + capped(hints, 150)).orange,
+        area.bottom(footer_height))
     end
 
-    key = terminal.poll_key(80)
-    if key == "q" || key == "esc" || key == "ctrl-c"
-      if pending
-        quitting = true
-      else
-        finished = true
+    input = terminal.poll_editor_event(80)
+    key = input.name
+    dirty = draft != saved_source
+
+    if pending
+      if key == "s" || key == "q" || key == "ctrl-c"
+        quitting = true if key == "q" || key == "ctrl-c"
+        unless stopping
+          stop_result = LearnWorkspace.request_stop(stop_token)
+          problem = record_payload(stop_result) if stop_result.start_with?("error\t")
+          stopping = true if problem == ""
+        end
       end
-    elsif !quitting && key == "tab"
-      focus = focus == "examples" ? "source" : "examples"
-    elsif !quitting && (key == "pageup" || key == "pagedown" || (focus == "source" && (key == "up" || key == "down")))
-      if key == "pageup" || key == "up"
-        source_scroll = source_scroll > 0 ? source_scroll - 1 : 0
-      elsif source_scroll + 1 < source.lines.length
-        source_scroll = source_scroll + 1
-      end
-    elsif !quitting && !pending && focus == "examples" && (key == "up" || key == "down") && !ids.empty?
-      next_selection = selection
-      next_selection = selection - 1 if key == "up" && selection > 0
-      next_selection = selection + 1 if key == "down" && selection + 1 < ids.length
-      if next_selection != selection
-        id = ids.fetch(next_selection)
-        response = ProcessStream.query(core, "select", root, id, compiler)
-        selected = false
-        response.lines.each_with_index do |raw, _index|
-          line = raw.chomp
-          if record_kind(line) == "selected" && record_payload(line) == id
-            selected = true
-          elsif record_kind(line) == "error"
-            problem = record_payload(line)
+    elsif modal == "select" || modal == "quit"
+      if key == "c" || key == "esc"
+        modal = ""
+      elsif key == "d" || key == "s"
+        accepted = true
+        if key == "s"
+          saved = save_copy(core, root, ids.fetch(selection), compiler, workspace, revision, draft)
+          problem = saved.fetch(1)
+          if problem == ""
+            revision = saved.fetch(0)
+            saved_source = draft
+            result = "Saved"
+          else
+            accepted = false
           end
         end
-        if selected
-          selection = next_selection
-          source_scroll = 0
-          loaded = source_for(core, root, id, compiler)
-          source = loaded.fetch(0)
-          problem = loaded.fetch(1)
+        if accepted
+          if modal == "quit"
+            finished = true
+          else
+            candidate = ids.fetch(next_selection)
+            problem = select_copy(core, root, candidate, compiler, workspace)
+            if problem == ""
+              opened = open_copy(core, root, candidate, compiler, workspace)
+              problem = opened.fetch(4)
+              if problem == ""
+                selection = next_selection
+                source = opened.fetch(0)
+                revision = opened.fetch(1)
+                instruction = opened.fetch(2)
+                expected = opened.fetch(3)
+                editor.editor_replace(source)
+                saved_source = source
+                draft = source
+                output = ""
+                actual = ""
+                feedback_seen = false
+                result = "Ready"
+                action_label = ""
+              end
+            end
+          end
+        end
+        modal = ""
+      end
+    elsif modal == "reset" || modal == "reload"
+      if key == "n" || key == "esc"
+        modal = ""
+      elsif key == "y"
+        if modal == "reset"
+          reset = reset_copy(core, root, ids.fetch(selection), compiler, workspace, revision)
+          problem = reset.fetch(1)
+        else
+          problem = ""
+        end
+        if problem == ""
+          opened = open_copy(core, root, ids.fetch(selection), compiler, workspace)
+          problem = opened.fetch(4)
+          if problem == ""
+            source = opened.fetch(0)
+            revision = opened.fetch(1)
+            instruction = opened.fetch(2)
+            expected = opened.fetch(3)
+            editor.editor_replace(source)
+            saved_source = source
+            draft = source
+            output = ""
+            actual = ""
+            feedback_seen = false
+            result = "Working copy restored"
+          end
+        end
+        modal = ""
+      end
+    elsif focus == "editor"
+      if key == "esc"
+        focus = "browser"
+      elsif key == "ctrl-s"
+        saved = save_copy(core, root, ids.fetch(selection), compiler, workspace, revision, draft)
+        problem = saved.fetch(1)
+        if problem == ""
+          revision = saved.fetch(0)
+          saved_source = draft
+          result = "Saved"
+        end
+      elsif key != "tick" && key != "resize"
+        edit_problem = editor.editor_input(input)
+        problem = edit_problem if edit_problem != ""
+        draft = editor.editor_text
+      end
+    else
+      if key == "q" || key == "ctrl-c"
+        if dirty
+          modal = "quit"
+        else
+          finished = true
+        end
+      elsif key == "e" || key == "tab"
+        focus = "editor" if problem == "" && !ids.empty?
+      elsif key == "up" || key == "down"
+        candidate_index = selection
+        candidate_index = selection - 1 if key == "up" && selection > 0
+        candidate_index = selection + 1 if key == "down" && selection + 1 < ids.length
+        if candidate_index != selection
+          if dirty
+            next_selection = candidate_index
+            modal = "select"
+          else
+            candidate = ids.fetch(candidate_index)
+            problem = select_copy(core, root, candidate, compiler, workspace)
+            if problem == ""
+              opened = open_copy(core, root, candidate, compiler, workspace)
+              problem = opened.fetch(4)
+              if problem == ""
+                selection = candidate_index
+                source = opened.fetch(0)
+                revision = opened.fetch(1)
+                instruction = opened.fetch(2)
+                expected = opened.fetch(3)
+                editor.editor_replace(source)
+                saved_source = source
+                draft = source
+                output = ""
+                actual = ""
+                feedback_seen = false
+                result = "Ready"
+                action_label = ""
+              end
+            end
+          end
+        end
+      elsif key == "x" && !ids.empty?
+        modal = "reset"
+      elsif key == "l" && !ids.empty?
+        modal = "reload"
+      elsif key == "ctrl-s" && !ids.empty?
+        saved = save_copy(core, root, ids.fetch(selection), compiler, workspace, revision, draft)
+        problem = saved.fetch(1)
+        if problem == ""
+          revision = saved.fetch(0)
+          saved_source = draft
+          result = "Saved"
+        end
+      elsif (key == "r" || key == "v" || key == "enter") && !ids.empty?
+        saved = save_copy(core, root, ids.fetch(selection), compiler, workspace, revision, draft)
+        problem = saved.fetch(1)
+        if problem == ""
+          revision = saved.fetch(0)
+          saved_source = draft
+          stop_token = LearnWorkspace.create_stop_token
+          if stop_token.start_with?("error\t")
+            problem = record_payload(stop_token)
+          else
+            action_label = labels.fetch(selection)
+            slot.launch(core, codes.fetch(selection), root, ids.fetch(selection), compiler,
+              workspace, revision, "", stop_token)
+            pending = true
+            stopping = false
+            version_seen = false
+            result_seen = false
+            result = "Running"
+            output = ""
+            actual = ""
+            feedback_seen = false
+          end
         end
       end
-    elsif !quitting && !pending && (key == "r" || key == "c") && !ids.empty?
-      action = key == "r" ? "run" : "check"
-      action_label = key == "r" ? "Run" : "Check"
-      slot.launch(core, action, root, ids.fetch(selection), compiler)
-      pending = true
-      result_seen = false
-      result = "Running"
-      output = ""
-      problem = ""
     end
 
     drained = 0
@@ -203,21 +467,42 @@ UI.run_stderr do |terminal|
       elsif kind == "line"
         line = event.text
         record = record_kind(line)
-        if record == "output"
+        if !version_seen
+          if line == "version\t2"
+            version_seen = true
+          else
+            problem = "Incompatible learning core: protocol v2 required"
+          end
+        elsif record == "output"
           output = capped(output + record_payload(line) + "\n", 8192)
+        elsif record == "expected64" || record == "actual64"
+          payload = record_payload(line)
+          if LearnWorkspace.valid64(payload)
+            if record == "expected64"
+              expected = LearnWorkspace.decode64(payload)
+            else
+              actual = LearnWorkspace.decode64(payload)
+              feedback_seen = true
+            end
+          else
+            problem = "Invalid result payload from core"
+          end
         elsif record == "result"
           parts = record_payload(line).split("\t", -1)
           result = parts.fetch(0, "failed") + " (exit " + parts.fetch(1, "?") + ")"
           result_seen = true
-        elsif record == "error"
-          problem = record_payload(line)
         elsif record == "truncated"
           output = capped(output + "[output truncated at " + record_payload(line) + " characters]\n", 8192)
+        elsif record == "error" || record == "conflict"
+          problem = record_payload(line)
         end
       elsif kind == "exit" || kind == "signal" || kind == "spawn_error"
         problem = "Learning core: " + event.text if kind == "spawn_error"
+        problem = "Incompatible learning core: protocol v2 required" if !version_seen && problem == ""
         result = "Core process failed" if !result_seen && problem == ""
         slot.finish
+        LearnWorkspace.cleanup_stop_token(stop_token)
+        stop_token = ""
         pending = false
         finished = true if quitting
       else
