@@ -1,221 +1,296 @@
-#[path = "../browser.rs"]
-mod browser;
-#[path = "../process.rs"]
-mod process;
-#[path = "../protocol.rs"]
-mod protocol;
+#[cfg(test)]
+mod lifecycle_tests {
+    use crate::{
+        browser::{Browser, Choice, Intent},
+        process::Launch,
+        protocol::{self, Action},
+    };
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::{
+        fs,
+        io::Cursor,
+        path::{Path, PathBuf},
+        thread,
+        time::{Duration, Instant},
+    };
 
-use browser::Browser;
-use process::Launch;
-use protocol::Action;
-use std::{
-    fs,
-    path::PathBuf,
-    thread,
-    time::{Duration, Instant},
-};
-
-struct Sandbox(PathBuf);
-
-impl Sandbox {
-    fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("learn gpui {name} {}", std::process::id()));
-        fs::create_dir_all(&path).unwrap();
-        Self(path)
-    }
-
-    fn browser(&self) -> Browser {
-        Browser::new(Launch {
-            core: std::env::var_os("LEARN_GPUI_FIXTURE").unwrap().into(),
-            root: self.0.clone(),
-            rustyrb: self.0.join("compiler path with spaces"),
-        })
-    }
-
-    fn marker(&self, name: &str) {
-        fs::write(self.0.join(name), "").unwrap();
-    }
-    fn has(&self, name: &str) -> bool {
-        self.0.join(name).exists()
-    }
-    fn launches(&self) -> String {
-        fs::read_to_string(self.0.join("launches")).unwrap()
-    }
-}
-
-impl Drop for Sandbox {
-    fn drop(&mut self) {
-        self.marker("exit-core");
-        self.marker("release-pipes");
-    }
-}
-
-fn drive(app: &mut Browser, done: impl Fn(&Browser) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(8);
-    while !done(app) {
-        assert!(Instant::now() < deadline, "timed out");
-        app.poll();
-        thread::sleep(Duration::from_millis(5));
-    }
-}
-
-fn select_first(app: &mut Browser) {
-    assert!(app.catalog());
-    drive(app, |app| !app.busy());
-    assert_eq!(app.items[0].id, "returned");
-    assert!(app.select("clicked"));
-    assert!(!app.select("returned"));
-    assert!(!app.run(Action::Run));
-    drive(app, |app| !app.busy());
-    assert_eq!(app.selected.as_deref(), Some("returned"));
-    assert_eq!(app.source, " \tCafe\u{301}\n\n");
-}
-
-#[test]
-fn pending_result_and_close_do_not_allow_duplicates_or_exit_before_both_pipes_finish() {
-    let sandbox = Sandbox::new("delayed");
-    let mut app = sandbox.browser();
-    select_first(&mut app);
-    assert!(app.run(Action::Run));
-    assert!(!app.run(Action::Check));
-    assert!(!app.select("clicked"));
-    drive(&mut app, |_| sandbox.has("result-written"));
-    app.request_quit();
-    assert!(app.finishing());
-    assert!(!app.ready_to_quit());
-    sandbox.marker("exit-core");
-    drive(&mut app, |_| sandbox.has("parent-returning"));
-    for _ in 0..16 {
-        app.poll();
-        assert!(app.busy() && !app.ready_to_quit());
-        assert!(!app.run(Action::Run));
-        thread::sleep(Duration::from_millis(5));
-    }
-    sandbox.marker("release-pipes");
-    drive(&mut app, Browser::ready_to_quit);
-    assert_eq!(app.result.unwrap().status, "passed");
-    assert_eq!(
-        sandbox.launches(),
-        "catalog:\nselect:clicked\nsource:returned\nrun:returned\n"
-    );
-}
-
-#[test]
-fn failure_results_and_repeated_protocol_records_are_handled_after_drain() {
-    let sandbox = Sandbox::new("invalid");
-    let mut app = sandbox.browser();
-    select_first(&mut app);
-    assert!(app.run(Action::Check));
-    drive(&mut app, |app| !app.busy());
-    assert_eq!(app.result.as_ref().unwrap().status, "failed");
-    assert_eq!(app.output, "result: \tactual \u{2603}\n\n");
-
-    for variant in [
-        "duplicate-start",
-        "duplicate-result",
-        "missing-result",
-        "bad-status",
-        "bad-item",
-        "signal",
-    ] {
-        sandbox.marker(variant);
-        assert!(app.run(Action::Run));
-        drive(&mut app, |app| !app.busy());
-        assert!(app.error.is_some(), "no error for {variant}");
-        assert!(
-            app.result.is_none(),
-            "retained invalid result for {variant}"
-        );
-        fs::remove_file(sandbox.0.join(variant)).unwrap();
-    }
-    app.request_quit();
-    assert!(app.ready_to_quit());
-}
-
-#[test]
-fn protocol_keeps_opaque_payloads_bounded_and_drains_bad_records() {
-    use protocol::read_records;
-    use std::io::Cursor;
-    let source = "source\t\tcode\tsample\u{2603}\nsource\t\n";
-    let records = read_records(Cursor::new(source), Action::Source, "id").unwrap();
-    assert_eq!(records.payload, "\tcode\tsample\u{2603}\n\n");
-    let oversized_source = format!(
-        "source\t{}\nsource\tlast line\n",
-        "\u{1f600}".repeat(40_000)
-    );
-    let records = read_records(Cursor::new(&oversized_source), Action::Source, "id").unwrap();
-    assert!(records.truncated && records.error.is_none());
-    assert_eq!(records.payload.chars().count(), 32768);
-    let oversized = format!(
-        "started\trun\tid\noutput\t{}\nresult\tpassed\t0\n",
-        "\u{1f600}".repeat(40_000)
-    );
-    let records = read_records(Cursor::new(&oversized), Action::Run, "id").unwrap();
-    assert!(records.truncated);
-    assert_eq!(records.payload.chars().count(), protocol::OUTPUT_LIMIT);
-    assert_eq!(records.result.unwrap().status, "passed");
-
-    for malformed in [
-        "item\ttoo\tmany\tfields\toops\n",
-        "item\tmissing\tfield\n",
-        "item\tduplicate\tOne\trun\nitem\tduplicate\tTwo\trun\n",
-        "error\tfirst\nerror\tsecond\n",
-        "error\tbad\tmetadata\n",
-        "item\tid\tunfinished",
-    ] {
-        let mut bytes = Cursor::new(malformed.as_bytes());
-        let records = read_records(&mut bytes, Action::Catalog, "").unwrap();
-        assert!(records
-            .error
-            .unwrap()
-            .contains("Invalid learning core response"));
-        assert_eq!(bytes.position(), malformed.len() as u64);
-    }
-}
-
-#[test]
-fn unavailable_core_reports_its_path_without_staying_busy() {
-    let sandbox = Sandbox::new("missing core");
-    let mut app = Browser::new(Launch {
-        core: sandbox.0.join("missing binary"),
-        root: sandbox.0.clone(),
-        rustyrb: "...".into(),
-    });
-    assert!(app.catalog());
-    drive(&mut app, |app| !app.busy());
-    assert!(app.error.unwrap_or_default().contains("missing binary"));
-}
-
-#[test]
-#[ignore = "requires coordinator-supplied shared core"]
-fn supplied_shared_core_runs_through_the_same_adapter() {
-    let core = std::env::var_os("LEARN_CORE").expect("LEARN_CORE");
-    let mut app = Browser::new(Launch {
-        core: core.into(),
-        root: std::env::var_os("LEARN_ROOT").expect("LEARN_ROOT").into(),
-        rustyrb: std::env::var_os("LEARN_RUSTYRB")
-            .expect("LEARN_RUSTYRB")
-            .into(),
-    });
-    assert!(app.catalog());
-    drive(&mut app, |app| !app.busy());
-    assert_eq!(app.items.len(), 3);
-    let ids = app
-        .items
-        .iter()
-        .map(|item| item.id.clone())
-        .collect::<Vec<_>>();
-    for id in ids {
-        assert!(app.select(&id));
-        drive(&mut app, |app| !app.busy());
-        assert_eq!(app.selected, Some(id));
-        assert!(!app.source.is_empty());
-        for action in [Action::Run, Action::Check] {
-            assert!(app.run(action));
-            drive(&mut app, |app| !app.busy());
-            assert!(app.error.is_none(), "{:?}", app.error);
-            assert_eq!(app.result.as_ref().unwrap().status, "passed");
-            assert!(!app.output.is_empty());
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    struct Scratch(PathBuf);
+    impl Scratch {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "learn edit gpui {} {}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
         }
+        fn launch(&self) -> Launch {
+            Launch {
+                core: std::env::var_os("LEARN_GPUI_FIXTURE").unwrap().into(),
+                root: self.0.clone(),
+                workspace: self.0.clone(),
+                rustyrb: self.0.join("compiler path with spaces"),
+            }
+        }
+        fn mark(&self, name: &str) {
+            fs::write(self.0.join(name), "").unwrap();
+        }
+        fn log(&self) -> String {
+            fs::read_to_string(self.0.join("launches")).unwrap()
+        }
+    }
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::write(self.0.join("exit-core"), "");
+            let _ = fs::write(self.0.join("release-pipes"), "");
+        }
+    }
+
+    fn settle(browser: &mut Browser) {
+        until(browser, |browser| !browser.busy());
+    }
+    fn until(browser: &mut Browser, done: impl Fn(&Browser) -> bool) {
+        let end = Instant::now() + Duration::from_secs(20);
+        while !done(browser) {
+            assert!(Instant::now() < end, "learning adapter did not settle");
+            browser.poll();
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+    fn opened(launch: Launch, id: &str) -> Browser {
+        let mut browser = Browser::new(launch);
+        assert!(browser.catalog());
+        settle(&mut browser);
+        browser.request(Intent::Select(id.into()));
+        settle(&mut browser);
+        assert!(browser.error.is_none(), "{:?}", browser.error);
+        browser
+    }
+
+    #[test]
+    fn v2_source_preserves_maximum_utf8_and_rejects_invalid_version_encoding_and_structure() {
+        let source = format!("\t{}\n\n\t", "🌱".repeat(16383));
+        assert_eq!(source.len(), 65536);
+        let wire = format!(
+            "version\t2\nrevision\t{}\nsource64\t{}\n",
+            "a".repeat(64),
+            STANDARD.encode(&source)
+        );
+        let records = protocol::read_records(Cursor::new(wire), Action::Open, "example").unwrap();
+        assert_eq!(records.source.as_deref(), Some(source.as_str()));
+        let empty = format!("version\t2\nrevision\t{}\nsource64\t\n", "a".repeat(64));
+        assert_eq!(
+            protocol::read_records(Cursor::new(empty), Action::Open, "id")
+                .unwrap()
+                .source
+                .as_deref(),
+            Some("")
+        );
+        let no_output =
+            "version\t2\nstarted\tverify\tid\nexpected64\tYQ==\nactual64\t\nresult\tfailed\t0\n";
+        assert_eq!(
+            protocol::read_records(Cursor::new(no_output), Action::Verify, "id")
+                .unwrap()
+                .actual
+                .as_deref(),
+            Some("")
+        );
+
+        for wire in [
+            "version\t1\n".to_string(),
+            "source64\tZg==\n".to_string(),
+            format!("version\t2\nrevision\t{}\nsource64\tZg\n", "a".repeat(64)),
+            format!(
+                "version\t2\nrevision\t{}\nsource64\t{}\n",
+                "a".repeat(64),
+                STANDARD.encode(format!("{source}a"))
+            ),
+            format!(
+                "version\t2\nrevision\t{}\nsource64\tYQ==\nsource64\tYQ==\n",
+                "a".repeat(64)
+            ),
+        ] {
+            let mut stream = Cursor::new(wire.as_bytes());
+            let got = protocol::read_records(&mut stream, Action::Open, "example").unwrap();
+            assert!(got.error.is_some());
+            assert_eq!(stream.position() as usize, wire.len());
+        }
+    }
+
+    #[test]
+    fn conflict_and_failed_autosave_keep_draft_and_revision_without_compiler_launch() {
+        let root = Scratch::new();
+        let mut browser = opened(root.launch(), "program");
+        assert_eq!(
+            browser.document.as_ref().unwrap().draft,
+            "\tputs 'hi 🌱'\n\n"
+        );
+        let original = browser.document.as_ref().unwrap().revision.clone();
+        assert!(
+            !browser.save(),
+            "explicit save of a clean document should do nothing"
+        );
+        browser.edit("puts 'different 🌱'\n\n".into());
+        root.mark("conflict");
+        assert!(browser.run());
+        assert!(!browser.run());
+        settle(&mut browser);
+        assert!(browser.document.as_ref().unwrap().dirty());
+        assert_eq!(browser.document.as_ref().unwrap().revision, original);
+        assert_eq!(browser.conflict.as_deref(), Some("b".repeat(64).as_str()));
+        assert!(!root.log().contains("run:"));
+        assert!(!Path::new(
+            fs::read_to_string(root.0.join("last-stage"))
+                .unwrap()
+                .as_str()
+        )
+        .exists());
+
+        fs::remove_file(root.0.join("conflict")).unwrap();
+        root.mark("save-error");
+        assert!(browser.run());
+        settle(&mut browser);
+        assert!(browser
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("cannot save fixture"));
+        assert_eq!(browser.document.as_ref().unwrap().revision, original);
+        assert!(!root.log().contains("run:"));
+
+        fs::remove_file(root.0.join("save-error")).unwrap();
+        let prior = root.log();
+        let too_big = "🌱".repeat(16385);
+        browser.edit(too_big.clone());
+        assert!(browser.run());
+        settle(&mut browser);
+        assert_eq!(browser.document.as_ref().unwrap().draft, too_big);
+        assert_eq!(root.log(), prior);
+        assert!(browser.error.unwrap().contains("65536 bytes"));
+    }
+
+    #[test]
+    fn malformed_job_records_are_not_mistaken_for_completion() {
+        let root = Scratch::new();
+        let mut browser = opened(root.launch(), "alias");
+        assert_eq!(browser.document.as_ref().unwrap().id, "program");
+        for record in ["duplicate-result", "duplicate-start", "missing-result"] {
+            root.mark(record);
+            assert!(browser.run());
+            settle(&mut browser);
+            assert!(browser
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("Invalid learning core response"));
+            assert!(browser.result.is_none());
+            let token = fs::read_to_string(root.0.join("token")).unwrap();
+            assert!(!Path::new(&token).parent().unwrap().exists());
+            fs::remove_file(root.0.join(record)).unwrap();
+        }
+        assert!(browser.run());
+        settle(&mut browser);
+        assert_eq!(browser.output, "Hello\t🍀\n\n");
+    }
+
+    #[test]
+    fn dirty_navigation_and_reset_require_a_choice_and_save_ack_controls_next_transition() {
+        let root = Scratch::new();
+        let mut browser = opened(root.launch(), "program");
+        browser.edit("new draft\n".into());
+        browser.request(Intent::Select("spec".into()));
+        assert!(browser.prompt.is_some());
+        browser.answer(Choice::Cancel);
+        assert!(!root.log().contains("select:spec"));
+        browser.request(Intent::Reset);
+        browser.answer(Choice::Cancel);
+        assert!(!root.log().contains("reset:"));
+        browser.request(Intent::Quit);
+        browser.answer(Choice::Cancel);
+        assert!(!browser.ready_to_quit());
+        browser.request(Intent::Select("spec".into()));
+        browser.answer(Choice::Save);
+        settle(&mut browser);
+        assert_eq!(browser.document.as_ref().unwrap().id, "spec");
+        assert_eq!(browser.job().unwrap().label, "Run specs");
+        assert!(root.log().contains("save:program\nselect:spec\nopen:spec"));
+        browser.request(Intent::Reset);
+        browser.answer(Choice::Discard);
+        settle(&mut browser);
+        assert!(!browser.document.as_ref().unwrap().dirty());
+        assert!(root.log().contains("reset:spec\nopen:spec"));
+    }
+
+    #[test]
+    fn exercise_uses_core_comparison_and_exact_saved_snapshot() {
+        let root = Scratch::new();
+        let mut browser = opened(root.launch(), "exercise");
+        assert_eq!(browser.job().unwrap().label, "Verify exercise");
+        assert!(browser.run());
+        settle(&mut browser);
+        assert_eq!(browser.result.as_ref().unwrap().status, "failed");
+        assert_eq!(browser.expected.as_deref(), Some("Hello, RustyRuby!\n"));
+        assert_eq!(browser.actual.as_deref(), Some("Not yet\n"));
+        let edit = "\tputs 'Hello, RustyRuby!' # 🌱\n\n";
+        browser.edit(edit.into());
+        assert!(browser.run());
+        settle(&mut browser);
+        assert_eq!(browser.result.as_ref().unwrap().status, "passed");
+        assert_eq!(browser.actual, browser.expected);
+        assert_eq!(fs::read_to_string(root.0.join("snapshot")).unwrap(), edit);
+        assert!(!browser.document.as_ref().unwrap().dirty());
+    }
+
+    #[test]
+    fn quit_suppresses_queued_run_and_requests_stop_then_waits_for_descendant_eof() {
+        let root = Scratch::new();
+        let mut browser = opened(root.launch(), "program");
+        root.mark("delayed-save");
+        assert!(browser.run());
+        browser.request(Intent::Quit);
+        root.mark("exit-core");
+        until(&mut browser, Browser::ready_to_quit);
+        assert!(!root.log().contains("run:"));
+
+        let root = Scratch::new();
+        let mut browser = opened(root.launch(), "program");
+        root.mark("save-error");
+        root.mark("delayed-save");
+        browser.edit("unsaved private draft".into());
+        assert!(browser.run());
+        browser.request(Intent::Quit);
+        root.mark("exit-core");
+        settle(&mut browser);
+        assert!(!browser.ready_to_quit());
+        assert!(matches!(browser.prompt, Some(Intent::Quit)));
+        browser.answer(Choice::Cancel);
+        assert_eq!(
+            browser.document.as_ref().unwrap().draft,
+            "unsaved private draft"
+        );
+        assert!(!root.log().contains("run:"));
+
+        let root = Scratch::new();
+        let mut browser = opened(root.launch(), "program");
+        root.mark("delayed-job");
+        assert!(browser.run());
+        until(&mut browser, |_| root.0.join("result-written").exists());
+        browser.request(Intent::Quit);
+        until(&mut browser, |_| root.0.join("stop-seen").exists());
+        root.mark("exit-core");
+        until(&mut browser, |_| root.0.join("parent-returning").exists());
+        let token = fs::read_to_string(root.0.join("token")).unwrap();
+        for _ in 0..12 {
+            browser.poll();
+            assert!(browser.finishing() && !browser.ready_to_quit());
+            assert!(Path::new(&token).exists());
+            thread::sleep(Duration::from_millis(5));
+        }
+        root.mark("release-pipes");
+        until(&mut browser, Browser::ready_to_quit);
+        assert!(!Path::new(&token).exists());
     }
 }

@@ -7,8 +7,14 @@ use std::{
     time::{Duration, Instant},
 };
 
+const SOURCE: &str = "CXB1dHMgJ2hpIPCfjLEnCgo=";
+const EXERCISE: &str = "cHV0cyAnTm90IHlldCcK";
+const EXPECTED: &str = "SGVsbG8sIFJ1c3R5UnVieSEK";
+const OTHER: &str = "Tm90IHlldAo=";
+const SPEC: &str = "ZGVzY3JpYmUgJ3NwZWMnIGRvCmVuZAo=";
+
 fn wait_for(path: &Path) {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(12);
     while !path.exists() {
         assert!(
             Instant::now() < deadline,
@@ -28,60 +34,124 @@ fn main() {
         eprintln!("descendant completed");
         return;
     }
-    assert_eq!(args.len(), 4);
+    assert_eq!(args.len(), 8);
     assert_eq!(Path::new(&args[3]), root.join("compiler path with spaces"));
+    assert_eq!(Path::new(&args[4]), root);
     let id = args[2].to_str().unwrap();
+    let rev = args[5].to_str().unwrap();
+    let stage = args[6].to_str().unwrap();
+    let token = args[7].to_str().unwrap();
     let mut log = fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(root.join("launches"))
         .unwrap();
     writeln!(log, "{action}:{id}").unwrap();
+
+    let initial = "a".repeat(64);
+    let saved = "b".repeat(64);
+    let current = fs::read_to_string(root.join("current")).unwrap_or(initial);
+    println!("version\t2");
     match action {
-        "catalog" => println!("item\treturned\tReturned example\trun"),
-        "select" => println!("selected\treturned"),
-        "source" => {
-            assert_eq!(id, "returned");
-            println!("source\t \tCafe\u{301}\nsource\t");
+        "catalog" => {
+            assert!(id.is_empty() && rev.is_empty() && stage.is_empty() && token.is_empty());
+            println!("item\tprogram\tProgram\tprogram\naction\tprogram\trun\tRun");
+            println!("item\tspec\tSpec\tspec\naction\tspec\trun-specs\tRun specs");
+            println!(
+                "item\texercise\tExercise\texercise\naction\texercise\tverify\tVerify exercise"
+            );
         }
-        "check" if root.join("missing-compiler").exists() => {
-            println!("started\tcheck\t{id}\noutput\tCannot start RustyRuby compiler: {}\nresult\tspawn_error\t-1", Path::new(&args[3]).display());
+        "select" => println!("selected\t{}", if id == "alias" { "program" } else { id }),
+        "open" => {
+            assert!(rev.is_empty() && stage.is_empty() && token.is_empty());
+            let text = match id {
+                "program" => SOURCE,
+                "spec" => SPEC,
+                "exercise" => EXERCISE,
+                _ => unreachable!(),
+            };
+            println!("revision\t{current}\nsource64\t{text}");
+            if id == "exercise" {
+                println!("instruction\tEdit the greeting.\nexpected64\t{EXPECTED}");
+            }
         }
-        "check" => println!(
-            "started\tcheck\t{id}\noutput\tresult: \tactual \u{2603}\noutput\t\nresult\tfailed\t0"
-        ),
-        "run" if root.join("duplicate-start").exists() => {
-            println!("started\trun\t{id}\nstarted\trun\t{id}\nresult\tpassed\t0")
+        "save" => {
+            assert_eq!(rev, current);
+            assert!(token.is_empty());
+            fs::write(root.join("last-stage"), stage).unwrap();
+            let data = fs::read(stage).unwrap();
+            if root.join("delayed-save").exists() {
+                wait_for(&root.join("exit-core"));
+            }
+            if root.join("conflict").exists() {
+                println!("conflict\t{saved}");
+                process::exit(2);
+            }
+            if root.join("save-error").exists() {
+                println!("error\tcannot save fixture");
+                process::exit(2);
+            }
+            fs::write(root.join("snapshot"), data).unwrap();
+            fs::write(root.join("current"), &saved).unwrap();
+            println!("saved\t{saved}");
         }
-        "run" if root.join("duplicate-result").exists() => {
-            println!("started\trun\t{id}\nresult\tpassed\t0\nresult\tpassed\t0")
+        "reset" => {
+            assert_eq!(rev, current);
+            assert!(stage.is_empty() && token.is_empty());
+            fs::write(root.join("current"), &saved).unwrap();
+            println!("saved\t{saved}");
         }
-        "run" if root.join("missing-result").exists() => println!("started\trun\t{id}"),
-        "run" if root.join("bad-status").exists() => {
-            println!("started\trun\t{id}\nresult\texpected\t0")
-        }
-        "run" if root.join("bad-item").exists() => println!("item\tbad\tUnexpected\trun"),
-        "run" if root.join("signal").exists() => {
-            println!("started\trun\t{id}\nresult\tpassed\t0");
+        "run" | "run-specs" | "verify" => {
+            assert_eq!(rev, saved);
+            assert!(stage.is_empty());
+            assert!(Path::new(token).parent().unwrap().join(".owned").exists());
+            fs::write(root.join("token"), token).unwrap();
+            println!("started\t{action}\t{id}");
+            if root.join("missing-compiler").exists() {
+                println!(
+                    "output\tCannot start RustyRuby compiler: {}\nresult\tspawn_error\t-1",
+                    Path::new(&args[3]).display()
+                );
+                return;
+            }
+            if root.join("duplicate-result").exists() {
+                println!("result\tpassed\t0\nresult\tpassed\t0");
+                return;
+            }
+            if root.join("duplicate-start").exists() {
+                println!("started\t{action}\t{id}\nresult\tpassed\t0");
+                return;
+            }
+            if root.join("missing-result").exists() {
+                return;
+            }
+            if action == "verify" {
+                let source = fs::read_to_string(root.join("snapshot")).unwrap();
+                let (actual, status) = if source.contains("Hello, RustyRuby!") {
+                    (EXPECTED, "passed")
+                } else if source.is_empty() {
+                    ("", "failed")
+                } else {
+                    (OTHER, "failed")
+                };
+                println!("expected64\t{EXPECTED}\nactual64\t{actual}\nresult\t{status}\t0");
+                return;
+            }
+            println!("output\tHello\t🍀\noutput\t\nresult\tpassed\t0");
             io::stdout().flush().unwrap();
-            Command::new("/bin/kill")
-                .arg("-TERM")
-                .arg(process::id().to_string())
-                .status()
-                .unwrap();
+            if root.join("delayed-job").exists() {
+                let _descendant = Command::new(env::current_exe().unwrap())
+                    .arg("hold-pipes")
+                    .arg(root)
+                    .spawn()
+                    .unwrap();
+                fs::write(root.join("result-written"), "").unwrap();
+                wait_for(Path::new(token));
+                fs::write(root.join("stop-seen"), "").unwrap();
+                wait_for(&root.join("exit-core"));
+                fs::write(root.join("parent-returning"), "").unwrap();
+            }
         }
-        "run" => {
-            println!("started\trun\t{id}\noutput\tHello\nresult\tpassed\t0");
-            io::stdout().flush().unwrap();
-            let _descendant = Command::new(env::current_exe().unwrap())
-                .arg("hold-pipes")
-                .arg(root)
-                .spawn()
-                .unwrap();
-            fs::write(root.join("result-written"), "").unwrap();
-            wait_for(&root.join("exit-core"));
-            fs::write(root.join("parent-returning"), "").unwrap();
-        }
-        _ => panic!("unexpected action {action}"),
+        _ => unreachable!(),
     }
 }

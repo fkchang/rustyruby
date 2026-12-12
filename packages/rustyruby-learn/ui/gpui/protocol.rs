@@ -1,17 +1,22 @@
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use std::io::{self, BufRead};
 
-pub const OUTPUT_LIMIT: usize = 4096;
-const SOURCE_LIMIT: usize = 32768;
-const RECORD_BYTES: usize = SOURCE_LIMIT * 4 + 16;
+pub const SOURCE_BYTES: usize = 65536;
+const OUTPUT_CHARS: usize = 4096;
+const OUTPUT_BYTES: usize = OUTPUT_CHARS * 4;
+const RECORD_BYTES: usize = SOURCE_BYTES.div_ceil(3) * 4 + 16;
 const ITEM_LIMIT: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Catalog,
     Select,
-    Source,
+    Open,
+    Save,
+    Reset,
     Run,
-    Check,
+    RunSpecs,
+    Verify,
 }
 
 impl Action {
@@ -19,21 +24,39 @@ impl Action {
         match self {
             Self::Catalog => "catalog",
             Self::Select => "select",
-            Self::Source => "source",
+            Self::Open => "open",
+            Self::Save => "save",
+            Self::Reset => "reset",
             Self::Run => "run",
-            Self::Check => "check",
+            Self::RunSpecs => "run-specs",
+            Self::Verify => "verify",
+        }
+    }
+
+    fn job(name: &str) -> Option<Self> {
+        match name {
+            "run" => Some(Self::Run),
+            "run-specs" => Some(Self::RunSpecs),
+            "verify" => Some(Self::Verify),
+            _ => None,
         }
     }
 
     pub fn is_job(self) -> bool {
-        matches!(self, Self::Run | Self::Check)
+        Self::job(self.name()).is_some()
     }
+}
+
+pub struct Job {
+    pub action: Action,
+    pub label: String,
 }
 
 pub struct Item {
     pub id: String,
     pub title: String,
     pub kind: String,
+    pub job: Option<Job>,
 }
 
 pub struct JobResult {
@@ -41,44 +64,50 @@ pub struct JobResult {
     pub exit_code: i32,
 }
 
+#[derive(Default)]
 pub struct Records {
     pub items: Vec<Item>,
     pub selected: Option<String>,
-    pub payload: String,
+    pub source: Option<String>,
+    pub revision: Option<String>,
+    pub saved: Option<String>,
+    pub instruction: Option<String>,
+    pub expected: Option<String>,
+    pub actual: Option<String>,
+    pub output: String,
     pub truncated: bool,
     pub result: Option<JobResult>,
     pub error: Option<String>,
+    pub conflict: Option<String>,
 }
 
 struct Decoder<'a> {
     action: Action,
     id: &'a str,
     records: Records,
+    version: bool,
+    count: usize,
     started: bool,
-    core_truncated: bool,
-    characters: usize,
+    saw_truncation: bool,
+    output_chars: usize,
 }
 
-impl<'a> Decoder<'a> {
-    fn new(action: Action, id: &'a str) -> Self {
-        Self {
-            action,
-            id,
-            started: false,
-            core_truncated: false,
-            characters: 0,
-            records: Records {
-                items: Vec::new(),
-                selected: None,
-                payload: String::new(),
-                truncated: false,
-                result: None,
-                error: None,
-            },
-        }
-    }
-
+impl Decoder<'_> {
     fn accept(&mut self, line: &[u8], oversized: bool) -> Result<(), &'static str> {
+        if !self.version {
+            if line != b"version\t2" || oversized {
+                return Err("incompatible protocol. Expected the learning core to emit version 2");
+            }
+            self.version = true;
+            return Ok(());
+        }
+
+        if self.records.result.is_some()
+            || self.records.error.is_some()
+            || self.records.conflict.is_some()
+        {
+            return Err("extra record after a terminal record");
+        }
         let text = match std::str::from_utf8(line) {
             Ok(text) => text,
             Err(error) if oversized && error.error_len().is_none() => {
@@ -89,79 +118,116 @@ impl<'a> Decoder<'a> {
         let (kind, payload) = text
             .split_once('\t')
             .ok_or("expected a tab-separated record")?;
-        if self.records.result.is_some() {
-            return Err("extra record after result");
+        if oversized && kind != "output" {
+            return Err("record exceeds transport limit");
         }
-        if oversized && !matches!(kind, "source" | "output") {
-            return Err("oversized metadata record");
-        }
+        self.record(kind, payload, oversized)?;
+        self.count = self.count.saturating_add(1);
+        Ok(())
+    }
 
-        match kind {
-            "error"
-                if field(payload)
-                    && !self.started
-                    && self.records.items.is_empty()
-                    && self.records.selected.is_none()
-                    && self.characters == 0 =>
-            {
-                self.records.error = Some(payload.into());
+    fn record(&mut self, kind: &str, payload: &str, oversized: bool) -> Result<(), &'static str> {
+        let records = &mut self.records;
+        let before_comparison = records.expected.is_none() && records.actual.is_none();
+        match (self.action, kind) {
+            (_, "error") if self.count == 0 && field(payload) => {
+                records.error = Some(payload.into())
             }
-            "item" if self.action == Action::Catalog => {
+            (
+                Action::Save | Action::Reset | Action::Run | Action::RunSpecs | Action::Verify,
+                "conflict",
+            ) if self.count == 0 => records.conflict = Some(revision(payload)?),
+            (Action::Catalog, "item") => {
                 let [id, title, kind] = fields::<3>(payload)?;
-                if self.records.items.len() == ITEM_LIMIT {
-                    return Err("catalog exceeds the display limit");
+                if records.items.len() == ITEM_LIMIT
+                    || records.items.iter().any(|item| item.id == id)
+                {
+                    return Err("too many items or repeated catalog ID");
                 }
-                if self.records.items.iter().any(|item| item.id == id) {
-                    return Err("duplicate catalog ID");
-                }
-                self.records.items.push(Item {
+                records.items.push(Item {
                     id: id.into(),
                     title: title.into(),
                     kind: kind.into(),
+                    job: None,
                 });
             }
-            "selected"
-                if self.action == Action::Select
-                    && field(payload)
-                    && self.records.selected.is_none() =>
-            {
-                self.records.selected = Some(payload.into());
+            (Action::Catalog, "action") => {
+                let [id, code, label] = fields::<3>(payload)?;
+                let action = Action::job(code).ok_or("unknown catalog job code")?;
+                let item = records
+                    .items
+                    .iter_mut()
+                    .find(|item| item.id == id)
+                    .ok_or("action without catalog item")?;
+                put(
+                    &mut item.job,
+                    Job {
+                        action,
+                        label: label.into(),
+                    },
+                )?;
             }
-            "source" if self.action == Action::Source => {
-                self.append(payload, oversized, SOURCE_LIMIT)
+            (Action::Select, "selected") if field(payload) => {
+                put(&mut records.selected, payload.into())?
             }
-            "started" if self.action.is_job() && !self.started => {
-                let [action, id] = fields::<2>(payload)?;
-                if action != self.action.name() || id != self.id {
+            (Action::Open, "revision") => put(&mut records.revision, revision(payload)?)?,
+            (Action::Open, "source64") => put(&mut records.source, decode(payload, SOURCE_BYTES)?)?,
+            (Action::Open, "instruction") if field(payload) => {
+                put(&mut records.instruction, payload.into())?
+            }
+            (Action::Open, "expected64") => {
+                put(&mut records.expected, decode(payload, OUTPUT_BYTES)?)?
+            }
+            (Action::Save | Action::Reset, "saved") => put(&mut records.saved, revision(payload)?)?,
+            (action, "started") if action.is_job() && !self.started => {
+                let [code, id] = fields::<2>(payload)?;
+                if code != action.name() || id != self.id {
                     return Err("job start differs from request");
                 }
                 self.started = true;
             }
-            "output" if self.started => self.append(payload, oversized, OUTPUT_LIMIT),
-            "truncated" if self.started && !self.core_truncated => {
-                if payload
-                    .parse::<usize>()
-                    .ok()
-                    .filter(|limit| *limit > 0)
-                    .is_none()
-                {
-                    return Err("invalid truncation limit");
+            (_, "output") if self.started && before_comparison => {
+                let mut chars = payload.chars().chain(std::iter::once('\n'));
+                let remaining = OUTPUT_CHARS - self.output_chars;
+                for ch in chars.by_ref().take(remaining) {
+                    records.output.push(ch);
+                    self.output_chars += 1;
                 }
-                self.core_truncated = true;
-                self.records.truncated = true;
+                records.truncated |= oversized || chars.next().is_some();
             }
-            "result" if self.started => {
+            (_, "truncated")
+                if self.started
+                    && before_comparison
+                    && !self.saw_truncation
+                    && payload == "4096" =>
+            {
+                self.saw_truncation = true;
+                records.truncated = true;
+            }
+            (Action::Verify, "expected64") if self.started && before_comparison => {
+                records.expected = Some(decode(payload, OUTPUT_BYTES)?);
+            }
+            (Action::Verify, "actual64") if self.started && records.expected.is_some() => {
+                put(&mut records.actual, decode(payload, OUTPUT_BYTES)?)?;
+            }
+            (action, "result")
+                if self.started && (action != Action::Verify || records.actual.is_some()) =>
+            {
                 let [status, code] = fields::<2>(payload)?;
-                let exit_code = code
-                    .parse::<i32>()
-                    .map_err(|_| "invalid result exit code")?;
                 if !matches!(
                     status,
-                    "passed" | "failed" | "spawn_error" | "signal" | "stream_error"
+                    "passed"
+                        | "failed"
+                        | "spawn_error"
+                        | "signal"
+                        | "stream_error"
+                        | "cancelled"
+                        | "timed_out"
                 ) {
                     return Err("invalid result status");
                 }
-                self.records.result = Some(JobResult {
+                let exit_code = code.parse().map_err(|_| "invalid result exit code")?;
+                records.result = Some(JobResult {
                     status: status.into(),
                     exit_code,
                 });
@@ -171,15 +237,58 @@ impl<'a> Decoder<'a> {
         Ok(())
     }
 
-    fn append(&mut self, line: &str, oversized: bool, limit: usize) {
-        let remaining = limit - self.characters;
-        let mut chars = line.chars().chain(std::iter::once('\n'));
-        for ch in chars.by_ref().take(remaining) {
-            self.records.payload.push(ch);
-            self.characters += 1;
+    fn missing(&self) -> Option<&'static str> {
+        let r = &self.records;
+        if !self.version {
+            return Some("incompatible protocol. Expected the learning core to emit version 2");
         }
-        self.records.truncated |= oversized || chars.next().is_some();
+        if r.error.is_some() || r.conflict.is_some() {
+            return None;
+        }
+        match self.action {
+            Action::Select if r.selected.is_none() => Some("missing selected record"),
+            Action::Open if r.source.is_none() || r.revision.is_none() => {
+                Some("missing source or revision")
+            }
+            Action::Open if r.instruction.is_some() != r.expected.is_some() => {
+                Some("incomplete exercise details")
+            }
+            Action::Save | Action::Reset if r.saved.is_none() => Some("missing saved revision"),
+            action if action.is_job() && r.result.is_none() => Some("missing result record"),
+            _ => None,
+        }
     }
+}
+
+fn put<T>(slot: &mut Option<T>, value: T) -> Result<(), &'static str> {
+    if slot.is_some() {
+        return Err("repeated record");
+    }
+    *slot = Some(value);
+    Ok(())
+}
+
+fn revision(value: &str) -> Result<String, &'static str> {
+    if value.len() == 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        Ok(value.into())
+    } else {
+        Err("invalid revision")
+    }
+}
+
+fn decode(value: &str, max_bytes: usize) -> Result<String, &'static str> {
+    if value.len() > max_bytes.div_ceil(3) * 4 {
+        return Err("encoded payload exceeds limit");
+    }
+    let bytes = STANDARD.decode(value).map_err(|_| "invalid base64")?;
+    if bytes.len() > max_bytes {
+        return Err("decoded payload exceeds limit");
+    }
+    String::from_utf8(bytes).map_err(|_| "invalid UTF-8 payload")
 }
 
 fn field(value: &str) -> bool {
@@ -196,7 +305,16 @@ fn fields<const N: usize>(payload: &str) -> Result<[&str; N], &'static str> {
 }
 
 pub fn read_records(mut reader: impl BufRead, action: Action, id: &str) -> io::Result<Records> {
-    let mut decoder = Decoder::new(action, id);
+    let mut decoder = Decoder {
+        action,
+        id,
+        records: Records::default(),
+        version: false,
+        count: 0,
+        started: false,
+        saw_truncation: false,
+        output_chars: 0,
+    };
     let mut line = Vec::new();
     let mut oversized = false;
     let mut failure = None;
@@ -205,43 +323,32 @@ pub fn read_records(mut reader: impl BufRead, action: Action, id: &str) -> io::R
         if chunk.is_empty() {
             break;
         }
-        let newline = chunk.iter().position(|ch| *ch == b'\n');
+        let newline = chunk.iter().position(|byte| *byte == b'\n');
         let end = newline.unwrap_or(chunk.len());
-        let keep = end.min(RECORD_BYTES - line.len());
-        line.extend_from_slice(&chunk[..keep]);
-        oversized |= keep < end;
+        if failure.is_none() {
+            let keep = end.min(RECORD_BYTES - line.len());
+            line.extend_from_slice(&chunk[..keep]);
+            oversized |= keep < end;
+        }
         reader.consume(end + usize::from(newline.is_some()));
         if newline.is_some() {
             if failure.is_none() {
-                let result = if decoder.records.error.is_some() {
-                    Err("extra record after error")
-                } else {
-                    decoder.accept(&line, oversized)
-                };
-                if let Err(error) = result {
-                    failure = Some(error);
-                }
+                failure = decoder.accept(&line, oversized).err();
             }
             line.clear();
             oversized = false;
         }
     }
-
-    let mut records = decoder.records;
-    let missing = match action {
-        Action::Select if records.selected.is_none() => Some("missing selected record"),
-        Action::Run | Action::Check if records.result.is_none() => Some("missing result record"),
-        _ => None,
-    };
     if !line.is_empty() || oversized {
         failure.get_or_insert("unterminated record");
     }
-    if records.error.is_none() {
-        failure = failure.or(missing);
-    }
+    failure = failure.or_else(|| decoder.missing());
+    let mut records = decoder.records;
     if let Some(error) = failure {
-        records.error = Some(format!("Invalid learning core response: {error}"));
-        records.result = None;
+        records = Records {
+            error: Some(format!("Invalid learning core response: {error}")),
+            ..Records::default()
+        };
     }
     Ok(records)
 }

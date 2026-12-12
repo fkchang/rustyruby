@@ -3,6 +3,7 @@ mod window_tests {
     use super::{configure, LearnWindow};
     use crate::process::Launch;
     use gpui_kit::base::test_support::texts;
+    use gpui_kit::component::highlighter::{HighlightTheme, SyntaxHighlighter};
     use gpui_kit::test::{TestQueryExt, TestWindowExt};
     use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext};
     use std::{
@@ -10,16 +11,12 @@ mod window_tests {
         time::{Duration, Instant},
     };
 
-    fn tick_until(
-        view: &Entity<LearnWindow>,
-        cx: &mut VisualTestContext,
-        done: impl Fn(&LearnWindow) -> bool,
-    ) {
-        let deadline = Instant::now() + Duration::from_secs(8);
+    fn settle(view: &Entity<LearnWindow>, cx: &mut VisualTestContext) {
+        let deadline = Instant::now() + Duration::from_secs(12);
         loop {
             cx.executor().advance_clock(Duration::from_millis(40));
             cx.run_until_parked();
-            if cx.update(|_, cx| done(view.read(cx))) {
+            if cx.update(|_, cx| !view.read(cx).browser.busy()) {
                 break;
             }
             assert!(Instant::now() < deadline, "learning window did not settle");
@@ -28,15 +25,14 @@ mod window_tests {
     }
 
     #[gpui_kit::test]
-    fn the_learning_window_renders_without_launching_and_guards_keyboard_activation(
-        cx: &mut TestAppContext,
-    ) {
-        let path = std::env::temp_dir().join(format!("learn gpui window {}", std::process::id()));
+    fn native_edit_verify_and_prompt_use_the_latest_typed_draft(cx: &mut TestAppContext) {
+        let path =
+            std::env::temp_dir().join(format!("learn edit gpui window {}", std::process::id()));
         fs::create_dir_all(&path).unwrap();
-        let core = std::env::var_os("LEARN_GPUI_FIXTURE").unwrap().into();
         let launch = Launch {
-            core,
+            core: std::env::var_os("LEARN_GPUI_FIXTURE").unwrap().into(),
             root: path.clone(),
+            workspace: path.clone(),
             rustyrb: path.join("compiler path with spaces"),
         };
         cx.update(configure);
@@ -47,89 +43,92 @@ mod window_tests {
             gpui_kit::base::Root::new(app, window, cx)
         });
         let view = view.unwrap();
-        tick_until(&view, cx, |view| !view.browser.busy());
+        settle(&view, cx);
+
         cx.update(|window, cx| {
             for _ in 0..3 {
                 window.render_frame(cx);
             }
-            assert_eq!(window.find("run-example").disabled(), Some(true));
-            window.click(("example", 0usize), cx);
+            assert!(window.try_find("run-example").is_none());
+            window.click(("example", 2usize), cx);
         });
-        tick_until(&view, cx, |view| !view.browser.busy());
+        settle(&view, cx);
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert_eq!(window.find("run-example").label(), Some("Verify exercise"));
+            window.click("run-example", cx);
+        });
+        settle(&view, cx);
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let painted = texts(window);
+            assert!(painted
+                .iter()
+                .any(|t| t.text().contains("Expected") && t.text().contains("\\n")));
+            assert!(painted
+                .iter()
+                .any(|t| t.text().contains("Actual") && t.text().contains("Not yet")));
+        });
+
+        let edit = "puts 'Hello, RustyRuby!' # draft";
+        let modifier = if cfg!(target_os = "macos") {
+            "cmd"
+        } else {
+            "ctrl"
+        };
         cx.update(|window, cx| {
             let source = view.read(cx).source.clone();
             source.focus_handle(cx).focus(window, cx);
             window.render_frame(cx);
-            assert_eq!(
-                window.find_by_label("Example source").value(),
-                Some(" \tCafe\u{301}\n\n")
-            );
-            let modifier = if cfg!(target_os = "macos") {
-                "cmd"
-            } else {
-                "ctrl"
-            };
             window.press(&format!("{modifier}-a"), cx);
-            window.press(&format!("{modifier}-c"), cx);
-            assert_eq!(
-                cx.read_from_clipboard()
-                    .and_then(|item| item.text())
-                    .as_deref(),
-                Some(" \tCafe\u{301}\n\n")
-            );
-            window.input("this must not change read-only source", cx);
-            assert_eq!(source.read(cx).value().as_ref(), " \tCafe\u{301}\n\n");
-            window.click("run-example", cx);
+            window.input(edit, cx);
             window.render_frame(cx);
-            assert_eq!(window.find("check-example").disabled(), Some(true));
-            assert_eq!(window.find(("example", 0usize)).disabled(), Some(true));
-            let shortcut = if cfg!(target_os = "macos") {
-                "cmd-shift-r"
-            } else {
-                "ctrl-shift-r"
-            };
-            window.press(shortcut, cx);
+            let editor = source.read(cx);
+            assert!(editor.is_code_editor());
+            assert_eq!(editor.language_name().as_ref(), "ruby");
+            assert_eq!(editor.value().as_ref(), edit);
+            let mut lexer = SyntaxHighlighter::new(&editor.language_name());
+            lexer.update(None, editor.text(), None);
+            let theme = HighlightTheme::default_light();
+            let styles = lexer.styles(&(0..edit.len()), &*theme);
+            assert!(
+                styles.iter().any(|(_, style)| style.color.is_some()),
+                "Ruby grammar had no styles for draft"
+            );
         });
         cx.run_until_parked();
-        fs::write(path.join("exit-core"), "").unwrap();
-        fs::write(path.join("release-pipes"), "").unwrap();
-        tick_until(&view, cx, |view| !view.browser.busy());
+        assert!(fs::read_to_string(path.join("launches"))
+            .unwrap()
+            .ends_with("save:exercise\nverify:exercise\n"));
+
         cx.update(|window, cx| {
             window.render_frame(cx);
-            assert_eq!(
-                window.find_by_label("Example output").value(),
-                Some("Hello\n")
-            );
-            assert_eq!(
-                view.read(cx).browser.result.as_ref().unwrap().status,
-                "passed"
-            );
+            window.click(("example", 1usize), cx);
         });
-        assert_eq!(
-            fs::read_to_string(path.join("launches")).unwrap(),
-            "catalog:\nselect:returned\nsource:returned\nrun:returned\n",
-        );
-        fs::write(path.join("missing-compiler"), "").unwrap();
-        cx.update(|window, cx| window.click("check-example", cx));
-        tick_until(&view, cx, |view| !view.browser.busy());
+        cx.run_until_parked();
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        assert!(!fs::read_to_string(path.join("launches"))
+            .unwrap()
+            .contains("select:spec"));
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.click("run-example", cx);
+            let source = view.read(cx).source.clone();
+            assert!(!source.read(cx).is_editable());
+            window.press(&format!("{modifier}-r"), cx);
+        });
+        settle(&view, cx);
+        assert_eq!(fs::read_to_string(path.join("snapshot")).unwrap(), edit);
+        assert_eq!(fs::read_to_string(path.join("launches")).unwrap(),
+            "catalog:\nselect:exercise\nopen:exercise\nsave:exercise\nverify:exercise\nsave:exercise\nverify:exercise\n");
         cx.update(|window, cx| {
             window.render_frame(cx);
             assert!(texts(window)
                 .iter()
-                .any(|item| item.text() == "Compiler could not start" && item.visible()));
-            let output = window.find_by_label("Example output");
-            assert!(output
-                .value()
-                .unwrap()
-                .contains("compiler path with spaces"));
-            assert!(output
-                .value()
-                .unwrap()
-                .starts_with("Cannot start RustyRuby compiler:"));
+                .any(|t| t.text() == "Passed (exit 0)" && t.visible()));
+            assert_eq!(window.find_by_label("Example source").value(), Some(edit));
         });
-        assert!(fs::read_to_string(path.join("launches"))
-            .unwrap()
-            .ends_with("run:returned\ncheck:returned\n"));
         fs::remove_dir_all(path).unwrap();
     }
 }

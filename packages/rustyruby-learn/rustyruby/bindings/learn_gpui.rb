@@ -1,6 +1,14 @@
 native_source = File.expand_path('../../ui/gpui', __dir__)
 
-program_entry :learn_browser, dependencies: {'gpui-kit' => '=0.13.0'} do |nodes, compiler|
+workspace_helper = File.join(__dir__, '_learn_workspace.rs')
+dependencies = {
+  'gpui-kit' => {version: '=0.13.0', features: %w[tree-sitter-ruby]},
+  'base64' => '=0.22.1',
+  'sha2' => '=0.10.9',
+  'rustix' => {version: '=1.1.6', features: %w[fs process]}
+}
+
+program_entry :learn_browser, dependencies: dependencies do |nodes, compiler|
   node = nodes.first
   arguments = node.arguments&.arguments || []
   title = arguments.first
@@ -10,6 +18,7 @@ program_entry :learn_browser, dependencies: {'gpui-kit' => '=0.13.0'} do |nodes,
 
   rust_title = title.unescaped.codepoints.map { |value| "\\u{#{value.to_s(16)}}" }.join
   items = "const APP_TITLE: &str = \"#{rust_title}\";\n"
+  items += File.read(workspace_helper) + "\n"
   %w[protocol process browser].each do |name|
     items += "mod #{name} {\n#{File.read(File.join(native_source, "#{name}.rs"))}\n}\n"
   end
