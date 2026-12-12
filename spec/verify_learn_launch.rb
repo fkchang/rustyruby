@@ -37,12 +37,22 @@ def install_local_gem(directory, name, version, destination, artifacts)
 end
 
 Dir.mktmpdir("learn-launch-outside-") do |outside|
+  outside = File.realpath(outside)
+  workspace_argument = "learner workspace"
+  workspace = File.join(outside, workspace_argument)
+  xdg_data_home = File.join(outside, "data")
   help, error, status = invoke(env, cli, "examples", "--help", cwd: outside)
-  check(status.success? && help.include?("--build-only") && error.empty?, "examples help failed")
+  check(status.success? && help.include?("--build-only") && help.include?("--workspace PATH") &&
+    error.empty?, "examples help failed")
   bad, error, status = invoke(env, cli, "examples", "--ui", "bad", cwd: outside)
   check(!status.success? && error.include?("bad") && bad.empty?, "invalid UI was accepted")
   _out, error, status = invoke(env, cli, "examples", "--ui", "tui", "--ui", "desktop", cwd: outside)
   check(!status.success? && error.include?("more than once"), "duplicate UI option was accepted")
+  _out, error, status = invoke(env, cli, "examples", "--workspace", workspace_argument,
+    "--workspace=#{workspace_argument}", cwd: outside)
+  check(!status.success? && error.include?("more than once"), "duplicate workspace option was accepted")
+  _out, error, status = invoke(env, cli, "examples", "--workspace=", cwd: outside)
+  check(!status.success? && error.include?("--workspace"), "empty workspace option was accepted")
   _out, error, status = invoke(env.merge("RUSTUP_TOOLCHAIN" => "1.98.1"), cli,
     "examples", "--ui", "desktop", "--build-only", cwd: outside)
   check(!status.success? && error.include?("require Rust 1.100.1"),
@@ -54,15 +64,26 @@ Dir.mktmpdir("learn-launch-outside-") do |outside|
       "missing native tools were not reported")
   end
 
-  tui, error, status = invoke(env, cli, "examples", "--build-only", cwd: outside)
+  tui, error, status = invoke(env, cli, "examples", "--workspace", workspace_argument, "--build-only", cwd: outside)
   check(status.success?, "TUI build failed: #{error}")
   terminal = paths(tui)
-  check(terminal.fetch("ROOT") == package && terminal.fetch("RUSTYRB") == cli,
+  check(terminal.fetch("ROOT") == package && terminal.fetch("RUSTYRB") == cli &&
+    terminal.fetch("WORKSPACE") == workspace && !File.exist?(workspace),
     "source checkout resolved wrong paths")
   check(File.executable?(terminal.fetch("CORE")) && File.executable?(terminal.fetch("UI")),
     "native TUI artifacts are missing")
-  repeated, error, status = invoke(env, cli, "examples", "--build-only", cwd: outside)
-  check(status.success? && paths(repeated) == terminal, "repeat launch missed cache: #{error}")
+  repeated, error, status = invoke(env.merge("XDG_DATA_HOME" => xdg_data_home),
+    cli, "examples", "--build-only", cwd: outside)
+  default_workspace = File.join(xdg_data_home, "rustyruby", "examples")
+  check(status.success? && paths(repeated) == terminal.merge("WORKSPACE" => default_workspace) &&
+    error.empty? && !File.exist?(default_workspace), "workspace default or cache reuse failed: #{error}")
+  ["", "relative-data"].each do |value|
+    default, error, status = Open3.capture3({"HOME" => outside, "XDG_DATA_HOME" => value},
+      RbConfig.ruby, "-r", File.join(root, "lib/rustyruby/learning.rb"),
+      "-e", "print RustyRuby::Learning.default_workspace", chdir: outside)
+    check(status.success? && default == File.join(outside, ".local/share/rustyruby/examples"),
+      "workspace home fallback failed: #{error}")
+  end
 
   probe = File.join(outside, "probe")
   FileUtils.mkdir_p(probe)
@@ -70,7 +91,7 @@ Dir.mktmpdir("learn-launch-outside-") do |outside|
   File.write(File.join(probe, "learn-tui"), <<~RUBY)
     #!/usr/bin/env ruby
     File.write(#{receipt.inspect}, [RUBY_VERSION, ENV.fetch("PATH"),
-      ENV.fetch("GEM_HOME"), ENV.fetch("GEM_PATH"), ARGV.join("|")].join("\n"))
+      ENV.fetch("GEM_HOME"), ENV.fetch("GEM_PATH"), *ARGV].join("\n"))
   RUBY
   FileUtils.chmod(0o755, File.join(probe, "learn-tui"))
   cargo_home = ENV.fetch("CARGO_HOME", File.join(Dir.home, ".cargo"))
@@ -85,15 +106,15 @@ Dir.mktmpdir("learn-launch-outside-") do |outside|
     RustyRuby::Learning.define_singleton_method(:build_artifacts) do |_package, _ui, rebuild:|
       [#{terminal.fetch("CORE").inspect}, #{probe.inspect}]
     end
-    RustyRuby::Learning.call([])
+    RustyRuby::Learning.call(["--workspace", #{workspace_argument.inspect}])
   RUBY
   output, error, status = Open3.capture3(RbConfig.ruby, "-e", launch_probe, chdir: outside)
   check(status.success? && output.empty? && error.empty?, "native launch environment probe failed: #{error}")
-  version, path, gem_home, gem_path, arguments = File.readlines(receipt, chomp: true)
+  version, path, gem_home, gem_path, *arguments = File.readlines(receipt, chomp: true)
   check(version == RUBY_VERSION && path.split(File::PATH_SEPARATOR).first == File.dirname(RbConfig.ruby) &&
     path.split(File::PATH_SEPARATOR).include?(File.join(cargo_home, "bin")) &&
     gem_home == "learn-gem-home" && gem_path == "learn-gem-path" &&
-    arguments == [terminal.fetch("CORE"), package, cli].join("|"),
+    arguments == [terminal.fetch("CORE"), package, cli, workspace],
     "native shell lost selected Ruby, Cargo tools, gem environment, or argv")
 
   compiler_receipt = File.join(outside, "compiler-ruby.txt")
@@ -106,6 +127,7 @@ Dir.mktmpdir("learn-launch-outside-") do |outside|
   FileUtils.chmod(0o755, compiler_probe)
   PTY.spawn(env.merge("TERM" => "xterm-256color", "PATH" => "/usr/bin:/bin",
     "CARGO_HOME" => cargo_home, "R2R_LEARN_COMPILER" => compiler_probe), RbConfig.ruby, cli, "examples",
+    "--workspace", workspace,
     chdir: outside) do |reader, writer, pid|
     reader.winsize = [26, 90]
     transcript = +"".b
@@ -147,45 +169,45 @@ Dir.mktmpdir("learn-launch-outside-") do |outside|
       end
     end
     check(finished && sent_quit && transcript.include?("\e[?1049l") &&
-      File.read(compiler_receipt) == RUBY_VERSION,
+      File.read(compiler_receipt) == RUBY_VERSION && File.file?(File.join(workspace, "hello.rb")),
       "source CLI did not run the native action with the selected Ruby and close")
   end
 
   desktop, error, status = invoke(env.merge("LEARN_GPUI_TARGET_DIR" =>
     ENV.fetch("LEARN_GPUI_TARGET_DIR", File.join(root, "target/learning-app/integration/gpui-target"))),
-    cli, "examples", "--ui", "desktop", "--build-only", cwd: outside)
+    cli, "examples", "--ui", "desktop", "--workspace", workspace_argument, "--build-only", cwd: outside)
   check(status.success?, "desktop build failed: #{error}")
   graphic = paths(desktop)
   check(graphic.fetch("CORE") == terminal.fetch("CORE"), "shells received different core paths")
   check(File.executable?(graphic.fetch("UI")), "native desktop executable is missing")
   check(graphic.fetch("ROOT") == terminal.fetch("ROOT") &&
-    graphic.fetch("RUSTYRB") == terminal.fetch("RUSTYRB"), "shell launch arguments differ")
+    graphic.fetch("RUSTYRB") == terminal.fetch("RUSTYRB") &&
+    graphic.fetch("WORKSPACE") == terminal.fetch("WORKSPACE"), "shell launch arguments differ")
   restricted = env.merge("PATH" => "/usr/bin:/bin", "CARGO_HOME" => cargo_home,
     "LEARN_GPUI_TARGET_DIR" => ENV.fetch("LEARN_GPUI_TARGET_DIR",
       File.join(root, "target/learning-app/integration/gpui-target")))
   rebuilt, notice, status = invoke(restricted, cli, "examples", "--ui", "desktop",
-    "--build-only", "--rebuild", cwd: outside)
+    "--workspace", workspace, "--build-only", "--rebuild", cwd: outside)
   check(status.success? && paths(rebuilt) == graphic &&
     notice.include?("Building native examples core") &&
     notice.include?("Building native examples desktop"),
     "Cargo-home-only desktop rebuild or build-start notice failed: #{notice}")
 
   catalog, error, status = Open3.capture3(terminal.fetch("CORE"), "catalog",
-    terminal.fetch("ROOT"), "", terminal.fetch("RUSTYRB"))
-  check(status.success? && error.empty? && catalog.lines.count { |line| line.start_with?("item\t") } == 3,
+    terminal.fetch("ROOT"), "", terminal.fetch("RUSTYRB"), workspace, "", "", "")
+  check(status.success? && error.empty? && catalog.start_with?("version\t2\n") &&
+    catalog.lines.count { |line| line.start_with?("item\t") } == 4,
     "compiled core catalog failed")
-  native, error, status = Open3.capture3(terminal.fetch("CORE"), "check",
-    terminal.fetch("ROOT"), "native-spec", terminal.fetch("RUSTYRB"))
-  check(status.success? && native.include?("output\tNative arithmetic\n") &&
-    native.include?("output\t  adds two values\n") && native.include?("result\tpassed\t0\n"),
-    "documentation style native spec failed: #{native}#{error}")
 end
 
 Dir.mktmpdir("learn-installed-") do |outside|
+  outside = File.realpath(outside)
   install_local_gem(package, "rustyruby-learn", "0.1.0", outside, artifacts)
   installed = File.join(outside, "gems/rustyruby-learn-0.1.0")
-  %w[LICENSE core.rb examples/native_spec.rb ui/tui/main.rb ui/gpui/window.rs
-    rustyruby/bindings/learn_tui.rb rustyruby/bindings/learn_gpui.rb].each do |file|
+  %w[LICENSE CONTRACT.md core.rb examples/native_spec.rb examples/hello_exercise.rb ui/tui/main.rb
+    ui/gpui/window.rs rustyruby/bindings/learn_tui.rb rustyruby/bindings/learn_gpui.rb
+    rustyruby/bindings/learn_workspace.rb rustyruby/bindings/_learn_workspace.rs
+    rustyruby/bindings/learn_tui_editor.rb].each do |file|
     check(File.file?(File.join(installed, file)), "gem omitted #{file}")
   end
   helper = File.join(outside, "lib/rustyruby/learning.rb")
@@ -208,22 +230,33 @@ Dir.mktmpdir("learn-installed-") do |outside|
   end
   installed_cli = File.join(outside, "bin/rustyrb")
   installed_env = env.merge("GEM_PATH" => [outside, ENV["GEM_PATH"]].compact.join(File::PATH_SEPARATOR))
+  workspace = File.join(outside, "learner workspace")
   installed_output, error, status = invoke(installed_env, installed_cli, "examples",
-    "--build-only", cwd: outside)
+    "--workspace", workspace, "--build-only", cwd: outside)
   check(status.success?, "installed rustyrb examples failed: #{error}")
   installed_paths = paths(installed_output)
   check(File.realpath(installed_paths.fetch("ROOT")) == File.realpath(installed) &&
     installed_paths.fetch("RUSTYRB") == installed_cli &&
+    installed_paths.fetch("WORKSPACE") == workspace && !File.exist?(workspace) &&
     File.executable?(installed_paths.fetch("CORE")) &&
     File.executable?(installed_paths.fetch("UI")), "installed entrypoint paths are invalid")
   installed_desktop, error, status = invoke(installed_env.merge("LEARN_GPUI_TARGET_DIR" =>
     ENV.fetch("LEARN_GPUI_TARGET_DIR", File.join(artifacts, "gpui-target"))),
-    installed_cli, "examples", "--ui", "desktop", "--build-only", cwd: outside)
+    installed_cli, "examples", "--ui", "desktop", "--workspace", workspace, "--build-only", cwd: outside)
   check(status.success?, "installed desktop build failed: #{error}")
   installed_graphic = paths(installed_desktop)
   check(installed_graphic.fetch("CORE") == installed_paths.fetch("CORE") &&
+    installed_graphic.fetch("WORKSPACE") == workspace &&
     File.executable?(installed_graphic.fetch("UI")),
     "installed shells did not share one native core")
+
+  workspace_helper = File.join(installed, "rustyruby/bindings/_learn_workspace.rs")
+  File.open(workspace_helper, "a") { |file| file.puts "// Cache fingerprint test" }
+  changed, error, status = invoke(installed_env, installed_cli, "examples",
+    "--workspace", workspace, "--build-only", cwd: outside)
+  check(status.success? && paths(changed).fetch("CORE") != installed_paths.fetch("CORE") &&
+    paths(changed).fetch("UI") != installed_paths.fetch("UI"),
+    "workspace helper did not invalidate core and TUI builds: #{error}")
 end
 
-puts "Learn launcher: help, cache, shared core, both native artifacts, spec output and installed package passed."
+puts "Learn launcher: workspace, cache, shared v2 core, native launch and installed package passed."

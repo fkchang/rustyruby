@@ -12,11 +12,16 @@ module RustyRuby
 
     def call(arguments)
       ui = "tui"
+      workspace = nil
       build_only = false
       rebuild = false
       parser = OptionParser.new do |options|
         options.banner = Commands::HELP.fetch("examples")
         options.on("--ui UI", %w[tui desktop]) { |value| ui = value }
+        options.on("--workspace PATH") do |path|
+          raise OptionParser::InvalidArgument, "--workspace requires a directory" if path.empty?
+          workspace = File.expand_path(path)
+        end
         options.on("--build-only") { build_only = true }
         options.on("--rebuild") { rebuild = true }
       end
@@ -24,12 +29,13 @@ module RustyRuby
       arguments.each do |argument|
         next unless argument.start_with?("--")
         name = argument.split("=", 2).first
-        raise OptionParser::InvalidOption, argument unless %w[--ui --build-only --rebuild].include?(name)
+        raise OptionParser::InvalidOption, argument unless %w[--ui --workspace --build-only --rebuild].include?(name)
         raise OptionParser::InvalidOption, "#{name} specified more than once" if seen[name]
         seen[name] = true
       end
       parser.parse!(arguments)
       raise ArgumentError, parser.to_s unless arguments.empty?
+      workspace ||= default_workspace
 
       package = package_root
       compiler = File.expand_path(ENV.fetch("R2R_LEARN_COMPILER", $PROGRAM_NAME))
@@ -38,14 +44,20 @@ module RustyRuby
       core, destination = build_artifacts(package, ui, rebuild: rebuild)
       browser = File.join(destination, ui == "tui" ? "learn-tui" : "RustyRuby Examples.app/Contents/MacOS/LearnBrowser")
       if build_only
-        puts "CORE=#{core}\nUI=#{browser}\nROOT=#{package}\nRUSTYRB=#{compiler}"
+        puts "CORE=#{core}\nUI=#{browser}\nROOT=#{package}\nRUSTYRB=#{compiler}\nWORKSPACE=#{workspace}"
         return
       end
 
-      argv = ui == "tui" ? [browser, core, package, compiler] :
-        [browser, "--core", core, "--root", package, "--rustyrb", compiler]
+      argv = ui == "tui" ? [browser, core, package, compiler, workspace] :
+        [browser, "--core", core, "--root", package, "--rustyrb", compiler, "--workspace", workspace]
       system(launch_environment, *argv)
       Commands.propagate_status($?)
+    end
+
+    def default_workspace
+      data_home = ENV["XDG_DATA_HOME"]
+      data_home = File.join(Dir.home, ".local", "share") unless data_home && File.absolute_path?(data_home)
+      File.expand_path("rustyruby/examples", data_home)
     end
 
     def package_root
@@ -109,15 +121,17 @@ module RustyRuby
       gpui = dependency_root("rustyruby-gpui") if ui == "desktop"
       compiler_files = Dir[File.join(__dir__, "**", "*.rb")].reject { |path| path == __FILE__ }
       process_files = Dir[File.join(process, "rustyruby", "**", "*")].select { |path| File.file?(path) }
-      core_key = fingerprint([File.join(package, "core.rb"), *process_files, *compiler_files], "core")
+      bindings = File.join(package, "rustyruby/bindings")
+      workspace_files = %w[learn_workspace.rb _learn_workspace.rs].map { |name| File.join(bindings, name) }
+      core_key = fingerprint([File.join(package, "core.rb"), *workspace_files, *process_files, *compiler_files], "core")
       ui_inputs = if ui == "tui"
-        [File.join(package, "ui/tui/main.rb"), File.join(package, "rustyruby/bindings/learn_tui.rb"),
+        [File.join(package, "ui/tui/main.rb"), *Dir[File.join(bindings, "{learn_tui*,_learn_tui*}.{rb,rs}")],
           *Dir[File.join(ratatui, "rustyruby", "**", "*")].select { |path| File.file?(path) }, *process_files]
       else
         [*Dir[File.join(package, "ui/gpui", "*.{rb,rs}")],
-          File.join(package, "rustyruby/bindings/learn_gpui.rb"), File.join(gpui, "rustyruby/Cargo.lock")]
+          File.join(bindings, "learn_gpui.rb"), File.join(gpui, "rustyruby/Cargo.lock")]
       end
-      ui_key = fingerprint([*ui_inputs, *compiler_files], ui)
+      ui_key = fingerprint([*ui_inputs, *workspace_files, *compiler_files], ui)
       base = File.expand_path(ENV.fetch("R2R_LEARN_CACHE", File.join(ENV.fetch("XDG_CACHE_HOME", File.join(Dir.home, ".cache")), "rustyruby", "examples")))
       FileUtils.mkdir_p(base)
       core_dir = cached_build(base, "core-#{core_key}", "learn-core", rebuild: rebuild) do |staging|
@@ -169,19 +183,24 @@ module RustyRuby
 
     def build_core(package, process, staging)
       Commands.build(["--plugin", File.join(process, "rustyruby/bindings/process_stream.rb"),
+        "--plugin", File.join(package, "rustyruby/bindings/learn_workspace.rb"),
         File.join(package, "core.rb"), "--out", File.join(staging, "learn-core")], quiet: true)
     end
 
     def build_tui(package, process, ratatui, staging)
-      original = File.read(File.join(package, "rustyruby/bindings/learn_tui.rb"))
+      bindings = File.join(package, "rustyruby/bindings")
+      original = File.read(File.join(bindings, "learn_tui.rb"))
       binding = File.join(staging, "learn_tui.rb")
       process_binding = File.join(process, "rustyruby/bindings/process_stream.rb")
       ratatui_binding = File.join(ratatui, "rustyruby/bindings/widgets.rb")
-      # The checkout binding's two relative sibling imports cannot resolve
-      # across separately installed gems. Keep its native operations verbatim.
+      # Resolve sibling gems explicitly and anchor local imports at the package
+      # before evaluating the binding from the build directory.
       original.sub!(/\Ause_plugin .*\nuse_plugin .*\n/) do
         "use_plugin #{process_binding.inspect}\nuse_plugin #{ratatui_binding.inspect}\n"
       end || raise(ArgumentError, "unexpected learn TUI binding imports")
+      original.gsub!(/^use_plugin ['"](\.\/[^'"]+)['"]$/) do
+        "use_plugin #{File.expand_path(Regexp.last_match(1), bindings).inspect}"
+      end
       File.write(binding, original)
       Commands.build(["--plugin", binding, File.join(package, "ui/tui/main.rb"),
         "--out", File.join(staging, "learn-tui")], quiet: true)

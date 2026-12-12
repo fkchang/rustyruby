@@ -27,7 +27,7 @@ module RustyRuby
       "loco-controller" => "Usage: rustyrb loco-controller FILE.rb|APP_DIR\nPrint the posts controller for a SQLite Loco scaffold.",
       "run" => "Usage: rustyrb run [--plugin PATH_OR_FEATURE ...] FILE.rb [-- ARGS...]\nCompile and run a Ruby script; pass its arguments after --.",
       "build" => "Usage: rustyrb build [--plugin PATH_OR_FEATURE ...] [--release] [--force] FILE.rb [--out BINARY]\nWrite a native executable (default: ./<source-stem>); --force replaces an existing regular file.",
-      "examples" => "Usage: rustyrb examples [--ui tui|desktop] [--build-only] [--rebuild]\nBuild and open the native examples browser. --build-only prints artifact paths without opening a UI.",
+      "examples" => "Usage: rustyrb examples [--ui tui|desktop] [--workspace PATH] [--build-only] [--rebuild]\nBuild and open the native examples browser. --workspace selects the learner copy directory.\n--build-only prints artifact and workspace paths without opening a UI.",
       "emit" => "Usage: rustyrb emit [--plugin PATH_OR_FEATURE ...] FILE.rb\nPrint the standalone Rust program.",
       "explain" => "Usage: rustyrb explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE\nShow the Rust generated for a Ruby source line."
     }.freeze

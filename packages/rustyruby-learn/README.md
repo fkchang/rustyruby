@@ -1,81 +1,100 @@
-# RustyRuby examples core
+# RustyRuby examples browser
 
-This first increment provides three fixed examples and one compiled Ruby
-controller executable for terminal and desktop adapters. The controller's
-protocol and adapter responsibilities are in [CONTRACT.md](CONTRACT.md).
+Edit and run four Ruby examples in a terminal or native macOS window. Both
+shells highlight Ruby syntax as you type. Their shared controller is compiled
+from `core.rb` with RustyRuby.
 
 ## Open the browser
 
-With Ruby 3.4 or newer selected, from the repository root:
+Select Ruby 3.4 or newer and run from the repository root.
 
 ```sh
-export PATH="$(dirname "$(command -v ruby)"):$PATH"
-ruby bin/rustyrb examples                 # terminal
-ruby bin/rustyrb examples --ui desktop    # macOS app
+ruby bin/rustyrb examples
+ruby bin/rustyrb examples --ui desktop
+ruby bin/rustyrb examples --workspace "$PWD/learner copies"
 ```
 
-With `--build-only`, the launcher prints the exact `CORE`, `UI`, `ROOT`, and
-`RUSTYRB` paths. Both shells receive one compiled core built from `core.rb`;
-neither runs a Ruby
-controller at runtime. `--build-only` builds and prints paths without opening
-the interface. `--rebuild` refreshes the content-keyed cache under
-`~/.cache/rustyruby/examples` (or `R2R_LEARN_CACHE`). Keep the selected Ruby's
-`GEM_HOME` and `GEM_PATH` when launching the desktop app. The launcher passes
-the selected Ruby and discovered Rust tool directories on `PATH`. Desktop
-builds require the installed Rust 1.100.1 toolchain and never change the
-global default. The launcher reports missing tools without installing them.
+Both shells share `$XDG_DATA_HOME/rustyruby/examples` when `XDG_DATA_HOME` is an
+absolute path. Otherwise they use `~/.local/share/rustyruby/examples`. Use
+`--workspace PATH` to choose your own directory. Relative paths resolve from
+the launch directory.
 
-The optional local gem can be built with `gem build rustyruby-learn.gemspec`.
-After installing it and its dependencies alongside `rustyruby`, the installed
-`rustyrb examples` command locates this gem through RubyGems. The browser is
-an examples viewer with Run and Check; it has no lessons or progress tracking.
+Opening an example creates a learner copy as needed. **Save** writes the
+draft to that copy. **Reset** restores that copy to the shipped version. If
+another window saves first, the browser keeps your draft so you can recover
+it before reloading.
 
-## Build and inspect
+- **Run** compiles and runs the greeting and transformation programs.
+- **Run specs** compiles and runs the native arithmetic specs.
+- **Verify exercise** checks the greeting exercise against its expected output.
 
-From the repository root, with a Rust toolchain and Ruby 3.4 or newer selected
-on `PATH`:
+Each action saves the draft before compiling a snapshot of that revision.
+**Stop** cancels an active job. Closing the browser during a job requests
+Stop and waits for the job to finish.
+
+The launcher builds on first use and caches each native artifact by its
+inputs. `--build-only` prints `CORE`, `UI`, `ROOT`, `RUSTYRB`, and `WORKSPACE`
+without opening a window or creating learner copies. `--rebuild` refreshes
+the cache under `$XDG_CACHE_HOME/rustyruby/examples` or
+`~/.cache/rustyruby/examples`. Set `R2R_LEARN_CACHE` to override it.
+
+Desktop builds require Rust 1.100.1. The launcher preserves the selected
+Ruby and gem environment and uses the available Rust tools. It reports
+missing tools without installing them.
+
+To use the optional local gem, run `gem build rustyruby-learn.gemspec` in
+this package directory. Once the gem and its dependencies are installed
+alongside `rustyruby`, run `rustyrb examples` or `rustyrb examples --ui desktop`.
+
+## Inspect the native protocol
+
+The [v2 contract](CONTRACT.md) defines each record and argument. The following
+session builds the core with both plugins, opens a copy, saves a new revision,
+and runs it. Run it from the repository root with Ruby 3.4 or newer selected.
 
 ```sh
-RUBY="$(command -v ruby)"
-export PATH="$(dirname "$RUBY"):$PATH"
-RUSTYRB="$PWD/bin/rustyrb"
-PACKAGE="$PWD/packages/rustyruby-learn"
-CORE="$PWD/target/learning-app/learn-core"
-mkdir -p "$PWD/target/learning-app"
-"$RUBY" "$RUSTYRB" build --force --plugin \
-  "$PWD/packages/rustyruby-process-stream/rustyruby/bindings/process_stream.rb" \
-  "$PACKAGE/core.rb" --out "$CORE"
-"$CORE" catalog "$PACKAGE" '' "$RUSTYRB"
-"$CORE" select "$PACKAGE" transform "$RUSTYRB"
-"$CORE" source "$PACKAGE" transform "$RUSTYRB"
-"$CORE" run "$PACKAGE" hello "$RUSTYRB"
-"$CORE" check "$PACKAGE" native-spec "$RUSTYRB"
+(
+  set -e
+  scratch=$(mktemp -d)
+  trap 'rm -rf -- "$scratch"' EXIT
+  export TMPDIR="$scratch"
+  RUSTYRB="$PWD/bin/rustyrb"
+  PACKAGE="$PWD/packages/rustyruby-learn"
+  CORE="$scratch/learn-core"
+  WORKSPACE="$scratch/workspace"
+  WORKSPACE_PLUGIN="$PACKAGE/rustyruby/bindings/learn_workspace.rb"
+
+  ruby "$RUSTYRB" build \
+    --plugin "$PWD/packages/rustyruby-process-stream/rustyruby/bindings/process_stream.rb" \
+    --plugin "$WORKSPACE_PLUGIN" "$PACKAGE/core.rb" --out "$CORE"
+
+  "$CORE" catalog "$PACKAGE" '' "$RUSTYRB" "$WORKSPACE" '' '' ''
+  opened=$("$CORE" open "$PACKAGE" hello "$RUSTYRB" "$WORKSPACE" '' '' '')
+  revision=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "revision" {print $2}')
+  printf '%s\n' 'puts "Hello from my learner copy!"' > "$scratch/draft.rb"
+  saved=$("$CORE" save "$PACKAGE" hello "$RUSTYRB" "$WORKSPACE" "$revision" "$scratch/draft.rb" '')
+  revision=$(printf '%s\n' "$saved" | awk -F '\t' '$1 == "saved" {print $2}')
+
+  cat > "$scratch/token.rb" <<'RUBY'
+rust_import "base64::LearnWorkspace", as: :LearnWorkspace
+puts LearnWorkspace.create_stop_token
+RUBY
+  ruby "$RUSTYRB" build --plugin "$WORKSPACE_PLUGIN" "$scratch/token.rb" --out "$scratch/token"
+  token=$("$scratch/token")
+  "$CORE" run "$PACKAGE" hello "$RUSTYRB" "$WORKSPACE" "$revision" '' "$token"
+)
 ```
 
-`rustyrb build` and later `rustyrb run`/`test` are compiler tooling. They
-may run under CRuby. `learn-core` and the examples run as native Rust
-executables. If the compiler launcher is missing, Run/Check reports
-`spawn_error`; the controller never interprets the fixture with CRuby. The
-desktop launcher must provide the same configured compiler/Ruby environment
-that the terminal build used, or an explicit installed compiler executable.
-In particular, preserve the selected Ruby executable's directory on `PATH`
-because the compiler launcher's shebang resolves `ruby` there.
-
-The core calls `stream.wait` before draining child events. It reports
-`started` when the action begins, but example output records arrive after the
-compiler child completes, not incrementally while it runs.
-
-The adapters must both use the exact `CORE` artifact. They defer normal
-close/quit while a job runs, show a finishing message, drain its terminal
-result, wait for process exit and full stream drain, then close the stream
-handle before exiting. There is no Stop action or interactive child input in
-this increment.
+The first response record is `version 2` with a tab between the fields. A
+successful job ends in `result`, `passed`, and exit code `0`. Ruby runs the
+compiler tooling. The controller and the example execute as native binaries.
+For a direct launch, keep the selected Ruby's executable directory on `PATH`
+so the compiler launcher's shebang can resolve it.
 
 ## Targeted verification
 
-Run `"$RUBY" spec/verify_learn_core.rb` with the same selected Ruby 3.4 or
-newer and `PATH` setup shown above.
-
-The verifier builds and invokes the native core, runs the shipped compiled
-fixtures, checks output/error protocol edges, and rebuilds a changed copy of
-the Ruby core to confirm its native output changes.
+Run `ruby spec/verify_learn_core.rb` from the repository root to verify core
+protocol, editing, revisions, cancellation, and exercise output. The macOS
+launcher check `ruby spec/verify_learn_launch.rb` exercises workspace
+resolution, the build cache, native shell artifacts, and local gem
+installation. Both use disposable learner workspaces.

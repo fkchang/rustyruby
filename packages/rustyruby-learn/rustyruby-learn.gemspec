@@ -1,7 +1,7 @@
 Gem::Specification.new do |spec|
   spec.name = "rustyruby-learn"
   spec.version = "0.1.0"
-  spec.summary = "Native RustyRuby examples browser for terminal and desktop"
+  spec.summary = "Editable native RustyRuby examples for terminal and desktop"
   spec.authors = ["rustyruby contributors"]
   spec.license = "MIT"
   spec.homepage = "https://github.com/fkchang/rustyruby"

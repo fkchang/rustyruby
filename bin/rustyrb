@@ -81,7 +81,7 @@ elsif ARGV.first == "--help" || ARGV.first == "-h"
                                            Compile and run a Ruby script
       build [--plugin PATH_OR_FEATURE ...] [--release] [--force] FILE.rb [--out BINARY]
                                            Build a native executable
-      examples [--ui tui|desktop] [--build-only] [--rebuild]
+      examples [--ui tui|desktop] [--workspace PATH] [--build-only] [--rebuild]
                                            Build and open the native examples browser
       emit [--plugin PATH_OR_FEATURE ...] FILE.rb
                                            Print complete standalone Rust source
