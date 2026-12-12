@@ -1,10 +1,10 @@
 extern crate gpui_kit as gpui;
 
-use browser::Browser;
+use browser::{Browser, Choice, Intent};
 use gpui_kit::component::{
     alert::Alert,
     button::{Button, ButtonVariants},
-    input::{Textarea, TextareaState},
+    input::{Editor, EditorState, InputEvent, Textarea, TextareaState},
     label::Label,
     ActiveTheme, Disableable, Selectable,
 };
@@ -14,71 +14,168 @@ use protocol::Action;
 use std::{path::PathBuf, time::Duration};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(35);
-
-actions!(learn_gpui, [RunExample, CheckExample, QuitBrowser]);
+actions!(learn_gpui, [RunExample, SaveDraft, QuitBrowser]);
 
 struct LearnWindow {
     browser: Browser,
-    source: Entity<TextareaState>,
+    source: Entity<EditorState>,
     output: Entity<TextareaState>,
+    editor_epoch: u64,
     poller: Option<Task<()>>,
+    prompt_task: Option<Task<()>>,
+    _edits: Subscription,
 }
 
 impl LearnWindow {
     fn new(launch: Launch, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let source = cx.new(|cx| TextareaState::new(window, cx));
+        let source = cx.new(|cx| EditorState::new(window, cx).language("ruby"));
         let output = cx.new(|cx| TextareaState::new(window, cx));
+        let edits = cx.subscribe(&source, |view, source, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                view.browser.edit(source.read(cx).value().to_string());
+                cx.notify();
+            }
+        });
         let weak = cx.weak_entity();
-        window.on_window_should_close(cx, move |_, cx| {
-            let _ = weak.update(cx, |view, cx| view.quit(cx));
+        window.on_window_should_close(cx, move |window, cx| {
+            let _ = weak.update(cx, |view, cx| view.request(Intent::Quit, window, cx));
             false
         });
         let handle = window.window_handle();
+        bind_action(cx, handle, LearnWindow::run, RunExample);
+        bind_action(cx, handle, LearnWindow::save, SaveDraft);
         bind_action(
             cx,
             handle,
-            |view, window, cx| view.run(Action::Run, window, cx),
-            RunExample,
+            |view, window, cx| view.request(Intent::Quit, window, cx),
+            QuitBrowser,
         );
-        bind_action(
-            cx,
-            handle,
-            |view, window, cx| view.run(Action::Check, window, cx),
-            CheckExample,
-        );
-        bind_action(cx, handle, |view, _, cx| view.quit(cx), QuitBrowser);
 
         let mut view = Self {
             browser: Browser::new(launch),
             source,
             output,
+            editor_epoch: 0,
             poller: None,
+            prompt_task: None,
+            _edits: edits,
         };
         view.browser.catalog();
-        view.watch(window, cx);
+        view.refresh(window, cx);
         view
     }
 
-    fn select(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.browser.select(id);
-        self.watch(window, cx);
-        cx.notify();
-    }
-
-    fn run(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
-        if self.browser.run(action) {
-            self.sync_text(window, cx);
+    fn capture_draft(&mut self, cx: &App) {
+        if self.browser.can_edit() {
+            self.browser.edit(self.source.read(cx).value().to_string());
         }
-        self.watch(window, cx);
-        cx.notify();
     }
 
-    fn quit(&mut self, cx: &mut Context<Self>) {
-        self.browser.request_quit();
+    fn run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.capture_draft(cx);
+        self.browser.run();
+        self.refresh(window, cx);
+    }
+
+    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.capture_draft(cx);
+        self.browser.save();
+        self.refresh(window, cx);
+    }
+
+    fn request(&mut self, intent: Intent, window: &mut Window, cx: &mut Context<Self>) {
+        self.capture_draft(cx);
+        self.browser.request(intent);
+        self.refresh(window, cx);
+    }
+
+    fn update_controls(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let readonly = !self.browser.can_edit();
+        self.source.update(cx, |state, cx| {
+            if self.editor_epoch != self.browser.document_epoch {
+                let draft = self
+                    .browser
+                    .document
+                    .as_ref()
+                    .expect("loaded document")
+                    .draft
+                    .clone();
+                state.set_value(draft, window, cx);
+                self.editor_epoch = self.browser.document_epoch;
+            }
+            state.set_readonly(readonly, cx);
+        });
+        if self.output.read(cx).value().as_ref() != self.browser.output {
+            self.output.update(cx, |state, cx| {
+                state.set_value(self.browser.output.clone(), window, cx)
+            });
+        }
+    }
+
+    fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.update_controls(window, cx);
+        self.show_prompt(window, cx);
+        self.watch(window, cx);
         if self.browser.ready_to_quit() {
             cx.quit();
         }
         cx.notify();
+    }
+
+    fn show_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(intent) = &self.browser.prompt else {
+            return;
+        };
+        if self.prompt_task.is_some() {
+            return;
+        }
+        let reset = *intent == Intent::Reset;
+        let buttons = if reset {
+            vec![
+                PromptButton::new("Reset to original"),
+                PromptButton::cancel("Cancel"),
+            ]
+        } else {
+            vec![
+                PromptButton::ok("Save"),
+                PromptButton::new("Discard"),
+                PromptButton::cancel("Cancel"),
+            ]
+        };
+        let (title, message) = match intent {
+            Intent::Reset => (
+                "Reset this working copy?",
+                "This replaces your working copy with the original example.",
+            ),
+            Intent::Reload => (
+                "Save changes before reloading?",
+                "Discard reloads the latest saved working copy.",
+            ),
+            Intent::Select(_) => (
+                "Save changes before switching examples?",
+                "Discard leaves the last saved working copy.",
+            ),
+            Intent::Quit => (
+                "Save changes before quitting?",
+                "Discard leaves the last saved working copy.",
+            ),
+        };
+        let answer = window.prompt(PromptLevel::Warning, title, Some(message), &buttons, cx);
+        self.prompt_task = Some(cx.spawn_in(window, async move |view, cx| {
+            let answer = match (reset, answer.await) {
+                (true, Ok(0)) => Choice::Discard,
+                (false, Ok(0)) => Choice::Save,
+                (false, Ok(1)) => Choice::Discard,
+                _ => Choice::Cancel,
+            };
+            let _ = view.update_in(cx, |view, window, cx| {
+                if let Some(task) = view.prompt_task.take() {
+                    task.detach();
+                }
+                view.browser.answer(answer);
+                view.refresh(window, cx);
+            });
+        }));
     }
 
     fn watch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -91,11 +188,7 @@ impl LearnWindow {
             let busy = view
                 .update_in(cx, |view, window, cx| {
                     if view.browser.poll() {
-                        view.sync_text(window, cx);
-                        cx.notify();
-                    }
-                    if view.browser.ready_to_quit() {
-                        cx.quit();
+                        view.refresh(window, cx);
                     }
                     if !view.browser.busy() {
                         if let Some(task) = view.poller.take() {
@@ -111,28 +204,23 @@ impl LearnWindow {
         }));
     }
 
-    fn sync_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        for (state, current) in [
-            (&self.source, &self.browser.source),
-            (&self.output, &self.browser.output),
-        ] {
-            if state.read(cx).value().as_ref() != current {
-                state.update(cx, |state, cx| state.set_value(current.clone(), window, cx));
-            }
-        }
-    }
-
     fn status(&self) -> Option<String> {
         if self.browser.finishing() {
             return Some("Finishing current example...".into());
+        }
+        if self.browser.stopping() {
+            return Some("Stopping example...".into());
         }
         if let Some(action) = self.browser.action() {
             return Some(
                 match action {
                     Action::Catalog => "Loading examples...",
-                    Action::Select | Action::Source => "Loading source...",
+                    Action::Select | Action::Open => "Opening working copy...",
+                    Action::Save => "Saving working copy...",
+                    Action::Reset => "Resetting working copy...",
                     Action::Run => "Running example...",
-                    Action::Check => "Checking example...",
+                    Action::RunSpecs => "Running specs...",
+                    Action::Verify => "Verifying exercise...",
                 }
                 .into(),
             );
@@ -143,6 +231,8 @@ impl LearnWindow {
                 "failed" => "Failed",
                 "spawn_error" => "Compiler could not start",
                 "signal" => "Example terminated by signal",
+                "cancelled" => "Stopped",
+                "timed_out" => "Timed out",
                 _ => "Could not read example output",
             };
             if result.exit_code >= 0 {
@@ -155,8 +245,9 @@ impl LearnWindow {
 
     fn catalog(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let can_select = self.browser.can_act();
+        let selected = self.browser.document.as_ref().map(|doc| &doc.id);
         div()
-            .w(px(270.))
+            .w(px(252.))
             .flex_shrink_0()
             .flex()
             .flex_col()
@@ -166,6 +257,15 @@ impl LearnWindow {
             .border_r_1()
             .border_color(cx.theme().border)
             .child(div().text_lg().child(APP_TITLE))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(
+                        Label::new(self.browser.workspace().display().to_string())
+                            .text_color(cx.theme().muted_foreground),
+                    ),
+            )
             .child(
                 div()
                     .id("examples")
@@ -178,63 +278,122 @@ impl LearnWindow {
                         let id = item.id.clone();
                         Button::new(("example", index))
                             .label(item.title.clone())
-                            .tooltip(format!("Example type: {}", item.kind))
+                            .tooltip(item.kind.clone())
                             .ghost()
                             .w_full()
-                            .selected(self.browser.selected.as_ref() == Some(&item.id))
+                            .selected(selected == Some(&item.id))
                             .disabled(!can_select)
-                            .on_click(
-                                cx.listener(move |view, _, window, cx| {
-                                    view.select(&id, window, cx)
-                                }),
-                            )
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.request(Intent::Select(id.clone()), window, cx)
+                            }))
                     })),
             )
     }
+
+    fn controls(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let editable = self.browser.can_edit();
+        let dirty = self
+            .browser
+            .document
+            .as_ref()
+            .is_some_and(|doc| doc.dirty());
+        let mut controls = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(
+                Button::new("save-draft")
+                    .label("Save")
+                    .disabled(!editable || !dirty)
+                    .on_click(cx.listener(|view, _, window, cx| view.save(window, cx))),
+            )
+            .child(
+                Button::new("reload-draft")
+                    .label("Reload")
+                    .disabled(!editable)
+                    .on_click(
+                        cx.listener(|view, _, window, cx| view.request(Intent::Reload, window, cx)),
+                    ),
+            )
+            .child(
+                Button::new("reset-draft")
+                    .label("Reset")
+                    .disabled(!editable)
+                    .on_click(
+                        cx.listener(|view, _, window, cx| view.request(Intent::Reset, window, cx)),
+                    ),
+            );
+        if let Some(job) = self.browser.job() {
+            controls = controls.child(
+                Button::new("run-example")
+                    .label(job.label.clone())
+                    .primary()
+                    .disabled(!editable)
+                    .on_click(cx.listener(|view, _, window, cx| view.run(window, cx))),
+            );
+        }
+        if self.browser.action().is_some_and(Action::is_job) {
+            controls = controls.child(
+                Button::new("stop-example")
+                    .label("Stop")
+                    .disabled(!self.browser.can_stop())
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.browser.stop();
+                        cx.notify();
+                    })),
+            );
+        }
+        controls
+    }
+
+    fn exercise(&self, cx: &App) -> Option<AnyElement> {
+        let doc = self.browser.document.as_ref()?;
+        let instruction = doc.instruction.as_ref()?;
+        let expected = self.browser.expected.as_ref().or(doc.expected.as_ref())?;
+        let mut feedback = div()
+            .id("exercise-details")
+            .max_h(px(148.))
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_md()
+            .bg(cx.theme().muted)
+            .child(Label::new(instruction.clone()))
+            .child(Label::new(format!("Expected  {}", exact_text(expected))));
+        if let Some(actual) = &self.browser.actual {
+            feedback = feedback.child(Label::new(format!("Actual  {}", exact_text(actual))));
+        }
+        Some(feedback.into_any_element())
+    }
+}
+
+fn exact_text(text: &str) -> String {
+    format!("\"{}\"", text.escape_debug())
 }
 
 impl Render for LearnWindow {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let can_run = self.browser.can_run();
-        let heading = self
-            .browser
-            .selected
-            .as_deref()
-            .map_or("Choose an example", |id| {
+        let doc = self.browser.document.as_ref();
+        let heading = doc
+            .map_or("Choose an example", |doc| {
                 self.browser
                     .items
                     .iter()
-                    .find(|item| item.id == id)
-                    .map_or(id, |item| item.title.as_str())
-            });
-        let outcome = self.status();
-        let error = self.browser.error.as_ref();
-        let controls = div()
-            .flex()
-            .gap_2()
-            .child(
-                Button::new("run-example")
-                    .label("Run")
-                    .primary()
-                    .disabled(!can_run)
-                    .on_click(cx.listener(|view, _, window, cx| view.run(Action::Run, window, cx))),
-            )
-            .child(
-                Button::new("check-example")
-                    .label("Check")
-                    .disabled(!can_run)
-                    .on_click(
-                        cx.listener(|view, _, window, cx| view.run(Action::Check, window, cx)),
-                    ),
-            );
-        let font = cx.theme().mono_font_family.clone();
+                    .find(|item| item.id == doc.id)
+                    .map_or(doc.id.as_str(), |item| item.title.as_str())
+            })
+            .to_owned();
+        let dirty = doc.is_some_and(|doc| doc.dirty());
+        let controls = self.controls(cx);
         let mut details = div()
             .min_w_0()
             .min_h_0()
             .flex_1()
             .flex()
             .flex_col()
-            .gap_4()
+            .gap_3()
             .p_5()
             .child(
                 div()
@@ -242,14 +401,15 @@ impl Render for LearnWindow {
                     .items_center()
                     .justify_between()
                     .gap_3()
-                    .child(div().text_xl().min_w_0().child(heading.to_owned()))
+                    .child(div().text_xl().min_w_0().child(heading))
                     .child(controls),
-            );
-        if let Some(error) = error {
+            )
+            .children(self.exercise(cx));
+        if let Some(error) = &self.browser.error {
             details =
                 details.child(Alert::error("core-error", error.clone()).title("Learning core"));
         }
-        if let Some(outcome) = outcome {
+        if let Some(outcome) = self.status() {
             details = details.child(div().text_sm().child(Label::new(outcome)));
         }
         details = details
@@ -260,19 +420,20 @@ impl Render for LearnWindow {
                     .flex()
                     .flex_col()
                     .gap_2()
-                    .child("Source")
                     .child(
-                        Textarea::new(&self.source)
-                            .accessibility_id("source-text")
-                            .aria_label("Example source")
-                            .readonly(true)
-                            .font_family(font.clone())
-                            .h_full(),
+                        div()
+                            .flex()
+                            .justify_between()
+                            .child("Source")
+                            .children(dirty.then(|| Label::new("Unsaved changes"))),
                     )
-                    .children(
-                        self.browser
-                            .source_truncated
-                            .then_some("Source display limit reached."),
+                    .child(
+                        div().flex_1().min_h_0().child(
+                            Editor::new(&self.source)
+                                .aria_label("Example source")
+                                .readonly(!self.browser.can_edit())
+                                .h(relative(1.)),
+                        ),
                     ),
             )
             .child(
@@ -284,12 +445,13 @@ impl Render for LearnWindow {
                     .gap_2()
                     .child("Output")
                     .child(
-                        Textarea::new(&self.output)
-                            .accessibility_id("output-text")
-                            .aria_label("Example output")
-                            .readonly(true)
-                            .font_family(font)
-                            .h_full(),
+                        div().flex_1().min_h_0().child(
+                            Textarea::new(&self.output)
+                                .aria_label("Example output")
+                                .readonly(true)
+                                .font_family(cx.theme().mono_font_family.clone())
+                                .h_full(),
+                        ),
                     )
                     .children(
                         self.browser
@@ -328,7 +490,7 @@ fn configure(cx: &mut App) {
     gpui_kit::init(cx);
     let bindings = [
         ("secondary-r", Box::new(RunExample) as Box<dyn gpui::Action>),
-        ("secondary-shift-r", Box::new(CheckExample)),
+        ("secondary-s", Box::new(SaveDraft)),
         ("secondary-q", Box::new(QuitBrowser)),
     ]
     .into_iter()
@@ -340,20 +502,34 @@ fn configure(cx: &mut App) {
     cx.set_menus([
         Menu::new(APP_TITLE).items([MenuItem::action("Quit", QuitBrowser)]),
         Menu::new("Example").items([
-            MenuItem::action("Run", RunExample),
-            MenuItem::action("Check", CheckExample),
+            MenuItem::action("Save", SaveDraft),
+            MenuItem::action("Run selected action", RunExample),
         ]),
     ]);
 }
 
+fn default_workspace() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+                .map(|path| path.join(".local/share"))
+        })?;
+    Some(base.join("rustyruby/examples"))
+}
+
 fn launch_options(args: impl IntoIterator<Item = std::ffi::OsString>) -> Option<Launch> {
     let mut args = args.into_iter();
-    let mut options = [None, None, None];
+    let mut options = [None, None, None, None];
     while let Some(flag) = args.next() {
         let slot = match flag.to_str()? {
             "--core" => 0,
             "--root" => 1,
             "--rustyrb" => 2,
+            "--workspace" => 3,
             _ => return None,
         };
         if options[slot].is_some() {
@@ -361,17 +537,22 @@ fn launch_options(args: impl IntoIterator<Item = std::ffi::OsString>) -> Option<
         }
         options[slot] = Some(PathBuf::from(args.next()?));
     }
-    let [core, root, rustyrb] = options;
+    let [core, root, rustyrb, workspace] = options;
+    let workspace = workspace.or_else(default_workspace)?;
+    if !workspace.is_absolute() {
+        return None;
+    }
     Some(Launch {
         core: core?,
         root: root?,
         rustyrb: rustyrb?,
+        workspace,
     })
 }
 
 fn launch_browser() {
     let Some(launch) = launch_options(std::env::args_os().skip(1)) else {
-        eprintln!("Usage: learn-browser --core PATH --root PACKAGE --rustyrb PATH");
+        eprintln!("Usage: learn-browser --core PATH --root PACKAGE --rustyrb PATH [--workspace ABSOLUTE_PATH]");
         std::process::exit(2);
     };
     gpui_kit::application()
@@ -381,10 +562,10 @@ fn launch_browser() {
             configure(cx);
             gpui_kit::open_window(
                 WindowOptions {
-                    window_min_size: Some(size(px(780.), px(540.))),
+                    window_min_size: Some(size(px(900.), px(650.))),
                     window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                         None,
-                        size(px(1020.), px(720.)),
+                        size(px(1120.), px(760.)),
                         cx,
                     ))),
                     ..Default::default()

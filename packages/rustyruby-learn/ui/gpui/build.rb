@@ -5,7 +5,7 @@ require_relative '../../../../lib/rustyruby/commands'
 
 abort 'The app bundle target requires macOS.' unless RUBY_PLATFORM.include?('darwin')
 root = File.expand_path('../../../..', __dir__)
-proof = File.join(root, 'target/learn-gpui-verification')
+proof = File.join(root, 'target/learn-edit-gpui-verification')
 destination = File.expand_path(ARGV.fetch(0, File.join(proof, 'RustyRuby Examples.app')))
 abort 'Usage: ruby build.rb [DESTINATION.app]' if ARGV.length > 1 || File.extname(destination) != '.app'
 abort "Destination exists: #{destination}" if File.exist?(destination) || File.symlink?(destination)

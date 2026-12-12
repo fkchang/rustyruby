@@ -1,60 +1,63 @@
-# Native learning browser
+# Native learning editor
 
-The Ruby declaration in `app.rb` selects the learning browser through a
-dedicated build-time GPUI binding. Its native executable starts the shared
-learning core for catalog, selection, source, Run, and Check. The core owns
-the examples and judges Check results. Output appears when the action
-completes. Closing the window or choosing Quit while an example is running
-shows “Finishing current example...” until the core exits and both pipes
-are drained.
+The Ruby declaration in `app.rb` builds a native GPUI editor. Use the shared
+**v2** native learning core described in the package's
+[contract](../../CONTRACT.md). The editor keeps a working-copy draft and colors
+the Ruby source while you type. The shared core manages revisions and decides
+which action each example offers. Source and output can be selected and copied.
+Example output becomes visible when the operation completes.
 
-## Build
+## Build and test
 
 From the repository root, select Ruby 3.4 or newer and have Rust 1.100.1
-available through rustup. Run the build and targeted tests with that Ruby.
+available through rustup. Use that Ruby for both commands.
 
 ```sh
 ruby spec/verify_learn_gpui.rb
 ruby packages/rustyruby-learn/ui/gpui/build.rb
 ```
 
-The macOS bundle is written under `target/learn-gpui-verification`. Set
+The macOS bundle appears under `target/learn-edit-gpui-verification`. Set
 `LEARN_GPUI_TARGET_DIR` to reuse Cargo build artifacts. For a standalone
 executable, `rustyrb build --plugin` can load
 `packages/rustyruby-learn/rustyruby/bindings/learn_gpui.rb` for the same app
 declaration.
 
-## Run with the shared core
+## Launch with the shared core
 
-Start from the configured Ruby environment that can already run your
-`rustyrb` launcher. For RVM, select the intended Ruby and gemset first so
-`GEM_HOME` and `GEM_PATH` are inherited alongside `PATH`. The native
-executable forwards the inherited environment to the shared core. No
-environment variables or credentials are stored in the app bundle. Invoke
-the bundle executable directly to use the shell's configured environment.
+Start from the configured Ruby environment that already runs your `rustyrb`
+launcher. With RVM, select the intended Ruby and gemset first so `GEM_HOME`
+and `GEM_PATH` are inherited. Invoke the bundle executable directly to use
+the shell's configured environment.
 
 ```sh
-APP="$PWD/target/learn-gpui-verification/RustyRuby Examples.app"
+APP="$PWD/target/learn-edit-gpui-verification/RustyRuby Examples.app"
 ROOT="$PWD/packages/rustyruby-learn"
-CORE=/absolute/path/to/shared/learn-core
+CORE=/absolute/path/to/shared/v2/learn-core
 RUSTYRB=/absolute/path/to/configured/rustyrb
+WORKSPACE="$(mktemp -d /tmp/rustyruby-gpui-check.XXXXXXXX)"
 
 RUBY="$(command -v ruby)"
 export PATH="$(dirname "$RUBY"):$PATH"
 
 "$APP/Contents/MacOS/LearnBrowser" \
-  --core "$CORE" --root "$ROOT" --rustyrb "$RUSTYRB"
+  --core "$CORE" --root "$ROOT" --rustyrb "$RUSTYRB" --workspace "$WORKSPACE"
 ```
 
-Use the exact same `CORE` executable for the terminal adapter. To exercise a
-supplied shared core from the GPUI adapter's headless verifier, export
-`LEARN_CORE="$CORE"`, `LEARN_ROOT="$ROOT"`, and
-`LEARN_RUSTYRB="$RUSTYRB"` before running the test command.
+Use the same core executable and workspace for terminal and desktop. Omitting
+`--workspace` uses `$XDG_DATA_HOME/rustyruby/examples` or
+`~/.local/share/rustyruby/examples`. To run the adapter's headless checks with
+the shared core, export `LEARN_CORE="$CORE"`, `LEARN_ROOT="$ROOT"`, and
+`LEARN_RUSTYRB="$RUSTYRB"` before running the test command. Those checks create
+their own temporary workspaces.
 
-Select an example to view its read-only source. Tab reaches the controls and
-the text panes. Standard Select All and Copy work in those panes. Use the
-buttons or the Example menu for Run and Check. The shortcuts are Command-R
-and Command-Shift-R on macOS, and use Control elsewhere. During a job,
-selection and both action controls are disabled. Command-Q, Control-Q on
-other platforms, or the normal window close control requests a graceful
-exit. The browser has no Stop button.
+Select a program and edit its working copy. Save writes the draft. Run first
+saves and then runs that saved revision. The spec offers **Run specs** and the
+Hello exercise offers **Verify exercise**. Expected and actual output show
+line endings as `\n`. A conflict preserves the draft and offers recovery
+through **Reload**. **Reset** asks before replacing the working copy.
+
+Command-S saves and Command-R runs the selected action. Command-Q or normal
+window close prompts about unsaved edits. During a job, **Stop** asks the core
+to stop it. Quitting during a job waits for the core and both output streams.
+Wait for the window to close before discarding the temporary workspace.
