@@ -33,7 +33,8 @@ with no tabs or newlines; adapters split at the first tab only. A zero exit
 from the child is necessary for a
 passed Run. Check additionally compares bounded output to each example's
 expected result; the native spec uses `rustyrb test` and its exit status for
-**both** Run and Check. The adapters offer both actions for all three IDs.
+**both** Run and Check, with the default documentation reporter so the spec
+descriptions remain visible. The adapters offer both actions for all three IDs.
 Output retention counts the payload and one newline per line toward 4096
 characters; once full, later lines are drained without being echoed. The core
 emits `truncated\t4096` once. A truncated Check cannot pass.

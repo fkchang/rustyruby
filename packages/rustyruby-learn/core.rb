@@ -64,7 +64,7 @@ end
 puts "started\t" + action + "\t" + id
 command = ProcessStream.command(compiler)
 if id == "native-spec"
-  command = command.arg("test").arg("--format").arg("native").arg(path)
+  command = command.arg("test").arg(path)
 else
   command = command.arg("run").arg(path)
 end
