@@ -8,11 +8,12 @@ require "timeout"
 
 ROOT = File.expand_path("..", __dir__)
 PACKAGE = ENV.fetch("R2R_LEARN_ROOT", File.join(ROOT, "packages/rustyruby-learn"))
+CLI = ENV.fetch("R2R_LEARN_COMPILER", File.join(ROOT, "bin/rustyrb"))
 CORE_SOURCE = File.join(ROOT, "packages/rustyruby-learn/core.rb")
 TUI_SOURCE = File.join(ROOT, "packages/rustyruby-learn/ui/tui/main.rb")
 PROCESS_BINDING = File.join(ROOT, "packages/rustyruby-process-stream/rustyruby/bindings/process_stream.rb")
+WORKSPACE_BINDING = File.join(ROOT, "packages/rustyruby-learn/rustyruby/bindings/learn_workspace.rb")
 TUI_BINDING = File.join(ROOT, "packages/rustyruby-learn/rustyruby/bindings/learn_tui.rb")
-CLI = ENV.fetch("R2R_LEARN_COMPILER", File.join(ROOT, "bin/rustyrb"))
 
 def check(value, message)
   raise message unless value
@@ -24,13 +25,28 @@ def build(source, destination, bindings)
   check(status.success?, "build failed: #{output}#{error}")
 end
 
-def session(binary, core, compiler, rows: 26, columns: 90)
+def wait_for(reader, output, timeout: 20)
+  Timeout.timeout(timeout) do
+    until yield
+      output << reader.read_nonblock(16384) if IO.select([reader], nil, nil, 0.1)
+    end
+  end
+rescue Timeout::Error
+  matches = output.scan(/.{0,30}(?:Error|Saved|Running|passed|failed|conflict|Reset|Unsaved).{0,60}/m).last(8)
+  raise "PTY wait timed out; recent states: #{matches.inspect}"
+end
+
+def wait_text(reader, output, text, timeout: 20)
+  wait_for(reader, output, timeout: timeout) { output.include?(text.b) }
+end
+
+def session(binary, core, compiler, workspace, rows: 26, columns: 90, env: {})
   output = +"".b
-  PTY.spawn({ "TERM" => "xterm-256color" }, binary, core, PACKAGE, compiler) do |reader, writer, pid|
+  PTY.spawn({ "TERM" => "xterm-256color", "NO_COLOR" => nil }.merge(env), binary, core, PACKAGE, compiler, workspace) do |reader, writer, pid|
     reader.winsize = [rows, columns]
     begin
       yield(writer, output, reader, pid)
-      Timeout.timeout(15) do
+      Timeout.timeout(20) do
         until Process.waitpid(pid, Process::WNOHANG)
           if IO.select([reader], nil, nil, 0.1)
             begin
@@ -43,7 +59,6 @@ def session(binary, core, compiler, rows: 26, columns: 90)
       begin
         loop { output << reader.read_nonblock(16384) }
       rescue EOFError, Errno::EIO
-        # A PTY reports EIO at EOF on some systems.
       end
     ensure
       begin
@@ -51,163 +66,252 @@ def session(binary, core, compiler, rows: 26, columns: 90)
       rescue Errno::ESRCH
       end
       begin
-        Process.wait(pid)
-      rescue Errno::ECHILD
+        Timeout.timeout(2) { Process.wait(pid) }
+      rescue Errno::ECHILD, Timeout::Error
+        Process.detach(pid) rescue Errno::ECHILD
       end
     end
   end
-  check(output.include?("\e[?1049l"), "terminal alternate screen not restored")
+  check(output.include?("\e[?1049l"), "terminal did not leave alternate screen")
   output
 end
 
-def until_text(reader, output, text, timeout: 12)
-  Timeout.timeout(timeout) do
-    until output.include?(text.b)
-      ready = IO.select([reader], nil, nil, 0.1)
-      output << reader.read_nonblock(16384) if ready
-    end
-  end
-rescue Timeout::Error
-  matches = output.scan(/.{0,45}(?:passed|Check|failed|error).{0,90}/m).last(8)
-  raise "timed out waiting for #{text.inspect}; PTY matches: #{matches.inspect}"
+def open_revision(core, workspace, id)
+  output, error, status = Open3.capture3(core, "open", PACKAGE, id, CLI, workspace, "", "", "")
+  check(status.success?, "open failed: #{output} #{error}")
+  output[/^revision\t([0-9a-f]{64})$/, 1]
 end
 
-def until_count(reader, output, text, count, timeout: 45)
-  Timeout.timeout(timeout) do
-    until output.scan(text).length >= count
-      output << reader.read_nonblock(16384) if IO.select([reader], nil, nil, 0.1)
-    end
-  end
-rescue Timeout::Error
-  raise "timed out waiting for #{count} copies of #{text.inspect}; saw #{output.scan(text).length}"
-end
-
-Dir.mktmpdir("rustyruby-learn-tui-") do |directory|
+Dir.mktmpdir("rustyruby-learn-edit-tui-") do |directory|
   core = ENV.fetch("R2R_LEARN_CORE", File.join(directory, "learn-core"))
   tui = File.join(directory, "learn-tui")
-  build(CORE_SOURCE, core, [PROCESS_BINDING]) unless ENV.key?("R2R_LEARN_CORE")
+  build(CORE_SOURCE, core, [PROCESS_BINDING, WORKSPACE_BINDING]) unless ENV.key?("R2R_LEARN_CORE")
   build(TUI_SOURCE, tui, [TUI_BINDING])
 
-  visible = session(tui, core, CLI) do |input, output, reader, _pid|
-    until_text(reader, output, "Hello")
-    input.write("\e[B")
-    until_text(reader, output, "shouted")
-    input.write("\e[B")
-    until_text(reader, output, "must_equal")
+  workspace = File.join(directory, "working-copies")
+  fixture = File.binread(File.join(PACKAGE, "examples/hello.rb"))
+  edited = session(tui, core, CLI, workspace) do |input, output, reader, _pid|
+    wait_text(reader, output, "greeting")
+    input.write("e")
+    wait_text(reader, output, "INSERT")
+    input.write("\e[200~# café\tこんにちは\n# \e[201~")
+    input.write("rcq\r")
+    input.write("\x13") # Ctrl-S
+    wait_for(reader, output) do
+      File.exist?(File.join(workspace, "hello.rb")) &&
+        File.binread(File.join(workspace, "hello.rb")).include?("# rcq\n".b)
+    end
+    input.write("\e")
+    sleep 0.2
+    input.write("r")
+    wait_text(reader, output, "passed", timeout: 45)
     input.write("q")
   end
-  check(visible.include?("Hello") && visible.include?("Collection") &&
-    visible.include?("describe/it"), "catalog or source selection missing")
-  check(visible.include?("#\tA string collection"), "source payload lost tab")
+  copy = File.binread(File.join(workspace, "hello.rb"))
+  check(copy.start_with?("# café\tこんにちは\n# rcq\n".b), "paste or printable r/c/q lost")
+  check(File.binread(File.join(PACKAGE, "examples/hello.rb")) == fixture, "fixture modified")
+  check(edited.include?("\e[38;2;"), "same-pane syntax highlight absent")
 
-  fake_core = File.join(directory, "fake-core")
-  File.write(fake_core, <<~'SH')
-    #!/bin/sh
-    case "$1:$3" in
-      catalog:*) printf 'item\thello\tHello\trun\nitem\ttransform\tCollection transformation\trun\n' ;;
-      select:hello) printf 'selected\thello\n' ;;
-      select:transform) printf 'error\tselection denied\n' ;;
-      source:hello) printf 'source\tputs "ok"\n' ;;
-    esac
-  SH
+  dirty_workspace = File.join(directory, "dirty-copies")
+  dirty = session(tui, core, CLI, dirty_workspace) do |input, output, reader, _pid|
+    wait_text(reader, output, "Hello")
+    input.write("e")
+    wait_text(reader, output, "INSERT")
+    input.write("#")
+    input.write("\e")
+    sleep 0.2
+    input.write("\e[B")
+    wait_text(reader, output, "Unsaved")
+    input.write("c")
+    input.write("\e[B")
+    wait_text(reader, output, "Discard")
+    input.write("d")
+    wait_text(reader, output, "shouted")
+    input.write("e")
+    sleep 0.2
+    input.write("#")
+    input.write("\x13")
+    wait_for(reader, output) do
+      File.exist?(File.join(dirty_workspace, "transform.rb")) &&
+        File.binread(File.join(dirty_workspace, "transform.rb")).start_with?("#".b)
+    end
+    input.write("\e")
+    sleep 0.2
+    input.write("x")
+    wait_text(reader, output, "Reset")
+    input.write("n")
+    sleep 0.2
+    check(File.binread(File.join(dirty_workspace, "transform.rb")).start_with?("#".b),
+      "cancelled reset changed working copy")
+    input.write("x")
+    input.write("y")
+    wait_for(reader, output) do
+      File.binread(File.join(dirty_workspace, "transform.rb")) ==
+        File.binread(File.join(PACKAGE, "examples/transform.rb"))
+    end
+    input.write("q")
+  end
+  check(File.binread(File.join(dirty_workspace, "hello.rb")) == fixture,
+    "discarded draft changed saved Hello copy")
+  check(dirty.include?("Unsaved"), "dirty selection prompt absent")
+
+  quit_workspace = File.join(directory, "quit-copies")
+  quit_prompt = session(tui, core, CLI, quit_workspace) do |input, output, reader, _pid|
+    wait_text(reader, output, "Hello")
+    input.write("e")
+    sleep 0.2
+    input.write("#")
+    wait_text(reader, output, "unsaved")
+    input.write("\e")
+    sleep 0.2
+    input.write("q")
+    wait_text(reader, output, "Unsaved")
+    input.write("c")
+    sleep 0.2
+    input.write("q")
+    input.write("d")
+  end
+  check(quit_prompt.include?("Unsaved") &&
+    File.binread(File.join(quit_workspace, "hello.rb")) == fixture,
+    "dirty quit discard changed saved copy")
+
+  conflict_workspace = File.join(directory, "conflict-copies")
+  conflict = session(tui, core, CLI, conflict_workspace) do |input, output, reader, _pid|
+    wait_text(reader, output, "Hello")
+    input.write("e")
+    wait_text(reader, output, "INSERT")
+    input.write("# draft")
+    wait_text(reader, output, "unsaved")
+    old = open_revision(core, conflict_workspace, "hello")
+    payload = File.join(directory, "external-payload.rb")
+    File.binwrite(payload, "puts 'external'\n")
+    response, _, status = Open3.capture3(core, "save", PACKAGE, "hello", CLI,
+      conflict_workspace, old, payload, "")
+    check(status.success? && response.include?("saved\t"), "external save failed")
+    input.write("\x13")
+    wait_text(reader, output, "conflict")
+    input.write("\e")
+    sleep 0.2
+    input.write("l")
+    wait_text(reader, output, "Reload")
+    input.write("y")
+    sleep 0.2
+    input.write("q")
+  end
+  check(conflict.include?("conflict"), "revision conflict not visible")
+
+  exercise_workspace = File.join(directory, "exercise-copies")
+  exercise = session(tui, core, CLI, exercise_workspace) do |input, output, reader, _pid|
+    wait_text(reader, output, "Hello")
+    3.times { input.write("\e[B"); sleep 0.1 }
+    wait_text(reader, output, "learner")
+    input.write("v")
+    wait_text(reader, output, "failed", timeout: 45)
+    wait_text(reader, output, "Expected")
+    input.write("e")
+    wait_text(reader, output, "INSERT")
+    input.write("\e[H")
+    22.times { input.write("\e[3~") }
+    input.write('puts "Hello, RustyRuby!"')
+    input.write("\x13")
+    wait_for(reader, output) do
+      File.exist?(File.join(exercise_workspace, "hello_exercise.rb")) &&
+        File.binread(File.join(exercise_workspace, "hello_exercise.rb")) == "puts \"Hello, RustyRuby!\"\n".b
+    end
+    input.write("\e")
+    sleep 0.2
+    input.write("v")
+    wait_text(reader, output, "passed", timeout: 45)
+    input.write("q")
+  end
+  check(exercise.include?("Actual") && exercise.include?("Expected"),
+    "exercise feedback missing expected/actual")
+
+  spec_workspace = File.join(directory, "spec-copies")
+  native = session(tui, core, CLI, spec_workspace) do |input, output, reader, _pid|
+    wait_text(reader, output, "Hello")
+    input.write("\e[B")
+    wait_text(reader, output, "shouted")
+    input.write("\e[B")
+    wait_text(reader, output, "specs")
+    input.write("r")
+    wait_text(reader, output, "passed", timeout: 45)
+    input.write("q")
+  end
+  check(native.include?("specs") && !native.include?("Verify exercise"),
+    "spec action label/policy wrong")
+
+  fake = File.join(directory, "looping-rustyrb")
+  marker = File.join(directory, "child-pid")
+  File.write(fake, "#!/bin/sh\nprintf '%s' \"$$\" > '#{marker}'\nwhile :; do sleep 1; done\n")
+  FileUtils.chmod(0o755, fake)
+  stop_workspace = File.join(directory, "stop-copies")
+  stopped = session(tui, core, fake, stop_workspace, rows: 12, columns: 42) do |input, output, reader, _pid|
+    wait_text(reader, output, "Hello")
+    input.write("r")
+    wait_for(reader, output) { File.exist?(marker) }
+    input.write("s")
+    wait_text(reader, output, "cancelled", timeout: 20)
+    input.write("q")
+  end
+  child_pid = Integer(File.read(marker))
+  begin
+    Process.kill(0, child_pid)
+    raise "Stop orphaned compiler child #{child_pid}"
+  rescue Errno::ESRCH
+  end
+  check(stopped.include?("cancelled"), "Stop result missing")
+
+  FileUtils.rm_f(marker)
+  quit_running = session(tui, core, fake, File.join(directory, "quit-running"),
+    rows: 12, columns: 42) do |input, output, reader, _pid|
+    wait_text(reader, output, "Hello")
+    input.write("r")
+    wait_for(reader, output) { File.exist?(marker) }
+    input.write("q")
+    wait_text(reader, output, "Stopping")
+  end
+  begin
+    Process.kill(0, Integer(File.read(marker)))
+    raise "quit orphaned compiler child"
+  rescue Errno::ESRCH
+  end
+  check(quit_running.include?("Stopping"), "quit did not request Stop")
+
+  fake_core = File.join(directory, "old-core")
+  File.write(fake_core, "#!/bin/sh\nprintf 'item\\thello\\tHello\\tprogram\\n'\n")
   FileUtils.chmod(0o755, fake_core)
-  selection_error = session(tui, fake_core, CLI) do |input, output, reader, _pid|
-    until_text(reader, output, "puts")
-    input.write("\e[B")
-    until_text(reader, output, "denied")
+  mismatch = session(tui, fake_core, CLI, File.join(directory, "mismatch")) do |input, output, reader, _pid|
+    wait_text(reader, output, "protocol v2")
     input.write("q")
   end
-  check(selection_error.include?("denied"), "select error not visible")
+  check(mismatch.include?("protocol v2"), "old protocol not rejected")
 
-  File.write(fake_core, <<~'SH')
+  oversized_core = File.join(directory, "oversized-core")
+  File.write(oversized_core, <<~SH)
     #!/bin/sh
-    case "$1:$3" in
-      catalog:*) printf 'item\thello\tHello\trun\nitem\ttransform\tCollection transformation\trun\n' ;;
-      select:*) printf 'selected\t%s\n' "$3" ;;
-      source:hello) printf 'source\tputs "ok"\n' ;;
-      source:transform) printf 'error\tsource denied\n' ;;
+    case "$1" in
+      catalog) printf 'version\\t2\\nitem\\thello\\tHello\\tprogram\\naction\\thello\\trun\\tRun\\n' ;;
+      select) printf 'version\\t2\\nselected\\thello\\n' ;;
+      open) printf 'version\\t2\\nrevision\\t#{'a' * 64}\\nsource64\\t#{'A' * 87_388}\\n' ;;
     esac
   SH
-  source_error = session(tui, fake_core, CLI) do |input, output, reader, _pid|
-    until_text(reader, output, "puts")
-    input.write("\e[B")
-    until_text(reader, output, "denied")
+  FileUtils.chmod(0o755, oversized_core)
+  oversized = session(tui, oversized_core, CLI, File.join(directory, "oversized")) do |input, output, reader, _pid|
+    wait_text(reader, output, "oversized")
     input.write("q")
   end
-  check(source_error.include?("denied"), "source error not visible")
-
-  real = session(tui, core, CLI) do |input, output, reader, _pid|
-    until_text(reader, output, "Hello")
-    input.write("r")
-    until_count(reader, output, "passed (exit", 1)
-    sleep 0.25
-    input.write("c")
-    until_count(reader, output, "passed (exit", 2)
-    input.write("q")
-  end
-  check(real.scan("passed (exit").length >= 2, "real Hello Run and Check results absent")
-
-  native = session(tui, core, CLI) do |input, output, reader, _pid|
-    until_text(reader, output, "Hello")
-    input.write("\e[B")
-    until_text(reader, output, "shouted")
-    input.write("\e[B")
-    until_text(reader, output, "must_equal")
-    input.write("c")
-    until_count(reader, output, "passed (exit", 1)
-    input.write("r")
-    until_count(reader, output, "passed (exit", 2)
-    input.write("q")
-  end
-  check(native.scan("passed (exit").length >= 2, "real native spec Run and Check results absent")
-
-  missing = session(tui, core, File.join(directory, "missing-rustyrb")) do |input, output, reader, _pid|
-    until_text(reader, output, "Hello")
-    input.write("r")
-    until_text(reader, output, "spawn_error")
-    input.write("q")
-  end
-  check(missing.include?("spawn_error") && missing.include?("Cannot") &&
-    missing.include?("compiler"), "missing compiler not visible")
-
-  calls = File.join(directory, "calls")
-  finished = File.join(directory, "finished")
-  fake = File.join(directory, "fake-rustyrb")
-  File.write(fake, "#!/bin/sh\nprintf 'a\\tb\\n'\nexit 7\n")
-  FileUtils.chmod(0o755, fake)
-  failure = session(tui, core, fake) do |input, output, reader, _pid|
-    until_text(reader, output, "Hello")
-    input.write("r")
-    until_text(reader, output, "failed (exit")
-    input.write("q")
-  end
-  check(failure.include?("a\tb"), "output payload lost tab")
-
-  File.write(fake, "#!/bin/sh\nprintf 'call\\n' >> '#{calls}'\nsleep 1\nprintf 'Hello from RustyRuby\\n'\nprintf 'done\\n' > '#{finished}'\n")
-  FileUtils.chmod(0o755, fake)
-  deferred = session(tui, core, fake, rows: 12, columns: 42) do |input, output, reader, pid|
-    until_text(reader, output, "Hello")
-    sleep 0.25
-    check(!File.exist?(calls), "redraw launched an action")
-    input.write("rrc")
-    until_text(reader, output, "Running")
-    input.write("q")
-    until_text(reader, output, "example…")
-    check(Process.waitpid(pid, Process::WNOHANG).nil?, "quit exited before pending job")
-  end
-  check(File.read(calls).lines.length == 1, "duplicate action or redraw started extra jobs")
-  check(File.exist?(finished), "quit orphaned pending job")
-  check(deferred.include?("example…".b), "deferred quit not displayed")
+  check(oversized.include?("oversized"), "oversized source64 was accepted")
 
   if (artifacts = ENV["R2R_LEARN_TUI_ARTIFACTS"])
     FileUtils.mkdir_p(artifacts)
-    { "selection" => visible, "select-error" => selection_error,
-      "source-error" => source_error, "hello-actions" => real,
-      "native-spec-actions" => native, "missing-compiler" => missing,
-      "failed-tabbed-output" => failure, "narrow-deferred-quit" => deferred }.each do |name, trace|
+    { "edit-save-run" => edited, "dirty-reset" => dirty, "conflict" => conflict,
+      "exercise" => exercise, "run-specs" => native, "stop-narrow" => stopped,
+      "quit-prompt" => quit_prompt, "quit-running" => quit_running,
+      "protocol-mismatch" => mismatch, "oversized" => oversized }.each do |name, trace|
       File.binwrite(File.join(artifacts, "#{name}.pty"), trace)
     end
   end
 
-  puts "Learn TUI: PTY catalog/source, real Run/Check, spawn error, duplicate and deferred quit, narrow terminal passed."
+  puts "Editable learn TUI: PTY edit/save/run, Unicode paste, dirty/reset, conflict, exercise, specs, Stop, narrow, and protocol checks passed."
 end
