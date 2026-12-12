@@ -63,7 +63,7 @@ abort "rustyruby requires Ruby 3.4 or newer (running #{RUBY_VERSION})" if (RUBY_
 if ARGV.first&.end_with?(".rb") && ARGV.take_while { |arg| arg != "--" }.none? { |arg| arg.split("=", 2).first == "--param" }
   require_relative "../lib/rustyruby/commands"
   RustyRuby::Commands.call(["script", *ARGV])
-elsif %w[setup doctor repl run build debug-build emit explain test loco-controller g generate component feature].include?(ARGV.first)
+elsif %w[setup doctor repl run build debug-build emit explain test examples loco-controller g generate component feature].include?(ARGV.first)
   require_relative "../lib/rustyruby/commands"
   RustyRuby::Commands.call(ARGV)
 elsif ARGV.first == "--help" || ARGV.first == "-h"
@@ -81,6 +81,8 @@ elsif ARGV.first == "--help" || ARGV.first == "-h"
                                            Compile and run a Ruby script
       build [--plugin PATH_OR_FEATURE ...] [--release] [--force] FILE.rb [--out BINARY]
                                            Build a native executable
+      examples [--ui tui|desktop] [--build-only] [--rebuild]
+                                           Build and open the native examples browser
       emit [--plugin PATH_OR_FEATURE ...] FILE.rb
                                            Print complete standalone Rust source
       explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE

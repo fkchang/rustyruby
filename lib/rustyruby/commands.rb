@@ -27,6 +27,7 @@ module RustyRuby
       "loco-controller" => "Usage: rustyrb loco-controller FILE.rb|APP_DIR\nPrint the posts controller for a SQLite Loco scaffold.",
       "run" => "Usage: rustyrb run [--plugin PATH_OR_FEATURE ...] FILE.rb [-- ARGS...]\nCompile and run a Ruby script; pass its arguments after --.",
       "build" => "Usage: rustyrb build [--plugin PATH_OR_FEATURE ...] [--release] [--force] FILE.rb [--out BINARY]\nWrite a native executable (default: ./<source-stem>); --force replaces an existing regular file.",
+      "examples" => "Usage: rustyrb examples [--ui tui|desktop] [--build-only] [--rebuild]\nBuild and open the native examples browser. --build-only prints artifact paths without opening a UI.",
       "emit" => "Usage: rustyrb emit [--plugin PATH_OR_FEATURE ...] FILE.rb\nPrint the standalone Rust program.",
       "explain" => "Usage: rustyrb explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE\nShow the Rust generated for a Ruby source line."
     }.freeze
@@ -65,6 +66,9 @@ module RustyRuby
         DebugBuild.call(arguments)
       when "run" then run(arguments)
       when "build" then build(arguments)
+      when "examples"
+        require_relative "learning"
+        Learning.call(arguments)
       when "emit"
         plugins = parse_plugins(arguments)
         raise ArgumentError, HELP.fetch("emit") unless arguments.size == 1

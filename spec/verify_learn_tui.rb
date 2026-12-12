@@ -93,7 +93,7 @@ Dir.mktmpdir("rustyruby-learn-tui-") do |directory|
     input.write("\e[B")
     until_text(reader, output, "shouted")
     input.write("\e[B")
-    until_text(reader, output, "minitest/autorun")
+    until_text(reader, output, "must_equal")
     input.write("q")
   end
   check(visible.include?("Hello") && visible.include?("Collection") &&
@@ -152,7 +152,7 @@ Dir.mktmpdir("rustyruby-learn-tui-") do |directory|
     input.write("\e[B")
     until_text(reader, output, "shouted")
     input.write("\e[B")
-    until_text(reader, output, "minitest/autorun")
+    until_text(reader, output, "must_equal")
     input.write("c")
     until_count(reader, output, "passed (exit", 1)
     input.write("r")

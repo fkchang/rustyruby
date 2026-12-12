@@ -144,6 +144,7 @@ change. Follow each package's guide for its supported scope.
 | --- | --- | --- |
 | Compiler and CLI | [`rustyruby`](rustyruby.gemspec), [install guide](docs/installed-workflow.md) | Local gem workflow documented. Public release is WIP. |
 | Terminal UI | [`rustyruby-ratatui`](packages/rustyruby-ratatui/README.md), [tutorials](docs/tutorials/README.md) | Packaged bindings and installed-gem examples. Higher-level component selection is WIP. |
+| Native examples browser | [`rustyruby-learn`](packages/rustyruby-learn/README.md) | First increment: three fixed compiled examples in terminal or macOS desktop shells. |
 | Child-process streaming | [`rustyruby-process-stream`](packages/rustyruby-process-stream/README.md) | Packaged native and CRuby APIs; macOS/Linux scope. |
 | SQLite models / SeaORM | [`rustyruby-seaorm`](packages/rustyruby-seaorm/README.md), [callable models](examples/sqlite-models/README.md) | Experimental package with local-install examples. Schema/bootstrap contract is provisional; not a general migration system. |
 | Desktop UI / GPUI Kit | [`rustyruby-gpui`](packages/rustyruby-gpui/README.md), [Project Desk](examples/project_desk/app.rb), [DSL study](experiments/gpui_kit/README.md) | **WIP:** package, desktop examples, and installed-package verifier are present. Release polish remains unfinished; current walkthrough is macOS-focused. |
@@ -151,6 +152,12 @@ change. Follow each package's guide for its supported scope.
 | Interactive REPL | [REPL guide](experiments/repl/README.md) | **Experimental:** Evcxr-backed frontend with additional requirements and its own supported subset. |
 
 For local extensions, `rustyrb g gpui-kit-component NAME` and `rustyrb g ruby-feature NAME` generate portable contribution bundles. See the [check, demo, and PR-export workflow](packages/rustyruby-gpui/docs/contributing-components.md).
+
+To open the examples browser from this checkout, select Ruby 3.4+ and run
+`ruby bin/rustyrb examples` for the terminal or
+`ruby bin/rustyrb examples --ui desktop` on macOS. The first build compiles a
+shared native core and the selected shell; later launches reuse the cache.
+Use `--build-only` to print the artifact paths without opening a UI.
 
 **Still on the menu board:** a convenient curated project-setup flow, the
 proposed `rustcn` terminal layer (exact upstream dependency to confirm), and the

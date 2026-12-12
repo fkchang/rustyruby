@@ -4,6 +4,30 @@ This first increment provides three fixed examples and one compiled Ruby
 controller executable for terminal and desktop adapters. The controller's
 protocol and adapter responsibilities are in [CONTRACT.md](CONTRACT.md).
 
+## Open the browser
+
+With Ruby 3.4 or newer selected, from the repository root:
+
+```sh
+export PATH="$(dirname "$(command -v ruby)"):$PATH"
+ruby bin/rustyrb examples                 # terminal
+ruby bin/rustyrb examples --ui desktop    # macOS app
+```
+
+The launcher prints the exact `CORE`, `UI`, `ROOT`, and `RUSTYRB` paths. Both
+shells receive one compiled core built from `core.rb`; neither runs a Ruby
+controller at runtime. `--build-only` builds and prints paths without opening
+the interface. `--rebuild` refreshes the content-keyed cache under
+`~/.cache/rustyruby/examples` (or `R2R_LEARN_CACHE`). Keep the selected Ruby's
+`PATH`, `GEM_HOME`, and `GEM_PATH` when launching the desktop app. Desktop
+builds require the installed Rust 1.100.1 toolchain and never change the
+global default. The launcher reports missing tools without installing them.
+
+The optional local gem can be built with `gem build rustyruby-learn.gemspec`.
+After installing it and its dependencies alongside `rustyruby`, the installed
+`rustyrb examples` command locates this gem through RubyGems. The browser is
+an examples viewer with Run and Check; it has no lessons or progress tracking.
+
 ## Build and inspect
 
 From the repository root, with a Rust toolchain and Ruby 3.4 or newer selected
