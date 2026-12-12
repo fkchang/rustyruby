@@ -64,9 +64,12 @@ Dir.mktmpdir("rustyruby-learn-core-") do |directory|
 
   spec, _, status = invoke.call("check", "native-spec")
   expect(status.success? && spec.include?("started\tcheck\tnative-spec\n") &&
+         spec.include?("output\tNative arithmetic\n") &&
+         spec.include?("output\t  adds two values\n") &&
          spec.include?("result\tpassed\t0\n"), "native spec check failed: #{spec.inspect}")
   spec_run, _, status = invoke.call("run", "native-spec")
   expect(status.success? && spec_run.include?("started\trun\tnative-spec\n") &&
+         spec_run.include?("output\t  adds two values\n") &&
          spec_run.include?("result\tpassed\t0\n"), "native spec Run failed: #{spec_run.inspect}")
 
   missing, _, status = invoke.call("run", "hello", File.join(directory, "absent-rustyrb"))

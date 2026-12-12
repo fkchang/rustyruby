@@ -1,7 +1,5 @@
-require "minitest/autorun"
-
-describe "native arithmetic" do
+describe "Native arithmetic" do
   it "adds two values" do
-    assert_equal 7, 3 + 4
+    _(3 + 4).must_equal 7
   end
 end
