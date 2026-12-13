@@ -341,4 +341,72 @@ pub mod r2r_learn_workspace {
     }
     pub fn job_tick() { std::thread::sleep(Duration::from_millis(25)); }
     pub fn encode(source: &str) -> String { STANDARD.encode(source.as_bytes()) }
+
+    const UNIVERSITY_PROGRESS: &str = ".rustyruby-university-progress";
+
+    fn university_ids(allowed: &str) -> Result<Vec<&str>, String> {
+        let ids: Vec<&str> = allowed.split(',').collect();
+        if ids.is_empty() || ids.len() > 32 || ids.iter().any(|id|
+            !id.starts_with("uni-") || id.len() < 5 ||
+            !id.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        ) {
+            return Err("invalid university course".into());
+        }
+        for (index, id) in ids.iter().enumerate() {
+            if ids[..index].contains(id) { return Err("duplicate university lesson".into()); }
+        }
+        Ok(ids)
+    }
+    fn read_university(base: &Path, ids: &[&str]) -> Result<Vec<String>, String> {
+        if !owned(base, UNIVERSITY_PROGRESS)? { return Ok(Vec::new()); }
+        let bytes = read_limited(&base.join(UNIVERSITY_PROGRESS))?;
+        if bytes.len() > 1024 { return Err("university progress is too large".into()); }
+        let text = std::str::from_utf8(&bytes).map_err(|_| "invalid university progress".to_string())?;
+        if !text.is_empty() && !text.ends_with('\n') { return Err("invalid university progress".into()); }
+        let mut recorded = Vec::new();
+        for line in text.lines() {
+            if !ids.contains(&line) || recorded.iter().any(|seen| seen == line) {
+                return Err("invalid university progress".into());
+            }
+            recorded.push(line.to_string());
+        }
+        let mut ordered = Vec::new();
+        for id in ids {
+            if recorded.iter().any(|seen| seen.as_str() == *id) { ordered.push((*id).to_string()); }
+        }
+        Ok(ordered)
+    }
+    pub fn university_progress(workspace_path: &str, allowed: &str) -> String {
+        let operation = || -> Result<String, String> {
+            let ids = university_ids(allowed)?;
+            let base = workspace(workspace_path)?;
+            with_lock(&base, || Ok(read_university(&base, &ids)?.join(",")))
+        };
+        operation().unwrap_or_else(|message| error(&message))
+    }
+    pub fn complete_university(workspace_path: &str, id: &str, allowed: &str) -> String {
+        let operation = || -> Result<String, String> {
+            let ids = university_ids(allowed)?;
+            if !ids.contains(&id) { return Err("unknown university lesson".into()); }
+            let base = workspace(workspace_path)?;
+            with_lock(&base, || {
+                let mut completed = read_university(&base, &ids)?;
+                if completed.iter().any(|done| done == id) { return Ok(completed.join(",")); }
+                completed.push(id.to_string());
+                let mut ordered = Vec::new();
+                for candidate in &ids {
+                    if completed.iter().any(|done| done.as_str() == *candidate) { ordered.push((*candidate).to_string()); }
+                }
+                completed = ordered;
+                let contents = format!("{}\n", completed.join("\n"));
+                if owned(&base, UNIVERSITY_PROGRESS)? {
+                    replace(&base, UNIVERSITY_PROGRESS, contents.as_bytes())?;
+                } else {
+                    create_owned(&base, UNIVERSITY_PROGRESS, contents.as_bytes())?;
+                }
+                Ok(completed.join(","))
+            })
+        };
+        operation().unwrap_or_else(|message| error(&message))
+    }
 }

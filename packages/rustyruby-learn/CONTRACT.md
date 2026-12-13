@@ -142,3 +142,44 @@ tree-sitter-ruby highlighter and the terminal editor can use its Syntect Ruby
 highlighter. Both operate on the UNSAVED draft in-process. The core remains
 the single source of application policy, actions, and exercise verification;
 there is no per-keystroke core or CRuby launch.
+
+## RustyRuby University
+
+`catalog` with `ID=university` and an explicit workspace returns only the
+five guided lessons, in course order. Each emits the unchanged
+`item\tID\tTITLE\texercise`,
+`action\tID\tverify\tVerify exercise`, and
+`category\tID\tGetting started` records, followed immediately by
+`lesson\tID\tWHY\tHINT`. WHY and HINT are concise, single-line plain text
+(at most 85 characters each). After all five lessons, the core emits
+`progress\tNEXT_ID_OR_DASH\tCOMPLETED_IDS_OR_DASH`. Completed IDs are
+comma-separated in course order. NEXT is the first incomplete lesson, or
+`-` when all five are complete. The ordinary empty-ID `catalog` retains
+the prior ten examples and omits University lessons.
+
+| ID | Title | Exact expected output |
+| --- | --- | --- |
+| `uni-hello` | Name the agent | `Agent Mira opens vault 7\n` |
+| `uni-collections` | Count the cargo | `Vault load: 35\n` |
+| `uni-optional` | Read the alarm | `Alarm recorded: true\n` |
+| `uni-result` | Unlock with Result | `Vault code: 50\n` |
+| `uni-parallel` | Sweep in parallel | `west clear, north clear, east clear\n` |
+
+`open` for each University ID uses the normal revision/source64,
+instruction, and expected64 records. Every starter is valid Ruby and runs,
+but its output differs from the target until edited. A launched `verify`
+emits expected64 and actual64, then the current `progress` record **before**
+`result` on pass, failure, cancellation, timeout, or compiler error. Only
+zero-exit exact-output success marks that lesson complete. The core computes
+course order and next lesson from its compiled catalog; the native helper
+only stores and returns validated completion IDs.
+
+The workspace contains one guarded
+`.rustyruby-university-progress` file with an ownership marker. Reads and
+writes use the same workspace lock as learner copies. A successful completion
+adds an ID monotonically, with an atomic replacement and no lost concurrent
+updates. Malformed, symlinked, or unmarked progress files produce an error
+without changing unrelated data. Save and Reset affect source copies only;
+they never clear completion milestones. A different explicit workspace has
+independent progress. This is local resume state, not an account or sync
+service.

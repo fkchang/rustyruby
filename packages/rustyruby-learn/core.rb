@@ -11,6 +11,15 @@ def action_for(kind)
   end
 end
 
+def progress_record(completed, course_ids)
+  next_id = "-"
+  completed_ids = completed.split(",", -1)
+  course_ids.each do |lesson_id|
+    next_id = lesson_id if next_id == "-" && !completed_ids.include?(lesson_id)
+  end
+  "progress\t" + next_id + "\t" + (completed == "" ? "-" : completed)
+end
+
 action = ARGV.fetch(0, "")
 root = ARGV.fetch(1, "")
 id = ARGV.fetch(2, "")
@@ -33,18 +42,65 @@ examples = [
   ["results", "results.rb", "Result-based errors", "Everyday Ruby", "program", "", "", ""],
   ["parallel", "parallel.rb", "Parallel tasks", "Everyday Ruby", "program", "", "", ""],
   ["raw-spec", "raw_spec.rb", "Test a Rust function", "Rust interop", "spec", "", "", "lessons_plugin.rb"],
-  ["interop", "interop.rb", "Format with itoa", "Rust interop", "program", "", "", "lessons_plugin.rb"]
+  ["interop", "interop.rb", "Format with itoa", "Rust interop", "program", "", "", "lessons_plugin.rb"],
+  ["uni-hello", "uni_hello.rb", "Name the agent", "Getting started", "exercise",
+    "Set the agent to Mira so the badge line matches the target.", "Agent Mira opens vault 7\n", "",
+    "Interpolation puts the right agent and vault number in one message.",
+    "Change the agent string; leave the interpolation in place."],
+  ["uni-collections", "uni_collections.rb", "Count the cargo", "Getting started", "exercise",
+    "Sum all crate weights so the total load is 35.", "Vault load: 35\n", "",
+    "Summing a collection keeps the cargo total tied to its entries.",
+    "Call .sum on weights instead of taking one crate."],
+  ["uni-optional", "uni_optional.rb", "Read the alarm", "Getting started", "exercise",
+    "Report that the alarm reading exists even though its value is false.", "Alarm recorded: true\n", "",
+    "A false alarm is recorded data, while nil means the reading is missing.",
+    "Check for nil, then invert that answer."],
+  ["uni-result", "uni_result.rb", "Unlock with Result", "Getting started", "exercise",
+    "Use a valid entry so the Ok branch prints Vault code: 50.", "Vault code: 50\n", "",
+    "Result makes a valid code and a rejection different paths.",
+    "Choose an entry that yields 50 through the Ok branch."],
+  ["uni-parallel", "uni_parallel.rb", "Sweep in parallel", "Getting started", "exercise",
+    "Include each door name and clear in the scouts' reports.", "west clear, north clear, east clear\n", "",
+    "Parallel.map works concurrently but returns results in input order.",
+    "Interpolate door in the block result, then add clear."]
 ]
+
+course_ids = []
+examples.each do |entry|
+  course_ids << entry.fetch(0) if entry.fetch(0).start_with?("uni-")
+end
+course_csv = course_ids.join(",")
 
 puts "version\t2"
 if action == "catalog"
-  examples.each do |entry|
-    kind = entry.fetch(4)
-    available = action_for(kind)
-    puts "item\t" + entry.fetch(0) + "\t" + entry.fetch(2) + "\t" + kind
-    puts "action\t" + entry.fetch(0) + "\t" + available.fetch(0) + "\t" + available.fetch(1)
-    puts "category\t" + entry.fetch(0) + "\t" + entry.fetch(3)
+  if id != "" && id != "university"
+    puts "error\tunknown catalog"
+    exit 2
   end
+  if id == "university" && workspace == ""
+    puts "error\tworkspace path required"
+    exit 2
+  end
+  completed = ""
+  if id == "university"
+    completed = LearnWorkspace.university_progress(workspace, course_csv)
+    if completed.start_with?("error\t")
+      puts completed
+      exit 2
+    end
+  end
+  examples.each do |entry|
+    university = entry.fetch(0).start_with?("uni-")
+    if (id == "university" && university) || (id == "" && !university)
+      kind = entry.fetch(4)
+      available = action_for(kind)
+      puts "item\t" + entry.fetch(0) + "\t" + entry.fetch(2) + "\t" + kind
+      puts "action\t" + entry.fetch(0) + "\t" + available.fetch(0) + "\t" + available.fetch(1)
+      puts "category\t" + entry.fetch(0) + "\t" + entry.fetch(3)
+      puts "lesson\t" + entry.fetch(0) + "\t" + entry.fetch(8) + "\t" + entry.fetch(9) if university
+    end
+  end
+  puts progress_record(completed, course_ids) if id == "university"
   exit 0
 end
 
@@ -125,6 +181,14 @@ end
 unless LearnWorkspace.valid_stop_token(stop_token)
   puts "error\tvalid stop token required"
   exit 2
+end
+preflight_progress = ""
+if id.start_with?("uni-")
+  preflight_progress = LearnWorkspace.university_progress(workspace, course_csv)
+  if preflight_progress.start_with?("error\t")
+    puts preflight_progress
+    exit 2
+  end
 end
 path = LearnWorkspace.snapshot(workspace, file, revision)
 if path.start_with?("error\t") || path.start_with?("conflict\t")
@@ -214,6 +278,19 @@ if action == "verify"
   puts "expected64\t" + LearnWorkspace.encode(expected)
   puts "actual64\t" + LearnWorkspace.encode(actual)
   status = "failed" if status == "passed" && (actual != expected || truncated)
+  if id.start_with?("uni-")
+    completed = if status == "passed"
+      LearnWorkspace.complete_university(workspace, id, course_csv)
+    else
+      LearnWorkspace.university_progress(workspace, course_csv)
+    end
+    if completed.start_with?("error\t")
+      puts "output\tCannot save University progress: " + completed
+      status = "failed"
+      completed = preflight_progress
+    end
+    puts progress_record(completed, course_ids)
+  end
 end
 puts "result\t#{status}\t#{exit_code}"
 LearnWorkspace.finish_snapshot(workspace, path, status != "passed")
