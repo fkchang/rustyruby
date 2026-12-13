@@ -1,0 +1,61 @@
+require "base64"
+require "open3"
+require "rbconfig"
+require "tmpdir"
+
+root = File.expand_path("..", __dir__)
+package = File.join(root, "packages/rustyruby-learn")
+examples = File.join(package, "examples")
+compiler = File.join(root, "bin/rustyrb")
+plugin = File.join(examples, "lessons_plugin.rb")
+lessons = {
+  "aggregation" => ["run", "Load: 35\nHeavy enough: true\nAll keys named: true\nMissing weight entries: 0\n"],
+  "optional" => ["run", "Alarm recorded: true\nAlarm sounding: false\nGuard count recorded: true\nZero is truthy: true\nCode missing: true\n"],
+  "results" => ["run", "Code: 40\nRejected: entry must be positive\n"],
+  "parallel" => ["run", "check west, check north, check east\n"],
+  "raw-spec" => ["run-specs", "Vault code arithmetic\n  doubles the entry in Rust\n  preserves zero\n\n2 examples, 0 failures\n"],
+  "interop" => ["run", "Vault number: 42\n"]
+}
+
+Dir.mktmpdir("learn-lessons-") do |directory|
+  lessons.each do |id, (action, expected)|
+    source = File.join(examples, "#{id.tr('-', '_')}.rb")
+    snapshot = File.join(directory, "#{id.tr('-', '_')}.rb")
+    File.binwrite(snapshot, File.binread(source))
+    args = [RbConfig.ruby, compiler, action == "run-specs" ? "test" : "run"]
+    args += ["--plugin", plugin] if %w[raw-spec interop].include?(id)
+    output, error, status = Open3.capture3(*args, snapshot, chdir: directory)
+    raise "#{id} native snapshot failed:\n#{output}#{error}" unless status.success? && error.empty? && output == expected
+  end
+
+  if (core = ENV["LEARN_LESSONS_CORE"])
+    workspace = File.join(directory, "workspace")
+    token_dir = Dir.mktmpdir("rustyruby-learn-stop-")
+    File.write(File.join(token_dir, ".owned"), "rustyruby-learn-stop-v2\n")
+    token = File.join(token_dir, "stop")
+    begin
+      catalog, error, status = Open3.capture3(core, "catalog", package, "", compiler, workspace, "", "", token)
+      raise "lesson catalog unavailable: #{catalog}#{error}" unless status.success? && error.empty?
+      lessons.each do |id, (action, expected)|
+        raise "#{id} missing from catalog" unless catalog.include?("item\t#{id}\t") &&
+          catalog.include?("action\t#{id}\t#{action}\t")
+        opened, error, status = Open3.capture3(core, "open", package, id, compiler, workspace, "", "", token)
+        revision = opened[/^revision\t([0-9a-f]{64})$/, 1]
+        encoded = opened[/^source64\t(.+)$/, 1]
+        source = File.join(examples, "#{id.tr('-', '_')}.rb")
+        raise "#{id} core open failed: #{opened}#{error}" unless status.success? && error.empty? &&
+          revision && encoded && Base64.strict_decode64(encoded) == File.binread(source)
+        result, error, status = Open3.capture3(core, action, package, id, compiler, workspace, revision, "", token)
+        lines = result.lines.filter_map { |line| line.delete_prefix("output\t") if line.start_with?("output\t") }.join
+        raise "#{id} core action failed: #{result}#{error}" unless status.success? && error.empty? &&
+          result.include?("result\tpassed\t0\n") && lines == expected
+      end
+    ensure
+      File.delete(token) if File.exist?(token)
+      File.delete(File.join(token_dir, ".owned"))
+      Dir.rmdir(token_dir)
+    end
+  end
+end
+
+puts "Six native lesson snapshots passed#{ENV['LEARN_LESSONS_CORE'] ? ' through the shared core' : ''}."
