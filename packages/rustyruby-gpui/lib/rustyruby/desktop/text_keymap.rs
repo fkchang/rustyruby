@@ -53,79 +53,80 @@ impl TextKeymap {
         if !focus.is_focused(window) {
             return false;
         }
-        let mac = cx.platform_info().is_mac();
-        if !mac && !self.emacs {
-            return false;
-        }
-        let modifiers = stroke.modifiers;
-        if modifiers.platform || modifiers.function || modifiers.shift {
-            return false;
-        }
-        let key = stroke.key.to_ascii_lowercase();
-        let command = if modifiers.control && !modifiers.alt {
-            match key.as_str() {
-                "d" => "delete",
-                "n" => "down",
-                "p" => "up",
-                "k" => "kill-end",
-                "y" => "yank",
-                "t" => "transpose",
-                "o" => "open-line",
-                "u" if self.emacs => "kill-start",
-                "w" if self.emacs => "kill-word",
-                "a" if !mac && self.emacs => "home",
-                "e" if !mac && self.emacs => "end",
-                "b" if !mac && self.emacs => "left",
-                "f" if !mac && self.emacs => "right",
-                "h" if !mac && self.emacs => "backspace",
-                _ => return false,
-            }
-        } else if modifiers.alt && !modifiers.control {
-            match key.as_str() {
-                "f" => "next-word",
-                "b" => "previous-word",
-                "d" => "delete-next-word",
-                _ => return false,
-            }
-        } else {
+        let Some(command) = self.resolve(stroke, cx.platform_info().is_mac()) else {
             return false;
         };
-
         let Some(snapshot) = snapshot(target, cx) else {
             return false;
         };
-        let mutating = matches!(
-            command,
-            "delete"
-                | "backspace"
-                | "delete-next-word"
-                | "kill-end"
-                | "kill-start"
-                | "kill-word"
-                | "yank"
-                | "transpose"
-                | "open-line"
-        );
-        if mutating && !snapshot.editable {
+        if !command.allowed(&snapshot) {
             return false;
         }
-        if command == "open-line" && !snapshot.multi_line {
-            return false;
-        }
+        self.execute(command, target, snapshot, window, cx);
+        true
+    }
 
+    fn resolve(&self, stroke: &Keystroke, mac: bool) -> Option<Command> {
+        if !mac && !self.emacs {
+            return None;
+        }
+        let modifiers = stroke.modifiers;
+        if modifiers.platform || modifiers.function || modifiers.shift {
+            return None;
+        }
+        let key = stroke.key.to_ascii_lowercase();
+        Some(if modifiers.control && !modifiers.alt {
+            match key.as_str() {
+                "d" => Command::Delete,
+                "n" => Command::Down,
+                "p" => Command::Up,
+                "k" => Command::KillEnd,
+                "y" => Command::Yank,
+                "t" => Command::Transpose,
+                "o" => Command::OpenLine,
+                "u" if self.emacs => Command::KillStart,
+                "w" if self.emacs => Command::KillWord,
+                "a" if !mac && self.emacs => Command::Home,
+                "e" if !mac && self.emacs => Command::End,
+                "b" if !mac && self.emacs => Command::Left,
+                "f" if !mac && self.emacs => Command::Right,
+                "h" if !mac && self.emacs => Command::Backspace,
+                _ => return None,
+            }
+        } else if modifiers.alt && !modifiers.control {
+            match key.as_str() {
+                "f" => Command::NextWord,
+                "b" => Command::PreviousWord,
+                "d" => Command::DeleteNextWord,
+                _ => return None,
+            }
+        } else {
+            return None;
+        })
+    }
+
+    fn execute(
+        &self,
+        command: Command,
+        target: &AnyInputState,
+        snapshot: Snapshot,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let focus = target.focus_handle(cx);
         match command {
-            "down" => focus.dispatch_action(&MoveDown, window, cx),
-            "up" => focus.dispatch_action(&MoveUp, window, cx),
-            "home" => focus.dispatch_action(&MoveHome, window, cx),
-            "end" => focus.dispatch_action(&MoveEnd, window, cx),
-            "left" => focus.dispatch_action(&MoveLeft, window, cx),
-            "right" => focus.dispatch_action(&MoveRight, window, cx),
-            "next-word" => focus.dispatch_action(&MoveToNextWord, window, cx),
-            "previous-word" => focus.dispatch_action(&MoveToPreviousWord, window, cx),
-            "delete" => focus.dispatch_action(&Delete, window, cx),
-            "backspace" => focus.dispatch_action(&Backspace, window, cx),
-            "delete-next-word" => focus.dispatch_action(&DeleteToNextWordEnd, window, cx),
-            "kill-end" | "kill-start" | "kill-word" => {
+            Command::Down => focus.dispatch_action(&MoveDown, window, cx),
+            Command::Up => focus.dispatch_action(&MoveUp, window, cx),
+            Command::Home => focus.dispatch_action(&MoveHome, window, cx),
+            Command::End => focus.dispatch_action(&MoveEnd, window, cx),
+            Command::Left => focus.dispatch_action(&MoveLeft, window, cx),
+            Command::Right => focus.dispatch_action(&MoveRight, window, cx),
+            Command::NextWord => focus.dispatch_action(&MoveToNextWord, window, cx),
+            Command::PreviousWord => focus.dispatch_action(&MoveToPreviousWord, window, cx),
+            Command::Delete => focus.dispatch_action(&Delete, window, cx),
+            Command::Backspace => focus.dispatch_action(&Backspace, window, cx),
+            Command::DeleteNextWord => focus.dispatch_action(&DeleteToNextWordEnd, window, cx),
+            Command::KillEnd | Command::KillStart | Command::KillWord => {
                 let range = kill_range(&snapshot, command);
                 if range.start < range.end {
                     let killed = snapshot.text.slice(range.clone()).to_string();
@@ -133,27 +134,57 @@ impl TextKeymap {
                     *self.last_kill.borrow_mut() = killed;
                 }
             }
-            "yank" => {
+            Command::Yank => {
                 let killed = self.last_kill.borrow().clone();
                 if !killed.is_empty() {
                     replace_range(target, snapshot.selection, &killed, window, cx);
                 }
             }
-            "transpose" => {
+            Command::Transpose => {
                 if snapshot.selection.is_empty() {
                     if let Some((range, replacement)) = transpose(&snapshot) {
                         replace_range(target, range, &replacement, window, cx);
                     }
                 }
             }
-            "open-line" => {
+            Command::OpenLine => {
                 let cursor = snapshot.selection.start;
                 replace_range(target, snapshot.selection, "\n", window, cx);
                 set_caret(target, cursor, cx);
             }
-            _ => unreachable!(),
         }
-        true
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Command {
+    Delete,
+    Down,
+    Up,
+    KillEnd,
+    Yank,
+    Transpose,
+    OpenLine,
+    KillStart,
+    KillWord,
+    Home,
+    End,
+    Left,
+    Right,
+    Backspace,
+    NextWord,
+    PreviousWord,
+    DeleteNextWord,
+}
+
+impl Command {
+    fn allowed(self, snapshot: &Snapshot) -> bool {
+        use Command::*;
+        match self {
+            Down | Up | Home | End | Left | Right | NextWord | PreviousWord => true,
+            OpenLine => snapshot.editable && snapshot.multi_line,
+            _ => snapshot.editable,
+        }
     }
 }
 
@@ -161,7 +192,8 @@ fn snapshot(target: &AnyInputState, cx: &App) -> Option<Snapshot> {
     macro_rules! read {
         ($entity:expr) => {{
             let state = $entity.read(cx);
-            if state.presentation().is_masked() {
+            // Leave multiple cursors to GPUI. set_selected_range replaces every selection.
+            if state.presentation().is_masked() || state.selections().len() != 1 {
                 return None;
             }
             Some(Snapshot {
@@ -218,7 +250,7 @@ fn set_caret(target: &AnyInputState, offset: usize, cx: &mut App) {
     }
 }
 
-fn kill_range(snapshot: &Snapshot, command: &str) -> Range<usize> {
+fn kill_range(snapshot: &Snapshot, command: Command) -> Range<usize> {
     if !snapshot.selection.is_empty() {
         return snapshot.selection.clone();
     }
@@ -227,7 +259,7 @@ fn kill_range(snapshot: &Snapshot, command: &str) -> Range<usize> {
     let start = snapshot.text.line_start_offset(row);
     let end = snapshot.text.line_end_offset(row);
     match command {
-        "kill-end" => {
+        Command::KillEnd => {
             let end = if cursor == end && end < snapshot.text.len() {
                 end + 1
             } else {
@@ -235,8 +267,8 @@ fn kill_range(snapshot: &Snapshot, command: &str) -> Range<usize> {
             };
             cursor..end
         }
-        "kill-start" => start..cursor,
-        "kill-word" => {
+        Command::KillStart => start..cursor,
+        Command::KillWord => {
             let prefix = snapshot.text.slice(start..cursor).to_string();
             let mut begin = prefix.len();
             for ch in prefix.chars().rev().take_while(|ch| ch.is_whitespace()) {

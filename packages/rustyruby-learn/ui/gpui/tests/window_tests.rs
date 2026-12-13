@@ -97,17 +97,33 @@ mod window_tests {
                 window.press("ctrl-y", cx);
                 window.press("cmd-v", cx);
                 assert_eq!(source.read(cx).value().as_ref(), " defclipboard");
-                window.press("cmd-a", cx);
-                window.input("café two", cx);
-                window.press("ctrl-w", cx);
-                if std::env::var("RUSTYRB_LEARN_KEYMAP").as_deref() == Ok("emacs") {
-                    assert_eq!(source.read(cx).value().as_ref(), "café ");
-                    window.press("ctrl-u", cx);
-                    window.press("ctrl-y", cx);
-                    assert_eq!(source.read(cx).value().as_ref(), "café ");
-                } else {
-                    assert_eq!(source.read(cx).value().as_ref(), "café two");
+                for emacs in [false, true] {
+                    view.update(cx, |view, cx| {
+                        view._keymap = super::text_keymap::TextKeymap::new(emacs)
+                            .install(source.clone().into(), cx);
+                    });
+                    window.press("cmd-a", cx);
+                    window.input("café two", cx);
+                    window.press("ctrl-w", cx);
+                    let expected = if emacs { "café " } else { "café two" };
+                    assert_eq!(source.read(cx).value().as_ref(), expected);
                 }
+                window.press("ctrl-u", cx);
+                window.press("ctrl-y", cx);
+                assert_eq!(source.read(cx).value().as_ref(), "café ");
+                window.press("ctrl-o", cx);
+                assert_eq!(source.read(cx).value().as_ref(), "café \n");
+                window.press("ctrl-k", cx);
+                assert_eq!(source.read(cx).value().as_ref(), "café ");
+                window.press("ctrl-t", cx);
+                assert_eq!(source.read(cx).value().as_ref(), "caf é");
+                source.update(cx, |state, cx| {
+                    state.set_selections(vec![(0..0, false), (2..2, false)], cx);
+                });
+                window.press("ctrl-y", cx);
+                assert_eq!(source.read(cx).selections().len(), 2);
+                assert_eq!(source.read(cx).value().as_ref(), "caf é");
+                source.update(cx, |state, cx| state.set_selected_range(0..0, cx));
             }
             window.press(&format!("{modifier}-a"), cx);
             window.input(edit, cx);
