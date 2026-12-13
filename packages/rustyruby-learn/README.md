@@ -20,8 +20,9 @@ Edit the code and verify again. A passing check marks that step complete.
 You can revisit finished steps or jump ahead.
 
 In the terminal, press **h** for a hint, **Tab** to edit, **Esc** to leave
-the editor, **r** to verify and **n** to continue. On macOS, use **Hint**,
-**Verify exercise** and **Continue**.
+the editor, **v** to verify and **n** to continue. Use **Page Up** and
+**Page Down** to scroll lesson text. On macOS, use **Reveal hint**,
+**Verify** and **Continue**.
 
 On the next launch, the course opens the first unfinished step. Restoring
 starter code lets you practice again and keeps the credit you earned.
