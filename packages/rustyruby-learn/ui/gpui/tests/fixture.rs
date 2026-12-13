@@ -55,11 +55,30 @@ fn main() {
     match action {
         "catalog" => {
             assert!(id.is_empty() && rev.is_empty() && stage.is_empty() && token.is_empty());
-            println!("item\tprogram\tProgram\tprogram\naction\tprogram\trun\tRun");
-            println!("item\tspec\tSpec\tspec\naction\tspec\trun-specs\tRun specs");
-            println!(
-                "item\texercise\tExercise\texercise\naction\texercise\tverify\tVerify exercise"
-            );
+            if root.join("expanded-catalog").exists() {
+                for (id, title, kind, action, label, category) in [
+                    ("hello", "Hello", "program", "run", "Run", "Start here"),
+                    ("transform", "Collection transformation", "program", "run", "Run", "Start here"),
+                    ("native-spec", "Native describe/it spec", "spec", "run-specs", "Run specs", "Start here"),
+                    ("hello-exercise", "Hello greeting exercise", "exercise", "verify", "Verify exercise", "Start here"),
+                    ("aggregation", "Collection totals", "program", "run", "Run", "Everyday Ruby"),
+                    ("optional", "Optional values", "program", "run", "Run", "Everyday Ruby"),
+                    ("results", "Result-based errors", "program", "run", "Run", "Everyday Ruby"),
+                    ("parallel", "Parallel tasks", "program", "run", "Run", "Everyday Ruby"),
+                    ("raw-spec", "Test a Rust function", "spec", "run-specs", "Run specs", "Rust interop"),
+                    ("interop", "Format with itoa", "program", "run", "Run", "Rust interop"),
+                ] {
+                    println!("item\t{id}\t{title}\t{kind}");
+                    println!("action\t{id}\t{action}\t{label}");
+                    println!("category\t{id}\t{category}");
+                }
+            } else {
+                println!("item\tprogram\tProgram\tprogram\naction\tprogram\trun\tRun");
+                println!("item\tspec\tSpec\tspec\naction\tspec\trun-specs\tRun specs");
+                println!(
+                    "item\texercise\tExercise\texercise\naction\texercise\tverify\tVerify exercise"
+                );
+            }
         }
         "select" => println!("selected\t{}", if id == "alias" { "program" } else { id }),
         "open" => {
@@ -68,6 +87,9 @@ fn main() {
                 "program" => SOURCE,
                 "spec" => SPEC,
                 "exercise" => EXERCISE,
+                "hello" | "transform" | "aggregation" | "optional" | "results" | "parallel" | "interop" => SOURCE,
+                "native-spec" | "raw-spec" => SPEC,
+                "hello-exercise" => EXERCISE,
                 _ => unreachable!(),
             };
             println!("revision\t{current}\nsource64\t{text}");

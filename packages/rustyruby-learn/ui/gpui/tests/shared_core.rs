@@ -68,7 +68,12 @@ mod shared_core_tests {
         let mut browser = Browser::new(config.clone());
         assert!(browser.catalog());
         settle(&mut browser);
-        assert_eq!(browser.items.len(), 4);
+        assert_eq!(browser.items.len(), 10);
+        assert_eq!(browser.items[0].id, "hello");
+        assert_eq!(browser.items[3].id, "hello-exercise");
+        assert_eq!(browser.items[0].category.as_deref(), Some("Start here"));
+        assert_eq!(browser.items[4].category.as_deref(), Some("Everyday Ruby"));
+        assert_eq!(browser.items[9].category.as_deref(), Some("Rust interop"));
         select(&mut browser, "hello-exercise");
         assert_eq!(browser.job().unwrap().label, "Verify exercise");
         assert!(browser.run());
