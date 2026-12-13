@@ -32,7 +32,7 @@ def wait_for(reader, output, timeout: 20)
     end
   end
 rescue Timeout::Error
-  matches = output.scan(/.{0,30}(?:Error|Saved|Running|passed|failed|conflict|Reset|Unsaved).{0,60}/m).last(8)
+  matches = output.scan(/.{0,30}(?:Error|Saved|Running|passed|failed|conflict|Restore|Unsaved).{0,60}/m).last(8)
   raise "PTY wait timed out; recent states: #{matches.inspect}"
 end
 
@@ -138,7 +138,7 @@ Dir.mktmpdir("rustyruby-learn-edit-tui-") do |directory|
     input.write("\e")
     sleep 0.2
     input.write("x")
-    wait_text(reader, output, "Reset")
+    wait_text(reader, output, "shipped original")
     input.write("n")
     sleep 0.2
     check(File.binread(File.join(dirty_workspace, "transform.rb")).start_with?("#".b),
@@ -193,7 +193,7 @@ Dir.mktmpdir("rustyruby-learn-edit-tui-") do |directory|
     input.write("\e")
     sleep 0.2
     input.write("l")
-    wait_text(reader, output, "Reload")
+    wait_text(reader, output, "Discard unsaved draft")
     input.write("y")
     sleep 0.2
     input.write("q")

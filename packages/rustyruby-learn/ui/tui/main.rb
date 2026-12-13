@@ -252,9 +252,11 @@ UI.run_stderr do |terminal|
       status = if modal == "select" || modal == "quit"
         "Unsaved draft: S Save / D Discard / C Cancel"
       elsif modal == "reset"
-        "Reset working copy? Y Yes / N Cancel"
+        compact ? "Replace copy + draft with original? Y/N" :
+          "Replace saved and unsaved with shipped original? Y/N"
       elsif modal == "reload"
-        "Reload saved copy and discard draft? Y/N"
+        compact ? "Discard draft; reload saved copy? Y/N" :
+          "Discard unsaved draft and reload saved copy? Y/N"
       elsif problem != ""
         "Error: " + problem
       elsif pending
@@ -267,10 +269,13 @@ UI.run_stderr do |terminal|
       hints = if pending
         "s Stop · q Quit after stop"
       elsif focus == "editor"
-        "INSERT · Esc browser · Tab indent · Ctrl-S Save"
+        compact ? "INSERT · Esc browser · Ctrl-S Save" :
+          "INSERT · Esc browser · Ctrl-S Save · Ctrl-L Redraw · Ctrl-A/E ends · Ctrl-Y Yank"
       else
         action_hint = labels.empty? ? "" : labels.fetch(selection)
-        "↑↓ select · e Edit · r/Enter " + action_hint + " · Ctrl-S Save · x Reset · l Reload · q Quit"
+        compact ? "Tab/e Edit r Act x Orig l Reload q Quit" :
+          "↑↓ Select · Tab/e Edit · r/Enter " + action_hint + " · Ctrl-S Save\n" +
+          "x Restore original · l Reload saved · q Quit · Ctrl-L Redraw"
       end
       frame.render(UI.paragraph(capped(status, 150) + "\n" + capped(hints, 150)),
         area.bottom(footer_height))
@@ -279,8 +284,12 @@ UI.run_stderr do |terminal|
     input = terminal.poll_editor_event(80)
     key = input.name
     dirty = draft != saved_source
+    reload_clean = modal == "" && !pending && focus == "browser" &&
+      key == "l" && !dirty && !ids.empty?
 
-    if pending
+    if key == "ctrl-l" || key == "resize"
+      terminal.clear_screen
+    elsif pending
       if key == "s" || key == "q" || key == "ctrl-c"
         quitting = true if key == "q" || key == "ctrl-c"
         unless stopping
@@ -290,11 +299,11 @@ UI.run_stderr do |terminal|
         end
       end
     elsif modal == "select" || modal == "quit"
-      if key == "c" || key == "esc"
+      if key == "c" || key == "C" || key == "esc"
         modal = ""
-      elsif key == "d" || key == "s"
+      elsif key == "d" || key == "D" || key == "s" || key == "S"
         accepted = true
-        if key == "s"
+        if key == "s" || key == "S"
           saved = save_copy(core, root, ids.fetch(selection), compiler, workspace, revision, draft)
           problem = saved.fetch(1)
           if problem == ""
@@ -334,11 +343,15 @@ UI.run_stderr do |terminal|
         end
         modal = ""
       end
-    elsif modal == "reset" || modal == "reload"
-      if key == "n" || key == "esc"
+    elsif modal == "reset" || modal == "reload" || reload_clean
+      if key == "n" || key == "N" || key == "esc"
         modal = ""
-      elsif key == "y"
-        if modal == "reset"
+      elsif reload_clean || key == "y" || key == "Y"
+        restoring_original = modal == "reset"
+        discarded_draft = dirty
+        prior_source = saved_source
+        prior_revision = revision
+        if restoring_original
           reset = reset_copy(core, root, ids.fetch(selection), compiler, workspace, revision)
           problem = reset.fetch(1)
         else
@@ -358,7 +371,16 @@ UI.run_stderr do |terminal|
             output = ""
             actual = ""
             feedback_seen = false
-            result = "Working copy restored"
+            result = if restoring_original
+              "Restored shipped original (saved and draft)"
+            elsif discarded_draft
+              "Reloaded saved copy; draft discarded"
+            elsif source == prior_source && revision == prior_revision
+              "Reload unchanged; x restores original"
+            else
+              "Reloaded saved copy from disk"
+            end
+            action_label = ""
           end
         end
         modal = ""
@@ -423,7 +445,7 @@ UI.run_stderr do |terminal|
       elsif key == "x" && !ids.empty?
         modal = "reset"
       elsif key == "l" && !ids.empty?
-        modal = "reload"
+        modal = "reload" if dirty
       elsif key == "ctrl-s" && !ids.empty?
         saved = save_copy(core, root, ids.fetch(selection), compiler, workspace, revision, draft)
         problem = saved.fetch(1)

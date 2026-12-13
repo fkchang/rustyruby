@@ -37,6 +37,7 @@ extend_surface 'ratatui::UI' do
         pub handler: edtui::EditorEventHandler,
         pub original: String,
         pub initial: String,
+        pub last_kill: String,
       }
       pub struct PasteGuard;
       impl Drop for PasteGuard {
@@ -56,6 +57,10 @@ extend_surface 'ratatui::UI' do
         r2r_learn_tui::PasteGuard
       }
     RUST
+  end
+
+  operation :clear_screen, on: :terminal, args: [], returns: :unit do |terminal, _args|
+    "#{terminal}.clear()?"
   end
 
   operation :poll_editor_event, on: :terminal, args: [:int], returns: :learn_event do |_terminal, args|
@@ -119,6 +124,7 @@ extend_surface 'ratatui::UI' do
         let initial: String = state.lines.clone().into();
         std::rc::Rc::new(std::cell::RefCell::new(r2r_learn_tui::Editor {
           state, handler: edtui::EditorEventHandler::default(), original: source, initial,
+          last_kill: String::new(),
         }))
       }
     RUST
@@ -133,6 +139,7 @@ extend_surface 'ratatui::UI' do
         let initial: String = state.lines.clone().into();
         *#{editor}.borrow_mut() = r2r_learn_tui::Editor {
           state, handler: edtui::EditorEventHandler::default(), original: source, initial,
+          last_kill: String::new(),
         };
       }
     RUST
@@ -156,9 +163,59 @@ extend_surface 'ratatui::UI' do
         let before = value.state.clone();
         let editor = &mut *value;
         if let Some(key) = event.key {
-          if key.code == ratatui::crossterm::event::KeyCode::Delete {
-            use edtui::actions::{Execute, RemoveChar};
+          use edtui::actions::{DeleteChar, Execute, InsertChar, MoveBackward, MoveDown,
+            MoveForward, MoveToEndOfLine, MoveToStartOfLine, MoveUp, RemoveChar};
+          use ratatui::crossterm::event::{KeyCode, KeyModifiers};
+          if key.modifiers.contains(KeyModifiers::CONTROL) {
+            let row = editor.state.lines.get(edtui::RowIndex::new(editor.state.cursor.row))
+              .cloned().unwrap_or_default();
+            let col = editor.state.cursor.col.min(row.len());
+            match key.code {
+              KeyCode::Char('a' | 'A') => MoveToStartOfLine().execute(&mut editor.state),
+              KeyCode::Char('e' | 'E') => MoveToEndOfLine().execute(&mut editor.state),
+              KeyCode::Char('b' | 'B') => MoveBackward(1).execute(&mut editor.state),
+              KeyCode::Char('f' | 'F') => MoveForward(1).execute(&mut editor.state),
+              KeyCode::Char('p' | 'P') => MoveUp(1).execute(&mut editor.state),
+              KeyCode::Char('n' | 'N') => MoveDown(1).execute(&mut editor.state),
+              KeyCode::Char('d' | 'D') => {
+                RemoveChar(1).execute(&mut editor.state);
+                editor.state.cursor.col = col.min(editor.state.lines
+                  .len_col(editor.state.cursor.row).unwrap_or_default());
+              }
+              KeyCode::Char('k' | 'K') => {
+                if col < row.len() {
+                  editor.last_kill = row[col..].iter().collect();
+                  RemoveChar(row.len() - col).execute(&mut editor.state);
+                  editor.state.cursor.col = col;
+                }
+              }
+              KeyCode::Char('u' | 'U') => {
+                if col > 0 {
+                  editor.last_kill = row[..col].iter().collect();
+                  DeleteChar(col).execute(&mut editor.state);
+                }
+              }
+              KeyCode::Char('w' | 'W') => {
+                let mut start = col;
+                while start > 0 && row[start - 1].is_whitespace() { start -= 1; }
+                while start > 0 && !row[start - 1].is_whitespace() { start -= 1; }
+                if start < col {
+                  editor.last_kill = row[start..col].iter().collect();
+                  DeleteChar(col - start).execute(&mut editor.state);
+                }
+              }
+              KeyCode::Char('y' | 'Y') => {
+                for ch in editor.last_kill.clone().chars() {
+                  InsertChar(ch).execute(&mut editor.state);
+                }
+              }
+              _ => editor.handler.on_key_event(key, &mut editor.state),
+            }
+          } else if key.code == KeyCode::Delete {
+            let col = editor.state.cursor.col;
             RemoveChar(1).execute(&mut editor.state);
+            editor.state.cursor.col = col.min(editor.state.lines
+              .len_col(editor.state.cursor.row).unwrap_or_default());
           } else {
             editor.handler.on_key_event(key, &mut editor.state);
           }
