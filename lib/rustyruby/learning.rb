@@ -10,13 +10,13 @@ module RustyRuby
   module Learning
     module_function
 
-    def call(arguments)
+    def call(arguments, university: false)
       ui = "tui"
       workspace = nil
       build_only = false
       rebuild = false
       parser = OptionParser.new do |options|
-        options.banner = Commands::HELP.fetch("examples")
+        options.banner = Commands::HELP.fetch(university ? "university" : "examples")
         options.on("--ui UI", %w[tui desktop]) { |value| ui = value }
         options.on("--workspace PATH") do |path|
           raise OptionParser::InvalidArgument, "--workspace requires a directory" if path.empty?
@@ -45,6 +45,7 @@ module RustyRuby
       browser = File.join(destination, ui == "tui" ? "learn-tui" : "RustyRuby Examples.app/Contents/MacOS/LearnBrowser")
       if build_only
         puts "CORE=#{core}\nUI=#{browser}\nROOT=#{package}\nRUSTYRB=#{compiler}\nWORKSPACE=#{workspace}"
+        puts "MODE=university" if university
         return
       end
 
@@ -57,6 +58,7 @@ module RustyRuby
         ["/usr/bin/open", "-n", "-W", *keymap, bundle, "--args",
           "--core", core, "--root", package, "--rustyrb", compiler, "--workspace", workspace]
       end
+      argv << (ui == "tui" ? "university" : "--university") if university
       system(launch_environment, *argv)
       Commands.propagate_status($?)
     end

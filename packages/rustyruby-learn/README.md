@@ -4,6 +4,30 @@ Edit and run ten Ruby examples in a terminal or native macOS window. Both
 shells highlight Ruby syntax as you type. Their shared controller is compiled
 from `core.rb` with RustyRuby.
 
+## RustyRuby University
+
+Start the **Getting Started** course in either interface. The two commands
+share the same five steps, saved source files and progress.
+
+```sh
+bin/rustyrb university
+bin/rustyrb university --ui desktop
+```
+
+Each step explains why the idea matters and gives you a small program to
+change. Verify the starter first to see how its output differs from the goal.
+Edit the code and verify again. A passing check marks that step complete.
+You can revisit finished steps or jump ahead.
+
+In the terminal, press **h** for a hint, **Tab** to edit, **Esc** to leave
+the editor, **r** to verify and **n** to continue. On macOS, use **Hint**,
+**Verify exercise** and **Continue**.
+
+On the next launch, the course opens the first unfinished step. Restoring
+starter code lets you practice again and keeps the credit you earned.
+For an independent run, use a new directory with `--workspace PATH`.
+The command `rustyrb tutorial` is an alias for `rustyrb university`.
+
 ## Open the browser
 
 Select Ruby 3.4 or newer and run from the repository root.
