@@ -28,12 +28,14 @@ module RustyRuby
       "run" => "Usage: rustyrb run [--plugin PATH_OR_FEATURE ...] FILE.rb [-- ARGS...]\nCompile and run a Ruby script; pass its arguments after --.",
       "build" => "Usage: rustyrb build [--plugin PATH_OR_FEATURE ...] [--release] [--force] FILE.rb [--out BINARY]\nWrite a native executable (default: ./<source-stem>); --force replaces an existing regular file.",
       "examples" => "Usage: rustyrb examples [--ui tui|desktop] [--workspace PATH] [--build-only] [--rebuild]\nBuild and open the native examples browser. --workspace selects the learner copy directory.\n--build-only prints artifact and workspace paths without opening a UI.",
+      "university" => "Usage: rustyrb university [--ui tui|desktop] [--workspace PATH] [--build-only] [--rebuild]\nStart or resume RustyRuby University. Both interfaces share lesson copies and progress in the selected workspace.\nAlias: rustyrb tutorial.",
       "emit" => "Usage: rustyrb emit [--plugin PATH_OR_FEATURE ...] FILE.rb\nPrint the standalone Rust program.",
       "explain" => "Usage: rustyrb explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE\nShow the Rust generated for a Ruby source line."
     }.freeze
 
     def self.call(arguments)
       command = arguments.shift
+      command = "university" if command == "tutorial"
       if %w[-h --help].include?(arguments.first)
         puts HELP.fetch(command)
         return
@@ -66,9 +68,9 @@ module RustyRuby
         DebugBuild.call(arguments)
       when "run" then run(arguments)
       when "build" then build(arguments)
-      when "examples"
+      when "examples", "university"
         require_relative "learning"
-        Learning.call(arguments)
+        Learning.call(arguments, university: command == "university")
       when "emit"
         plugins = parse_plugins(arguments)
         raise ArgumentError, HELP.fetch("emit") unless arguments.size == 1

@@ -260,6 +260,24 @@ Dir.mktmpdir("learn-installed-") do |outside|
     File.executable?(installed_graphic.fetch("UI")),
     "installed shells did not share one native core")
 
+  {"university" => ["tui", installed_paths], "tutorial" => ["desktop", installed_graphic]}.each do |command, (ui, artifacts_for_ui)|
+    output, error, status = invoke(installed_env, installed_cli, command, "--ui", ui,
+      "--workspace", workspace, "--build-only", cwd: outside)
+    check(status.success? && paths(output) == artifacts_for_ui.merge("MODE" => "university"),
+      "installed #{command} did not reuse the #{ui} browser and shared core: #{error}")
+  end
+  course, error, status = Open3.capture3(installed_paths.fetch("CORE"), "catalog",
+    installed, "university", installed_cli, workspace, "", "", "")
+  steps = course.lines.grep(/^lesson\t/).map { |line| line.split("\t")[1] }
+  check(status.success? && steps.size == 5 && course.include?("progress\t#{steps.first}\t-\n"),
+    "installed University catalog or initial progress missing: #{error}")
+  steps.each do |step|
+    lesson, error, status = Open3.capture3(installed_paths.fetch("CORE"), "open",
+      installed, step, installed_cli, workspace, "", "", "")
+    check(status.success? && lesson.include?("instruction\t") && lesson.include?("expected64\t"),
+      "installed University lesson #{step} could not open: #{error}")
+  end
+
   workspace_helper = File.join(installed, "rustyruby/bindings/_learn_workspace.rs")
   File.open(workspace_helper, "a") { |file| file.puts "// Cache fingerprint test" }
   changed, error, status = invoke(installed_env, installed_cli, "examples",

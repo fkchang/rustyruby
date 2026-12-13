@@ -153,6 +153,12 @@ change. Follow each package's guide for its supported scope.
 
 For local extensions, `rustyrb g gpui-kit-component NAME` and `rustyrb g ruby-feature NAME` generate portable contribution bundles. See the [check, demo, and PR-export workflow](packages/rustyruby-gpui/docs/contributing-components.md).
 
+**RustyRuby University** walks you through five short coding exercises.
+Start with `bin/rustyrb university` in the terminal or
+`bin/rustyrb university --ui desktop` on macOS. Edit the starter code, ask
+for a hint if you need one, and verify your answer. You can switch interfaces
+and [resume at the first unfinished step](packages/rustyruby-learn/README.md#rustyruby-university).
+
 To open the examples browser from this checkout, select Ruby 3.4+ and run
 `ruby bin/rustyrb examples` for the terminal or
 `ruby bin/rustyrb examples --ui desktop` on macOS. The first build compiles a
