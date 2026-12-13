@@ -141,7 +141,7 @@ impl LearnWindow {
         }
         cx.notify();
         window.refresh();
-        window.request_animation_frame();
+        window.on_next_frame(|window, _| window.refresh());
     }
 
     fn show_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -465,7 +465,7 @@ impl LearnWindow {
                         view.browser.stop();
                         cx.notify();
                         window.refresh();
-                        window.request_animation_frame();
+                        window.on_next_frame(|window, _| window.refresh());
                     })),
             );
         }
@@ -537,7 +537,7 @@ impl LearnWindow {
                         view.hint_revealed = !view.hint_revealed;
                         cx.notify();
                         window.refresh();
-                        window.request_animation_frame();
+                        window.on_next_frame(|window, _| window.refresh());
                     })),
             );
             if self.hint_revealed {
