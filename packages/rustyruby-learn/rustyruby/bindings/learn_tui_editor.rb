@@ -185,9 +185,16 @@ extend_surface 'ratatui::UI' do
     <<~RUST.strip
       {
         let mut value = #{editor}.borrow_mut();
+        let background = ratatui::style::Color::Rgb(40, 40, 40);
+        let foreground = ratatui::style::Color::Rgb(235, 219, 178);
         let theme = edtui::EditorTheme::default()
-          .base(ratatui::style::Style::default().fg(ratatui::style::Color::White));
-        let theme = if #{focused} { theme } else { theme.hide_cursor() };
+          .base(ratatui::style::Style::default().fg(foreground).bg(background))
+          .hide_status_line();
+        let theme = if #{focused} {
+          theme.cursor_style(ratatui::style::Style::default().fg(background).bg(foreground))
+        } else {
+          theme.cursor_style(ratatui::style::Style::default())
+        };
         let syntax = edtui::SyntaxHighlighter::new("gruvbox-dark", "rb");
         let view = edtui::EditorView::new(&mut value.state)
           .theme(theme).wrap(true).tab_width(2).syntax_highlighter(Some(syntax));

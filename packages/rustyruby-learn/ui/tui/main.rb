@@ -216,7 +216,7 @@ UI.run_stderr do |terminal|
 
       heading = instruction == "" ? "RustyRuby  /  Examples" : "RustyRuby  /  " + instruction
       header = compact ? "RustyRuby examples" : heading + "\nWorking copy: " + workspace
-      frame.render(UI.paragraph(capped(header, 180)).yellow, area.top(header_height))
+      frame.render(UI.paragraph(capped(header, 180)), area.top(header_height))
 
       list_text = ""
       ids.each_with_index do |_id, index|
@@ -225,7 +225,7 @@ UI.run_stderr do |terminal|
         list_text = list_text + marker + titles.fetch(index) + detail + "\n"
       end
       if compact
-        frame.render(UI.paragraph(list_text).yellow, list_area)
+        frame.render(UI.paragraph(list_text), list_area)
       else
         frame.render(UI.paragraph(list_text).block(UI.bordered.rounded.title("Examples · ↑↓ select")), list_area)
       end
@@ -233,10 +233,10 @@ UI.run_stderr do |terminal|
       dirty = draft != saved_source
       edit_label = "Ruby source  [" + focus + (dirty ? " · unsaved" : " · saved") + "]"
       if compact
-        frame.render(UI.paragraph(edit_label).yellow, editor_area.top(1))
+        frame.render(UI.paragraph(edit_label), editor_area.top(1))
         frame.render_editor(editor, editor_area.body(1, 0), focus == "editor")
       else
-        frame.render(UI.paragraph(edit_label).yellow, editor_area.top(1))
+        frame.render(UI.paragraph(edit_label), editor_area.top(1))
         frame.render_editor(editor, editor_area.body(1, 0), focus == "editor")
       end
 
@@ -272,7 +272,7 @@ UI.run_stderr do |terminal|
         action_hint = labels.empty? ? "" : labels.fetch(selection)
         "↑↓ select · e Edit · r/Enter " + action_hint + " · Ctrl-S Save · x Reset · l Reload · q Quit"
       end
-      frame.render(UI.paragraph(capped(status, 150) + "\n" + capped(hints, 150)).orange,
+      frame.render(UI.paragraph(capped(status, 150) + "\n" + capped(hints, 150)),
         area.bottom(footer_height))
     end
 
