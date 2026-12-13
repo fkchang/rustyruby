@@ -63,6 +63,29 @@ Dir.mktmpdir("learn-edit-core-") do |directory|
   expect(catalog.include?("item\thello-exercise\t") &&
          catalog.include?("action\thello-exercise\tverify\tVerify exercise\n") &&
          !catalog.include?("action\thello\tverify"), "catalog actions are wrong")
+  expected_items = %w[hello transform native-spec hello-exercise aggregation optional results parallel raw-spec interop]
+  expect(catalog.lines.grep(/^item\t/).map { |line| line.split("\t")[1] } == expected_items,
+    "catalog IDs or order changed: #{catalog}")
+  {
+    "aggregation" => "Collection totals",
+    "raw-spec" => "Test a Rust function",
+    "interop" => "Format with itoa"
+  }.each do |example_id, title|
+    expect(catalog.include?("item\t#{example_id}\t#{title}\t"),
+      "catalog title mismatches lesson #{example_id}: #{catalog}")
+  end
+  categories = {
+    "hello" => "Start here", "transform" => "Start here",
+    "native-spec" => "Start here", "hello-exercise" => "Start here",
+    "aggregation" => "Everyday Ruby", "optional" => "Everyday Ruby",
+    "results" => "Everyday Ruby", "parallel" => "Everyday Ruby",
+    "raw-spec" => "Rust interop", "interop" => "Rust interop"
+  }
+  expected_items.each do |example_id|
+    action_line = catalog.lines.index { |line| line.start_with?("action\t#{example_id}\t") }
+    expect(action_line && catalog.lines[action_line + 1] == "category\t#{example_id}\t#{categories.fetch(example_id)}\n",
+      "category must follow action for #{example_id}: #{catalog}")
+  end
 
   original = File.binread(File.join(PACKAGE, "examples/hello.rb"))
   opened, _, status = invoke.call("open", "hello")

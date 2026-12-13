@@ -10,6 +10,7 @@ root = File.expand_path("..", __dir__)
 cli = File.join(root, "bin/rustyrb")
 package = File.join(root, "packages/rustyruby-learn")
 artifacts = File.join(root, "target/learning-app/integration")
+expected_catalog_ids = %w[hello transform native-spec hello-exercise aggregation optional results parallel raw-spec interop]
 FileUtils.mkdir_p(artifacts)
 env = {"R2R_LEARN_CACHE" => File.join(artifacts, "cache"),
        "PATH" => "#{File.dirname(RbConfig.ruby)}:#{ENV.fetch('PATH')}"}
@@ -196,7 +197,8 @@ Dir.mktmpdir("learn-launch-outside-") do |outside|
   catalog, error, status = Open3.capture3(terminal.fetch("CORE"), "catalog",
     terminal.fetch("ROOT"), "", terminal.fetch("RUSTYRB"), workspace, "", "", "")
   check(status.success? && error.empty? && catalog.start_with?("version\t2\n") &&
-    catalog.lines.count { |line| line.start_with?("item\t") } == 4,
+    catalog.lines.grep(/^item\t/).map { |line| line.split("\t")[1] } == expected_catalog_ids &&
+    catalog.lines.count { |line| line.start_with?("category\t") } == 10,
     "compiled core catalog failed")
 end
 
@@ -204,7 +206,9 @@ Dir.mktmpdir("learn-installed-") do |outside|
   outside = File.realpath(outside)
   install_local_gem(package, "rustyruby-learn", "0.1.0", outside, artifacts)
   installed = File.join(outside, "gems/rustyruby-learn-0.1.0")
-  %w[LICENSE CONTRACT.md core.rb examples/native_spec.rb examples/hello_exercise.rb ui/tui/main.rb
+  %w[LICENSE CONTRACT.md core.rb examples/native_spec.rb examples/hello_exercise.rb
+    examples/aggregation.rb examples/optional.rb examples/results.rb examples/parallel.rb
+    examples/raw_spec.rb examples/interop.rb examples/lessons_plugin.rb ui/tui/main.rb
     ui/gpui/window.rs rustyruby/bindings/learn_tui.rb rustyruby/bindings/learn_gpui.rb
     rustyruby/bindings/learn_workspace.rb rustyruby/bindings/_learn_workspace.rs
     rustyruby/bindings/learn_tui_editor.rb].each do |file|
@@ -240,6 +244,12 @@ Dir.mktmpdir("learn-installed-") do |outside|
     installed_paths.fetch("WORKSPACE") == workspace && !File.exist?(workspace) &&
     File.executable?(installed_paths.fetch("CORE")) &&
     File.executable?(installed_paths.fetch("UI")), "installed entrypoint paths are invalid")
+  installed_catalog, error, status = Open3.capture3(installed_paths.fetch("CORE"), "catalog",
+    installed, "", installed_cli, workspace, "", "", "")
+  check(status.success? && error.empty? &&
+    installed_catalog.lines.grep(/^item\t/).map { |line| line.split("\t")[1] } == expected_catalog_ids &&
+    installed_catalog.include?("category\tinterop\tRust interop\n"),
+    "installed compiled catalog omitted lessons")
   installed_desktop, error, status = invoke(installed_env.merge("LEARN_GPUI_TARGET_DIR" =>
     ENV.fetch("LEARN_GPUI_TARGET_DIR", File.join(artifacts, "gpui-target"))),
     installed_cli, "examples", "--ui", "desktop", "--workspace", workspace, "--build-only", cwd: outside)

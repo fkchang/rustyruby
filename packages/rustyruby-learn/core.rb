@@ -1,6 +1,16 @@
 rust_import "os_pipe::ProcessStream", as: :ProcessStream
 rust_import "base64::LearnWorkspace", as: :LearnWorkspace
 
+def action_for(kind)
+  if kind == "spec"
+    ["run-specs", "Run specs"]
+  elsif kind == "exercise"
+    ["verify", "Verify exercise"]
+  else
+    ["run", "Run"]
+  end
+end
+
 action = ARGV.fetch(0, "")
 root = ARGV.fetch(1, "")
 id = ARGV.fetch(2, "")
@@ -10,20 +20,49 @@ revision = ARGV.fetch(5, "")
 payload = ARGV.fetch(6, "")
 stop_token = ARGV.fetch(7, "")
 
+# One compiled catalog owns fixture paths, presentation, action kind, and goals.
+# Empty optional fields avoid a second ID/action policy in either UI.
+examples = [
+  ["hello", "hello.rb", "Hello", "Start here", "program", "", "", ""],
+  ["transform", "transform.rb", "Collection transformation", "Start here", "program", "", "", ""],
+  ["native-spec", "native_spec.rb", "Native describe/it spec", "Start here", "spec", "", "", ""],
+  ["hello-exercise", "hello_exercise.rb", "Hello greeting exercise", "Start here", "exercise",
+    "Change the greeting to Hello, RustyRuby!", "Hello, RustyRuby!\n", ""],
+  ["aggregation", "aggregation.rb", "Collection totals", "Everyday Ruby", "program", "", "", ""],
+  ["optional", "optional.rb", "Optional values", "Everyday Ruby", "program", "", "", ""],
+  ["results", "results.rb", "Result-based errors", "Everyday Ruby", "program", "", "", ""],
+  ["parallel", "parallel.rb", "Parallel tasks", "Everyday Ruby", "program", "", "", ""],
+  ["raw-spec", "raw_spec.rb", "Test a Rust function", "Rust interop", "spec", "", "", "lessons_plugin.rb"],
+  ["interop", "interop.rb", "Format with itoa", "Rust interop", "program", "", "", "lessons_plugin.rb"]
+]
+
 puts "version\t2"
 if action == "catalog"
-  puts "item\thello\tHello\tprogram"
-  puts "action\thello\trun\tRun"
-  puts "item\ttransform\tCollection transformation\tprogram"
-  puts "action\ttransform\trun\tRun"
-  puts "item\tnative-spec\tNative describe/it spec\tspec"
-  puts "action\tnative-spec\trun-specs\tRun specs"
-  puts "item\thello-exercise\tHello greeting exercise\texercise"
-  puts "action\thello-exercise\tverify\tVerify exercise"
+  examples.each do |entry|
+    kind = entry.fetch(4)
+    available = action_for(kind)
+    puts "item\t" + entry.fetch(0) + "\t" + entry.fetch(2) + "\t" + kind
+    puts "action\t" + entry.fetch(0) + "\t" + available.fetch(0) + "\t" + available.fetch(1)
+    puts "category\t" + entry.fetch(0) + "\t" + entry.fetch(3)
+  end
   exit 0
 end
 
-unless id == "hello" || id == "transform" || id == "native-spec" || id == "hello-exercise"
+file = ""
+kind = ""
+instruction = ""
+expected = ""
+plugin = ""
+examples.each do |entry|
+  if entry.fetch(0) == id
+    file = entry.fetch(1)
+    kind = entry.fetch(4)
+    instruction = entry.fetch(5)
+    expected = entry.fetch(6)
+    plugin = entry.fetch(7)
+  end
+end
+if file == ""
   puts "error\tunknown example"
   exit 2
 end
@@ -33,15 +72,6 @@ if action == "select"
   exit 0
 end
 
-file = if id == "hello"
-  "hello.rb"
-elsif id == "transform"
-  "transform.rb"
-elsif id == "native-spec"
-  "native_spec.rb"
-else
-  "hello_exercise.rb"
-end
 fixture = root + "/examples/" + file
 
 if workspace == ""
@@ -58,9 +88,9 @@ if action == "open"
   parts = opened.split("\t", -1)
   puts "revision\t" + parts.fetch(1)
   puts "source64\t" + parts.fetch(2)
-  if id == "hello-exercise"
-    puts "instruction\tChange the greeting to Hello, RustyRuby!"
-    puts "expected64\t" + LearnWorkspace.encode("Hello, RustyRuby!\n")
+  if instruction != ""
+    puts "instruction\t" + instruction
+    puts "expected64\t" + LearnWorkspace.encode(expected)
   end
   exit 0
 end
@@ -79,9 +109,7 @@ unless action == "run" || action == "run-specs" || action == "verify"
   puts "error\tunknown action"
   exit 2
 end
-if (action == "run-specs" && id != "native-spec") ||
-   (action == "verify" && id != "hello-exercise") ||
-   (action == "run" && (id == "native-spec" || id == "hello-exercise"))
+if action != action_for(kind).fetch(0)
   puts "error\taction unavailable for example"
   exit 2
 end
@@ -111,7 +139,11 @@ end
 
 puts "started\t" + action + "\t" + id
 command = ProcessStream.command(compiler)
-command = command.arg(action == "run-specs" ? "test" : "run").arg(path)
+command = command.arg(action == "run-specs" ? "test" : "run")
+if plugin != ""
+  command = command.arg("--plugin").arg(root + "/examples/" + plugin)
+end
+command = command.arg(path)
 stream = command.start
 LearnWorkspace.begin_job
 
@@ -179,7 +211,6 @@ stream.close
 status = "stream_error" if status == "passed" && stream_error
 status = cancel_reason unless cancel_reason == ""
 if action == "verify"
-  expected = "Hello, RustyRuby!\n"
   puts "expected64\t" + LearnWorkspace.encode(expected)
   puts "actual64\t" + LearnWorkspace.encode(actual)
   status = "failed" if status == "passed" && (actual != expected || truncated)
