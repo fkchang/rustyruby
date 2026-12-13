@@ -7,7 +7,7 @@ Our Ruby versions share two small files. [update.rb](../../examples/tutorials/co
 | Entry point | How it redraws |
 | --- | --- |
 | [Direct](../../examples/tutorials/counter/multiple_files/direct.rb) | Draw the current value, call `terminal.poll_key(250)`, update, then loop. |
-| [StreamWeaver](../../examples/tutorials/counter/multiple_files/stream_weaver.rb) | Describe the box in `view`, update state in `on_key`, and set `tick_ms: 250` on `run!`. |
+| [StreamWeaver-style](../../examples/tutorials/counter/multiple_files/stream_weaver.rb) | Describe the box in `view`, update state in `on_key`, and set `tick_ms: 250` on `run!`. |
 
 ```sh
 bin/rustyrb run examples/tutorials/counter/multiple_files/direct.rb

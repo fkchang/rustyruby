@@ -245,7 +245,17 @@ The [RSpec acceptance spec](spec/developer_ux_spec.rb) exercises the one-line UX
 
 ## Interactive Ratatui tutorials
 
-Build Hello Ratatui, a counter, and a modal JSON editor in two Ruby styles. Each lesson pairs explicit Ratatui calls with a StreamWeaver-style view and key handlers. Start with the [tutorial index](docs/tutorials/README.md).
+[StreamWeaver](https://github.com/fkchang/stream_weaver) lets you describe a
+web interface in Ruby. [StreamWeaverCharm](https://github.com/fkchang/stream_weaver_charm)
+brings that idea to the terminal. When you press a key, a Ruby block changes
+the state and the view runs again to show the result.
+
+Try the [counter](docs/tutorials/counter.md). In [direct Ruby](examples/tutorials/counter/direct.rb),
+you draw the screen, read a key and loop. In the
+[StreamWeaver-style version](examples/tutorials/counter/stream_weaver.rb),
+`on_key 'right'` increments the counter and `view` shows its new value.
+RustyRuby compiles both versions to native Rust using Ratatui.
+[Explore all three tutorials](docs/tutorials/README.md).
 
 The tutorials use the installable [rustyruby-ratatui package](packages/rustyruby-ratatui/README.md) through ordinary Bundler `require` entries. Its guide includes a small independent app, the native API, and clean install/build commands. The tutorial sources build without `--plugin`.
 

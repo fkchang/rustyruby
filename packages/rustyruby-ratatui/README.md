@@ -75,4 +75,11 @@ The widgets feature supplies `area.top(height)`, `area.body(top_height, bottom_h
 
 ## Declarative views
 
+[StreamWeaver](https://github.com/fkchang/stream_weaver) describes web
+interfaces with Ruby blocks. Its terminal counterpart,
+[StreamWeaverCharm](https://github.com/fkchang/stream_weaver_charm), inspired
+this package’s `tui`, `box`, `text` and `on_key` vocabulary. The binding ships
+with `rustyruby-ratatui` and compiles to Rust. You can use it without
+installing either StreamWeaver gem.
+
 Require `rustyruby/stream_weaver` and call `tui(title) { ... }.run!`. A `view do |frame|` block describes one redraw, and `on_key("q") { quit }` exits. An `on_key("right") { count = count + 1 }` updates an outer local. `text`, `text_line`, `box`, `text_at`, `list`, `panel`, `field`, and `clear` are view declarations; `keys_for`, `mode`, and `edit_fields` group key actions and form input. `run!(stderr: true)` uses the stderr terminal. The [tutorial sources](../../examples/tutorials) show complete direct and declarative applications, including modal state and JSON output.

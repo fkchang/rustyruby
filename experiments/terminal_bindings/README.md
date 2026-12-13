@@ -61,7 +61,10 @@ On macOS or Linux, `ruby experiments/terminal_bindings/verify_ratatui.rb` runs b
 
 ## Write a project-local screen DSL
 
-The [StreamWeaver-style example](native/stream_weaver.rb) uses the receiverless `tui`, `box`, and `text` methods from StreamWeaverCharm's screen vocabulary:
+The [StreamWeaver-style example](native/stream_weaver.rb) borrows `tui`,
+`box` and `text` from [StreamWeaverCharm](https://github.com/fkchang/stream_weaver_charm),
+the terminal counterpart to [StreamWeaver](https://github.com/fkchang/stream_weaver).
+The Ruby block describes what to draw inside the box.
 
 ```ruby
 tui 'Welcome' do

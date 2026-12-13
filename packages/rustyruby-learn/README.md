@@ -6,6 +6,11 @@ from `core.rb` with RustyRuby.
 
 ## RustyRuby University
 
+The course borrows its step-by-step format from
+[StreamWeaver University](https://github.com/fkchang/stream_weaver#quick-start).
+There, `streamweaver get-started` guides you through live interface demos.
+Here, you edit Ruby and verify the output of your compiled program.
+
 Start the **Getting Started** course in either interface. The two commands
 share the same five steps, saved source files and progress.
 

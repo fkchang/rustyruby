@@ -1,8 +1,20 @@
 # Ratatui tutorials in Ruby
 
-Start with the **direct Ruby** version of each lesson to see the order of operations in Ratatui. Then run the **StreamWeaver-style** version to see which operations a Ruby DSL can take over. Both programs compile to native Rust and run in an ordinary terminal.
+Start with **direct Ruby** to see the draw loop and key dispatch. Then try
+the **StreamWeaver-style** version, where you describe the screen in a
+`view` block and change state in `on_key` handlers. Both versions compile
+to native Rust and run in an ordinary terminal.
 
-| Lesson | What to try | Direct source | StreamWeaver source |
+[StreamWeaver](https://github.com/fkchang/stream_weaver) uses Ruby blocks
+to describe web interfaces. [StreamWeaverCharm](https://github.com/fkchang/stream_weaver_charm)
+applies the same idea to terminal apps. Compare its
+[counter](https://github.com/fkchang/stream_weaver_charm/blob/main/examples/basic/counter.rb)
+with [RustyRuby’s counter](../../examples/tutorials/counter/stream_weaver.rb).
+The first keeps the count in `state[:count]` and handles `+`. The second
+uses a Ruby local and handles the right arrow. In both, changing the count
+is enough to update the display.
+
+| Lesson | What to try | Direct source | StreamWeaver-style source |
 | --- | --- | --- | --- |
 | [Hello Ratatui](hello.md) | Resize the terminal, then press a key to exit. | [Open](../../examples/tutorials/hello/direct.rb) | [Open](../../examples/tutorials/hello/stream_weaver.rb) |
 | [Counter App](counter.md) | Increment, decrement, and quit. Follow the error-handling and [multiple-file](counter-files.md) exercises. | [Open](../../examples/tutorials/counter/direct.rb) | [Open](../../examples/tutorials/counter/stream_weaver.rb) |
@@ -30,7 +42,9 @@ In direct Ruby, the terminal draws a frame. The program reads one event, updates
 
 This matters in the editor. An `e` on the main screen opens the form. The same key in the value field appends a character. That decision belongs to the Ruby app. Ratatui supplies the frame and widgets; the input adapter normalizes terminal events. The modal state determines which field owns keyboard input. A frame or widget is local to a draw, while the draft survives across draws.
 
-StreamWeaverCharm provided the Ruby vocabulary and the idea of rendering a view from current state. This backend draws Ratatui widgets into rectangles and gets key events from Crossterm. A web adapter would have its own event delivery, focus, and rendering rules. Keeping the state transitions in Ruby makes the exit and edit rules available to both renderers. In the editor, the main mode binds `q` to open confirmation, while the editing mode accepts it as text. Each input selects at most one handler, so the same key cannot also dismiss the confirmation it just opened.
+RustyRuby provides its own `rustyruby/stream_weaver` binding in the
+`rustyruby-ratatui` gem. Ratatui draws the widgets and Crossterm delivers
+key events. Neither StreamWeaver gem is required.
 
 ## What does the wrapper save?
 

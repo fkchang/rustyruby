@@ -63,7 +63,7 @@ if screen == 'editing'
 end
 ```
 
-The [StreamWeaver program](../../examples/tutorials/json_editor/stream_weaver.rb) declares the same view with widget verbs. Its `view` still calculates areas and branches on Ruby screen state:
+The [StreamWeaver-style program](../../examples/tutorials/json_editor/stream_weaver.rb) declares the same view with widget verbs. Its `view` still calculates areas and branches on Ruby screen state:
 
 ```ruby
 view do |frame|
@@ -89,7 +89,7 @@ end
 
 ## 4. Handle keys and save
 
-In the direct form, `terminal.read_key` returns a literal typed character or a name such as `enter`, `tab`, `backspace`, `esc`, or `resize`. Each loop iteration draws once, reads one event, and updates Ruby state. In StreamWeaver, a handler can name the screen where it applies. Only one action runs per key press. Its `quit` command ends the session.
+In the direct form, `terminal.read_key` returns a literal typed character or a name such as `enter`, `tab`, `backspace`, `esc`, or `resize`. Each loop iteration draws once, reads one event, and updates Ruby state. In [RustyRuby’s declarative binding](README.md#who-owns-the-next-frame), a handler can name the screen where it applies. Only one action runs per key press. Its `quit` command ends the session.
 
 ```ruby
 if key == 'enter'
@@ -104,7 +104,7 @@ if key == 'enter'
 end
 ```
 
-In StreamWeaver, `keys_for screen` groups bindings by the current screen. In main mode, `q` opens confirmation. In exit mode, `on_key('n', 'q') { quit }` gives both keys the same action. In editing mode, a printable `q` belongs in the focused field.
+In the declarative version, `keys_for screen` groups bindings by the current screen. In main mode, `q` opens confirmation. In exit mode, `on_key('n', 'q') { quit }` gives both keys the same action. In editing mode, a printable `q` belongs in the focused field.
 
 ```ruby
 mode 'editing' do
@@ -122,7 +122,7 @@ end
 
 To reuse this in another form, initialize one string local per field and a focus local containing the first field's name (here, `editing = 'key'`). Each keyword maps a field name to its buffer. The declaration order determines Tab and Enter order. Tab cycles back to the first field. Enter advances and submits on the last field. Backspace removes one Unicode code point. Printable characters append to the focused buffer. Named key handlers take precedence, so a global Ctrl-C can still quit.
 
-The callbacks own the draft's lifetime. Submit clears the two strings after saving. Escape calls cancel, which returns to the main screen and preserves both strings. Resize redraws the current view. The form input behavior is available through the StreamWeaver feature independently of the JSON data binding.
+The callbacks own the draft's lifetime. Submit clears the two strings after saving. Escape calls cancel, which returns to the main screen and preserves both strings. Resize redraws the current view. The form input behavior is available through `rustyruby/stream_weaver` independently of the JSON data binding.
 
 ## 5. Output after cleanup
 
@@ -153,6 +153,6 @@ end
 
 Resize events redraw using the current frame's rectangles. The adapter uses an ordered map for reproducible list and JSON order. Empty keys and values are allowed, as in the upstream tutorial.
 
-The direct Ruby program owns the draw loop and key dispatch. The StreamWeaver version declares its fields and key bindings inside `tui`. Its Ruby callbacks decide when to save, clear the draft, or leave the current screen. [The package](../../packages/rustyruby-ratatui/README.md) supplies separate list and rectangle operations and JSON data operations. Ruby formats the rows and chooses their color. Both forms render real Ratatui paragraphs, list items, blocks, clearing regions, and rectangles.
+The direct Ruby program owns the draw loop and key dispatch. The StreamWeaver-style version declares its fields and key bindings inside `tui`. Its Ruby callbacks decide when to save, clear the draft, or leave the current screen. [The package](../../packages/rustyruby-ratatui/README.md) supplies separate list and rectangle operations and JSON data operations. Ruby formats the rows and chooses their color. Both forms render real Ratatui paragraphs, list items, blocks, clearing regions, and rectangles.
 
 The upstream tutorial explains the [state](https://ratatui.rs/tutorials/json-editor/app/), [event loop and terminal cleanup](https://ratatui.rs/tutorials/json-editor/main/), [main view](https://ratatui.rs/tutorials/json-editor/ui-main/), [editing popup](https://ratatui.rs/tutorials/json-editor/ui-editing/), and [exit popup](https://ratatui.rs/tutorials/json-editor/ui-exit/). This version keeps its controls and draft behavior. The stderr backend also follows its stdout piping design. The compact footer and ordered map are presentation choices in this adaptation.
