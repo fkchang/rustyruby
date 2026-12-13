@@ -1,6 +1,6 @@
 # RustyRuby examples browser
 
-Edit and run four Ruby examples in a terminal or native macOS window. Both
+Edit and run ten Ruby examples in a terminal or native macOS window. Both
 shells highlight Ruby syntax as you type. Their shared controller is compiled
 from `core.rb` with RustyRuby.
 
@@ -24,8 +24,8 @@ draft to that copy. **Reset** restores that copy to the shipped version. If
 another window saves first, the browser keeps your draft so you can recover
 it before reloading.
 
-- **Run** compiles and runs the greeting and transformation programs.
-- **Run specs** compiles and runs the native arithmetic specs.
+- **Run** compiles the selected program and shows its output.
+- **Run specs** runs Ruby assertions against compiled code.
 - **Verify exercise** checks the greeting exercise against its expected output.
 
 Each action saves the draft before compiling a snapshot of that revision.
@@ -45,6 +45,28 @@ missing tools without installing them.
 To use the optional local gem, run `gem build rustyruby-learn.gemspec` in
 this package directory. Once the gem and its dependencies are installed
 alongside `rustyruby`, run `rustyrb examples` or `rustyrb examples --ui desktop`.
+
+## Choose an example
+
+Both interfaces use the same catalog. Scroll the desktop sidebar or use
+**↑** and **↓** in the terminal. Press **[** or **]** in the terminal
+browser to jump between categories.
+
+| Category | What to try |
+| --- | --- |
+| Start here | Run Hello, transform a collection, read a passing spec, then fix the greeting exercise. |
+| Everyday Ruby | Aggregate a collection, distinguish a missing value from `false` and `0`, handle a failed result, and map work in parallel. |
+| Rust interop | Test a Rust function with Ruby's `describe` and `it`, then call a Rust crate directly. |
+
+For a first exercise, select **Hello greeting exercise** and verify it before
+editing. Compare the expected greeting with the actual output, change the
+string to `Hello, RustyRuby!`, then verify again.
+
+For a second experiment, open [the Rust function spec](examples/raw_spec.rb)
+and change the expected value from 42 to 43. **Run specs** shows which
+assertion failed. The [bundled binding](examples/lessons_plugin.rb) contains
+the Rust function and exposes the [itoa example](examples/interop.rb) to the
+crate. The first run may need Cargo to download the crate.
 
 ## Desktop shortcuts
 
@@ -86,6 +108,17 @@ While editing, these Readline-style shortcuts work alongside the arrow keys.
 
 If you use tmux with its default prefix, press **Ctrl-B** twice to send
 one Ctrl-B to the editor.
+
+## Add an example
+
+1. Put a self-contained Ruby file in [examples](examples). Each run compiles
+   a snapshot in the learner workspace, so avoid relative imports.
+2. Add a row to the catalog in [core.rb](core.rb). Copy a row of the same
+   kind, give it a unique ID and filename, and place it with its category.
+   For an exercise, include the instruction and exact expected output,
+   including the final newline.
+3. Reopen the browser and run the example. Both interfaces read the same
+   catalog. Keep existing filenames stable so learners retain their edits.
 
 ## Inspect the native protocol
 
@@ -139,3 +172,7 @@ protocol, editing, revisions, cancellation, and exercise output. The macOS
 launcher check `ruby spec/verify_learn_launch.rb` exercises workspace
 resolution, the build cache, native shell artifacts, and local gem
 installation. Both use disposable learner workspaces.
+
+Run `ruby spec/verify_learn_lessons.rb` to check the six additional examples.
+Set `LEARN_LESSONS_CORE` to the `CORE` path printed by `--build-only` to
+also check each example through the browser's native controller.
