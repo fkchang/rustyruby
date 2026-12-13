@@ -44,6 +44,7 @@ fn configure_editor(cx: &mut App) {
     cx.set_menus([
         Menu::new(APP_TITLE).items([MenuItem::action("Quit", RunDesktopAction("quit"))]),
         Menu::new("File").items(file),
+        text_keymap::edit_menu(),
     ]);
 }
 

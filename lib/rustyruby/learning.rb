@@ -53,7 +53,8 @@ module RustyRuby
       else
         # Launch Services brings the bundle forward and passes this invocation its own workspace.
         bundle = File.join(destination, "RustyRuby Examples.app")
-        ["/usr/bin/open", "-n", "-W", bundle, "--args",
+        keymap = ENV["RUSTYRB_LEARN_KEYMAP"] == "emacs" ? ["--env", "RUSTYRB_LEARN_KEYMAP=emacs"] : []
+        ["/usr/bin/open", "-n", "-W", *keymap, bundle, "--args",
           "--core", core, "--root", package, "--rustyrb", compiler, "--workspace", workspace]
       end
       system(launch_environment, *argv)
@@ -135,7 +136,8 @@ module RustyRuby
           *Dir[File.join(ratatui, "rustyruby", "**", "*")].select { |path| File.file?(path) }, *process_files]
       else
         [*Dir[File.join(package, "ui/gpui", "*.{rb,rs}")],
-          File.join(bindings, "learn_gpui.rb"), File.join(gpui, "rustyruby/Cargo.lock")]
+          File.join(bindings, "learn_gpui.rb"), File.join(gpui, "lib/rustyruby/desktop/text_keymap.rs"),
+          File.join(gpui, "rustyruby/Cargo.lock")]
       end
       ui_key = fingerprint([*ui_inputs, *workspace_files, *compiler_files], ui)
       base = File.expand_path(ENV.fetch("R2R_LEARN_CACHE", File.join(ENV.fetch("XDG_CACHE_HOME", File.join(Dir.home, ".cache")), "rustyruby", "examples")))

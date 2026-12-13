@@ -5,6 +5,9 @@ Write native GPUI Kit applications in a Ruby editor DSL. Ordinary Bundler
 without Ruby or Python. This is an experimental, locally installable package,
 not a published RubyGems release.
 
+Text fields use the [platform keymap](docs/text-keymaps.md) by default.
+Use `field :notes, multiline: true, keymap: :emacs` to opt in for one field.
+
 ```ruby
 require 'rustyruby/desktop'
 

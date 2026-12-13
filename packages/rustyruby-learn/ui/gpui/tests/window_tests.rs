@@ -55,7 +55,7 @@ mod window_tests {
         settle(&view, cx);
         cx.update(|window, cx| {
             window.render_frame(cx);
-            assert_eq!(window.find("run-example").label(), Some("Verify exercise"));
+            assert_eq!(window.find("run-example").label(), Some("Verify exercise  \u{2318}R"));
             window.click("run-example", cx);
         });
         settle(&view, cx);
@@ -80,6 +80,35 @@ mod window_tests {
             let source = view.read(cx).source.clone();
             source.focus_handle(cx).focus(window, cx);
             window.render_frame(cx);
+            #[cfg(target_os = "macos")]
+            {
+                window.press("cmd-a", cx);
+                window.input("clipboard", cx);
+                window.press("cmd-a", cx);
+                window.press("cmd-c", cx);
+                window.input("abc def", cx);
+                window.press("ctrl-a", cx);
+                window.press("ctrl-d", cx);
+                assert_eq!(source.read(cx).value().as_ref(), "bc def");
+                window.press("alt-d", cx);
+                assert_eq!(source.read(cx).value().as_ref(), " def");
+                window.press("ctrl-k", cx);
+                assert!(source.read(cx).value().is_empty());
+                window.press("ctrl-y", cx);
+                window.press("cmd-v", cx);
+                assert_eq!(source.read(cx).value().as_ref(), " defclipboard");
+                window.press("cmd-a", cx);
+                window.input("café two", cx);
+                window.press("ctrl-w", cx);
+                if std::env::var("RUSTYRB_LEARN_KEYMAP").as_deref() == Ok("emacs") {
+                    assert_eq!(source.read(cx).value().as_ref(), "café ");
+                    window.press("ctrl-u", cx);
+                    window.press("ctrl-y", cx);
+                    assert_eq!(source.read(cx).value().as_ref(), "café ");
+                } else {
+                    assert_eq!(source.read(cx).value().as_ref(), "café two");
+                }
+            }
             window.press(&format!("{modifier}-a"), cx);
             window.input(edit, cx);
             window.render_frame(cx);

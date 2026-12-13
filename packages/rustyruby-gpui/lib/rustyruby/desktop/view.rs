@@ -39,6 +39,14 @@ impl EditorView {
         let mut view = Self { definition, values, inputs, errors, choices, editing: true, subscriptions,
             textareas: BTreeMap::new(), selects: BTreeMap::new(), combos: BTreeMap::new(), custom: BTreeMap::new() };
         view.setup_controls(window, cx);
+        for field in definition.fields {
+            let target = match field.kind {
+                FieldKind::Text => view.inputs[field.key].clone().into(),
+                FieldKind::Textarea => view.textareas[field.key].clone().into(),
+                _ => continue,
+            };
+            view.subscriptions.push(text_keymap::TextKeymap::new(field.emacs).install(target, cx));
+        }
         view
     }
     fn values(&self) -> Values { self.values.clone() }

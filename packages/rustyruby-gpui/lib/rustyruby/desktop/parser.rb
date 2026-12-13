@@ -4,7 +4,7 @@ require_relative "components"
 require_relative "action_declarations"
 
 module RustyRuby::Desktop
-  Field = Struct.new(:column, :kind, :target, :label, :required, :email, :min, :max, :options, :searchable, :component, :tooltip, :tooltip_component, keyword_init: true)
+  Field = Struct.new(:column, :kind, :target, :label, :required, :email, :min, :max, :options, :searchable, :component, :tooltip, :tooltip_component, :keymap, keyword_init: true)
   Definition = Struct.new(:name, :table, :fields, :title, :columns, :column_styles, keyword_init: true)
 
   class Parser
@@ -130,7 +130,7 @@ module RustyRuby::Desktop
     end
 
     def field(node, table)
-      positional, opts = options(node, 1, %w[required format label multiline min max options searchable as tooltip tooltip_component])
+      positional, opts = options(node, 1, %w[required format label multiline min max options searchable as tooltip tooltip_component keymap])
       name = symbol(positional.first)
       relation = table.relationships.fetch('belongs_to', []).find { |key| name == key || name == "#{key}_id" }
       column = table.fields.find { |column| column.name == (relation ? "#{relation}_id" : name) }
@@ -168,6 +168,9 @@ module RustyRuby::Desktop
         fail_at(node, 'custom field component requires its declared string schema type and no other rendering options') unless column.type == bundle.manifest['schema_type'] && !relation && !format && !multiline && !opts['options']
         kind = 'Custom'
       end
+      keymap = opts['keymap'] ? symbol(opts['keymap']) : 'platform'
+      fail_at(node, 'keymap: expects :platform or :emacs') unless %w[platform emacs].include?(keymap)
+      fail_at(node, 'keymap: needs a text field') if opts['keymap'] && !%w[Text Textarea].include?(kind)
       tooltip = opts['tooltip'] ? string(opts['tooltip']) : ''
       fail_at(node, 'tooltip: must not be empty') if opts['tooltip'] && tooltip.strip.empty?
       fail_at(node, 'tooltip_component: requires tooltip: text') if opts['tooltip_component'] && !opts['tooltip']
@@ -175,7 +178,7 @@ module RustyRuby::Desktop
       fetch_component(node, tooltip_component, kind: 'decorator') unless tooltip.empty?
       Field.new(column: column, kind: kind, target: target&.model_name, required: kind == 'Reference' || required.is_a?(Prism::TrueNode),
         email: format == 'email', label: opts['label'] ? string(opts['label']) : label(relation || name),
-        min: bounds.first, max: bounds.last, options: choices, searchable: searchable, component: component, tooltip: tooltip, tooltip_component: tooltip_component)
+        min: bounds.first, max: bounds.last, options: choices, searchable: searchable, component: component, tooltip: tooltip, tooltip_component: tooltip_component, keymap: keymap)
     end
 
     def tone_options(node, value)

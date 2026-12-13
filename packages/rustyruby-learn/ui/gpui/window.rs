@@ -19,6 +19,7 @@ actions!(learn_gpui, [RunExample, SaveDraft, QuitBrowser]);
 struct LearnWindow {
     browser: Browser,
     source: Entity<EditorState>,
+    _keymap: Subscription,
     output: Entity<TextareaState>,
     editor_epoch: u64,
     poller: Option<Task<()>>,
@@ -53,6 +54,9 @@ impl LearnWindow {
 
         let mut view = Self {
             browser: Browser::new(launch),
+            _keymap: text_keymap::TextKeymap::new(
+                std::env::var("RUSTYRB_LEARN_KEYMAP").as_deref() == Ok("emacs"),
+            ).install(source.clone().into(), cx),
             source,
             output,
             editor_epoch: 0,
@@ -487,14 +491,7 @@ fn bind_action<A: gpui::Action>(
 }
 
 fn configure(cx: &mut App) {
-    use gpui_kit::component::input::{MoveDown, MoveToNextWord, MoveToPreviousWord, MoveUp};
     gpui_kit::init(cx);
-    cx.bind_keys([
-        KeyBinding::new("ctrl-n", MoveDown, Some("Input")),
-        KeyBinding::new("ctrl-p", MoveUp, Some("Input")),
-        KeyBinding::new("alt-f", MoveToNextWord, Some("Input")),
-        KeyBinding::new("alt-b", MoveToPreviousWord, Some("Input")),
-    ]);
     let bindings = [
         ("secondary-r", Box::new(RunExample) as Box<dyn gpui::Action>),
         ("secondary-s", Box::new(SaveDraft)),
@@ -508,6 +505,7 @@ fn configure(cx: &mut App) {
     cx.bind_keys(bindings);
     cx.set_menus([
         Menu::new(APP_TITLE).items([MenuItem::action("Quit", QuitBrowser)]),
+        text_keymap::edit_menu(),
         Menu::new("Example").items([
             MenuItem::action("Save", SaveDraft),
             MenuItem::action("Run selected action", RunExample),

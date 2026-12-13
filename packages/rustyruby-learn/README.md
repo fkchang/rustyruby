@@ -46,6 +46,16 @@ To use the optional local gem, run `gem build rustyruby-learn.gemspec` in
 this package directory. Once the gem and its dependencies are installed
 alongside `rustyruby`, run `rustyrb examples` or `rustyrb examples --ui desktop`.
 
+## Desktop shortcuts
+
+Use **⌘S** to save, **⌘R** to run the selected action and **⌘F** to search.
+The Edit menu includes Undo, Redo, Cut, Copy, Paste and Select All.
+On macOS, **Ctrl-K** cuts to the end of the line and **Ctrl-Y** restores
+that text. **⌘V** still pastes from the system clipboard.
+
+To try the extra Emacs shortcuts in the source editor, launch with
+`RUSTYRB_LEARN_KEYMAP=emacs ruby bin/rustyrb examples --ui desktop`.
+
 ## Terminal shortcuts
 
 Press **Tab** or **e** to edit. While editing, **Tab** indents and **Esc**

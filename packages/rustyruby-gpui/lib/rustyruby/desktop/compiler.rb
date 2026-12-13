@@ -44,6 +44,7 @@ module RustyRuby::Desktop
       items += action_metadata
       items += "const FEEDBACK_COMPONENT: &str = #{quote(@parsed.feedback)};\n"
       items += "const IMPORT_SPEC: Option<ImportSpec> = #{@parsed.import ? "Some(ImportSpec { model: #{quote(@parsed.import[:model])}, progress: #{quote(@parsed.import[:progress])}, spinner: #{quote(@parsed.import[:spinner])}, review_dialog: #{@parsed.import[:review_dialog]}, dialog: #{quote(@parsed.import[:dialog])} })" : 'None'};\n"
+      items += "mod text_keymap {\n#{File.read(File.join(__dir__, 'text_keymap.rs'))}\n}\n"
       %w[values bootstrap component_api controls view record_table worker manager lifecycle actions render import_ui import_review].each { |file| items += File.read(File.join(__dir__, "#{file}.rs")) }
       items += File.read(File.join(__dir__, @parsed.import ? 'csv_import.rs' : 'no_import.rs'))
       startup = <<~RUST
@@ -78,7 +79,7 @@ module RustyRuby::Desktop
             elsif field.target then "FieldKind::Reference(#{quote(field.target)})"
             else "FieldKind::#{field.kind}" end
           bounds = [field.min, field.max].map { |value| value.nil? ? 'None' : "Some(#{value})" }
-          "FieldSpec { key: #{quote(field.column.name)}, label: #{quote(field.label)}, kind: #{kind}, required: #{field.required}, email: #{field.email}, min: #{bounds.first}, max: #{bounds.last}, options: &[#{field.options.map { |v| quote(v) }.join(',')}], searchable: #{field.searchable}, tooltip: #{quote(field.tooltip)}, tooltip_component: #{quote(field.tooltip_component)} }"
+          "FieldSpec { key: #{quote(field.column.name)}, label: #{quote(field.label)}, kind: #{kind}, emacs: #{field.keymap == 'emacs'}, required: #{field.required}, email: #{field.email}, min: #{bounds.first}, max: #{bounds.last}, options: &[#{field.options.map { |v| quote(v) }.join(',')}], searchable: #{field.searchable}, tooltip: #{quote(field.tooltip)}, tooltip_component: #{quote(field.tooltip_component)} }"
         end
         styles = editor.column_styles.map do |key, style|
           tones = style[:tones].map { |value, tone| "(#{quote(value)}, Tone::#{tone.capitalize})" }.join(',')
