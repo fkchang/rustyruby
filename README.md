@@ -1,9 +1,8 @@
 # RustyRuby
 
-The command is **`rustyrb`**: `rustyrb repl`, `rustyrb run`, `rustyrb build`, and
-`rustyrb test`. Install the `rustyruby` gem; integrations are separate
-`rustyruby-*` gems. In this checkout, use `bin/rustyrb`. The old `ruby2rust`
-command remains an alias; application imports now use `rustyruby/...`.
+**[Try RustyRuby from GitHub](#try-rustyruby-from-github)** ·
+[Examples and University](packages/rustyruby-learn/README.md) ·
+[Differences from Ruby](docs/differences-from-ruby.md)
 
 <p align="center">
   <img src="assets/concepts/rustyruby-mascot-v1.png" alt="Rusty spots a ruby worth keeping" width="160">
@@ -32,23 +31,63 @@ plan in clear, expressive code. Rust supplies the native machinery.
 Written by you or your agents, the code still needs to be understood. Clear intent
 and concise programs mean less to generate, less to review, and less to maintain.
 
-> **Pre-release / WIP:** The installation path below builds local gems; the
-> public RubyGems release is still WIP. The gem is `rustyruby`, the command is
+> **Pre-release / WIP:** Try the GitHub checkout before the first public
+> RubyGems release. The gem is `rustyruby`, the command is
 > `rustyrb`, and native bindings use the `RustyRuby` namespace.
 > This is a bounded Ruby dialect: arbitrary Ruby applications and gems will not
 > automatically compile. See [Differences from Ruby](docs/differences-from-ruby.md).
 
-## You're in — install locally
+## Try RustyRuby from GitHub
 
-Until the RubyGems release, install from source. On macOS, install Apple's
-Command Line Tools (`xcode-select --install`) if they are missing. With Ruby
-3.4 or newer active:
+Start with **Ruby 3.4+** and Git. On macOS, install Apple's Command Line
+Tools with `xcode-select --install` if needed. On Linux, install a C compiler
+and linker. macOS is the tested preview path. Linux terminal testing is
+welcome.
 
 ```sh
 git clone https://github.com/fkchang/rustyruby.git
 cd rustyruby
+ruby -v
+bin/rustyrb setup --no-repl
+bin/rustyrb university
+```
+
+**University** opens five guided exercises. Press **h** for a hint, **Tab**
+to edit, **Esc** to return, **v** to verify and **n** to continue. Press
+**q** to quit. For ten examples you can edit and run in any order, use
+`bin/rustyrb examples` from the same directory.
+
+Setup checks Rust and Cargo and offers to install missing tools. The first
+launch needs internet access to download crates and can take several
+minutes to compile. Later launches reuse the build. Neither learning mode
+needs Evcxr or a local gem install.
+
+### Native desktop on macOS
+
+The desktop build needs Rust **1.100.1** in addition to the normal setup.
+With rustup available, install that toolchain once. Then launch either mode
+from the checkout.
+
+```sh
+rustup toolchain install 1.100.1 --profile minimal
+bin/rustyrb university --ui desktop
+bin/rustyrb examples --ui desktop
+```
+
+Quit one app before running the next command in the same terminal. Both
+interfaces share your progress and working copies. See the
+[learning guide](packages/rustyruby-learn/README.md) for shortcuts and
+how to start fresh.
+
+### Optional compiler gem and REPL
+
+To use `rustyrb` outside the checkout, install the compiler gem locally.
+The learning tools live in separate gems. Keep using `bin/rustyrb` from
+the checkout for **examples** and **university** during the preview.
+
+```sh
 gem build rustyruby.gemspec --output rustyruby-0.0.1.gem
-gem install --local rustyruby-0.0.1.gem --no-document
+gem install ./rustyruby-0.0.1.gem --no-document
 rustyrb setup
 ```
 
@@ -153,17 +192,9 @@ change. Follow each package's guide for its supported scope.
 
 For local extensions, `rustyrb g gpui-kit-component NAME` and `rustyrb g ruby-feature NAME` generate portable contribution bundles. See the [check, demo, and PR-export workflow](packages/rustyruby-gpui/docs/contributing-components.md).
 
-**RustyRuby University** walks you through five short coding exercises.
-Start with `bin/rustyrb university` in the terminal or
-`bin/rustyrb university --ui desktop` on macOS. Edit the starter code, ask
-for a hint if you need one, and verify your answer. You can switch interfaces
-and [resume at the first unfinished step](packages/rustyruby-learn/README.md#rustyruby-university).
-
-To open the examples browser from this checkout, select Ruby 3.4+ and run
-`ruby bin/rustyrb examples` for the terminal or
-`ruby bin/rustyrb examples --ui desktop` on macOS. The first build compiles a
-shared native core and the selected shell; later launches reuse the cache.
-Edit highlighted Ruby source in a learner copy. Save keeps the draft, and
+**[RustyRuby University](packages/rustyruby-learn/README.md#rustyruby-university)**
+resumes at the first unfinished step. Both University and the examples
+browser let you edit highlighted Ruby source in a learner copy. Save keeps the draft, and
 Reset restores that copy from the shipped example. Run, Run specs, and Verify
 exercise save the draft before starting. Stop cancels an active job.
 Both shells use `$XDG_DATA_HOME/rustyruby/examples` or

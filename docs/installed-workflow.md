@@ -28,14 +28,21 @@ to RubyGems or that arbitrary Ruby programs are supported.
 - LLDB with Python scripting for the optional source-debugging adapter.
 - The ordinary Minitest gem only if you also run specs directly under CRuby.
 
-From a terminal with Ruby 3.4 or newer active, clone and install the local gem:
+For University and the examples browser, follow the
+[GitHub quick start](../README.md#try-rustyruby-from-github). The checkout
+includes the learning packages. Installing the compiler gem alone does
+not install them.
+
+To install the compiler and REPL from source with Ruby 3.4 or newer,
+run the following commands. Skip the first two if you're already in the
+checkout. RubyGems can fetch missing dependencies such as Reline.
 
 ```sh
 git clone https://github.com/fkchang/rustyruby.git
 cd rustyruby
 ruby -v
 gem build rustyruby.gemspec --output rustyruby-0.0.1.gem
-gem install --local rustyruby-0.0.1.gem --no-document
+gem install ./rustyruby-0.0.1.gem --no-document
 rustyrb setup
 ```
 
