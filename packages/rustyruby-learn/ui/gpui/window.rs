@@ -303,7 +303,7 @@ impl LearnWindow {
             .gap_2()
             .child(
                 Button::new("save-draft")
-                    .label("Save")
+                    .label("Save  \u{2318}S")
                     .disabled(!editable || !dirty)
                     .on_click(cx.listener(|view, _, window, cx| view.save(window, cx))),
             )
@@ -326,7 +326,7 @@ impl LearnWindow {
         if let Some(job) = self.browser.job() {
             controls = controls.child(
                 Button::new("run-example")
-                    .label(job.label.clone())
+                    .label(format!("{}  \u{2318}R", job.label))
                     .primary()
                     .disabled(!editable)
                     .on_click(cx.listener(|view, _, window, cx| view.run(window, cx))),
@@ -487,7 +487,14 @@ fn bind_action<A: gpui::Action>(
 }
 
 fn configure(cx: &mut App) {
+    use gpui_kit::component::input::{MoveDown, MoveToNextWord, MoveToPreviousWord, MoveUp};
     gpui_kit::init(cx);
+    cx.bind_keys([
+        KeyBinding::new("ctrl-n", MoveDown, Some("Input")),
+        KeyBinding::new("ctrl-p", MoveUp, Some("Input")),
+        KeyBinding::new("alt-f", MoveToNextWord, Some("Input")),
+        KeyBinding::new("alt-b", MoveToPreviousWord, Some("Input")),
+    ]);
     let bindings = [
         ("secondary-r", Box::new(RunExample) as Box<dyn gpui::Action>),
         ("secondary-s", Box::new(SaveDraft)),
@@ -573,10 +580,11 @@ fn launch_browser() {
                 cx,
                 move |window, cx| {
                     window.set_window_title(APP_TITLE);
+                    cx.activate(true);
+                    window.activate_window();
                     cx.new(|cx| LearnWindow::new(launch, window, cx))
                 },
             )
             .detach_and_log_err(cx);
-            cx.activate(true);
         });
 }

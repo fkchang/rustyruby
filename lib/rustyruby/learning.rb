@@ -48,8 +48,14 @@ module RustyRuby
         return
       end
 
-      argv = ui == "tui" ? [browser, core, package, compiler, workspace] :
-        [browser, "--core", core, "--root", package, "--rustyrb", compiler, "--workspace", workspace]
+      argv = if ui == "tui"
+        [browser, core, package, compiler, workspace]
+      else
+        # Launch Services brings the bundle forward and passes this invocation its own workspace.
+        bundle = File.join(destination, "RustyRuby Examples.app")
+        ["/usr/bin/open", "-n", "-W", bundle, "--args",
+          "--core", core, "--root", package, "--rustyrb", compiler, "--workspace", workspace]
+      end
       system(launch_environment, *argv)
       Commands.propagate_status($?)
     end
