@@ -51,4 +51,10 @@ native_surface 'base64::LearnWorkspace', version: '=0.22.1' do
   operation :encode, on: :class, args: [:string], returns: :string do |_receiver, args|
     "r2r_learn_workspace::encode(&#{args[0]})"
   end
+  operation :university_progress, on: :class, args: [:string, :string], returns: :string do |_receiver, args|
+    "r2r_learn_workspace::university_progress(&#{args[0]}, &#{args[1]})"
+  end
+  operation :complete_university, on: :class, args: [:string, :string, :string], returns: :string do |_receiver, args|
+    "r2r_learn_workspace::complete_university(&#{args[0]}, &#{args[1]}, &#{args[2]})"
+  end
 end
