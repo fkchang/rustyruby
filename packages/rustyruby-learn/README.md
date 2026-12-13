@@ -46,6 +46,37 @@ To use the optional local gem, run `gem build rustyruby-learn.gemspec` in
 this package directory. Once the gem and its dependencies are installed
 alongside `rustyruby`, run `rustyrb examples` or `rustyrb examples --ui desktop`.
 
+## Terminal shortcuts
+
+Press **Tab** or **e** to edit. While editing, **Tab** indents and **Esc**
+returns to the browser. In the browser, **r** or **Enter** saves your changes
+and runs the selected action.
+
+If the terminal clears part of the screen, press **Ctrl-L** to redraw it
+without changing your draft. **Cmd-R** runs code in the desktop app, but
+your terminal may handle that shortcut itself.
+
+- To start over after a run, press **x**, then **y**. This replaces your saved
+  copy and any unsaved edits with the original example.
+- To read the latest saved copy from disk, press **l** (lowercase L). Confirm
+  if you have unsaved edits. This also picks up changes from the desktop app.
+
+While editing, these Readline-style shortcuts work alongside the arrow keys.
+
+| Keys | Action |
+| --- | --- |
+| Ctrl-A / Ctrl-E | Move to the start or end of the line |
+| Ctrl-B / Ctrl-F | Move back or forward one character |
+| Ctrl-P / Ctrl-N | Move up or down one line |
+| Ctrl-D | Delete the character under the cursor |
+| Ctrl-K / Ctrl-U | Cut to the end or start of the line |
+| Ctrl-W | Cut the previous word |
+| Ctrl-Y | Paste the last cut |
+| Ctrl-S | Save the working copy |
+
+If you use tmux with its default prefix, press **Ctrl-B** twice to send
+one Ctrl-B to the editor.
+
 ## Inspect the native protocol
 
 The [v2 contract](CONTRACT.md) defines each record and argument. The following
