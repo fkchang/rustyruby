@@ -5,7 +5,7 @@ mod window_tests {
     use gpui_kit::base::test_support::texts;
     use gpui_kit::component::highlighter::{HighlightTheme, SyntaxHighlighter};
     use gpui_kit::test::{TestQueryExt, TestWindowExt};
-    use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext};
+    use gpui_kit::{point, AppContext, Entity, Focusable, ScrollDelta, TestAppContext, VisualTestContext};
     use std::{
         fs, thread,
         time::{Duration, Instant},
@@ -174,6 +174,52 @@ mod window_tests {
                 .any(|t| t.text() == "Passed (exit 0)" && t.visible()));
             assert_eq!(window.find_by_label("Example source").value(), Some(edit));
         });
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn grouped_catalog_scrolls_to_late_items_and_keeps_dirty_selection(cx: &mut TestAppContext) {
+        let path = std::env::temp_dir().join(format!("learn catalog gpui window {}", std::process::id()));
+        fs::create_dir_all(&path).unwrap();
+        fs::write(path.join("expanded-catalog"), "").unwrap();
+        let launch = Launch {
+            core: std::env::var_os("LEARN_GPUI_FIXTURE").unwrap().into(),
+            root: path.clone(),
+            workspace: path.clone(),
+            rustyrb: path.join("compiler path with spaces"),
+        };
+        cx.update(configure);
+        let mut view = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let app = cx.new(|cx| LearnWindow::new(launch, window, cx));
+            view = Some(app.clone());
+            gpui_kit::base::Root::new(app, window, cx)
+        });
+        let view = view.unwrap();
+        settle(&view, cx);
+
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert_eq!(view.read(cx).browser.items.len(), 10);
+            assert_eq!(view.read(cx).browser.items[9].category.as_deref(), Some("Rust interop"));
+            window.scroll(("example", 0usize), ScrollDelta::Lines(point(0., -8.)), cx);
+            window.render_frame(cx);
+            assert!(texts(window).iter().any(|t| t.text() == "Rust interop"));
+            window.click(("example", 9usize), cx);
+        });
+        settle(&view, cx);
+        cx.update(|_, cx| assert_eq!(view.read(cx).browser.document.as_ref().unwrap().id, "interop"));
+
+        cx.update(|window, cx| {
+            let source = view.read(cx).source.clone();
+            source.update(cx, |state, cx| state.set_value("puts 'unsaved'\n", window, cx));
+            window.render_frame(cx);
+            window.click(("example", 8usize), cx);
+        });
+        cx.run_until_parked();
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(view.read(cx).browser.document.as_ref().unwrap().id, "interop"));
         fs::remove_dir_all(path).unwrap();
     }
 }

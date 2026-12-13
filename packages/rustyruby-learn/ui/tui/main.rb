@@ -138,6 +138,9 @@ titles = []
 kinds = []
 codes = []
 labels = []
+category_ids = []
+category_labels = []
+categories = []
 problem = ""
 catalog = core_query(core, "catalog", root, "", compiler, workspace, "", "", "")
 problem = response_error(catalog)
@@ -154,6 +157,9 @@ if problem == ""
       elsif kind == "action" && parts.length == 3
         codes << parts.fetch(1)
         labels << parts.fetch(2)
+      elsif kind == "category" && parts.length == 2
+        category_ids << parts.fetch(0)
+        category_labels << parts.fetch(1)
       elsif kind == "error"
         problem = record_payload(line)
       end
@@ -161,6 +167,33 @@ if problem == ""
   end
 end
 problem = "Invalid catalog response" if problem == "" && (ids.empty? || ids.length != codes.length)
+if problem == ""
+  ids.each_with_index do |id, _index|
+    category = "Examples"
+    matches = 0
+    category_ids.each_with_index do |category_id, category_index|
+      if category_id == id
+        category = category_labels.fetch(category_index)
+        matches = matches + 1
+      end
+    end
+    categories << category
+    problem = "Invalid catalog category" if matches > 1 || (!category_ids.empty? && matches != 1)
+  end
+  problem = "Invalid catalog category" if !category_ids.empty? && category_ids.length != ids.length
+end
+
+row_indexes = []
+catalog_row = 0
+last_category = ""
+categories.each_with_index do |category, _index|
+  if category != last_category
+    catalog_row = catalog_row + 1
+    last_category = category
+  end
+  row_indexes << catalog_row
+  catalog_row = catalog_row + 1
+end
 
 selection = 0
 source = ""
@@ -198,36 +231,67 @@ actual = ""
 feedback_seen = false
 result = "Ready"
 action_label = ""
+catalog_scroll = 0
 
 UI.run_stderr do |terminal|
   paste_guard = UI.paste_guard
   until finished
     terminal.draw do |frame|
       area = frame.area
-      compact = area.height < 18 || area.width < 58
+      compact = area.height < 22 || area.width < 58
       header_height = compact ? 1 : 2
-      footer_height = compact ? 2 : 3
+      footer_height = 3
       body = area.body(header_height, footer_height)
-      list_height = compact ? 4 : 6
-      output_height = compact ? 2 : 7
+      list_height = compact ? 3 : 8
+      output_height = compact ? 2 : 6
       list_area = body.top(list_height)
       editor_area = body.body(list_height, output_height)
       output_area = body.bottom(output_height)
 
-      heading = instruction == "" ? "RustyRuby  /  Examples" : "RustyRuby  /  " + instruction
-      header = compact ? "RustyRuby examples" : heading + "\nWorking copy: " + workspace
+      current_category = categories.length > selection ? categories.fetch(selection) : "Examples"
+      category_total = 0
+      category_position = 0
+      categories.each_with_index do |category, index|
+        if category == current_category
+          category_total = category_total + 1
+          category_position = category_position + 1 if index <= selection
+        end
+      end
+      position = "#{category_position}/#{category_total} · #{selection + 1}/#{ids.length}"
+      heading = "RustyRuby / " + current_category + " " + position
+      context = instruction == "" ? "Working copy: " + workspace : instruction
+      header = compact ? current_category + " " + position : heading + "\n" + context
       frame.render(UI.paragraph(capped(header, 180)), area.top(header_height))
 
-      list_text = ""
+      catalog_rows = []
+      last_category = ""
       ids.each_with_index do |_id, index|
+        category = categories.length > index ? categories.fetch(index) : "Examples"
+        if category != last_category
+          catalog_rows << "  [" + category + "]"
+          last_category = category
+        end
         marker = index == selection ? "› " : "  "
-        detail = kinds.fetch(index) == "exercise" ? " · exercise" : ""
-        list_text = list_text + marker + titles.fetch(index) + detail + "\n"
+        catalog_rows << marker + titles.fetch(index)
+      end
+      visible_rows = compact ? list_area.height : (list_area.height > 2 ? list_area.height - 2 : 1)
+      if row_indexes.length > selection && visible_rows > 0
+        selected_row = row_indexes.fetch(selection)
+        catalog_scroll = selected_row if selected_row < catalog_scroll
+        if selected_row >= catalog_scroll + visible_rows
+          catalog_scroll = selected_row - visible_rows + 1
+        end
+      end
+      list_text = ""
+      catalog_rows.each_with_index do |row, index|
+        if index >= catalog_scroll && index < catalog_scroll + visible_rows
+          list_text = list_text + row + "\n"
+        end
       end
       if compact
         frame.render(UI.paragraph(list_text), list_area)
       else
-        frame.render(UI.paragraph(list_text).block(UI.bordered.rounded.title("Examples · ↑↓ select")), list_area)
+        frame.render(UI.paragraph(list_text).block(UI.bordered.rounded.title("Examples · ↑↓ select · [ ] category")), list_area)
       end
 
       dirty = draft != saved_source
@@ -273,8 +337,8 @@ UI.run_stderr do |terminal|
           "INSERT · Esc browser · Ctrl-S Save · Ctrl-L Redraw · Ctrl-A/E ends · Ctrl-Y Yank"
       else
         action_hint = labels.empty? ? "" : labels.fetch(selection)
-        compact ? "Tab/e Edit r Act x Orig l Reload q Quit" :
-          "↑↓ Select · Tab/e Edit · r/Enter " + action_hint + " · Ctrl-S Save\n" +
+        compact ? "↑↓ select [ ] group · Tab/e Edit · r Act\nx Orig l Reload q Quit" :
+          "↑↓ Select · [ ] Category · Tab/e Edit · r/Enter " + action_hint + "\n" +
           "x Restore original · l Reload saved · q Quit · Ctrl-L Redraw"
       end
       frame.render(UI.paragraph(capped(status, 150) + "\n" + capped(hints, 150)),
@@ -410,10 +474,30 @@ UI.run_stderr do |terminal|
         end
       elsif key == "e" || key == "tab"
         focus = "editor" if problem == "" && !ids.empty?
-      elsif key == "up" || key == "down"
+      elsif key == "up" || key == "down" || key == "[" || key == "]"
         candidate_index = selection
         candidate_index = selection - 1 if key == "up" && selection > 0
         candidate_index = selection + 1 if key == "down" && selection + 1 < ids.length
+        if key == "[" && !ids.empty? && categories.length == ids.length
+          current_category = categories.fetch(selection)
+          index = selection - 1
+          while index >= 0 && categories.fetch(index) == current_category
+            index = index - 1
+          end
+          if index >= 0
+            candidate_index = index
+            while candidate_index > 0 && categories.fetch(candidate_index - 1) == categories.fetch(candidate_index)
+              candidate_index = candidate_index - 1
+            end
+          end
+        elsif key == "]" && !ids.empty? && categories.length == ids.length
+          current_category = categories.fetch(selection)
+          index = selection + 1
+          while index < ids.length && categories.fetch(index) == current_category
+            index = index + 1
+          end
+          candidate_index = index if index < ids.length
+        end
         if candidate_index != selection
           if dirty
             next_selection = candidate_index

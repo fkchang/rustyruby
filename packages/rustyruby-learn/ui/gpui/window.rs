@@ -250,6 +250,32 @@ impl LearnWindow {
     fn catalog(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let can_select = self.browser.can_act();
         let selected = self.browser.document.as_ref().map(|doc| &doc.id);
+        let mut rows: Vec<AnyElement> = Vec::new();
+        let mut previous_category = "";
+        for (index, item) in self.browser.items.iter().enumerate() {
+            let category = item.category.as_deref().unwrap_or("Examples");
+            if category != previous_category {
+                rows.push(div()
+                    .pt_3()
+                    .text_xs()
+                    .child(Label::new(category.to_owned())
+                        .text_color(cx.theme().muted_foreground))
+                    .into_any_element());
+                previous_category = category;
+            }
+            let id = item.id.clone();
+            rows.push(Button::new(("example", index))
+                .label(item.title.clone())
+                .tooltip(item.kind.clone())
+                .ghost()
+                .w_full()
+                .selected(selected == Some(&item.id))
+                .disabled(!can_select)
+                .on_click(cx.listener(move |view, _, window, cx| {
+                    view.request(Intent::Select(id.clone()), window, cx)
+                }))
+                .into_any_element());
+        }
         div()
             .w(px(252.))
             .flex_shrink_0()
@@ -274,23 +300,12 @@ impl LearnWindow {
                 div()
                     .id("examples")
                     .overflow_y_scroll()
+                    .flex_1()
                     .flex()
                     .flex_col()
                     .min_h_0()
                     .gap_1()
-                    .children(self.browser.items.iter().enumerate().map(|(index, item)| {
-                        let id = item.id.clone();
-                        Button::new(("example", index))
-                            .label(item.title.clone())
-                            .tooltip(item.kind.clone())
-                            .ghost()
-                            .w_full()
-                            .selected(selected == Some(&item.id))
-                            .disabled(!can_select)
-                            .on_click(cx.listener(move |view, _, window, cx| {
-                                view.request(Intent::Select(id.clone()), window, cx)
-                            }))
-                    })),
+                    .children(rows),
             )
     }
 

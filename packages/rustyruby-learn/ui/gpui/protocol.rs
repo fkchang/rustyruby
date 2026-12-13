@@ -56,6 +56,7 @@ pub struct Item {
     pub id: String,
     pub title: String,
     pub kind: String,
+    pub category: Option<String>,
     pub job: Option<Job>,
 }
 
@@ -148,6 +149,7 @@ impl Decoder<'_> {
                     id: id.into(),
                     title: title.into(),
                     kind: kind.into(),
+                    category: None,
                     job: None,
                 });
             }
@@ -166,6 +168,15 @@ impl Decoder<'_> {
                         label: label.into(),
                     },
                 )?;
+            }
+            (Action::Catalog, "category") => {
+                let [id, label] = fields::<2>(payload)?;
+                let item = records
+                    .items
+                    .iter_mut()
+                    .find(|item| item.id == id)
+                    .ok_or("category without catalog item")?;
+                put(&mut item.category, label.into())?;
             }
             (Action::Select, "selected") if field(payload) => {
                 put(&mut records.selected, payload.into())?
