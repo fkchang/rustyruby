@@ -54,19 +54,101 @@ fn main() {
     println!("version\t2");
     match action {
         "catalog" => {
-            assert!(id.is_empty() && rev.is_empty() && stage.is_empty() && token.is_empty());
-            if root.join("expanded-catalog").exists() {
+            assert!(
+                (id.is_empty() || id == "university")
+                    && rev.is_empty()
+                    && stage.is_empty()
+                    && token.is_empty()
+            );
+            if id == "university" {
+                for (id, title) in [
+                    ("uni-hello", "Hello"),
+                    ("uni-collections", "Collections"),
+                    ("uni-optional", "Optional values"),
+                    ("uni-result", "Results"),
+                    ("uni-parallel", "Parallel tasks"),
+                ] {
+                    println!("item\t{id}\t{title}\texercise");
+                    println!("action\t{id}\tverify\tVerify exercise");
+                    println!("category\t{id}\tGetting started");
+                    println!("lesson\t{id}\tSee why {title} matters.\tTry the expected output.");
+                }
+                university_progress(root);
+            } else if root.join("expanded-catalog").exists() {
                 for (id, title, kind, action, label, category) in [
                     ("hello", "Hello", "program", "run", "Run", "Start here"),
-                    ("transform", "Collection transformation", "program", "run", "Run", "Start here"),
-                    ("native-spec", "Native describe/it spec", "spec", "run-specs", "Run specs", "Start here"),
-                    ("hello-exercise", "Hello greeting exercise", "exercise", "verify", "Verify exercise", "Start here"),
-                    ("aggregation", "Collection totals", "program", "run", "Run", "Everyday Ruby"),
-                    ("optional", "Optional values", "program", "run", "Run", "Everyday Ruby"),
-                    ("results", "Result-based errors", "program", "run", "Run", "Everyday Ruby"),
-                    ("parallel", "Parallel tasks", "program", "run", "Run", "Everyday Ruby"),
-                    ("raw-spec", "Test a Rust function", "spec", "run-specs", "Run specs", "Rust interop"),
-                    ("interop", "Format with itoa", "program", "run", "Run", "Rust interop"),
+                    (
+                        "transform",
+                        "Collection transformation",
+                        "program",
+                        "run",
+                        "Run",
+                        "Start here",
+                    ),
+                    (
+                        "native-spec",
+                        "Native describe/it spec",
+                        "spec",
+                        "run-specs",
+                        "Run specs",
+                        "Start here",
+                    ),
+                    (
+                        "hello-exercise",
+                        "Hello greeting exercise",
+                        "exercise",
+                        "verify",
+                        "Verify exercise",
+                        "Start here",
+                    ),
+                    (
+                        "aggregation",
+                        "Collection totals",
+                        "program",
+                        "run",
+                        "Run",
+                        "Everyday Ruby",
+                    ),
+                    (
+                        "optional",
+                        "Optional values",
+                        "program",
+                        "run",
+                        "Run",
+                        "Everyday Ruby",
+                    ),
+                    (
+                        "results",
+                        "Result-based errors",
+                        "program",
+                        "run",
+                        "Run",
+                        "Everyday Ruby",
+                    ),
+                    (
+                        "parallel",
+                        "Parallel tasks",
+                        "program",
+                        "run",
+                        "Run",
+                        "Everyday Ruby",
+                    ),
+                    (
+                        "raw-spec",
+                        "Test a Rust function",
+                        "spec",
+                        "run-specs",
+                        "Run specs",
+                        "Rust interop",
+                    ),
+                    (
+                        "interop",
+                        "Format with itoa",
+                        "program",
+                        "run",
+                        "Run",
+                        "Rust interop",
+                    ),
                 ] {
                     println!("item\t{id}\t{title}\t{kind}");
                     println!("action\t{id}\t{action}\t{label}");
@@ -87,13 +169,15 @@ fn main() {
                 "program" => SOURCE,
                 "spec" => SPEC,
                 "exercise" => EXERCISE,
-                "hello" | "transform" | "aggregation" | "optional" | "results" | "parallel" | "interop" => SOURCE,
+                "hello" | "transform" | "aggregation" | "optional" | "results" | "parallel"
+                | "interop" => SOURCE,
                 "native-spec" | "raw-spec" => SPEC,
-                "hello-exercise" => EXERCISE,
+                "hello-exercise" | "uni-hello" | "uni-collections" | "uni-optional"
+                | "uni-result" | "uni-parallel" => EXERCISE,
                 _ => unreachable!(),
             };
             println!("revision\t{current}\nsource64\t{text}");
-            if id == "exercise" {
+            if id == "exercise" || id.starts_with("uni-") {
                 println!("instruction\tEdit the greeting.\nexpected64\t{EXPECTED}");
             }
         }
@@ -156,7 +240,19 @@ fn main() {
                 } else {
                     (OTHER, "failed")
                 };
-                println!("expected64\t{EXPECTED}\nactual64\t{actual}\nresult\t{status}\t0");
+                println!("expected64\t{EXPECTED}\nactual64\t{actual}");
+                if id.starts_with("uni-") {
+                    if status == "passed" {
+                        let mut completed = completed(root);
+                        if !completed.contains(&id.to_string()) {
+                            completed.push(id.into());
+                            fs::write(root.join("university-completed"), completed.join(","))
+                                .unwrap();
+                        }
+                    }
+                    university_progress(root);
+                }
+                println!("result\t{status}\t0");
                 return;
             }
             println!("output\tHello\t🍀\noutput\t\nresult\tpassed\t0");
@@ -176,4 +272,38 @@ fn main() {
         }
         _ => unreachable!(),
     }
+}
+
+const UNIVERSITY_IDS: [&str; 5] = [
+    "uni-hello",
+    "uni-collections",
+    "uni-optional",
+    "uni-result",
+    "uni-parallel",
+];
+
+fn completed(root: &Path) -> Vec<String> {
+    fs::read_to_string(root.join("university-completed"))
+        .unwrap_or_default()
+        .split(',')
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn university_progress(root: &Path) {
+    let completed = completed(root);
+    let next = UNIVERSITY_IDS
+        .iter()
+        .find(|id| !completed.contains(&id.to_string()))
+        .copied()
+        .unwrap_or("-");
+    println!(
+        "progress\t{next}\t{}",
+        if completed.is_empty() {
+            "-".into()
+        } else {
+            completed.join(",")
+        }
+    );
 }

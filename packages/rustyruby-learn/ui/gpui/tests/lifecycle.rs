@@ -245,6 +245,89 @@ mod lifecycle_tests {
     }
 
     #[test]
+    fn university_resumes_updates_progress_and_keeps_dirty_navigation_safe() {
+        let root = Scratch::new();
+        let mut browser = Browser::with_mode(root.launch(), true);
+        assert!(browser.catalog());
+        settle(&mut browser);
+        assert!(browser.error.is_none(), "{:?}", browser.error);
+        assert_eq!(browser.items.len(), 5);
+        assert_eq!(
+            browser.items[0].why.as_deref(),
+            Some("See why Hello matters.")
+        );
+        assert_eq!(browser.document.as_ref().unwrap().id, "uni-hello");
+        assert_eq!(
+            browser.progress.as_ref().unwrap().next.as_deref(),
+            Some("uni-hello")
+        );
+
+        assert!(browser.run());
+        settle(&mut browser);
+        assert_eq!(browser.result.as_ref().unwrap().status, "failed");
+        assert!(browser.progress.as_ref().unwrap().completed.is_empty());
+        browser.edit("puts 'Hello, RustyRuby!'\n".into());
+        assert!(browser.run());
+        settle(&mut browser);
+        assert_eq!(browser.result.as_ref().unwrap().status, "passed");
+        assert_eq!(
+            browser.progress.as_ref().unwrap().next.as_deref(),
+            Some("uni-collections")
+        );
+        assert_eq!(browser.progress.as_ref().unwrap().completed, ["uni-hello"]);
+
+        browser.edit("unsaved change".into());
+        browser.request(Intent::Select("uni-collections".into()));
+        assert!(browser.prompt.is_some());
+        browser.answer(Choice::Cancel);
+        assert_eq!(browser.document.as_ref().unwrap().id, "uni-hello");
+        browser.request(Intent::Select("uni-collections".into()));
+        browser.answer(Choice::Discard);
+        settle(&mut browser);
+        assert_eq!(browser.document.as_ref().unwrap().id, "uni-collections");
+        browser.request(Intent::Reset);
+        browser.answer(Choice::Discard);
+        settle(&mut browser);
+        assert_eq!(browser.progress.as_ref().unwrap().completed, ["uni-hello"]);
+
+        let mut resumed = Browser::with_mode(root.launch(), true);
+        assert!(resumed.catalog());
+        settle(&mut resumed);
+        assert_eq!(resumed.document.as_ref().unwrap().id, "uni-collections");
+        assert_eq!(resumed.progress.as_ref().unwrap().completed, ["uni-hello"]);
+
+        fs::write(
+            root.0.join("university-completed"),
+            "uni-hello,uni-collections,uni-optional,uni-result,uni-parallel",
+        )
+        .unwrap();
+        let mut finished = Browser::with_mode(root.launch(), true);
+        assert!(finished.catalog());
+        settle(&mut finished);
+        assert!(finished.document.is_none());
+        assert!(finished.progress.as_ref().unwrap().next.is_none());
+        assert_eq!(
+            finished.progress.as_ref().unwrap().completed.len(),
+            finished.items.len()
+        );
+    }
+
+    #[test]
+    fn university_protocol_requires_lesson_and_progress_before_terminal_result() {
+        let rows = "version\t2\nitem\tuni-hello\tHello\texercise\naction\tuni-hello\tverify\tVerify\ncategory\tuni-hello\tGetting started\n";
+        let records =
+            protocol::read_records(Cursor::new(rows), Action::Catalog, "university").unwrap();
+        assert!(records
+            .error
+            .unwrap()
+            .contains("incomplete University catalog"));
+        let rows = "version\t2\nstarted\tverify\tuni-hello\nexpected64\tYQ==\nactual64\tYg==\nresult\tfailed\t0\n";
+        let records =
+            protocol::read_records(Cursor::new(rows), Action::Verify, "uni-hello").unwrap();
+        assert!(records.error.unwrap().contains("unexpected record"));
+    }
+
+    #[test]
     fn quit_suppresses_queued_run_and_requests_stop_then_waits_for_descendant_eof() {
         let root = Scratch::new();
         let mut browser = opened(root.launch(), "program");

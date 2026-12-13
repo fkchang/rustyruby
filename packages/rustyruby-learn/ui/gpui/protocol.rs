@@ -58,6 +58,14 @@ pub struct Item {
     pub kind: String,
     pub category: Option<String>,
     pub job: Option<Job>,
+    pub why: Option<String>,
+    pub hint: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Progress {
+    pub next: Option<String>,
+    pub completed: Vec<String>,
 }
 
 pub struct JobResult {
@@ -68,6 +76,7 @@ pub struct JobResult {
 #[derive(Default)]
 pub struct Records {
     pub items: Vec<Item>,
+    pub progress: Option<Progress>,
     pub selected: Option<String>,
     pub source: Option<String>,
     pub revision: Option<String>,
@@ -91,6 +100,7 @@ struct Decoder<'a> {
     started: bool,
     saw_truncation: bool,
     output_chars: usize,
+    university_stage: usize,
 }
 
 impl Decoder<'_> {
@@ -140,6 +150,23 @@ impl Decoder<'_> {
             ) if self.count == 0 => records.conflict = Some(revision(payload)?),
             (Action::Catalog, "item") => {
                 let [id, title, kind] = fields::<3>(payload)?;
+                if self.id == "university" {
+                    const IDS: [&str; 5] = [
+                        "uni-hello",
+                        "uni-collections",
+                        "uni-optional",
+                        "uni-result",
+                        "uni-parallel",
+                    ];
+                    if self.university_stage != records.items.len() * 4
+                        || records.items.len() >= IDS.len()
+                        || id != IDS[records.items.len()]
+                        || kind != "exercise"
+                    {
+                        return Err("invalid University course order");
+                    }
+                    self.university_stage += 1;
+                }
                 if records.items.len() == ITEM_LIMIT
                     || records.items.iter().any(|item| item.id == id)
                 {
@@ -151,10 +178,21 @@ impl Decoder<'_> {
                     kind: kind.into(),
                     category: None,
                     job: None,
+                    why: None,
+                    hint: None,
                 });
             }
             (Action::Catalog, "action") => {
                 let [id, code, label] = fields::<3>(payload)?;
+                if self.id == "university" {
+                    if self.university_stage != records.items.len() * 4 - 3
+                        || records.items.last().is_none_or(|item| item.id != id)
+                        || code != "verify"
+                    {
+                        return Err("invalid University action order");
+                    }
+                    self.university_stage += 1;
+                }
                 let action = Action::job(code).ok_or("unknown catalog job code")?;
                 let item = records
                     .items
@@ -171,12 +209,39 @@ impl Decoder<'_> {
             }
             (Action::Catalog, "category") => {
                 let [id, label] = fields::<2>(payload)?;
+                if self.id == "university" {
+                    if self.university_stage != records.items.len() * 4 - 2
+                        || records.items.last().is_none_or(|item| item.id != id)
+                    {
+                        return Err("invalid University category order");
+                    }
+                    self.university_stage += 1;
+                }
                 let item = records
                     .items
                     .iter_mut()
                     .find(|item| item.id == id)
                     .ok_or("category without catalog item")?;
                 put(&mut item.category, label.into())?;
+            }
+            (Action::Catalog, "lesson") if self.id == "university" => {
+                let [id, why, hint] = fields::<3>(payload)?;
+                if self.university_stage != records.items.len() * 4 - 1
+                    || records.items.last().is_none_or(|item| item.id != id)
+                    || why.chars().count() > 85
+                    || hint.chars().count() > 85
+                {
+                    return Err("invalid University lesson order");
+                }
+                let item = records.items.last_mut().expect("ordered lesson has item");
+                item.why = Some(why.into());
+                item.hint = Some(hint.into());
+                self.university_stage += 1;
+            }
+            (Action::Catalog, "progress")
+                if self.id == "university" && self.university_stage == 20 =>
+            {
+                put(&mut records.progress, progress(payload)?)?;
             }
             (Action::Select, "selected") if field(payload) => {
                 put(&mut records.selected, payload.into())?
@@ -221,8 +286,16 @@ impl Decoder<'_> {
             (Action::Verify, "actual64") if self.started && records.expected.is_some() => {
                 put(&mut records.actual, decode(payload, OUTPUT_BYTES)?)?;
             }
+            (Action::Verify, "progress")
+                if self.started && records.actual.is_some() && self.id.starts_with("uni-") =>
+            {
+                put(&mut records.progress, progress(payload)?)?;
+            }
             (action, "result")
-                if self.started && (action != Action::Verify || records.actual.is_some()) =>
+                if self.started
+                    && (action != Action::Verify
+                        || (records.actual.is_some()
+                            && (!self.id.starts_with("uni-") || records.progress.is_some()))) =>
             {
                 let [status, code] = fields::<2>(payload)?;
                 if !matches!(
@@ -257,6 +330,11 @@ impl Decoder<'_> {
             return None;
         }
         match self.action {
+            Action::Catalog
+                if self.id == "university" && (r.items.len() != 5 || r.progress.is_none()) =>
+            {
+                Some("incomplete University catalog")
+            }
             Action::Select if r.selected.is_none() => Some("missing selected record"),
             Action::Open if r.source.is_none() || r.revision.is_none() => {
                 Some("missing source or revision")
@@ -269,6 +347,40 @@ impl Decoder<'_> {
             _ => None,
         }
     }
+}
+
+fn progress(payload: &str) -> Result<Progress, &'static str> {
+    let [next, completed] = fields::<2>(payload)?;
+    const IDS: [&str; 5] = [
+        "uni-hello",
+        "uni-collections",
+        "uni-optional",
+        "uni-result",
+        "uni-parallel",
+    ];
+    let completed: Vec<String> = if completed == "-" {
+        Vec::new()
+    } else {
+        completed.split(',').map(str::to_owned).collect()
+    };
+    if completed.iter().any(|id| !IDS.contains(&id.as_str()))
+        || completed
+            .iter()
+            .enumerate()
+            .any(|(index, id)| completed[..index].contains(id))
+        || next
+            != IDS
+                .iter()
+                .find(|id| !completed.iter().any(|done| done == **id))
+                .copied()
+                .unwrap_or("-")
+    {
+        return Err("invalid University progress");
+    }
+    Ok(Progress {
+        next: (next != "-").then(|| next.into()),
+        completed,
+    })
 }
 
 fn put<T>(slot: &mut Option<T>, value: T) -> Result<(), &'static str> {
@@ -325,6 +437,7 @@ pub fn read_records(mut reader: impl BufRead, action: Action, id: &str) -> io::R
         started: false,
         saw_truncation: false,
         output_chars: 0,
+        university_stage: 0,
     };
     let mut line = Vec::new();
     let mut oversized = false;

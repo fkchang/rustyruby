@@ -1,6 +1,6 @@
 use crate::{
     process::{Launch, Pending, Request},
-    protocol::{Action, Item, Job, JobResult, Records},
+    protocol::{Action, Item, Job, JobResult, Progress, Records},
 };
 
 #[derive(Clone, PartialEq, Eq)]
@@ -46,10 +46,12 @@ struct Operation {
 
 pub struct Browser {
     launch: Launch,
+    pub university: bool,
     operation: Option<Operation>,
     closing: bool,
     pub prompt: Option<Intent>,
     pub items: Vec<Item>,
+    pub progress: Option<Progress>,
     pub document: Option<Document>,
     pub output: String,
     pub output_truncated: bool,
@@ -63,12 +65,18 @@ pub struct Browser {
 
 impl Browser {
     pub fn new(launch: Launch) -> Self {
+        Self::with_mode(launch, false)
+    }
+
+    pub fn with_mode(launch: Launch, university: bool) -> Self {
         Self {
             launch,
+            university,
             operation: None,
             closing: false,
             prompt: None,
             items: Vec::new(),
+            progress: None,
             document: None,
             output: String::new(),
             output_truncated: false,
@@ -130,7 +138,15 @@ impl Browser {
     }
 
     pub fn catalog(&mut self) -> bool {
-        self.start(Action::Catalog, String::new(), Next::None)
+        self.start(
+            Action::Catalog,
+            if self.university {
+                "university".into()
+            } else {
+                String::new()
+            },
+            Next::None,
+        )
     }
 
     pub fn request(&mut self, intent: Intent) {
@@ -293,7 +309,17 @@ impl Browser {
             return;
         }
         match action {
-            Action::Catalog => self.items = records.items,
+            Action::Catalog => {
+                self.items = records.items;
+                self.progress = records.progress;
+                if let Some(id) = self
+                    .progress
+                    .as_ref()
+                    .and_then(|progress| progress.next.clone())
+                {
+                    self.request(Intent::Select(id));
+                }
+            }
             Action::Select => {
                 if let Some(id) = records.selected {
                     self.start(Action::Open, id.clone(), Next::Open(id));
@@ -343,6 +369,11 @@ impl Browser {
                 self.expected = records.expected;
                 self.actual = records.actual;
                 self.result = records.result;
+                if action == Action::Verify {
+                    if let Some(progress) = records.progress {
+                        self.progress = Some(progress);
+                    }
+                }
             }
         }
     }

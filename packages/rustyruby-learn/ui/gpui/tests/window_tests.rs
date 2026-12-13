@@ -5,7 +5,9 @@ mod window_tests {
     use gpui_kit::base::test_support::texts;
     use gpui_kit::component::highlighter::{HighlightTheme, SyntaxHighlighter};
     use gpui_kit::test::{TestQueryExt, TestWindowExt};
-    use gpui_kit::{point, AppContext, Entity, Focusable, ScrollDelta, TestAppContext, VisualTestContext};
+    use gpui_kit::{
+        point, AppContext, Entity, Focusable, ScrollDelta, TestAppContext, VisualTestContext,
+    };
     use std::{
         fs, thread,
         time::{Duration, Instant},
@@ -55,7 +57,10 @@ mod window_tests {
         settle(&view, cx);
         cx.update(|window, cx| {
             window.render_frame(cx);
-            assert_eq!(window.find("run-example").label(), Some("Verify exercise  \u{2318}R"));
+            assert_eq!(
+                window.find("run-example").label(),
+                Some("Verify exercise  \u{2318}R")
+            );
             window.click("run-example", cx);
         });
         settle(&view, cx);
@@ -179,7 +184,8 @@ mod window_tests {
 
     #[gpui_kit::test]
     fn grouped_catalog_scrolls_to_late_items_and_keeps_dirty_selection(cx: &mut TestAppContext) {
-        let path = std::env::temp_dir().join(format!("learn catalog gpui window {}", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("learn catalog gpui window {}", std::process::id()));
         fs::create_dir_all(&path).unwrap();
         fs::write(path.join("expanded-catalog"), "").unwrap();
         let launch = Launch {
@@ -201,25 +207,105 @@ mod window_tests {
         cx.update(|window, cx| {
             window.render_frame(cx);
             assert_eq!(view.read(cx).browser.items.len(), 10);
-            assert_eq!(view.read(cx).browser.items[9].category.as_deref(), Some("Rust interop"));
+            assert_eq!(
+                view.read(cx).browser.items[9].category.as_deref(),
+                Some("Rust interop")
+            );
             window.scroll(("example", 0usize), ScrollDelta::Lines(point(0., -8.)), cx);
             window.render_frame(cx);
             assert!(texts(window).iter().any(|t| t.text() == "Rust interop"));
             window.click(("example", 9usize), cx);
         });
         settle(&view, cx);
-        cx.update(|_, cx| assert_eq!(view.read(cx).browser.document.as_ref().unwrap().id, "interop"));
+        cx.update(|_, cx| {
+            assert_eq!(
+                view.read(cx).browser.document.as_ref().unwrap().id,
+                "interop"
+            )
+        });
 
         cx.update(|window, cx| {
             let source = view.read(cx).source.clone();
-            source.update(cx, |state, cx| state.set_value("puts 'unsaved'\n", window, cx));
+            source.update(cx, |state, cx| {
+                state.set_value("puts 'unsaved'\n", window, cx)
+            });
             window.render_frame(cx);
             window.click(("example", 8usize), cx);
         });
         cx.run_until_parked();
         cx.simulate_prompt_answer("Cancel");
         cx.run_until_parked();
-        cx.update(|_, cx| assert_eq!(view.read(cx).browser.document.as_ref().unwrap().id, "interop"));
+        cx.update(|_, cx| {
+            assert_eq!(
+                view.read(cx).browser.document.as_ref().unwrap().id,
+                "interop"
+            )
+        });
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn university_shows_resume_step_hint_progress_and_continue(cx: &mut TestAppContext) {
+        let path = std::env::temp_dir().join(format!(
+            "learn university gpui window {}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&path).unwrap();
+        let launch = Launch {
+            core: std::env::var_os("LEARN_GPUI_FIXTURE").unwrap().into(),
+            root: path.clone(),
+            workspace: path.clone(),
+            rustyrb: path.join("compiler path with spaces"),
+        };
+        cx.update(configure);
+        let mut view = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let app = cx.new(|cx| LearnWindow::with_mode(launch, true, window, cx));
+            view = Some(app.clone());
+            gpui_kit::base::Root::new(app, window, cx)
+        });
+        let view = view.unwrap();
+        settle(&view, cx);
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let painted = texts(window);
+            assert!(painted.iter().any(|t| t.text() == "RustyRuby University"));
+            assert!(painted.iter().any(|t| t.text() == "0 of 5 steps complete"));
+            assert!(painted
+                .iter()
+                .any(|t| t.text().contains("Why  See why Hello matters.")));
+            assert!(painted.iter().any(|t| t.text() == "Edit the greeting."));
+            assert_eq!(
+                view.read(cx).browser.document.as_ref().unwrap().id,
+                "uni-hello"
+            );
+            window.click("toggle-hint", cx);
+            window.render_frame(cx);
+            assert!(texts(window)
+                .iter()
+                .any(|t| t.text() == "Try the expected output."));
+            let source = view.read(cx).source.clone();
+            source.update(cx, |state, cx| {
+                state.set_value("puts 'Hello, RustyRuby!'\n", window, cx)
+            });
+            window.render_frame(cx);
+            window.click("run-example", cx);
+        });
+        settle(&view, cx);
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert!(texts(window)
+                .iter()
+                .any(|t| t.text() == "1 of 5 steps complete"));
+            window.click("continue-step", cx);
+        });
+        settle(&view, cx);
+        cx.update(|_, cx| {
+            assert_eq!(
+                view.read(cx).browser.document.as_ref().unwrap().id,
+                "uni-collections"
+            )
+        });
         fs::remove_dir_all(path).unwrap();
     }
 }

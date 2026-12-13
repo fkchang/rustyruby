@@ -8,6 +8,7 @@ use gpui_kit::component::{
     label::Label,
     ActiveTheme, Disableable, Selectable,
 };
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use process::Launch;
 use protocol::Action;
@@ -25,10 +26,20 @@ struct LearnWindow {
     poller: Option<Task<()>>,
     prompt_task: Option<Task<()>>,
     _edits: Subscription,
+    hint_revealed: bool,
 }
 
 impl LearnWindow {
     fn new(launch: Launch, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::with_mode(launch, false, window, cx)
+    }
+
+    fn with_mode(
+        launch: Launch,
+        university: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let source = cx.new(|cx| EditorState::new(window, cx).language("ruby"));
         let output = cx.new(|cx| TextareaState::new(window, cx));
         let edits = cx.subscribe(&source, |view, source, event: &InputEvent, cx| {
@@ -53,16 +64,18 @@ impl LearnWindow {
         );
 
         let mut view = Self {
-            browser: Browser::new(launch),
+            browser: Browser::with_mode(launch, university),
             _keymap: text_keymap::TextKeymap::new(
                 std::env::var("RUSTYRB_LEARN_KEYMAP").as_deref() == Ok("emacs"),
-            ).install(source.clone().into(), cx),
+            )
+            .install(source.clone().into(), cx),
             source,
             output,
             editor_epoch: 0,
             poller: None,
             prompt_task: None,
             _edits: edits,
+            hint_revealed: false,
         };
         view.browser.catalog();
         view.refresh(window, cx);
@@ -117,6 +130,9 @@ impl LearnWindow {
     }
 
     fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editor_epoch != self.browser.document_epoch {
+            self.hint_revealed = false;
+        }
         self.update_controls(window, cx);
         self.show_prompt(window, cx);
         self.watch(window, cx);
@@ -253,28 +269,58 @@ impl LearnWindow {
         let mut rows: Vec<AnyElement> = Vec::new();
         let mut previous_category = "";
         for (index, item) in self.browser.items.iter().enumerate() {
+            if self.browser.university {
+                let id = item.id.clone();
+                let done = self
+                    .browser
+                    .progress
+                    .as_ref()
+                    .is_some_and(|progress| progress.completed.contains(&id));
+                rows.push(
+                    Button::new(("example", index))
+                        .label(format!(
+                            "{}  {}",
+                            if done { "\u{2713}" } else { "\u{25cb}" },
+                            item.title
+                        ))
+                        .ghost()
+                        .w_full()
+                        .selected(selected == Some(&item.id))
+                        .disabled(!can_select)
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            view.request(Intent::Select(id.clone()), window, cx)
+                        }))
+                        .into_any_element(),
+                );
+                continue;
+            }
             let category = item.category.as_deref().unwrap_or("Examples");
             if category != previous_category {
-                rows.push(div()
-                    .pt_3()
-                    .text_xs()
-                    .child(Label::new(category.to_owned())
-                        .text_color(cx.theme().muted_foreground))
-                    .into_any_element());
+                rows.push(
+                    div()
+                        .pt_3()
+                        .text_xs()
+                        .child(
+                            Label::new(category.to_owned()).text_color(cx.theme().muted_foreground),
+                        )
+                        .into_any_element(),
+                );
                 previous_category = category;
             }
             let id = item.id.clone();
-            rows.push(Button::new(("example", index))
-                .label(item.title.clone())
-                .tooltip(item.kind.clone())
-                .ghost()
-                .w_full()
-                .selected(selected == Some(&item.id))
-                .disabled(!can_select)
-                .on_click(cx.listener(move |view, _, window, cx| {
-                    view.request(Intent::Select(id.clone()), window, cx)
-                }))
-                .into_any_element());
+            rows.push(
+                Button::new(("example", index))
+                    .label(item.title.clone())
+                    .tooltip(item.kind.clone())
+                    .ghost()
+                    .w_full()
+                    .selected(selected == Some(&item.id))
+                    .disabled(!can_select)
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        view.request(Intent::Select(id.clone()), window, cx)
+                    }))
+                    .into_any_element(),
+            );
         }
         div()
             .w(px(252.))
@@ -286,7 +332,29 @@ impl LearnWindow {
             .p_5()
             .border_r_1()
             .border_color(cx.theme().border)
-            .child(div().text_lg().child(APP_TITLE))
+            .child(
+                div()
+                    .text_lg()
+                    .child(Label::new(if self.browser.university {
+                        "RustyRuby University"
+                    } else {
+                        APP_TITLE
+                    })),
+            )
+            .children(self.browser.university.then(|| {
+                let completed = self
+                    .browser
+                    .progress
+                    .as_ref()
+                    .map_or(0, |progress| progress.completed.len());
+                div()
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(Label::new(format!(
+                        "{completed} of {} steps complete",
+                        self.browser.items.len()
+                    )))
+            }))
             .child(
                 div()
                     .text_xs()
@@ -345,11 +413,45 @@ impl LearnWindow {
         if let Some(job) = self.browser.job() {
             controls = controls.child(
                 Button::new("run-example")
-                    .label(format!("{}  \u{2318}R", job.label))
+                    .label(if self.browser.university {
+                        "Verify  \u{2318}R".into()
+                    } else {
+                        format!("{}  \u{2318}R", job.label)
+                    })
                     .primary()
                     .disabled(!editable)
                     .on_click(cx.listener(|view, _, window, cx| view.run(window, cx))),
             );
+        }
+        if self.browser.university
+            && self
+                .browser
+                .result
+                .as_ref()
+                .is_some_and(|result| result.status == "passed")
+        {
+            if let Some(next) = self
+                .browser
+                .progress
+                .as_ref()
+                .and_then(|progress| progress.next.clone())
+            {
+                if self
+                    .browser
+                    .document
+                    .as_ref()
+                    .is_some_and(|doc| doc.id != next)
+                {
+                    controls = controls.child(
+                        Button::new("continue-step")
+                            .label("Continue \u{2192}")
+                            .disabled(!self.browser.can_act())
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.request(Intent::Select(next.clone()), window, cx)
+                            })),
+                    );
+                }
+            }
         }
         if self.browser.action().is_some_and(Action::is_job) {
             controls = controls.child(
@@ -366,6 +468,9 @@ impl LearnWindow {
     }
 
     fn exercise(&self, cx: &App) -> Option<AnyElement> {
+        if self.browser.university {
+            return None;
+        }
         let doc = self.browser.document.as_ref()?;
         let instruction = doc.instruction.as_ref()?;
         let expected = self.browser.expected.as_ref().or(doc.expected.as_ref())?;
@@ -386,10 +491,72 @@ impl LearnWindow {
         }
         Some(feedback.into_any_element())
     }
+
+    fn university_details(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let doc = self.browser.document.as_ref()?;
+        let item = self.browser.items.iter().find(|item| item.id == doc.id)?;
+        let expected = self.browser.expected.as_ref().or(doc.expected.as_ref());
+        let mut panel = div()
+            .id("university-details")
+            .max_h(px(170.))
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_md()
+            .bg(cx.theme().muted);
+        if let Some(why) = &item.why {
+            panel = panel.child(div().text_sm().child(Label::new(format!("Why  {why}"))));
+        }
+        if let Some(instruction) = &doc.instruction {
+            panel = panel.child(Label::new(instruction.clone()));
+        }
+        if let Some(expected) = expected {
+            panel = panel.child(
+                div()
+                    .text_sm()
+                    .child(format!("Expected  {}", exact_text(expected))),
+            );
+        }
+        if let Some(hint) = &item.hint {
+            panel = panel.child(
+                Button::new("toggle-hint")
+                    .label(if self.hint_revealed {
+                        "Hide hint"
+                    } else {
+                        "Reveal hint"
+                    })
+                    .ghost()
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.hint_revealed = !view.hint_revealed;
+                        cx.notify();
+                    })),
+            );
+            if self.hint_revealed {
+                panel = panel.child(div().text_sm().child(Label::new(hint.clone())));
+            }
+        }
+        Some(panel.into_any_element())
+    }
 }
 
 fn exact_text(text: &str) -> String {
     format!("\"{}\"", text.escape_debug())
+}
+
+fn short_text(text: &str) -> String {
+    let mut chars = text.chars();
+    let prefix: String = chars.by_ref().take(80).collect();
+    format!(
+        "{}{}",
+        exact_text(&prefix),
+        if chars.next().is_some() {
+            "\u{2026}"
+        } else {
+            ""
+        }
+    )
 }
 
 impl Render for LearnWindow {
@@ -404,6 +571,18 @@ impl Render for LearnWindow {
                     .map_or(doc.id.as_str(), |item| item.title.as_str())
             })
             .to_owned();
+        let heading = if self.browser.university
+            && self
+                .browser
+                .progress
+                .as_ref()
+                .is_some_and(|progress| progress.next.is_none())
+            && doc.is_none()
+        {
+            "All steps complete".to_owned()
+        } else {
+            heading
+        };
         let dirty = doc.is_some_and(|doc| doc.dirty());
         let controls = self.controls(cx);
         let mut details = div()
@@ -417,19 +596,61 @@ impl Render for LearnWindow {
             .child(
                 div()
                     .flex()
-                    .items_center()
-                    .justify_between()
+                    .when(!self.browser.university, |div| {
+                        div.items_center().justify_between()
+                    })
+                    .when(self.browser.university, |div| div.flex_col())
                     .gap_3()
                     .child(div().text_xl().min_w_0().child(heading))
                     .child(controls),
             )
             .children(self.exercise(cx));
+        if self.browser.university {
+            details = details.children(self.university_details(cx));
+            if self
+                .browser
+                .progress
+                .as_ref()
+                .is_some_and(|progress| progress.next.is_none())
+            {
+                details = details.child(
+                    div()
+                        .text_sm()
+                        .child(Label::new("Course complete: every step verified.")),
+                );
+            }
+        }
         if let Some(error) = &self.browser.error {
             details =
                 details.child(Alert::error("core-error", error.clone()).title("Learning core"));
         }
         if let Some(outcome) = self.status() {
-            details = details.child(div().text_sm().child(Label::new(outcome)));
+            let message = if self.browser.university
+                && self
+                    .browser
+                    .result
+                    .as_ref()
+                    .is_some_and(|result| result.status == "failed")
+            {
+                if self
+                    .browser
+                    .result
+                    .as_ref()
+                    .is_some_and(|result| result.exit_code != 0)
+                {
+                    "Compiler or run error: see output below.".to_owned()
+                } else if self.browser.expected != self.browser.actual {
+                    format!(
+                        "Output mismatch. Got {}",
+                        short_text(self.browser.actual.as_deref().unwrap_or(""))
+                    )
+                } else {
+                    outcome
+                }
+            } else {
+                outcome
+            };
+            details = details.child(div().text_sm().child(Label::new(message)));
         }
         details = details
             .child(
@@ -457,7 +678,8 @@ impl Render for LearnWindow {
             )
             .child(
                 div()
-                    .flex_1()
+                    .when(!self.browser.university, |div| div.flex_1())
+                    .when(self.browser.university, |div| div.h(px(112.)))
                     .min_h_0()
                     .flex()
                     .flex_col()
@@ -541,10 +763,18 @@ fn default_workspace() -> Option<PathBuf> {
     Some(base.join("rustyruby/examples"))
 }
 
-fn launch_options(args: impl IntoIterator<Item = std::ffi::OsString>) -> Option<Launch> {
+fn launch_options(args: impl IntoIterator<Item = std::ffi::OsString>) -> Option<(Launch, bool)> {
     let mut args = args.into_iter();
     let mut options = [None, None, None, None];
+    let mut university = false;
     while let Some(flag) = args.next() {
+        if flag == "--university" {
+            if university {
+                return None;
+            }
+            university = true;
+            continue;
+        }
         let slot = match flag.to_str()? {
             "--core" => 0,
             "--root" => 1,
@@ -562,17 +792,20 @@ fn launch_options(args: impl IntoIterator<Item = std::ffi::OsString>) -> Option<
     if !workspace.is_absolute() {
         return None;
     }
-    Some(Launch {
-        core: core?,
-        root: root?,
-        rustyrb: rustyrb?,
-        workspace,
-    })
+    Some((
+        Launch {
+            core: core?,
+            root: root?,
+            rustyrb: rustyrb?,
+            workspace,
+        },
+        university,
+    ))
 }
 
 fn launch_browser() {
-    let Some(launch) = launch_options(std::env::args_os().skip(1)) else {
-        eprintln!("Usage: learn-browser --core PATH --root PACKAGE --rustyrb PATH [--workspace ABSOLUTE_PATH]");
+    let Some((launch, university)) = launch_options(std::env::args_os().skip(1)) else {
+        eprintln!("Usage: learn-browser --core PATH --root PACKAGE --rustyrb PATH [--workspace ABSOLUTE_PATH] [--university]");
         std::process::exit(2);
     };
     gpui_kit::application()
@@ -592,10 +825,14 @@ fn launch_browser() {
                 },
                 cx,
                 move |window, cx| {
-                    window.set_window_title(APP_TITLE);
+                    window.set_window_title(if university {
+                        "RustyRuby University"
+                    } else {
+                        APP_TITLE
+                    });
                     cx.activate(true);
                     window.activate_window();
-                    cx.new(|cx| LearnWindow::new(launch, window, cx))
+                    cx.new(|cx| LearnWindow::with_mode(launch, university, window, cx))
                 },
             )
             .detach_and_log_err(cx);

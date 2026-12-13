@@ -44,6 +44,12 @@ export PATH="$(dirname "$RUBY"):$PATH"
   --core "$CORE" --root "$ROOT" --rustyrb "$RUSTYRB" --workspace "$WORKSPACE"
 ```
 
+Add `--university` to open **RustyRuby University**. The core supplies five
+ordered lessons, hints, and saved progress. The next incomplete step opens on
+launch. Verify a step to record completion, then use **Continue** to open the
+next recommended step. Reset only replaces the current source; it keeps course
+completion. The regular launch remains the examples browser.
+
 Use the same core executable and workspace for terminal and desktop. Omitting
 `--workspace` uses `$XDG_DATA_HOME/rustyruby/examples` or
 `~/.local/share/rustyruby/examples`. To run the adapter's headless checks with
