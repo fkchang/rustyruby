@@ -140,6 +140,8 @@ impl LearnWindow {
             cx.quit();
         }
         cx.notify();
+        window.refresh();
+        window.request_animation_frame();
     }
 
     fn show_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -234,6 +236,7 @@ impl LearnWindow {
         if let Some(action) = self.browser.action() {
             return Some(
                 match action {
+                    Action::Catalog if self.browser.university => "Loading course...",
                     Action::Catalog => "Loading examples...",
                     Action::Select | Action::Open => "Opening working copy...",
                     Action::Save => "Saving working copy...",
@@ -458,9 +461,11 @@ impl LearnWindow {
                 Button::new("stop-example")
                     .label("Stop")
                     .disabled(!self.browser.can_stop())
-                    .on_click(cx.listener(|view, _, _, cx| {
+                    .on_click(cx.listener(|view, _, window, cx| {
                         view.browser.stop();
                         cx.notify();
+                        window.refresh();
+                        window.request_animation_frame();
                     })),
             );
         }
@@ -528,9 +533,11 @@ impl LearnWindow {
                         "Reveal hint"
                     })
                     .ghost()
-                    .on_click(cx.listener(|view, _, _, cx| {
+                    .on_click(cx.listener(|view, _, window, cx| {
                         view.hint_revealed = !view.hint_revealed;
                         cx.notify();
+                        window.refresh();
+                        window.request_animation_frame();
                     })),
             );
             if self.hint_revealed {
@@ -563,13 +570,20 @@ impl Render for LearnWindow {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let doc = self.browser.document.as_ref();
         let heading = doc
-            .map_or("Choose an example", |doc| {
-                self.browser
-                    .items
-                    .iter()
-                    .find(|item| item.id == doc.id)
-                    .map_or(doc.id.as_str(), |item| item.title.as_str())
-            })
+            .map_or(
+                if self.browser.university {
+                    "Loading course..."
+                } else {
+                    "Choose an example"
+                },
+                |doc| {
+                    self.browser
+                        .items
+                        .iter()
+                        .find(|item| item.id == doc.id)
+                        .map_or(doc.id.as_str(), |item| item.title.as_str())
+                },
+            )
             .to_owned();
         let heading = if self.browser.university
             && self
