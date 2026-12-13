@@ -34,7 +34,7 @@ and mutation actions exit 0.
 
 | Action | Successful records after version | Side effect |
 | --- | --- | --- |
-| `catalog` | `item\tID\tTITLE\tKIND`; `action\tID\tCODE\tLABEL` | None |
+| `catalog` | For each example, `item\tID\tTITLE\tKIND`, `action\tID\tCODE\tLABEL`, then `category\tID\tLABEL` | None |
 | `select` | `selected\tID` | None |
 | `open` | `revision\tSHA256`; `source64\tBASE64`; exercise also `instruction\tTEXT`, `expected64\tBASE64` | Initializes only a missing learner copy |
 | `save` | `saved\tSHA256` | Replaces that owned copy from `PAYLOAD_PATH` if `REVISION` matches |
@@ -54,20 +54,33 @@ Output retention is capped at 4096 characters as in v1. The ProcessStream
 child stdin is null. Output records can arrive while the child is still
 running; adapters keep polling until the core process exits and drains.
 
-The core alone chooses action availability and labels. The fixed catalog is:
+The literal catalog rows in compiled `core.rb` are the single source for ID,
+safe fixture basename, title, category, kind, optional exercise instruction
+and expected output, and optional trusted plugin basename. The core derives
+action code and label from kind. The fixed order is:
 
-| ID | Kind | Action |
-| --- | --- | --- |
-| `hello` | program | `run` / Run |
-| `transform` | program | `run` / Run |
-| `native-spec` | spec | `run-specs` / Run specs |
-| `hello-exercise` | exercise | `verify` / Verify exercise |
+| ID | Title | Category | Kind / action |
+| --- | --- | --- | --- |
+| `hello` | Hello | Start here | program / Run |
+| `transform` | Collection transformation | Start here | program / Run |
+| `native-spec` | Native describe/it spec | Start here | spec / Run specs |
+| `hello-exercise` | Hello greeting exercise | Start here | exercise / Verify exercise |
+| `aggregation` | Collection totals | Everyday Ruby | program / Run |
+| `optional` | Optional values | Everyday Ruby | program / Run |
+| `results` | Result-based errors | Everyday Ruby | program / Run |
+| `parallel` | Parallel tasks | Everyday Ruby | program / Run |
+| `raw-spec` | Test a Rust function | Rust interop | spec / Run specs |
+| `interop` | Format with itoa | Rust interop | program / Run |
 
 The exercise instructs the learner to change the greeting to
 `Hello, RustyRuby!` and requires exact output
 `Hello, RustyRuby!\n`. The shipped exercise starts with a different greeting,
 so a bare run cannot pass. `run-specs` invokes `rustyrb test`; the other
 jobs invoke `rustyrb run`. A disallowed ID/action pair is an error.
+`raw-spec` and `interop` alone pass `--plugin
+ROOT/examples/lessons_plugin.rb` to compiler tooling. This is a fixed
+packaged path from the compiled catalog; neither a learner filename nor
+arbitrary plugin input can choose it. The other examples use no lesson plugin.
 
 ## Workspace and edit handoff
 
