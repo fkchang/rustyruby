@@ -110,7 +110,7 @@ Dir.mktmpdir("rustyruby-iteration-") do |directory|
   compiler.commit(compiler.prepare('values = [1]'))
   compiler.commit(compiler.prepare('count = 2'))
   raise "Array completion absent" unless compiler.completion.candidates("values.each_w") == ["values.each_with_index", "values.each_with_object"]
-  raise "Integer completion absent" unless compiler.completion.candidates("count.t") == ["count.times", "count.to_f"]
+  raise "Integer completion absent" unless compiler.completion.candidates("count.t") == ["count.times", "count.to_f", "count.to_s"]
   raise "upto completion absent" unless compiler.completion.candidates("count.u") == ["count.upto"]
   {
     'matrix = [[1]]; matrix.each_with_index { |row, index| row << 2 }' => "expected an array append",

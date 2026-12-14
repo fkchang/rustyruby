@@ -55,6 +55,15 @@ module RustyRuby
           }
         RUST
         [:float, "r2r_to_f(&(#{code}))"]
+      when :to_i
+        return unless receiver && !node.block
+        reject(node, "String#to_i accepts zero or one literal base") if values.length > 1
+        base = values.empty? ? 10 : values.first.value if values.empty? || values.first.is_a?(Prism::IntegerNode)
+        reject(node, "String#to_i base must be a literal 0 or 2..36") unless base && (base == 0 || (2..36).cover?(base))
+        type, text = borrowing(receiver, env)
+        reject(receiver, "to_i requires a String") unless type == :string
+        @runtime[:to_i] = to_i_runtime
+        [:int, checked_runtime_value(node, "r2r_to_i(#{text}, #{base}_u32)", "integer outside i64 range in String#to_i")]
       when :round
         return unless receiver && values.one? && !node.block
         type, code = owned(receiver, env)
@@ -124,6 +133,8 @@ module RustyRuby
         return unless receiver && values.empty? && !node.block
         type, text = borrowing(receiver, env)
         return [:string, "(#{text}).0.to_owned()"] if type == :symbol
+        return [:string, "(#{text}).to_string()"] if %i[int string bool].include?(type)
+        return [:string, inspect_value(:float, text)] if type == :float
         return unless type == [:option, :string]
         [:string, "(#{text}).as_deref().unwrap_or_default().to_owned()"]
       when :gets
@@ -354,10 +365,11 @@ module RustyRuby
       symbol = call.block.expression
       method = symbol.unescaped.to_sym if symbol.is_a?(Prism::SymbolNode)
       allowed = case item_type
-      when :string then %i[upcase downcase strip chomp length empty? to_f]
-      when :int then %i[to_f even? odd? zero? positive?]
+      when :string then %i[upcase downcase strip chomp length empty? to_f to_i to_s]
+      when :int then %i[to_f to_s even? odd? zero? positive?]
       when :symbol then %i[to_s]
-      when :float then %i[to_f]
+      when :float then %i[to_f to_s]
+      when :bool then %i[to_s]
       else
         item_type.is_a?(Array) && item_type.first == :vec ? %i[length empty?] : []
       end
@@ -418,6 +430,58 @@ module RustyRuby
         }
       RUST
       [[:option, :int], "r2r_decimal(#{code})"]
+    end
+
+    def to_i_runtime
+      <<~'RUST'
+        fn r2r_to_i(text: &str, requested_base: u32) -> Option<i64> {
+            let bytes = text.as_bytes();
+            let mut index = 0;
+            while bytes.get(index).is_some_and(|byte| matches!(*byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c)) { index += 1; }
+            let negative = bytes.get(index) == Some(&b'-');
+            if negative || bytes.get(index) == Some(&b'+') { index += 1; }
+            let prefix = if bytes.get(index) == Some(&b'0') {
+                match bytes.get(index + 1).map(u8::to_ascii_lowercase) {
+                    Some(b'x') => Some(16), Some(b'b') => Some(2),
+                    Some(b'o') => Some(8), Some(b'd') => Some(10), _ => None,
+                }
+            } else { None };
+            let base = if requested_base == 0 {
+                prefix.unwrap_or(if bytes.get(index) == Some(&b'0') { 8 } else { 10 })
+            } else { requested_base };
+            if prefix == Some(base) { index += 2; }
+            let mut value = 0_i64;
+            let mut previous_digit = false;
+            while let Some(&byte) = bytes.get(index) {
+                if byte == b'_' {
+                    let next = bytes.get(index + 1).and_then(|&next| r2r_digit(next));
+                    if !previous_digit || !next.is_some_and(|digit| digit < base) { break; }
+                    previous_digit = false;
+                    index += 1;
+                    continue;
+                }
+                let Some(digit) = r2r_digit(byte) else { break; };
+                if digit >= base { break; }
+                value = if negative {
+                    value.checked_mul(base as i64)?.checked_sub(digit as i64)?
+                } else {
+                    value.checked_mul(base as i64)?.checked_add(digit as i64)?
+                };
+                previous_digit = true;
+                index += 1;
+            }
+            Some(value)
+        }
+
+        fn r2r_digit(byte: u8) -> Option<u32> {
+            match byte {
+                b'0'..=b'9' => Some((byte - b'0') as u32),
+                b'a'..=b'z' => Some((byte - b'a' + 10) as u32),
+                b'A'..=b'Z' => Some((byte - b'A' + 10) as u32),
+                _ => None,
+            }
+        }
+      RUST
     end
   end
 end

@@ -122,7 +122,8 @@ module RustyRuby
         node.is_a?(Prism::OptionalParameterNode) || node.is_a?(Prism::RequiredKeywordParameterNode) || node.is_a?(Prism::OptionalKeywordParameterNode) ||
         node.is_a?(Prism::LocalVariableOperatorWriteNode) ||
         (node.is_a?(Prism::ConstantReadNode) && node.name == :File) ||
-        (node.is_a?(Prism::CallNode) && %i[p pp + % << to_f rjust upcase downcase strip include? join each_with_index times upto sum count any? all? none? even? odd? zero? positive? filter detect uniq reverse sort take first last min max reduce inject tally partition each_with_object].include?(node.name)) ||
+        (node.is_a?(Prism::CallNode) && %i[p pp + % << to_f to_i to_s rjust upcase downcase strip include? join each_with_index times upto sum count any? all? none? even? odd? zero? positive? filter detect uniq reverse sort take first last min max reduce inject tally partition each_with_object].include?(node.name)) ||
+        (node.is_a?(Prism::CallNode) && node.name == :map && node.block.is_a?(Prism::BlockArgumentNode)) ||
         (node.is_a?(Prism::ConstantReadNode) && %i[Hash Result].include?(node.name)) ||
         node.compact_child_nodes.any? { |child| requires_application_types?(child) }
     end

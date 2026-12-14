@@ -70,7 +70,7 @@ Dir.mktmpdir("rustyruby-ranges-") do |directory|
   {
     'range.select' => 'select requires a block',
     'range.map' => 'map requires a block',
-    'range.select(&:to_s)' => '&:method to_s is not supported for Integer',
+    'range.select(&:to_s)' => 'Expected Boolean for Range#select predicate, received String',
     'range.map(1) { |n| n }' => 'map takes no arguments',
     'range.sum { |n| n }' => 'Range#sum accepts zero or one Integer initializer and no block',
     'range.sum("x")' => 'Expected Integer for Range#sum initializer',
