@@ -19,6 +19,7 @@ are indexed in [examples](../examples/README.md).
 | [Specs](spec_workflow/README.md) | Compiler feature proof | Can one small Minitest::Spec subset test Ruby and handwritten Rust? |
 | [strsim](strsim_spec/README.md) | Bounded case study | Can one contract compare upstream Rust and a compiled Ruby port? |
 | [Native bindings and terminal UI](terminal_bindings/README.md) | Legacy plugin probes | How do native surfaces, custom DSLs, and component sets compile? |
+| [Topcoat](topcoat/README.md) | Task board and library | Can two apps share Ruby models, associations, queries and SQLite migrations through Toasty? |
 | [Warp](warp/README.md) | Plugin prototype | Can Ruby route declarations generate a native Warp filter? |
 
 Raw study receipts under `docs/studies/` record commands and paths as they ran;

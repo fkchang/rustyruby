@@ -1,0 +1,148 @@
+# Parsed once, then shared by the Toasty, SQL, query and procedure emitters.
+module RustyRuby::Topcoat::Models
+  Field = Data.define(:type, :default, :since)
+  Model = Struct.new(:name, :stem, :fields, :parents, :children, :limits, :seeds, :search, :node, :since) do
+    def table = "#{stem}s"
+  end
+  TYPES = {string: "String", integer: "i32", boolean: "bool", id: "u32"}.freeze
+  RESERVED = %w[as async await break const continue crate dyn else enum extern false fn for if impl in
+                let loop match mod move mut pub ref return self static struct super trait true type
+                unsafe use where while yield gen].freeze
+
+  private
+
+  def identifier(node)
+    unless node.is_a?(Prism::SymbolNode) && node.unescaped.match?(/\A[a-z][a-z_0-9]*\z/) &&
+        !RESERVED.include?(node.unescaped)
+      fail_at(node, "expected a field name")
+    end
+    node.unescaped.to_sym
+  end
+
+  def parse_models(nodes)
+    @models = {}
+    nodes.each do |node|
+      unless node.constant_path.is_a?(Prism::ConstantReadNode) && node.superclass.is_a?(Prism::ConstantReadNode) &&
+          node.superclass.name == :ApplicationRecord && node.body.is_a?(Prism::StatementsNode)
+        fail_at(node, "expected a named ApplicationRecord")
+      end
+      name = node.constant_path.name
+      stem = name.to_s.gsub(/([a-z0-9])([A-Z])/, '\1_\2').downcase
+      unless stem.match?(/\A[a-z][a-z0-9_]*\z/) && !@models.values.any? { |m| m.stem == stem }
+        fail_at(node, "invalid or duplicate model #{name}")
+      end
+      @models[name] = Model.new(name, stem, {id: Field.new(:id, nil, 1)}, {}, {}, {}, [], nil, node, 1)
+    end
+    @models.each_value { |m| parse_model(m) }
+    @models.each_value do |m|
+      m.parents.each_value do |parent|
+        fail_at(m.node, "parent must exist before its child") if parent.since > m.since
+        fail_at(m.node, "missing has_many :#{m.table} on #{parent.name}") unless parent.children.key?(m.table.to_sym)
+      end
+      m.children.each_value do |child|
+        fail_at(m.node, "missing belongs_to :#{m.stem} on #{child.name}") unless child.parents.key?(m.stem.to_sym)
+      end
+    end
+  end
+
+  def parse_model(model)
+    search = nil
+    model.node.body.body.each_with_index do |entry, index|
+      fail_at(entry, "expected model declaration") unless call?(entry) && !entry.block
+      values = args(entry)
+      if entry.name == :introduced_in && index.zero? && values.one?
+        model.since = migration_version(values.first)
+        next
+      end
+      if entry.name == :seed && values.one?
+        model.seeds << keywords(values.first, entry)
+        next
+      end
+      fail_at(entry, "missing field") if values.empty?
+      key = identifier(values.first)
+      case entry.name
+      when :attribute
+        parse_attribute(model, entry, key)
+      when :belongs_to, :has_many
+        fail_at(entry, "expected one association name") unless values.one?
+        many = entry.name == :has_many
+        target = @models.values.find { |m| (many ? m.table : m.stem) == key.to_s }
+        fail_at(entry, "unknown association #{key}") unless target
+        relations = many ? model.children : model.parents
+        if relations.key?(key) || (!many && model.fields.key?(:"#{key}_id"))
+          fail_at(entry, "duplicate association or foreign key")
+        end
+        relations[key] = target
+        model.fields[:"#{key}_id"] = Field.new(:id, nil, model.since) unless many
+      when :validates
+        fail_at(entry, "duplicate validation") if model.limits.key?(key)
+        model.limits[key] = validation_limit(entry, key)
+      when :searchable
+        fail_at(entry, "expected one searchable field") unless values.one? && !search
+        search = key
+      else
+        fail_at(entry, "unknown model declaration")
+      end
+    end
+    (model.limits.keys + [search].compact).each do |key|
+      field = model.fields[key]
+      fail_at(model.node, "#{key} must be a string") unless field&.type == :string
+      fail_at(model.node, "search requires an initial column") if key == search && field.since != model.since
+    end
+    names = model.fields.keys + model.parents.keys + model.children.keys
+    names << :"search_#{search}" if search
+    fail_at(model.node, "duplicate model field") unless names.uniq == names
+    model.search = search
+  end
+
+  def parse_attribute(model, entry, key)
+    values = args(entry)
+    fail_at(entry, "expected name, type and optional keywords") unless (2..3).cover?(values.size)
+    type = identifier(values[1])
+    options = values[2] ? keywords(values[2], entry) : {}
+    unless %i[string integer boolean].include?(type) && (options.keys - %i[default since]).empty?
+      fail_at(entry, "expected string, integer or boolean with default: or since:")
+    end
+    version = options[:since] ? migration_version(options[:since]) : model.since
+    fail_at(entry, "column predates model") if version < model.since
+    fail_at(entry, "new columns require a default") if version > model.since && !options[:default]
+    fail_at(entry, "duplicate field #{key}") if model.fields.key?(key)
+    typed_literal(options[:default], type) if options[:default]
+    model.fields[key] = Field.new(type, options[:default], version)
+  end
+
+  def migration_version(value)
+    unless value.is_a?(Prism::IntegerNode) && (1..1_000_000).cover?(value.value)
+      fail_at(value, "expected a positive migration version")
+    end
+    value.value
+  end
+
+  def typed_literal(node, type)
+    valid = case type
+    when :string then node.is_a?(Prism::StringNode)
+    when :integer then node.is_a?(Prism::IntegerNode) && (-2**31...2**31).cover?(node.value)
+    when :id then node.is_a?(Prism::IntegerNode) && (1...2**32).cover?(node.value)
+    when :boolean then node.is_a?(Prism::TrueNode) || node.is_a?(Prism::FalseNode)
+    end
+    fail_at(node, "expected #{type} literal") unless valid
+    type == :id ? "#{node.value}u32" : literal(node)
+  end
+
+  def rust_model(m)
+    fields = m.fields.map do |key, field|
+      prefix = key == :id ? "#[key] #[auto] " : field.type == :id ? "#[index] " : ""
+      "#{prefix}#{key}: #{TYPES.fetch(field.type)},"
+    end
+    fields << "search_#{m.search}: String," if m.search
+    m.parents.each { |key, p| fields << "#[belongs_to] #{key}: toasty::Deferred<#{p.name}>," }
+    m.children.each { |key, c| fields << "#[has_many] #{key}: toasty::Deferred<Vec<#{c.name}>>," }
+    <<~RUST
+      #[derive(Debug, toasty::Model)]
+      #[table = "#{m.table}"]
+      struct #{m.name} {
+          #{fields.join("\n    ")}
+      }
+    RUST
+  end
+end

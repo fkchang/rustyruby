@@ -1,0 +1,61 @@
+<% unless models.empty? %>
+<%= models %>
+const FILES: &[MigrationFile] = &[
+<%= migrations %>
+];
+const MIGRATIONS: MigrationSet = MigrationSet::new(FILES);
+include!("database.rs");
+<% end %>
+#[path = "button.rs"] mod ui_button;
+#[path = "card.rs"] mod ui_card;
+
+use ui_button::button;
+use ui_card::*;
+use topcoat::{
+    Result,
+    asset::{AssetBundle, RouterBuilderAssetExt, asset},
+    context::Cx,
+    router::{RouterBuilderDiscoverExt, module_router, page},
+    runtime::{Event, RuntimeLayer, procedure, shard, signal},
+    view::{Attributes, View, attributes, component, view},
+};
+use topcoat_asset::{Bundler, BundlerConfig};
+
+#[tokio::main]
+async fn main() {
+    // Bundle the runtime locally so the app needs no Topcoat CLI.
+    let exe = std::env::current_exe().unwrap();
+    Bundler::new(&BundlerConfig::new().cache_dir(exe.with_file_name("asset-cache")))
+        .bundle(&std::fs::read(&exe).unwrap(), exe.with_file_name("assets"))
+        .unwrap();
+<% unless models.empty? %>
+    let path = std::env::var("TOPCOAT_DB").expect("set TOPCOAT_DB or use rustyrb-topcoat run");
+    let board = open_board(&path).await.expect("open database and migrate");
+<% end %>
+    topcoat::start(module_router!()
+<% unless models.empty? %>
+        .with(board)
+<% end %>
+        .assets(AssetBundle::load().unwrap())
+        .discover()
+        .layer(RuntimeLayer::new())
+        .build()).await.unwrap();
+}
+
+#[page]
+async fn home(cx: &Cx) -> Result<impl View> {
+    Ok(view! {
+        <!DOCTYPE html>
+        <html>
+            <head>
+                <title>"RustyRuby · Topcoat"</title>
+                <style>(include_str!("demo.css"))</style>
+                topcoat::runtime::script()
+                <script type="module" src=(asset!("./debounce.js"))></script>
+            </head>
+            <body><%= page %></body>
+        </html>
+    })
+}
+
+<%= components %>

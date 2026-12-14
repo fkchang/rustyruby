@@ -1,0 +1,32 @@
+body { margin: 0; background: #f4f4ef; color: #202f34; font: 1rem/1.5 system-ui, sans-serif; }
+main { width: min(36rem, 90%); margin: 6vh auto; }
+h1 { font-size: 1rem; letter-spacing: .04em; color: #216450; }
+#counter, section { margin: 1rem 0; padding: 1.5rem; background: white; border: 1px solid #d9ddd9; border-radius: 1rem; }
+h2, h3 { margin: 0 0 .5rem; font-size: 1.4rem; }
+p { margin: .5rem 0; }
+#count { font: 600 3rem monospace; }
+#position { margin-top: 1rem; color: #465a60; }
+button { font: inherit; font-weight: 550; margin: .25rem .5rem .25rem 0; padding: .55rem .9rem; border: none; border-radius: .5rem; background: #e5eee9; color: #164538; cursor: pointer; }
+#counter button:first-of-type, button:hover { background: #185743; color: white; }
+button:active { transform: translateY(1px); }
+:is(#tasks, #library) label { color: #465a60; font-size: .9rem; }
+:is(#tasks, #library) input { display: block; box-sizing: border-box; width: 100%; margin: .3rem 0 1rem; padding: .7rem; font: inherit; font-size: 1rem; border: 1px solid #889a96; border-radius: .5rem; }
+:is(#tasks, #library) input:focus { outline: 2px solid #216450; }
+.record-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .7rem 0; border-top: 1px solid #e5eee9; }
+.record-row span { color: #216450; font-size: .85rem; white-space: nowrap; }
+:is(#tasks, #library) form { display: flex; align-items: end; gap: .65rem; margin: 0 0 1.25rem; }
+:is(#tasks, #library) form label { flex: 1; min-width: 0; }
+:is(#tasks, #library) form input { margin-bottom: 0; }
+:is(#tasks, #library) form button { margin: 0; padding: .75rem 1rem; background: #185743; color: white; }
+:is(#tasks, #library) button:disabled { cursor: wait; opacity: .6; }
+:is(#tasks, #library) [role="status"] { color: #784419; }
+:is(#tasks, #library) [role="status"]:empty { display: none; }
+.record-row strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.record-row button { margin: 0; font-size: .85rem; }
+@media (max-width: 30rem) {
+  .record-row { flex-wrap: wrap; gap: .5rem; }
+  .record-row strong { flex-basis: 100%; }
+}
+#catalog { margin-top: 1.5rem; }
+#catalog .author-row { display: block; }
+#catalog ul { margin: .4rem 0 0; padding-left: 1.2rem; color: #465a60; }

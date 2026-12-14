@@ -1,0 +1,8 @@
+#!/usr/bin/env ruby
+require "rustyruby/topcoat/cli"
+
+begin
+  RustyRuby::Topcoat::CLI.call(ARGV)
+rescue ArgumentError, SystemCallError, OptionParser::ParseError => error
+  abort "rustyrb-topcoat: #{error.message}"
+end

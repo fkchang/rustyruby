@@ -1,0 +1,1 @@
+../../packages/rustyruby-topcoat/examples/browser.cjs

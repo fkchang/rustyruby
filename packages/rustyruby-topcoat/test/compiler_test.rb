@@ -1,0 +1,217 @@
+require "minitest/autorun"
+require_relative "../lib/rustyruby/topcoat"
+
+class TopcoatCompilerTest < Minitest::Test
+  def compile(view)
+    RustyRuby::Topcoat.compile(<<~RUBY)
+      component :demo do
+        count = signal(0)
+        #{view}
+      end
+      page("/") { demo }
+    RUBY
+  end
+
+  def test_default_click_matches_explicit_event
+    assert_equal compile('button("Add") { count += 1 }'),
+                 compile('button("Add") { on_click { count += 1 } }')
+  end
+
+  def test_explicit_events_keep_their_own_targets
+    rust = compile(<<~RUBY)
+      div do
+        on_mouse_down { count = 1 }
+        button do
+          span { "Stop" }
+          on_pointer_up { count = 0 }
+        end
+      end
+    RUBY
+    assert_includes rust, '<div @mousedown='
+    assert_includes rust, 'button(attrs: attributes! { @pointerup='
+    assert_includes rust, '<span>"Stop"</span>'
+    refute_includes rust, '@click='
+  end
+
+  def test_handlers_forward_through_custom_components
+    rust = RustyRuby::Topcoat.compile(<<~RUBY)
+      component(:label) { span { "Check" } }
+      component :panel do
+        active = signal(false)
+        label { on_pointer_enter { active = true } }
+      end
+      page("/") { panel }
+    RUBY
+    assert_includes rust, 'label(forwarded: attributes! { @pointerenter='
+    assert_includes rust, '<span (forwarded)>'
+  end
+
+  def test_invalid_handlers_are_diagnosed
+    [
+      'button("Bad") { on_click { count = 1 }; count = 2 }',
+      'button("Bad") { on_click { count = 1 }; on_click { count = 2 } }',
+      'button("Bad") { on_clik { count = 1 } }',
+      'button("Bad") { other = 3 }',
+      'button("Bad") { system("do not execute") }'
+    ].each do |view|
+      error = assert_raises(ArgumentError) { compile(view) }
+      assert_match(/line 3:/, error.message)
+    end
+  end
+end
+
+class TopcoatSearchTest < Minitest::Test
+  def setup
+    @source = File.read(File.join(__dir__, "../examples/app.rb"))
+  end
+
+  def compile(source)
+    RustyRuby::Topcoat.compile(source)
+  end
+
+  def test_search_is_a_typed_shard_with_keyed_rows
+    rust = compile(@source)
+    assert_includes rust, 'data-debounce="250"'
+    assert_includes rust, 'task_results(query: $(query.get()))'
+    assert_includes rust, "#[shard]\nasync fn task_results(cx: &Cx, query: String)"
+    assert_includes rust, '#[key(task.id)]'
+    assert_equal 1, rust.scan("Task::all").size
+    assert_operator rust.index("Task::all"), :>, rust.index("#[shard]")
+  end
+
+  def test_immediate_binding_and_explicit_argument
+    rust = compile(@source.sub(", debounce: 250", "").sub("task_results(query:)", "task_results(query: query)"))
+    assert_includes rust, '@input=$(|_input: Event| query.set(_input.target.value))'
+    refute_includes rust, "data-debounce"
+  end
+
+  def test_fragment_can_render_its_argument_without_a_store
+    rust = compile('fragment(:echo, term: String) { p { term } }; page("/") { h1 { "Demo" } }')
+    assert_includes rust, "<p>(&term)</p>"
+    refute_includes rust, "Task::all"
+  end
+
+  def test_invalid_bindings_and_server_calls_fail_at_the_ruby_line
+    {
+      'signal("")' => 'signal(1)',
+      'debounce: 250' => 'debounce: -1',
+      'bind: query' => 'bind: unknown',
+      'query: String' => 'query: Integer',
+      'task_results(query:)' => 'task_results(value: query)',
+      'Task.search(query)' => 'Task.search(other)',
+      'key: task.id' => 'key: task.title',
+      'task.status' => 'task.private_notes',
+      '    task_results(query:)' => '    Task.search(query).each { |task| row(key: task.id) }'
+    }.each do |from, to|
+      error = assert_raises(ArgumentError, to) { compile(@source.sub(from, to)) }
+      assert_match(/line \d+:/, error.message)
+    end
+  end
+end
+
+class TopcoatProcedureTest < Minitest::Test
+  def setup
+    @source = File.read(File.join(__dir__, "../examples/app.rb"))
+  end
+
+  def test_procedures_use_server_validation_and_stable_row_ids
+    rust = RustyRuby::Topcoat.compile(@source.sub("max_length: 100", "max_length: 48"))
+    assert_equal 2, rust.scan("#[procedure]").length
+    assert_includes rust, '#[derive(Debug, toasty::Model)]'
+    assert_includes rust, 'submitted.chars().count() > 48'
+    assert_includes rust, 'store_create_task(&mut db(cx), title).await?'
+    assert_includes rust, 'Task::fields().search_title().like_with_escape(search_pattern(&query)'
+    assert_includes rust, 'store_complete_task(&mut db(cx), id).await?'
+    assert_includes rust, 'event.prevent_default()'
+    assert_includes rust, 'create_task(submitted.clone()).await'
+    assert_includes rust, 'let _task_id = task.id;'
+    assert_includes rust, 'complete_task(_task_id).await'
+    assert_includes rust, 'revision.increment()'
+  end
+
+  def test_unsupported_procedure_signatures_and_bindings_are_rejected
+    [
+      ["title: String", "title: Integer"],
+      ["presence: true", "presence: false"],
+      ["max_length: 100", "max_length: 0"],
+      ["validates :title", "validates :id"],
+      ["Task.create(title:)", "Task.create(title: other)"],
+      ["Task.create(title:)", "Task.create(title:, status: title)"],
+      ["attribute :title, :string", "attribute :title, :integer"],
+      ["Task < ApplicationRecord", "Task < OtherRecord"],
+      ["Task.find(id)", "Task.find(42)"],
+      ['update(status: "Done")', 'update(status: false)'],
+      ['Task.find(id).update(status: "Done")', "Task.delete(id)"],
+      ["form_for :create_task", "form_for :complete_task"],
+      ["text_field :title", "text_field :status"],
+      ["complete_task(task.id)", "complete_task(task.title)"],
+      ["complete_task(task.id)", "create_task(task.id)"],
+      ["count += 1", "complete_task(23)"]
+    ].each do |from, to|
+      error = assert_raises(ArgumentError, to) { RustyRuby::Topcoat.compile(@source.sub(from, to)) }
+      assert_match(/line \d+:/, error.message)
+    end
+  end
+end
+
+class TopcoatModelsTest < Minitest::Test
+  def setup
+    @source = File.read(File.join(__dir__, "../examples/library.rb"))
+  end
+
+  def compile(source)
+    RustyRuby::Topcoat.compile(source)
+  end
+
+  def test_associations_and_composed_queries
+    rust = compile(@source)
+    assert_includes rust, "#[belongs_to] author: toasty::Deferred<Author>"
+    assert_includes rust, "#[has_many] books: toasty::Deferred<Vec<Book>>"
+    assert_includes rust, ".filter(Book::fields().read().eq(false)).include(Book::fields().author())"
+    assert_includes rust, ".order_by(Book::fields().year().desc()).limit(10)"
+    assert_includes rust, "book.author.get().name"
+    assert_includes rust, "author.books.get()"
+    assert_includes rust, "store_finish_book"
+    refute_includes rust, "Task::"
+  end
+
+  def test_additive_migrations_preserve_earlier_versions
+    history = compile(@source).lines.grep(/^MigrationFile::/)
+    assert_equal 2, history.size
+    changed = @source.sub("  searchable :title", "  searchable :title\n  attribute :score, :integer, default: 0, since: 3")
+    changed << <<~APP
+
+      class Note < ApplicationRecord
+        introduced_in 4
+        attribute :text, :string
+        seed text: "It's a note"
+      end
+    APP
+    next_history = compile(changed).lines.grep(/^MigrationFile::/)
+    assert_equal history, next_history.first(2)
+    assert_match(/new\(3, .*ALTER TABLE.*score/, next_history[2])
+    assert_match(/new\(4, .*CREATE TABLE.*notes.*It''s a note/, next_history[3])
+  end
+
+  def test_bad_associations_queries_and_writes_are_diagnosed
+    [
+      ["has_many :books", "has_many :reviews"],
+      ["belongs_to :author", ""],
+      ["includes(:author)", "includes(:publisher)"],
+      [".includes(:author)", ""],
+      ["author.books.each", "author.unknown.each"],
+      ["book.author.name", "book.author.password"],
+      ["order(year: :desc)", "order(year: :down)"],
+      ["limit(10)", "limit(0)"],
+      ["where(read: false)", "where(read: 1)"],
+      ["where(read: false)", "where(unknown: false)"],
+      ["default: false, since: 2", "since: 2"],
+      ["default: false, since: 2", "default: false, since: 0"],
+      ["author_id: 1)", "author_id: false)"],
+      ["Book.find(id).update(read: true)", "Author.find(id).update(name: \"Other\")"]
+    ].each do |from, to|
+      error = assert_raises(ArgumentError, to) { compile(@source.sub(from, to)) }
+      assert_match(/line \d+:/, error.message)
+    end
+  end
+end

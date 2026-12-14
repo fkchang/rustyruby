@@ -1,0 +1,77 @@
+class Author < ApplicationRecord
+  attribute :name, :string
+  has_many :books
+
+  seed id: 1, name: "Ursula K. Le Guin"
+  seed id: 2, name: "Octavia E. Butler"
+end
+
+class Book < ApplicationRecord
+  belongs_to :author
+  attribute :title, :string
+  attribute :year, :integer, default: 2026
+  attribute :read, :boolean, default: false, since: 2
+  validates :title, presence: true, max_length: 120
+  searchable :title
+
+  seed title: "The Left Hand of Darkness", author_id: 1, year: 1969
+  seed title: "The Dispossessed", author_id: 1, year: 1974
+  seed title: "Kindred", author_id: 2, year: 1979
+end
+
+procedure :add_book, title: String do
+  Book.create(title:, author_id: 1)
+end
+
+procedure :finish_book, id: Integer do
+  Book.find(id).update(read: true)
+end
+
+component :library do
+  query = signal("")
+  section(id: "library") do
+    h2 { "Reading list" }
+    text_input "Find a book", bind: query
+    unread(query:)
+  end
+end
+
+fragment :unread, query: String do
+  form_for :add_book do
+    text_field :title, "Add a Le Guin title"
+    submit "Add book"
+  end
+  div(id: "books") do
+    Book.search(query)
+        .where(read: false)
+        .includes(:author)
+        .order(year: :desc)
+        .limit(10).each do |book|
+      row key: book.id do
+        strong { book.title }
+        span { book.author.name }
+        button("Mark read") { finish_book(book.id) }
+      end
+    end
+  end
+  div(id: "catalog") do
+    h2 { "Catalog by author" }
+    Author.includes(:books).order(:name).each do |author|
+      row key: author.id do
+        strong { author.name }
+        ul do
+          author.books.each do |book|
+            li { book.title }
+          end
+        end
+      end
+    end
+  end
+end
+
+page "/" do
+  main do
+    h1 { "Library" }
+    library
+  end
+end

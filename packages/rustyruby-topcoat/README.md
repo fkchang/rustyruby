@@ -1,0 +1,287 @@
+# rustyruby-topcoat
+
+Compile Ruby files into native Topcoat servers with Toasty and SQLite.
+The [task board](examples/app.rb) and [library](examples/library.rb) use
+the same compiler. Topcoat renders the HTML on the server and translates
+reactive expressions into browser code.
+
+## Install
+
+Use Ruby 3.4 or newer with the RustyRuby core gem, Rust 1.99 or newer,
+Cargo and a native C build toolchain including CMake. The gem includes
+a Cargo lockfile, UI source, templates and examples. The first build
+downloads crates unless they are already cached.
+
+From a RustyRuby checkout, build the local gems with the same Ruby.
+
+```sh
+gem build rustyruby.gemspec
+gem install --no-document ./rustyruby-0.0.1.gem
+cd packages/rustyruby-topcoat
+gem build rustyruby-topcoat.gemspec
+gem install --no-document ./rustyruby-topcoat-0.1.0.gem
+```
+
+Skip the first two commands if RustyRuby 0.0.1 is already installed.
+If the default Rust is older, select an installed toolchain with
+`export RUSTUP_TOOLCHAIN=1.100.1`.
+
+## Create an app anywhere
+
+```sh
+rustyrb-topcoat new my-board
+cd my-board
+rustyrb-topcoat test
+rustyrb-topcoat run
+```
+
+Open http://127.0.0.1:3000. Edit `app.rb` and `style.css`, then restart to
+rebuild. The generator only writes to a new directory. To try the other
+starter, use a second shell.
+
+```sh
+rustyrb-topcoat new reading-list --example library
+cd reading-list
+PORT=38727 rustyrb-topcoat run
+```
+
+Open http://127.0.0.1:38727. Add a Le Guin title, then mark it read. It
+leaves the unread list and stays in the author's catalog.
+
+## Commands and Ruby API
+
+| Command | Result |
+| --- | --- |
+| `rustyrb-topcoat emit [FILE.rb]` | Print generated main.rs without running Cargo. |
+| `rustyrb-topcoat build [FILE.rb]` | Build the debug executable and print its path. |
+| `rustyrb-topcoat run [FILE.rb]` | Build and start the server. |
+| `rustyrb-topcoat test [FILE.rb]` | Run the matching native tests from FILE_test.rs. |
+
+All four commands default to `app.rb`. Use `rustyrb-topcoat` directly.
+The gem supplies its own launcher and requires no changes to the core CLI.
+Native builds live under `.rustyruby/topcoat/build/<file stem>` beside the
+Ruby file. Keep that directory and the Cargo source cache for runtime asset
+bundling. When launching a compiled binary directly, set `TOPCOAT_DB` to
+the desired database path. The run command does this automatically.
+
+```ruby
+require "rustyruby/topcoat"
+
+source = File.read("app.rb")
+puts RustyRuby::Topcoat.compile(source)
+```
+
+The returned Rust source references files in the [Cargo templates](templates).
+Use the CLI to materialize the complete project.
+
+## Declare models and associations
+
+```ruby
+class Author < ApplicationRecord
+  attribute :name, :string
+  has_many :books
+end
+
+class Book < ApplicationRecord
+  belongs_to :author
+  attribute :title, :string
+  attribute :year, :integer, default: 2026
+  attribute :read, :boolean, default: false, since: 2
+  validates :title, presence: true, max_length: 120
+  searchable :title
+end
+```
+
+Each model gets an auto-incrementing ID. The supported column types are
+string, signed 32-bit integer and boolean. Names use snake case plus a
+literal `s` for pluralization. Declare both sides of a one-to-many relationship.
+The compiler generates a required indexed `author_id` and Toasty relation
+fields. Use `includes` before reading an association.
+
+```ruby
+Book.search(query)
+    .where(read: false)
+    .includes(:author)
+    .order(year: :desc)
+    .limit(10).each do |book|
+  row key: book.id do
+    strong { book.title }
+    span { book.author.name }
+  end
+end
+```
+
+Use `where` for equality, `order(:name)` or `order(year: :desc)` for sorting,
+and a positive integer for `limit`. IDs break ties. A fragment's String
+argument can drive a string filter or a case-insensitive substring search.
+The library also uses `Author.includes(:books)` and `author.books.each`
+for the reverse traversal. The compiler checks fields, types and association
+pairs before Cargo runs. Query chains execute on the server.
+
+## SQLite storage and migrations
+
+The default database is `.rustyruby/topcoat/<file stem>.sqlite3` beside
+the source. Each generated app has its own `app.sqlite3`. Set `TOPCOAT_DB`
+to override it. Relative paths start in the shell's current directory.
+Generated projects ignore the database and build directory in Git.
+
+[Generated migrations](lib/rustyruby/topcoat/migrations.rb) create tables, indexes and any initial
+`seed` rows in version one. To extend an existing database, use the next
+unused version across the app. For example, the library adds the `read`
+column with `since: 2`. A new column requires a default for existing rows.
+To add a table, put `introduced_in 3` first in its class body. Parent tables
+must exist by the version that adds their children. Seed rows belong to
+the version that creates the table. Specify parent seeds before children.
+
+Toasty applies pending versions on startup. Keep applied declarations and
+seeds unchanged. The [database adapter](templates/database.rs) checks migration names
+against generated SQL fingerprints before applying changes and recognizes
+the [original task board migration](examples/001_tasks.sql). Renaming, dropping and
+rolling back columns are outside this prototype.
+
+The Rust tests use isolated databases. To test in Chrome, launch a generated
+app with `TOPCOAT_DB=:memory:` and use the browser script for its starter.
+The browser tests write records. Run them on disposable data only.
+
+## Create and complete tasks
+
+```ruby
+class Task < ApplicationRecord
+  attribute :title, :string
+  attribute :status, :string, default: "To do"
+  validates :title, presence: true, max_length: 100
+  searchable :title
+end
+
+procedure :create_task, title: String do
+  Task.create(title:)
+end
+
+procedure :complete_task, id: Integer do
+  Task.find(id).update(status: "Done")
+end
+```
+
+Inside the results fragment, the form declares the only field sent to the
+create procedure. Press Enter or click **Add task** to submit it.
+
+```ruby
+form_for :create_task do
+  text_field :title, "New task"
+  submit "Add task"
+end
+```
+
+Inside a keyed row, a button passes the stable ID to the completion procedure.
+
+```ruby
+unless task.status == "Done"
+  button("Complete") { complete_task(task.id) }
+end
+```
+
+The [generated procedures](lib/rustyruby/topcoat/procedures.rb) trim titles and check the Ruby length limit in Unicode scalar values on the server.
+Rejected submissions preserve the draft and display a message. A successful
+write increments a fragment-local signal, which requests fresh results using
+the active search. A new task outside that filter appears when you clear it.
+Repeated completion is safe. An unknown ID returns an error.
+
+Procedures currently accept one typed input. A create binds a String field
+and supplies remaining fields through defaults or typed literals. A keyed
+row can update a record of the same model by ID using literal values. Each
+fragment supports one creation form. ApplicationRecord is DSL syntax.
+The generated Rust uses a
+Toasty model and a pooled database handle from the Topcoat context. All tabs
+share one board. Other tabs see changes on their next search or reload.
+Keep the demo on localhost because
+it has no accounts or authorization. Reload after a network failure during a
+save to check the board before retrying.
+
+## Live search
+
+```ruby
+component :task_search do
+  query = signal("")
+
+  section do
+    text_input "Search tasks", bind: query, debounce: 250
+    task_results(query:)
+  end
+end
+
+fragment :task_results, query: String do
+  div(id: "results", "aria-live": "polite") do
+    Task.search(query).each do |task|
+      row key: task.id do
+        strong { task.title }
+        span { task.status }
+      end
+    end
+  end
+end
+```
+
+A new board starts with five tasks. Try typing `review` after incrementing
+the counter. The input stays outside the fragment, so it keeps focus and the
+counter keeps its value when the two matching rows arrive. Blank queries show
+all rows. The search trims whitespace and matches titles case-insensitively.
+
+The compiler emits a String signal and a Topcoat `#[shard]` with a reactive
+argument. A small [browser helper](templates/debounce.js) waits for a pause in typing
+before updating the signal. Omit `debounce:` or set it to zero for native
+immediate input events. Positive delays are milliseconds, up to 60,000.
+
+The compiler accepts one String parameter per fragment. A fragment may
+render its parameter or iterate over a query. The compiler emits keyed
+rows, a no-match message, and access to title and status. The Ruby source
+declares the view. Toasty queries SQLite in ID order using a lowercased title column. The query escapes SQL wildcards to preserve literal substring search.
+
+## Block rules
+
+```ruby
+button("Add") { count += 1 }
+
+button "Add" do
+  on_click { count += 1 }
+end
+
+button do
+  span { "Inspect" }
+  on_click { |event| x = event.client_x }
+end
+```
+
+The first two forms emit the same native click handler. A labeled button
+takes either an implicit click action or explicit events. Omit the label to
+compose child elements and explicit handlers together. Use pointer events
+when press and release have separate meanings. The demo clears the pressed
+state on cancellation and pointer exit too.
+
+Each Ruby component has one root element that receives forwarded attributes
+and handlers. Declare signals at the start of the component. Handlers support
+signal assignments, integer increments and decrements, boolean toggles, and
+reading client_x and client_y. The compiler lists supported tags and events
+in TAGS, UI and EVENTS. Rust checks expression types.
+
+## Testing the package
+
+From the package directory with the core gem installed, run
+`ruby test/compiler_test.rb` and `ruby test/cli_test.rb`. The installation
+check in `test/verify_install.rb` builds the gem and exercises both starters
+in an isolated directory. It needs cached Ruby dependencies and Cargo.
+
+The optional browser suites use Chrome and playwright-core. Set NODE_PATH
+to the directory containing playwright-core. Pass the URL of a disposable
+starter to the matching script.
+
+```sh
+node examples/browser.cjs http://127.0.0.1:3000
+node examples/library_browser.cjs http://127.0.0.1:38727
+```
+
+## Upstream files
+
+The card and button Rust sources in `templates/` come from
+[Topcoat UI](https://github.com/tokio-rs/topcoat/tree/2a3ce694b5f9b9f6541c3da79ae163348c1bcea3/examples/ui/src/components)
+under the [upstream MIT license](templates/TOPCOAT-LICENSE). Cargo uses
+Topcoat 0.12.1 and Toasty 0.11.0. No Topcoat Git checkout is needed.

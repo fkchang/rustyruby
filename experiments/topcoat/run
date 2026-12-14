@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+name=tasks
+source=${TOPCOAT_APP:-"$here/app.rb"}
+if [ "$source" != "$here/app.rb" ]; then name=$(basename "$source" .rb); fi
+export TOPCOAT_DB=${TOPCOAT_DB:-"$here/../../.rustyruby/topcoat/$name.sqlite3"}
+exec ruby -I"$here/../../lib" -I"$here/../../packages/rustyruby-topcoat/lib" \
+  "$here/../../packages/rustyruby-topcoat/bin/rustyrb-topcoat" "${1:-run}" "$source"
