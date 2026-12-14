@@ -2,6 +2,7 @@ module RustyRuby
   module AppAggregation
     AGGREGATES = %i[sum count any? all? none?].freeze
     INTEGER_PREDICATES = %i[even? odd? zero? positive?].freeze
+    INTEGER_PREDICATE_COMPARISONS = {even?: "% 2 == 0", odd?: "% 2 != 0", zero?: "== 0", positive?: "> 0"}.freeze
 
     def aggregation_expr(call, env)
       return unless call.receiver
@@ -38,7 +39,7 @@ module RustyRuby
       type, receiver = owned(call.receiver, env)
       require_present(call.receiver, type, call.name)
       type_mismatch(call.receiver, :int, type, context: "#{call.name} receiver") unless type == :int
-      comparison = {even?: "% 2 == 0", odd?: "% 2 != 0", zero?: "== 0", positive?: "> 0"}.fetch(call.name)
+      comparison = INTEGER_PREDICATE_COMPARISONS.fetch(call.name)
       [:bool, "((#{receiver}) #{comparison})"]
     end
 
