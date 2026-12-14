@@ -18,7 +18,7 @@ module RustyRuby
         compile_app_helper(method, parameters, types)
       end
       invocation = "#{app_helper_name(method)}(#{values.map { |value| value[1] }.join(', ')})"
-      [@helper_returns.fetch(call.name), bindings.empty? ? invocation : "{ #{bindings.join(' ')} #{invocation} }"]
+      [@helper_returns.fetch(call.name), with_argument_bindings(bindings, invocation)]
     end
 
     def helper_arguments(actual, env)
@@ -287,7 +287,7 @@ module RustyRuby
         args(node).empty? && !node.block
     end
 
-    def bound_helper_arguments(call, parameters, env)
+    def bound_helper_arguments(call, parameters, env, constructor: false)
       supplied = args(call)
       keyword_hash = supplied.last if supplied.last.is_a?(Prism::KeywordHashNode)
       positional = keyword_hash ? supplied[0...-1] : supplied
@@ -322,15 +322,28 @@ module RustyRuby
           defaults << param.value
         end
       end
+      ordered = parameters.map { |param| chosen.fetch(param.name) }
+      inputs = evaluation + defaults
+      values = constructor ? inputs.map { |arg| owned(arg, env) } : helper_arguments(inputs, env)
+      arguments = values.zip(inputs).map { |(type, code), node| [type, code, node] }
+      return [arguments, []] if ordered == inputs
+
       bindings = []
       lowered = {}
-      (evaluation + defaults).each do |node|
-        type, code = helper_arguments([node], env).first
+      arguments.each do |type, code, node|
         name = fresh_owned_name("r2r_argument")
-        bindings << "let #{name} = #{code};"
+        bindings << [name, code]
         lowered[node] = [type, name, node]
       end
-      [parameters.map { |param| lowered.fetch(chosen.fetch(param.name)) }, bindings]
+      [ordered.map { |node| lowered.fetch(node) }, bindings]
+    end
+
+    # Match keeps temporary borrows alive through the call while evaluating
+    # out-of-order arguments once in the order the caller wrote them.
+    def with_argument_bindings(bindings, invocation)
+      return invocation if bindings.empty?
+      names, expressions = bindings.transpose
+      "match (#{expressions.join(', ')},) { (#{names.join(', ')},) => { #{invocation} } }"
     end
 
     def keyword_parameter?(param)

@@ -53,6 +53,10 @@ module MethodArgumentVerification
         puts badge("Linus", "Scout", vault: 7)
         puts greet
         puts greet("Danny")
+        names = ["Linus"]
+        aliases = names
+        puts greet(aliases.fetch(0))
+        puts badge(names.fetch(0), active: false, vault: 5)
         class Person
           def initialize(name, role = "Crew", active: true)
             @name = name
@@ -63,6 +67,8 @@ module MethodArgumentVerification
             "#{prefix}: #{@name} / #{@role} / #{@active} / #{active}"
           end
         end
+        guest = Person.new(aliases.fetch(0), active: false)
+        puts guest.label(names.fetch(0))
         person = Person.new("Ada")
         puts person.label
         puts person.label("Scout", active: false)

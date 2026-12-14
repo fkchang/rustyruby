@@ -44,7 +44,7 @@ module RustyRuby
           arguments = args(call).map { |arg| owned(arg, env) }
           argument_bindings = []
         else
-          arguments, argument_bindings = bound_helper_arguments(call, params, env)
+          arguments, argument_bindings = bound_helper_arguments(call, params, env, constructor: true)
         end
         inner = params.map(&:name).zip(arguments.map(&:first)).to_h
         fields = {}
@@ -69,7 +69,8 @@ module RustyRuby
         # Evaluate caller arguments before introducing constructor-local names.
         pattern = params.map { |p| var(p.name) }.join(", ")
         bindings = params.empty? ? "" : "let (#{pattern},) = (#{arguments.map { |argument| argument[1] }.join(', ')},);"
-        return [[:object, receiver.name], "{ #{argument_bindings.join(' ')} #{bindings} O_#{receiver.name} { #{assignments.join(', ')} } }"]
+        construction = "{ #{bindings} O_#{receiver.name} { #{assignments.join(', ')} } }"
+        return [[:object, receiver.name], with_argument_bindings(argument_bindings, construction)]
       end
       return unless @objects.values.any? { |klass| klass[:methods].key?(call.name) || klass[:readers].include?(call.name) }
       return if call.block || receiver.is_a?(Prism::ConstantReadNode)
@@ -106,9 +107,13 @@ module RustyRuby
         compile_app_helper(method, parameters, signature, key: key, function: function,
           extra_env: {OBJECT_FIELDS => fields, OBJECT_TYPE => type}, receiver: "this: &O_#{type.last}")
       end
-      receiver_name = fresh_owned_name("r2r_receiver")
+      receiver_name = instance
+      unless argument_bindings.empty?
+        receiver_name = fresh_owned_name("r2r_receiver")
+        argument_bindings.unshift([receiver_name, instance])
+      end
       invocation = "#{function}(#{([receiver_name] + values.map { |value| value[1] }).join(', ')})"
-      [@helper_returns.fetch(key), "{ let #{receiver_name} = #{instance}; #{argument_bindings.join(' ')} #{invocation} }"]
+      [@helper_returns.fetch(key), with_argument_bindings(argument_bindings, invocation)]
     end
 
     OBJECT_TYPE = Object.new.freeze
