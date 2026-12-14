@@ -375,6 +375,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       case node
       when Prism::LocalVariableReadNode, Prism::LocalVariableWriteNode,
            Prism::RequiredParameterNode, Prism::OptionalParameterNode,
+           Prism::RequiredKeywordParameterNode, Prism::OptionalKeywordParameterNode,
            Prism::RestParameterNode, Prism::KeywordRestParameterNode
         @reserved_locals << node.name if node.respond_to?(:name) && node.name
       when Prism::ConstantReadNode, Prism::ConstantWriteNode

@@ -10,6 +10,7 @@ module RustyRuby
     ALLOWED = %i[program_node statements_node local_variable_write_node local_variable_read_node
       local_variable_operator_write_node integer_node float_node string_node interpolated_string_node
       embedded_statements_node true_node false_node def_node parameters_node required_parameter_node
+      optional_parameter_node required_keyword_parameter_node optional_keyword_parameter_node keyword_hash_node
       call_node arguments_node parentheses_node if_node unless_node else_node return_node while_node
       until_node next_node break_node case_node when_node and_node or_node class_node constant_read_node instance_variable_write_node
       instance_variable_read_node symbol_node self_node nil_node array_node hash_node assoc_node

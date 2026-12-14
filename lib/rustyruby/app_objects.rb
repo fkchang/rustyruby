@@ -39,8 +39,13 @@ module RustyRuby
         reject(call, "constructor block unsupported") if call.block
         ctor = klass[:methods][:initialize]
         params = ctor ? helper_parameters(ctor) : []
-        reject(call, "wrong constructor argument count") unless params.size == args(call).size
-        arguments = args(call).map { |arg| owned(arg, env) }
+        if params.all? { |param| param.is_a?(Prism::RequiredParameterNode) } && args(call).none? { |arg| arg.is_a?(Prism::KeywordHashNode) }
+          reject(call, "wrong constructor argument count") unless params.size == args(call).size
+          arguments = args(call).map { |arg| owned(arg, env) }
+          argument_bindings = []
+        else
+          arguments, argument_bindings = bound_helper_arguments(call, params, env)
+        end
         inner = params.map(&:name).zip(arguments.map(&:first)).to_h
         fields = {}
         assignments = (ctor&.body&.body || []).map do |stmt|
@@ -63,8 +68,8 @@ module RustyRuby
         klass[:fields] = fields
         # Evaluate caller arguments before introducing constructor-local names.
         pattern = params.map { |p| var(p.name) }.join(", ")
-        bindings = params.empty? ? "" : "let (#{pattern},) = (#{arguments.map(&:last).join(', ')},);"
-        return [[:object, receiver.name], "{ #{bindings} O_#{receiver.name} { #{assignments.join(', ')} } }"]
+        bindings = params.empty? ? "" : "let (#{pattern},) = (#{arguments.map { |argument| argument[1] }.join(', ')},);"
+        return [[:object, receiver.name], "{ #{argument_bindings.join(' ')} #{bindings} O_#{receiver.name} { #{assignments.join(', ')} } }"]
       end
       return unless @objects.values.any? { |klass| klass[:methods].key?(call.name) || klass[:readers].include?(call.name) }
       return if call.block || receiver.is_a?(Prism::ConstantReadNode)
@@ -86,8 +91,7 @@ module RustyRuby
       return unless method
       reject(call, "unknown method #{call.name} on #{type.last}") unless method && call.name != :initialize
       parameters = helper_parameters(method)
-      reject(call, "wrong argument count for #{call.name}") unless parameters.size == args(call).size
-      values = helper_arguments(args(call), env)
+      values, argument_bindings = bound_helper_arguments(call, parameters, env)
       key = [type.last, call.name]
       reject(call, "recursive method #{call.name}") if @helper_compiling&.include?(key)
       signature = values.map(&:first)
@@ -95,14 +99,16 @@ module RustyRuby
       @helper_compiling ||= []
       function = "obj_#{type.last}_#{app_helper_name(method)}"
       if @helper_signatures.key?(key)
-        argument_mismatch(call, parameters, @helper_signatures[key], signature) unless @helper_signatures[key] == signature
+        helper_argument_mismatch(call, parameters, @helper_signatures[key], values) unless @helper_signatures[key] == signature
       else
         @helper_signatures[key] = signature
         fields = klass.fetch(:fields).to_h { |name, t| [name.to_sym, [[:ref, t], "&this.f_#{name}"]] }
         compile_app_helper(method, parameters, signature, key: key, function: function,
           extra_env: {OBJECT_FIELDS => fields, OBJECT_TYPE => type}, receiver: "this: &O_#{type.last}")
       end
-      [@helper_returns.fetch(key), "#{function}(#{([instance] + values.map(&:last)).join(', ')})"]
+      receiver_name = fresh_owned_name("r2r_receiver")
+      invocation = "#{function}(#{([receiver_name] + values.map { |value| value[1] }).join(', ')})"
+      [@helper_returns.fetch(key), "{ let #{receiver_name} = #{instance}; #{argument_bindings.join(' ')} #{invocation} }"]
     end
 
     OBJECT_TYPE = Object.new.freeze
