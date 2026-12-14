@@ -2,6 +2,7 @@ require "rustyruby/desktop"
 require_relative "syntax"
 require_relative "components"
 require_relative "action_declarations"
+require_relative "presentation_declarations"
 
 module RustyRuby::Desktop
   Field = Struct.new(:column, :kind, :target, :label, :required, :email, :min, :max, :options, :searchable, :component, :tooltip, :tooltip_component, :keymap, keyword_init: true)
@@ -9,13 +10,14 @@ module RustyRuby::Desktop
 
   class Parser
     include Syntax
-    attr_reader :title, :editors, :components, :import, :feedback, :action_declarations
+    attr_reader :title, :editors, :components, :import, :feedback, :action_declarations, :presentations
 
     def initialize(compiler, schema, component_root: Dir.pwd)
       @compiler, @schema = compiler, schema
       @editors = []
       @components = Components.new(component_root)
       @action_declarations = ActionDeclarations.new(compiler, @components)
+      @presentations = PresentationDeclarations.new(compiler, @components)
     end
 
     def parse(declarations)
@@ -37,6 +39,8 @@ module RustyRuby::Desktop
           fetch_component(node, feedback, kind: 'display')
         elsif call?(node, :import_csv)
           parse_import(node)
+        elsif call?(node, :resizable_panels)
+          presentations.register_panels(node)
         elsif ActionDeclarations::APP_DECLARATIONS.any? { |name| call?(node, name) }
           action_declarations.parse(node)
         else editor(node)
@@ -46,6 +50,7 @@ module RustyRuby::Desktop
       fail_at(app, 'each schema model needs exactly one editor') unless editors.map(&:table).sort_by(&:name) == @schema.tables.sort_by(&:name)
       fail_at(app, 'unknown import_csv model') if @import && !editors.any? { |editor| editor.table.model_name == @import[:model] }
       action_declarations.resolve(editors, @import)
+      presentations.resolve(app, editors, action_declarations.actions)
       @feedback ||= 'alert'
       fetch_component(app, feedback, kind: 'display')
       components.used.each_value { |bundle| bundle.manifest.fetch('dependencies', {}).each { |name, version| @compiler.declaration_dependency(app, name, version) } }
@@ -108,7 +113,9 @@ module RustyRuby::Desktop
           fail_at(item, 'supported actions are :save, :revert') unless actions.sort == %w[revert save]
         elsif call?(item, :context_menu)
           action_declarations.register_context_menu(item, name)
-        else fail_at(item, 'editor expects field, table, column or actions')
+        elsif call?(item, :empty_state)
+          presentations.register_empty(item, name)
+        else fail_at(item, 'editor expects field, table, column, actions, context_menu or empty_state')
         end
       end
       fail_at(node, 'declare every model field exactly once') unless fields.map { |f| f.column.name }.sort == table.fields.map(&:name).sort

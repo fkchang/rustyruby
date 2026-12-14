@@ -149,6 +149,24 @@ An `action` block accepts one of `new_record :editor_name`, `save`, `revert`,
 `enabled:` predicate can require `:ready`, `:dirty`, `:selected`, or `:editor`
 in addition to the operation's normal availability checks.
 
+### Empty states and panel sizes
+
+The desktop editor shows distinct messages when a model has no records, a
+search returns no matches, or no record editor is open. A first-use state can
+create a record, and a search-empty state can clear the search. Loading and
+database failures retain their own feedback.
+
+Override `:no_records` or `:no_results` inside an editor with `empty_state`.
+Specify `title:`, `description:`, and, optionally, `action:` with a registered
+action suitable for that state. For example, `action: :new_task` can create
+the first task for the task editor.
+
+Add `resizable_panels :records, :editor` inside `desktop` to enable a draggable
+horizontal divider. The browser starts at a comfortable width and both panels
+have minimum widths. The split is retained while switching models and editor
+tabs in the same window. Resizing the window redistributes space between the
+two panels. A new session starts with the default split.
+
 Save/Revert, stable editor tabs, dirty tracking and native Save/Discard/Cancel
 prompts are conventional defaults. Quit waits for an in-flight save. Save on
 Quit is atomic across dirty models; failure preserves edits. Native menus and

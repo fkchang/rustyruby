@@ -79,6 +79,42 @@ class EditorDslTest < Minitest::Test
     reject(code, 'action save cannot target a record row')
     reject(with_action_declarations("command_palette\ncommand_palette"), 'one command_palette declaration')
   end
+
+  def test_empty_and_resizable_declarations_use_bounded_slots
+    default = compile(source).program.source
+    assert_includes default, 'const RESIZABLE_COMPONENT: Option<&str> = None;'
+    assert_includes default, 'static EMPTY_OVERRIDES: &[EmptyOverride] = &[];'
+    desk = project_desk.program.source
+    assert_includes desk, 'const RESIZABLE_COMPONENT: Option<&str> = Some("resizable");'
+    assert_includes desk, 'model: "Task", state: EmptyKind::NoRecords, component: "empty", title: Some("No tasks yet"), description: Some("Create a task to start planning."), action: Some("new_task")'
+    with_results = source.sub('actions :save, :revert', "empty_state :no_results, title: 'Nothing found', action: :clear_search")
+    assert_includes compile(with_results).program.source, 'state: EmptyKind::NoResults, component: "empty", title: Some("Nothing found")'
+  end
+
+  def test_empty_state_validates_state_text_actions_and_component
+    slot = ->(declaration) { source.sub('actions :save, :revert', declaration) }
+    reject(slot.call('empty_state :loading'), 'empty_state supports :no_records and :no_results')
+    reject(slot.call("empty_state :no_records, title: ''"), 'title: must be a nonempty string')
+    reject(slot.call('empty_state :no_results, description: true'), 'expected a literal string')
+    reject(slot.call('empty_state :no_results, action: :absent'), 'unknown action absent')
+    reject(slot.call('empty_state :no_results, action: :save'), 'no_results action must clear the search')
+    reject(slot.call('empty_state :no_records, action: :save'), 'no_records action must create a record for this editor')
+    reject(slot.call('empty_state :no_records, component: :alert'), 'empty component')
+    reject(slot.call("empty_state :no_records\n    empty_state :no_records"), 'duplicate empty_state no_records')
+    code = source('projects').sub('editor :project', "action(:new_task, label: 'New task') { new_record :task }\n  editor :project")
+    code = code.sub('actions :save, :revert', 'empty_state :no_records, action: :new_task')
+    reject(code, 'no_records action must create a record for this editor', app: 'projects')
+  end
+
+  def test_resizable_rejects_bad_slot_orders_options_and_duplicates
+    %w[editor records list].each do |slot|
+      reject(with_action_declarations("resizable_panels :#{slot}, :records"), 'resizable_panels expects slots :records, :editor in that order')
+    end
+    reject(with_action_declarations('resizable_panels :records'), 'resizable_panels expects 2 arguments')
+    reject(with_action_declarations('resizable_panels :records, :editor, horizontal: true'), 'unsupported or duplicate option horizontal')
+    reject(with_action_declarations('resizable_panels :records, :editor, component: :alert'), 'alert is not a resizable component')
+    reject(with_action_declarations("resizable_panels :records, :editor\nresizable_panels :records, :editor"), 'one resizable_panels declaration')
+  end
   def test_unknown_model
     reject(source.sub('model: Contact', 'model: Missing'), 'unknown schema model')
   end

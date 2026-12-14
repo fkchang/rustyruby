@@ -4,9 +4,14 @@ impl Render for EditorApp {
         let definition = &EDITORS[self.selected_model];
         let rows = if definition.columns.is_empty() { self.filtered(cx) } else { Vec::new() };
         let count = self.records.iter().filter(|record| record.model == definition.model).count();
+        let visible = self.tables.get(definition.model).map_or(rows.len(), |table| table.read(cx).delegate().rows.len());
+        let empty = self.record_empty_kind(count, visible);
+        let resizable = self.resize_layout.is_some();
         let width = if definition.columns.is_empty() { 280. } else if definition.columns.len() > 4 { 640. } else { 520. };
-        let mut sidebar = div().w(px(width)).h_full().flex_shrink_0().flex().flex_col().gap_3().p_4()
-            .border_r_1().border_color(cx.theme().border).child(div().text_lg().child(APP_TITLE));
+        let mut sidebar = div().h_full().flex().flex_col().gap_3().p_4()
+            .when(resizable, |pane| pane.w_full().min_w_0())
+            .when(!resizable, |pane| pane.w(px(width)).flex_shrink_0().border_r_1().border_color(cx.theme().border))
+            .child(div().text_lg().child(APP_TITLE));
         if !ACTION_MENUS.is_empty() {
             sidebar = sidebar.child(div().flex().gap_2().children(ACTION_MENUS.iter().enumerate().map(|(index, menu)|
                 render_menu_component(menu.component, ("desktop-menu", index).into(), menu.label,
@@ -26,10 +31,9 @@ impl Render for EditorApp {
             list = list.child(Button::new(SharedString::from(format!("{model}-{id}"))).w_full().label(record.title()).selected(selected)
                 .disabled(locked).on_click(cx.listener(move |app, _, window, cx| app.dispatch_action("open_selected", Some((model, id)), window, cx))));
         }
-        if definition.columns.is_empty() && self.loaded && rows.is_empty() {
-            list = list.child(div().p_3().text_color(cx.theme().muted_foreground).child(if count == 0 {
-                format!("No {} yet. Create your first {}.", definition.plural.to_lowercase(), definition.singular.to_lowercase())
-            } else { "No matching records.".into() }));
+        if let Some(kind) = empty.filter(|_| definition.columns.is_empty()) {
+            let (component, id, request) = self.record_empty_request(definition, kind, cx.weak_entity(), cx);
+            list = list.child(render_empty_component(component, id.into(), request, window, cx));
         }
         let listing = if let Some(table) = self.tables.get(definition.model) {
             div().id("record-browser").key_context("RecordBrowser").flex_1().min_h_0().flex().flex_col().gap_2()
@@ -38,21 +42,27 @@ impl Render for EditorApp {
                     .on_click(cx.listener(|app, _, window, cx| app.dispatch_action("open_selected", None, window, cx)))).into_any_element()
         } else { list.into_any_element() };
         sidebar = sidebar.child(Input::new(&self.search).id("search").disabled(locked))
-            .child(Button::new("new-record").label(format!("New {}", definition.singular.to_lowercase())).primary().disabled(!self.can_run_action("new_record", cx))
-                .on_click(cx.listener(|app, _, window, cx| app.dispatch_action("new_record", None, window, cx))))
+            .when(empty != Some(EmptyKind::NoRecords), |pane| pane
+                .child(Button::new("new-record").label(format!("New {}", definition.singular.to_lowercase())).primary().disabled(!self.can_run_action("new_record", cx))
+                    .on_click(cx.listener(|app, _, window, cx| app.dispatch_action("new_record", None, window, cx)))))
             .child(listing)
             .child(Button::new("refresh-list").label("Refresh list").disabled(locked).on_click(cx.listener(|app, _, window, cx| app.load(window, cx))))
-            .child(div().text_sm().text_color(cx.theme().muted_foreground).child(format!("{count} {}",
-                if count == 1 { definition.singular.to_lowercase() } else { definition.plural.to_lowercase() })));
+            .when(self.records_ready && empty != Some(EmptyKind::NoRecords), |pane| pane
+                .child(div().text_sm().text_color(cx.theme().muted_foreground).child(format!("{count} {}",
+                    if count == 1 { definition.singular.to_lowercase() } else { definition.plural.to_lowercase() }))));
         if let Some(import) = IMPORT_SPEC {
             sidebar = sidebar.child(Button::new("import-csv").label(format!("Import {} CSV...", spec(import.model).plural.to_lowercase()))
                 .disabled(!self.can_run_action("import_csv", cx)).on_click(cx.listener(|app, _, window, cx| app.dispatch_action("import_csv", None, window, cx))));
         }
-        let mut main = div().flex_1().min_w_0().h_full().flex().flex_col().gap_4().p_5();
+        let mut main = div().min_w_0().h_full().flex().flex_col().gap_4().p_5()
+            .when(resizable, |pane| pane.w_full())
+            .when(!resizable, |pane| pane.flex_1());
         if self.editors.is_empty() {
-            main = main.child(div().flex_1().flex().flex_col().justify_center().items_center().gap_3()
-                .child(div().text_xl().child("Choose a record to edit"))
-                .child(div().text_color(cx.theme().muted_foreground).child("Or create a new one. Changes stay local until you save.")));
+            let body = self.records_ready.then(|| render_empty_component("empty", "no-editor-empty".into(),
+                EmptyRequest { title: "No editor open".into(),
+                    description: "Record details and drafts appear here when you open or create a record.".into(),
+                    content: None, action: None }, window, cx));
+            main = main.child(div().flex_1().min_h_0().children(body));
         } else {
             let index = self.editors.iter().position(|e| Some(e.key) == self.active).unwrap_or(0);
             main = main.child(TabBar::new("editor-tabs").selected_index(index)
@@ -90,6 +100,7 @@ impl Render for EditorApp {
         if !self.loaded && !self.busy {
             main = main.child(Button::new("retry-load").label("Retry loading").on_click(cx.listener(|app, _, window, cx| app.load(window, cx))));
         }
-        div().size_full().flex().bg(cx.theme().background).text_color(cx.theme().foreground).child(sidebar).child(main)
+        div().size_full().flex().bg(cx.theme().background).text_color(cx.theme().foreground)
+            .child(self.render_regions(sidebar.into_any_element(), main.into_any_element()))
     }
 }

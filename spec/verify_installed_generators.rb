@@ -26,7 +26,7 @@ Dir.mktmpdir('installed-contributor-') do |directory|
 
   run.call('component', 'export', 'components/local_input', '--out', 'component-export')
   raise 'Missing exported native adapter' unless File.file?(File.join(directory, 'component-export/packages/rustyruby-gpui/lib/rustyruby/desktop/components/local_input/component.rs'))
-  %w[display decorator dialog menu command_palette].each do |kind|
+  %w[activity display decorator dialog menu command_palette empty resizable].each do |kind|
     name = "local_#{kind}"
     run.call('g', 'gpui-kit-component', name, '--kind', kind)
     run.call('component', 'check', "components/#{name}")

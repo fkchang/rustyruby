@@ -38,7 +38,9 @@ Dir.mktmpdir('rustyrb-generators-') do |root|
     assert(File.read('components/date_picker/component.rs').include?('DatePickerState'), 'did not copy packaged adapter')
     {'display' => 'feedback :local_display', 'decorator' => 'tooltip_component: :local_decorator',
       'dialog' => 'review_dialog: true, dialog: :local_dialog', 'menu' => "menu 'Samples'",
-      'command_palette' => "command_palette shortcut: 'primary-k', component: :local_command_palette"}.each do |kind, declaration|
+      'command_palette' => "command_palette shortcut: 'primary-k', component: :local_command_palette",
+      'empty' => 'empty_state :no_records',
+      'resizable' => 'resizable_panels :records, :editor, component: :local_resizable'}.each do |kind, declaration|
       name = "local_#{kind}"
       RustyRuby::Generators.call(['gpui-kit-component', name, '--kind', kind])
       component = RustyRuby::ContributionBundle.new("components/#{name}")

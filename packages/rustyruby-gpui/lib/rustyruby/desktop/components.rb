@@ -3,7 +3,7 @@ require 'rustyruby/contribution_bundle'
 
 module RustyRuby::Desktop
   class Components
-    KINDS = %w[field activity display decorator dialog menu command_palette].freeze
+    KINDS = %w[field activity display decorator dialog menu command_palette empty resizable].freeze
     attr_reader :used
 
     def initialize(root)
@@ -53,7 +53,7 @@ module RustyRuby::Desktop
 
     def dispatch
       groups = @used.values.group_by { |bundle| bundle.manifest['component_kind'] }
-      fields, activities, displays, decorators, dialogs, menus, palettes = KINDS.map { |kind| groups.fetch(kind, []) }
+      fields, activities, displays, decorators, dialogs, menus, palettes, empty_states, resizables = KINDS.map { |kind| groups.fetch(kind, []) }
       <<~RUST
         fn render_display_component(name: &str, id: ElementId, value: &DisplayValue, window: &mut Window, cx: &mut App) -> AnyElement {
           match name { #{displays.map { |b| "\"#{b.name}\" => extension_#{b.name}::render(id, value, window, cx)," }.join} _ => div().child(value.text.clone()).into_any_element() }
@@ -72,6 +72,12 @@ module RustyRuby::Desktop
         }
         fn open_palette_component(name: &str, request: PaletteRequest, window: &mut Window, cx: &mut App) -> gpui_kit::component::dialog::DialogId {
           match name { #{palettes.map { |b| "\"#{b.name}\" => extension_#{b.name}::open(request, window, cx)," }.join} _ => panic!("unknown command palette component") }
+        }
+        fn render_empty_component(name: &str, id: ElementId, request: EmptyRequest, window: &mut Window, cx: &mut App) -> AnyElement {
+          match name { #{empty_states.map { |b| "\"#{b.name}\" => extension_#{b.name}::render(id, request, window, cx)," }.join} _ => panic!("unknown empty component") }
+        }
+        fn create_resizable_component(name: &str, cx: &mut App) -> Box<dyn ResizableControl> {
+          match name { #{resizables.map { |b| "\"#{b.name}\" => extension_#{b.name}::create(cx)," }.join} _ => panic!("unknown resizable component") }
         }
         fn create_field_component(name: &str, field: &'static FieldSpec, value: &Value, changed: ComponentChange, window: &mut Window, cx: &mut App) -> Box<dyn FieldControl> {
           match name { #{fields.map { |b| "\"#{b.name}\" => extension_#{b.name}::create(field, value, changed, window, cx)," }.join} _ => panic!("unknown field component") }

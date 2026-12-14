@@ -6,7 +6,8 @@ module RustyRuby::Desktop
     SCAFFOLDS = {
       'field' => 'text input', 'activity' => 'activity label', 'display' => 'title and text renderer',
       'decorator' => 'field help trigger', 'dialog' => 'confirmation dialog',
-      'menu' => 'dropdown and context menu', 'command_palette' => 'searchable command palette'
+      'menu' => 'dropdown and context menu', 'command_palette' => 'searchable command palette',
+      'empty' => 'empty state with an optional action', 'resizable' => 'two retained resizable panels'
     }.freeze
 
     def self.generate(arguments)
@@ -65,6 +66,7 @@ module RustyRuby::Desktop
       when 'dialog' then "import_csv Sample, review_dialog: true, dialog: :#{name}"
       when 'menu' then "menu 'Samples', actions: [:new_sample, :save], component: :#{name}"
       when 'command_palette' then "command_palette shortcut: 'primary-k', component: :#{name}"
+      when 'resizable' then "resizable_panels :records, :editor, component: :#{name}"
       end
       field = 'field :name, required: true'
       field += ", tooltip: 'Helpful text', tooltip_component: :#{name}" if kind == 'decorator'
@@ -78,6 +80,10 @@ module RustyRuby::Desktop
       if kind == 'menu'
         lines << '    table :name'
         lines << "    context_menu actions: [:open_selected], component: :#{name}"
+      end
+      if kind == 'empty'
+        lines << '    table :name'
+        lines << "    empty_state :no_records, title: 'No samples yet', description: 'Create a sample to see it here.', action: :new_record, component: :#{name}"
       end
       lines.concat ['  end', 'end']
       lines.join("\n") + "\n"

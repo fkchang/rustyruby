@@ -23,7 +23,7 @@ def verify_project_desk(root, schema, source, slug, *filter)
   File.open(File.join(directory, 'src/main.rs'), 'a') do |file|
     file.puts "#[cfg(test)] const FIXTURE: &str = #{File.join(root, 'experiments/gpui_kit/editor/fixture.py').inspect};"
     file.puts "#[cfg(test)] const SCHEMA_SQL: &str = #{sql.inspect};"
-    %w[experiments/gpui_kit/editor/tests/support.rs spec/gpui/project_desk.rs spec/gpui/imports.rs spec/gpui/actions.rs].each { |path| file.puts File.read(File.join(root, path)) }
+    %w[experiments/gpui_kit/editor/tests/support.rs spec/gpui/project_desk.rs spec/gpui/imports.rs spec/gpui/actions.rs spec/gpui/layout_empty.rs].each { |path| file.puts File.read(File.join(root, path)) }
   end
 
   abort "Native #{slug} verification failed" unless system('cargo', '+1.100.1', 'test',
@@ -34,3 +34,5 @@ schema = File.join(example, 'schema.rb')
 verify_project_desk(root, schema, source, 'gpui-project_desk')
 verify_project_desk(root, schema, source.sub(', review_dialog: true', ''), 'gpui-project_desk_direct',
   'picker_import_respects_app_configuration')
+legacy = source.lines.reject { |line| line.include?('resizable_panels ') || line == "    table :name\n" }.join
+verify_project_desk(root, schema, legacy, 'gpui-project_desk_fixed_list', 'fresh_project_empty_works_in_table_or_list')

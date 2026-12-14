@@ -58,6 +58,14 @@ impl TableDelegate for RecordTable {
     fn cell_label(&self, row: usize, column: usize, _: &App) -> Option<SharedString> {
         Some(self.label(&self.rows[row], self.definition.columns[column]).into())
     }
+    fn render_empty(&mut self, window: &mut Window, cx: &mut Context<TableState<Self>>) -> impl IntoElement {
+        let Some(entity) = self.app.upgrade() else { return div().into_any_element(); };
+        let app = entity.read(cx);
+        let total = self.all.iter().filter(|record| record.model == self.definition.model).count();
+        let Some(kind) = app.record_empty_kind(total, self.rows.len()) else { return div().into_any_element(); };
+        let (component, id, request) = app.record_empty_request(self.definition, kind, self.app.clone(), cx);
+        render_empty_component(component, id.into(), request, window, cx)
+    }
     fn context_menu(&mut self, row: usize, menu: gpui_kit::component::menu::PopupMenu, _: &mut Window,
         cx: &mut Context<TableState<Self>>) -> gpui_kit::component::menu::PopupMenu {
         let Some(record) = self.rows.get(row) else { return menu; };
@@ -102,13 +110,20 @@ impl EditorApp {
                         let record = table.read(cx).delegate().rows.get(*index).cloned();
                         if let Some(record) = record {
                             table.update(cx, |table, _| table.delegate_mut().selected = Some(record.id));
-                            app.selected_record = Some((model, record.id));
+                            if EDITORS[app.selected_model].model == model {
+                                app.selected_record = Some((model, record.id));
+                            }
                             if matches!(event, TableEvent::DoubleClickedRow(_)) {
                                 app.dispatch_action("open_selected", Some((model, record.id)), window, cx);
                             }
                         }
                     }
                     TableEvent::ClearSelection => {
+                        let delegate = table.read(cx).delegate();
+                        let hidden_selection = delegate.selected.is_some_and(|id|
+                            !delegate.rows.iter().any(|row| row.id == id) &&
+                                delegate.all.iter().any(|row| row.model == model && row.id == id));
+                        if hidden_selection { return; }
                         table.update(cx, |table, _| table.delegate_mut().selected = None);
                         if app.selected_record.is_some_and(|(kind, _)| kind == model) { app.selected_record = None; }
                     }

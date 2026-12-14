@@ -36,6 +36,8 @@ runtime. Existing databases are not migrated or replaced.
 6. Press Cmd-K (Ctrl-K on other platforms) to open the command palette. Type
    part of a command label, select a result with the arrow keys, and press
    Enter. Escape returns focus to where you opened the palette.
+7. Drag the divider between the record browser and editor to change their
+   widths. The layout keeps that adjustment for the current window session.
 
 The application source is [app.rb](app.rb); persistence is declared in
 [schema.rb](schema.rb). The Gemfile has no source-checkout paths. Bundler and Cargo
@@ -71,11 +73,38 @@ command_palette shortcut: 'primary-k'
 Inside the Task editor, `context_menu actions: [:open_selected]` adds the row
 action. An action block takes one editor intent with literal arguments.
 Supported intents are `new_record :editor`, `save`, `revert`, `open_selected`,
-`close_tab`, and `import_csv`. An optional `enabled:` accepts `:ready`,
+`close_tab`, `import_csv`, and `clear_search`. An optional `enabled:` accepts `:ready`,
 `:dirty`, `:selected`, or `:editor` and adds a requirement to the action's usual
 availability. `primary-` uses Cmd on macOS and Ctrl elsewhere. A declared
 shortcut can replace an implicit application shortcut like `primary-n`; Quit,
 Close tab, and standard text-editing shortcuts are reserved.
+
+## Empty states and panel layout
+
+A fresh record browser offers **New project** or **New task**. If a search
+finds no matches, **Clear search** brings back the records and restores a
+previous row selection. The editor explains what belongs there until you open
+or create a record. Loading and read errors use their own status and retry
+controls.
+
+Project Desk opts in to pointer resizing with an app-level declaration.
+
+```ruby
+resizable_panels :records, :editor
+```
+
+The divider keeps both panes usable. Resizing preserves open drafts and the
+focused control. Widths can adjust when the window itself changes size.
+
+Inside an editor, customize the empty presentation with `empty_state`.
+
+```ruby
+empty_state :no_records, title: 'No tasks yet',
+  description: 'Create a task to start planning.', action: :new_task
+```
+
+The supported record states are `:no_records` and `:no_results`. Their action
+slots accept the matching create-record and clear-search intents, respectively.
 
 ## CSV import
 
@@ -93,7 +122,8 @@ cancellation before commit roll back the entire import. Open drafts remain
 intact, and progress reaches 100% after commit. Files are limited to 16 MiB
 and 10,000 records.
 
-DatePicker, Progress, Spinner, Alert, Badge, Tooltip, Dialog, Menu, and Command are available
+DatePicker, Progress, Spinner, Alert, Badge, Tooltip, Dialog, Menu, Command,
+Empty, and Resizable are available
 through the [component contribution workflow](../../packages/rustyruby-gpui/docs/contributing-components.md).
 
 ## Updating an older Project Desk database

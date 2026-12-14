@@ -42,10 +42,11 @@ module RustyRuby::Desktop
       items += DatabaseGenerator.new(@parsed.editors).emit
       items += @parsed.components.emit
       items += action_metadata
+      items += presentation_metadata
       items += "const FEEDBACK_COMPONENT: &str = #{quote(@parsed.feedback)};\n"
       items += "const IMPORT_SPEC: Option<ImportSpec> = #{@parsed.import ? "Some(ImportSpec { model: #{quote(@parsed.import[:model])}, progress: #{quote(@parsed.import[:progress])}, spinner: #{quote(@parsed.import[:spinner])}, review_dialog: #{@parsed.import[:review_dialog]}, dialog: #{quote(@parsed.import[:dialog])} })" : 'None'};\n"
       items += "mod text_keymap {\n#{File.read(File.join(__dir__, 'text_keymap.rs'))}\n}\n"
-      %w[values bootstrap component_api controls view record_table worker manager lifecycle actions render import_ui import_review].each { |file| items += File.read(File.join(__dir__, "#{file}.rs")) }
+      %w[values bootstrap component_api controls view record_table worker manager lifecycle actions presentation render import_ui import_review].each { |file| items += File.read(File.join(__dir__, "#{file}.rs")) }
       items += File.read(File.join(__dir__, @parsed.import ? 'csv_import.rs' : 'no_import.rs'))
       startup = <<~RUST
         let launch = match launch_options() { Ok(options) => options, Err(message) => { eprintln!("{message}"); std::process::exit(2); } };
@@ -115,6 +116,21 @@ module RustyRuby::Desktop
         static ACTION_MENUS: &[ActionMenuSpec] = &[#{menus.join(',')}];
         static CONTEXT_MENUS: &[ContextMenuSpec] = &[#{context_menus.join(',')}];
         static PALETTE_SPEC: Option<PaletteSpec> = #{palette_spec};
+      RUST
+    end
+
+    def presentation_metadata
+      declarations = @parsed.presentations
+      optional_string = ->(value) { value ? "Some(#{quote(value)})" : 'None' }
+      states = declarations.empty_states.values.map do |empty|
+        editor = @parsed.editors.find { |candidate| candidate.name == empty.editor }
+        state = "EmptyKind::#{empty.state.split('_').map(&:capitalize).join}"
+        "EmptyOverride { model: #{quote(editor.table.model_name)}, state: #{state}, component: #{quote(empty.component)}, " \
+          "title: #{optional_string.call(empty.title)}, description: #{optional_string.call(empty.description)}, action: #{optional_string.call(empty.action)} }"
+      end
+      <<~RUST
+        static EMPTY_OVERRIDES: &[EmptyOverride] = &[#{states.join(',')}];
+        const RESIZABLE_COMPONENT: Option<&str> = #{optional_string.call(declarations.panel_layout&.component)};
       RUST
     end
   end

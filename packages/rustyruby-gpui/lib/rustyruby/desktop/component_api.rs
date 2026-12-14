@@ -61,3 +61,35 @@ struct PaletteRequest {
     items: ActionItems,
     on_close: PaletteClose,
 }
+
+struct ContentSlot {
+    name: &'static str,
+    content: AnyElement,
+}
+
+struct EmptyAction {
+    element_id: ElementId,
+    id: &'static str,
+    label: String,
+    enabled: bool,
+    items: ActionItems,
+}
+
+struct EmptyRequest {
+    title: String,
+    description: String,
+    content: Option<ContentSlot>,
+    action: Option<EmptyAction>,
+}
+
+struct ResizableRequest {
+    first: ContentSlot,
+    second: ContentSlot,
+    first_initial: Pixels,
+    first_min: Pixels,
+    second_min: Pixels,
+}
+
+trait ResizableControl {
+    fn render(&self, id: ElementId, request: ResizableRequest) -> AnyElement;
+}

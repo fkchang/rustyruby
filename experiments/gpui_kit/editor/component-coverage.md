@@ -19,6 +19,12 @@ shortcuts. Row context commands resolve the record under the pointer by model
 and ID. Ruby action declarations compose one supported editor intent with an
 optional availability predicate.
 
+Empty presents separate states for a new record collection, a search with no
+matches, and an editor with no open record. Its action slot uses the same
+dispatch guards as other action surfaces. Resizable gives the record browser
+and editor a pointer divider with minimum widths and a layout that lasts for
+the current window session.
+
 The packaged runtime now integrates the six additions below: Textarea,
 NumberInput, Select, Combobox, DataTable and Notification. This brings the
 deliberately supported families across the package and earlier spikes to twelve.

@@ -9,7 +9,7 @@ rustyrb g gpui-kit-component date_picker
 This copies the packaged DatePicker into `components/date_picker` for editing.
 A new name generates a working text-input adapter with a schema, example and
 native test. `--kind` accepts `field`, `activity`, `display`, `decorator`, `dialog`,
-`menu`, and `command_palette`.
+`menu`, `command_palette`, `empty`, and `resizable`.
 
 ```ruby
 desktop 'Project Desk' do
@@ -68,6 +68,8 @@ adapter shows 100% only after a successful commit.
 | `dialog` | `open` renders the supplied body and delegates confirmation and cancellation to the request callbacks. Honor `can_confirm` for pointer and keyboard activation. | `import_csv Task, review_dialog: true` with optional `dialog:` |
 | `menu` | `render` builds a dropdown trigger. `build` fills the Kit popup used by both dropdown and context menus. | `menu 'Tasks', actions: [:new_task, :save]` and editor `context_menu actions: [:open_selected]` |
 | `command_palette` | `open` presents the live action provider in a modal, reports dismissal, and returns the dialog ID. | `command_palette shortcut: 'primary-k'` |
+| `empty` | `render` presents the supplied title, optional description, content slot, and action. The app decides when it is shown. | `empty_state :no_records, title: 'No tasks yet'` |
+| `resizable` | `create` retains the panel state for the window. `render` places the two named regions, keeping their minimum widths and previously resized split. | `resizable_panels :records, :editor` |
 
 Columns support `neutral`, `info`, `success`, `warning`, and `danger` tones.
 Unmapped labels use `neutral` and retain their original sorting and accessible
@@ -82,6 +84,13 @@ guarded dispatch. Read the provider when presenting items. On activation, use
 again. The app applies its own current checks to the dispatched action. Close
 the palette dialog and call its dismissal callback before dispatching a command,
 so the command can open its own modal or prompt.
+
+Empty and resizable adapters share `ContentSlot`, a stable slot name and a
+native element supplied by the app. An Empty adapter takes an optional slot for
+supporting content and resolves an optional action again at activation. A
+Resizable adapter takes the `records` and `editor` slots, renders the current
+children, and retains only the split layout state. Keep the same control across
+redraws so resizing and navigation preserve the app's editor entities and focus.
 
 ## Ruby features
 

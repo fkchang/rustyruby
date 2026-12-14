@@ -1,0 +1,15 @@
+{
+  "api_version": 1,
+  "kind": "gpui-kit-component",
+  "name": "empty",
+  "component_kind": "empty",
+  "dependencies": {},
+  "files": [
+    "component.json",
+    "component.rs",
+    "test.rs",
+    "example.rb",
+    "schema.rb",
+    "README.md"
+  ]
+}

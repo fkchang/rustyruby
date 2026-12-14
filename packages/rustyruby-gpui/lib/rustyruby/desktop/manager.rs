@@ -2,6 +2,7 @@ struct EditorApp {
     records: Vec<Record>,
     selected_model: usize,
     editors: Vec<EditorSession>,
+    resize_layout: Option<Box<dyn ResizableControl>>,
     active: Option<u64>,
     next_key: u64,
     search: Entity<InputState>,
@@ -24,6 +25,7 @@ struct EditorApp {
     progress_task: Option<Task<()>>,
     import_picker: Option<Task<()>>,
     loaded: bool,
+    records_ready: bool,
     status: String,
     error: bool,
     _subscriptions: Vec<Subscription>,
@@ -39,10 +41,12 @@ impl EditorApp {
             false
         });
         route_desktop_actions(cx.weak_entity(), window.window_handle(), cx);
+        let resize_layout = RESIZABLE_COMPONENT.map(|component| create_resizable_component(component, cx));
         let mut app = Self { records: Vec::new(), selected_model: 0, editors: Vec::new(), active: None, next_key: 0,
             search, tables: BTreeMap::new(), selected_record: None, database: Database::start(path.clone()), database_path: path, task: None, prompt_task: None, pending: None,
             quit_requested: false, exit_ready: false, busy: false, loaded: false, picking_file: false, preparing_review: false, review: None,
             palette_dialog: None,
+            resize_layout, records_ready: false,
             activity: Activity::default(), import_cancel: None, progress_task: None, import_picker: None,
             status: "Loading records...".into(), error: false, _subscriptions: vec![subscription] };
         app.setup_tables(window, cx); app.load(window, cx);
@@ -58,18 +62,23 @@ impl EditorApp {
 
     fn filtered_model(&self, model: &str, cx: &App) -> Vec<Record> {
         let query = self.search.read(cx).value().trim().to_lowercase();
-        self.records.iter().filter(|record| record.model == model &&
-            spec(record.model).fields.iter().any(|field| match field.kind {
-                FieldKind::Boolean => false,
-                FieldKind::Reference(model) => record.values.text(field.key).parse::<i64>().ok().is_some_and(|id|
-                    self.records.iter().any(|other| other.model == model && other.id == id && other.title().to_lowercase().contains(&query))),
-                _ => record.values.text(field.key).to_lowercase().contains(&query),
-            })).cloned().collect()
+        self.records.iter().filter(|record| record.model == model && self.record_matches_query(record, &query)).cloned().collect()
+    }
+
+    fn record_matches_query(&self, record: &Record, query: &str) -> bool {
+        query.is_empty() || spec(record.model).fields.iter().any(|field| match field.kind {
+            FieldKind::Boolean => false,
+            FieldKind::Reference(model) => record.values.text(field.key).parse::<i64>().ok().is_some_and(|id|
+                self.records.iter().any(|other| other.model == model && other.id == id && other.title().to_lowercase().contains(query))),
+            _ => record.values.text(field.key).to_lowercase().contains(query),
+        })
     }
 
     fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.locked() { return; }
         if !self.loaded && self.error { self.database = Database::start(self.database_path.clone()); }
+        self.records_ready = false;
+        self.status = if self.loaded { "Refreshing records..." } else { "Loading records..." }.into();
         self.begin_request(Command::List, Vec::new(), None, window, cx);
     }
 
@@ -165,7 +174,7 @@ impl EditorApp {
                 self.status = error.message; self.error = true; self.quit_requested = false;
             }
             Ok(records) => {
-                if keys.is_empty() { self.records = records; self.loaded = true; self.status.clear(); }
+                if keys.is_empty() { self.records = records; self.loaded = true; self.records_ready = true; self.status.clear(); }
                 else {
                     for (key, record) in keys.iter().zip(records) {
                         if let Some(editor) = self.editors.iter_mut().find(|e| e.key == *key) {

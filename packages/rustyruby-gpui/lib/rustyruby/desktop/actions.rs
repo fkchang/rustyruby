@@ -1,5 +1,5 @@
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ActionHandler { NewRecord(Option<&'static str>), Save, Revert, OpenSelected, CloseTab, ImportCsv, Quit }
+enum ActionHandler { NewRecord(Option<&'static str>), Save, Revert, OpenSelected, CloseTab, ImportCsv, Quit, ClearSearch }
 
 #[derive(Clone, Copy)]
 enum ActionPredicate { Ready, Dirty, Selected, Editor }
@@ -82,9 +82,12 @@ fn action_items(app: WeakEntity<EditorApp>, ids: Option<&'static [&'static str]>
 }
 
 impl EditorApp {
-    fn action_target(&self, row: Option<RecordTarget>) -> Option<RecordTarget> {
-        row.or(self.selected_record).filter(|(model, id)| *model == EDITORS[self.selected_model].model &&
-            self.records.iter().any(|record| record.model == *model && record.id == *id))
+    fn action_target(&self, row: Option<RecordTarget>, cx: &App) -> Option<RecordTarget> {
+        let target = row.or(self.selected_record)?;
+        if target.0 != EDITORS[self.selected_model].model { return None; }
+        let record = self.records.iter().find(|record| record.model == target.0 && record.id == target.1)?;
+        let query = self.search.read(cx).value().trim().to_lowercase();
+        self.record_matches_query(record, &query).then_some(target)
     }
 
     fn can_run_action(&self, id: &str, cx: &App) -> bool {
@@ -98,11 +101,12 @@ impl EditorApp {
 
         let has_editor = self.active_editor().is_some();
         let dirty = || self.active_editor().is_some_and(|editor| editor.dirty(cx));
-        let selected = || self.action_target(row).is_some();
+        let selected = || self.action_target(row, cx).is_some();
         let permitted = match action.handler {
             ActionHandler::Save | ActionHandler::Revert => dirty(),
             ActionHandler::OpenSelected => selected(),
             ActionHandler::CloseTab => has_editor,
+            ActionHandler::ClearSearch => !self.search.read(cx).value().is_empty(),
             _ => true,
         };
         permitted && match action.predicate {
@@ -127,11 +131,12 @@ impl EditorApp {
             ActionHandler::Save => self.save_active(window, cx),
             ActionHandler::Revert => self.revert_active(window, cx),
             ActionHandler::OpenSelected => {
-                if let Some((model, id)) = self.action_target(row) { self.open_record(model, id, window, cx); }
+                if let Some((model, id)) = self.action_target(row, cx) { self.open_record(model, id, window, cx); }
             }
             ActionHandler::CloseTab => self.close_active(window, cx),
             ActionHandler::ImportCsv => self.choose_import(window, cx),
             ActionHandler::Quit => self.request_intent(Intent::Quit, window, cx),
+            ActionHandler::ClearSearch => self.clear_search(window, cx),
         }
     }
 

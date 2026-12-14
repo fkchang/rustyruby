@@ -7,6 +7,7 @@ desktop 'Project Desk' do
   end
   menu 'Tasks', actions: [:new_task, :save, :import_csv]
   command_palette shortcut: 'primary-k'
+  resizable_panels :records, :editor
 
   editor :project, model: Project do
     field :name, required: true
@@ -25,6 +26,7 @@ desktop 'Project Desk' do
     table :title, :project, :status, :priority, :due_on
     column :status, as: :badge, tones: { Planned: :neutral, Active: :info, Done: :success }
     context_menu actions: [:open_selected]
+    empty_state :no_records, title: 'No tasks yet', description: 'Create a task to start planning.', action: :new_task
     actions :save, :revert
   end
 end

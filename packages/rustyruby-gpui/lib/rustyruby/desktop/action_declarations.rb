@@ -8,7 +8,7 @@ module RustyRuby::Desktop
     Menu = Struct.new(:label, :component, :actions, :node, keyword_init: true)
     Palette = Struct.new(:shortcut, :component, :node, keyword_init: true)
     APP_DECLARATIONS = %i[action menu command_palette].freeze
-    HANDLERS = %w[new_record save revert open_selected close_tab import_csv].freeze
+    HANDLERS = %w[new_record save revert open_selected close_tab import_csv clear_search].freeze
     PREDICATES = %w[ready dirty selected editor].freeze
     RESERVED_KEYS = %w[primary-a primary-c primary-f primary-h primary-q primary-v primary-w primary-x primary-y primary-z primary-shift-z].freeze
 
@@ -142,7 +142,7 @@ module RustyRuby::Desktop
       definitions = [
         ['new_record', 'New record', 'primary-n'], ['save', 'Save', 'primary-s'], ['revert', 'Revert', nil],
         ['open_selected', 'Open selected', 'enter'], ['close_tab', 'Close tab', 'primary-w'],
-        ['quit', 'Quit', 'primary-q']
+        ['quit', 'Quit', 'primary-q'], ['clear_search', 'Clear search', nil]
       ]
       definitions << ['import_csv', 'Import CSV...', 'primary-i'] if import
       definitions.to_h do |id, label, key|
