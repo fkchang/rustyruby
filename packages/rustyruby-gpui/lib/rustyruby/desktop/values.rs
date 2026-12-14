@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 #[derive(Clone, Copy)]
 enum FieldKind { Text, Textarea, Select, Boolean, Integer, Reference(&'static str), Custom(&'static str) }
 struct FieldSpec {
-    key: &'static str, label: &'static str, kind: FieldKind, emacs: bool, required: bool, email: bool,
+    key: &'static str, label: &'static str, kind: FieldKind, language: &'static str, emacs: bool, required: bool, email: bool,
     min: Option<i64>, max: Option<i64>, options: &'static [&'static str], searchable: bool, tooltip: &'static str, tooltip_component: &'static str,
 }
 struct ColumnStyle { key: &'static str, component: &'static str, tones: &'static [(&'static str, Tone)] }

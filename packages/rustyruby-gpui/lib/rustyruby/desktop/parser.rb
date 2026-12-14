@@ -5,7 +5,7 @@ require_relative "action_declarations"
 require_relative "presentation_declarations"
 
 module RustyRuby::Desktop
-  Field = Struct.new(:column, :kind, :target, :label, :required, :email, :min, :max, :options, :searchable, :component, :tooltip, :tooltip_component, :keymap, keyword_init: true)
+  Field = Struct.new(:column, :kind, :target, :label, :required, :email, :min, :max, :options, :searchable, :component, :tooltip, :tooltip_component, :keymap, :language, keyword_init: true)
   Definition = Struct.new(:name, :table, :fields, :title, :columns, :column_styles, keyword_init: true)
 
   class Parser
@@ -53,7 +53,7 @@ module RustyRuby::Desktop
       presentations.resolve(app, editors, action_declarations.actions)
       @feedback ||= 'alert'
       fetch_component(app, feedback, kind: 'display')
-      components.used.each_value { |bundle| bundle.manifest.fetch('dependencies', {}).each { |name, version| @compiler.declaration_dependency(app, name, version) } }
+      declare_component_dependencies(app)
       @compiler.declaration_dependency(app, 'csv', '=1.4.0') if @import
       self
     rescue ArgumentError, Errno::ENOENT => error
@@ -61,6 +61,19 @@ module RustyRuby::Desktop
     end
 
     private
+
+    def declare_component_dependencies(node)
+      kit_version = '=0.13.0'
+      features = components.used.values.flat_map { |bundle| bundle.manifest.fetch('gpui_features', []) }.uniq.sort
+      options = features.empty? ? {} : {features: features}
+      @compiler.declaration_dependency(node, 'gpui-kit', kit_version, **options)
+      components.used.each_value do |bundle|
+        bundle.manifest.fetch('dependencies', {}).each do |name, version|
+          next if name == 'gpui-kit' && version == kit_version
+          @compiler.declaration_dependency(node, name, version)
+        end
+      end
+    end
 
     def parse_import(node)
       args, opts = options(node, 1, %w[progress spinner review_dialog dialog])
@@ -137,7 +150,7 @@ module RustyRuby::Desktop
     end
 
     def field(node, table)
-      positional, opts = options(node, 1, %w[required format label multiline min max options searchable as tooltip tooltip_component keymap])
+      positional, opts = options(node, 1, %w[required format label multiline min max options searchable as tooltip tooltip_component keymap language])
       name = symbol(positional.first)
       relation = table.relationships.fetch('belongs_to', []).find { |key| name == key || name == "#{key}_id" }
       column = table.fields.find { |column| column.name == (relation ? "#{relation}_id" : name) }
@@ -170,14 +183,17 @@ module RustyRuby::Desktop
       fail_at(node, 'min: must not exceed max:') if bounds.all? && bounds.first > bounds.last
       kind = 'Textarea' if multiline
       component = opts['as'] && symbol(opts['as'])
+      languages = []
       if component
         bundle = fetch_component(node, component, kind: 'field')
         fail_at(node, 'custom field component requires its declared string schema type and no other rendering options') unless column.type == bundle.manifest['schema_type'] && !relation && !format && !multiline && !opts['options']
         kind = 'Custom'
+        languages = bundle.manifest.fetch('languages', [])
       end
+      language = field_language(node, opts['language'], languages)
       keymap = opts['keymap'] ? symbol(opts['keymap']) : 'platform'
       fail_at(node, 'keymap: expects :platform or :emacs') unless %w[platform emacs].include?(keymap)
-      fail_at(node, 'keymap: needs a text field') if opts['keymap'] && !%w[Text Textarea].include?(kind)
+      fail_at(node, 'keymap: needs a text field') if opts['keymap'] && language.nil? && !%w[Text Textarea].include?(kind)
       tooltip = opts['tooltip'] ? string(opts['tooltip']) : ''
       fail_at(node, 'tooltip: must not be empty') if opts['tooltip'] && tooltip.strip.empty?
       fail_at(node, 'tooltip_component: requires tooltip: text') if opts['tooltip_component'] && !opts['tooltip']
@@ -185,7 +201,17 @@ module RustyRuby::Desktop
       fetch_component(node, tooltip_component, kind: 'decorator') unless tooltip.empty?
       Field.new(column: column, kind: kind, target: target&.model_name, required: kind == 'Reference' || required.is_a?(Prism::TrueNode),
         email: format == 'email', label: opts['label'] ? string(opts['label']) : label(relation || name),
-        min: bounds.first, max: bounds.last, options: choices, searchable: searchable, component: component, tooltip: tooltip, tooltip_component: tooltip_component, keymap: keymap)
+        min: bounds.first, max: bounds.last, options: choices, searchable: searchable, component: component, tooltip: tooltip, tooltip_component: tooltip_component, keymap: keymap, language: language)
+    end
+
+    def field_language(node, option, languages)
+      if languages.empty?
+        fail_at(node, 'language: needs a language-aware field component') if option
+        return
+      end
+      language = symbol(option) if option
+      fail_at(node, "language: expects #{languages.map { |name| ":#{name}" }.join(' or ')}") unless languages.include?(language)
+      language
     end
 
     def tone_options(node, value)

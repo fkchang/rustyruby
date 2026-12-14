@@ -57,6 +57,13 @@ file to export. Field adapters currently bind string values. They implement
 - Honor the `enabled` argument during rendering.
 - Validate before persistence; use an empty string for an optional unset value.
 
+Implement `set_editing` when a control needs to apply an editing lock before
+its next render. A language-aware field bundle lists its accepted symbols in
+`languages`. The DSL passes the selected name and the text keymap through
+`FieldSpec`. Use `gpui_features` in the manifest to request additional Kit
+features only for apps that use the bundle. This option requires building
+the updated core and GPUI gems together.
+
 Activity renderers receive running/current/total/label values. Project Desk's
 import worker owns the transaction, cancellation, and progress. The progress
 adapter shows 100% only after a successful commit.

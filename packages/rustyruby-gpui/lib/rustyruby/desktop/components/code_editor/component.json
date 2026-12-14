@@ -1,0 +1,22 @@
+{
+  "api_version": 1,
+  "kind": "gpui-kit-component",
+  "name": "code_editor",
+  "component_kind": "field",
+  "schema_type": "string",
+  "dependencies": {},
+  "files": [
+    "component.json",
+    "component.rs",
+    "test.rs",
+    "example.rb",
+    "schema.rb",
+    "README.md"
+  ],
+  "gpui_features": [
+    "tree-sitter-ruby"
+  ],
+  "languages": [
+    "ruby"
+  ]
+}

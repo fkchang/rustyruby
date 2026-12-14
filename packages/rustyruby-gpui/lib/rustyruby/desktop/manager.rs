@@ -150,7 +150,11 @@ impl EditorApp {
     fn sync_editing(&self, cx: &mut Context<Self>) {
         let enabled = !self.locked();
         for editor in &self.editors {
-            editor.view.update(cx, |view, cx| { view.editing = enabled; cx.notify(); });
+            editor.view.update(cx, |view, cx| {
+                view.editing = enabled;
+                for control in view.custom.values() { control.set_editing(enabled, cx); }
+                cx.notify();
+            });
         }
     }
 

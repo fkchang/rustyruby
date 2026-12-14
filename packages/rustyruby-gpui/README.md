@@ -98,6 +98,7 @@ and unsigned; distribution/signing is separate work.
 |---|---|
 | String field | Input |
 | `multiline: true` | Textarea with retained multiline editing state |
+| `as: :code_editor, language: :ruby` | Multiline Ruby source with native syntax highlighting |
 | Integer field; optional `min:` / `max:` | NumberInput; exact i64 stepping and save-time bounds validation |
 | Boolean field | Checkbox |
 | `options: %w[...]` | Select; first option is the initial value; only declared values may be saved |

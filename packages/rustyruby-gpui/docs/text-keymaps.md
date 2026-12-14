@@ -1,10 +1,11 @@
 # Text editing shortcuts
 
-Choose the keymap independently for each plain text or multiline field.
+Choose the keymap independently for each plain text, multiline, or code editor field.
 
 ```ruby
 field :title
 field :notes, multiline: true, keymap: :emacs
+field :source, as: :code_editor, language: :ruby, keymap: :emacs
 ```
 
 The default, `:platform`, keeps GPUI Kit's usual selection, clipboard,

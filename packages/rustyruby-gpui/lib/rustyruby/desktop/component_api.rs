@@ -2,6 +2,7 @@ type ComponentChange = std::rc::Rc<dyn Fn(Value, &mut App)>;
 
 trait FieldControl {
     fn set_value(&mut self, value: &Value, window: &mut Window, cx: &mut App);
+    fn set_editing(&self, _enabled: bool, _cx: &mut App) {}
     fn render(&self, enabled: bool, window: &mut Window, cx: &mut App) -> AnyElement;
 }
 

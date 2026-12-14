@@ -35,6 +35,12 @@ module RustyRuby::Desktop
       if manifest['component_kind'] == 'field'
         raise ArgumentError, 'field components currently bind string values' unless manifest['schema_type'] == 'string'
       end
+      features = manifest.fetch('gpui_features', [])
+      raise ArgumentError, 'gpui_features must list Cargo feature names' unless features.is_a?(Array) && features.all? { |feature| feature.is_a?(String) && feature.match?(/\A[a-zA-Z_][a-zA-Z_0-9-]*\z/) }
+      if manifest.key?('languages')
+        languages = manifest['languages']
+        raise ArgumentError, 'languages must list supported names on a field component' unless manifest['component_kind'] == 'field' && languages.is_a?(Array) && !languages.empty? && languages.all? { |language| language.is_a?(String) && language.match?(/\A[a-z][a-z0-9_]*\z/) }
+      end
       raise ArgumentError, 'component requires component.rs and test.rs' unless %w[component.rs test.rs].all? { |file| manifest['files'].include?(file) }
       deps = manifest.fetch('dependencies', {})
       raise ArgumentError, 'dependencies must map crate names to version strings' unless deps.is_a?(Hash) && deps.all? { |key, value| key.match?(/\A[a-zA-Z_][a-zA-Z0-9_-]*\z/) && value.is_a?(String) && !value.empty? }

@@ -9,7 +9,6 @@ require "rustyruby/seaorm/runtime"
 module RustyRuby::Desktop
   Compilation = Struct.new(:program, :title, :schema, :definitions, keyword_init: true)
   DEPENDENCIES = {
-    'gpui-kit' => '=0.13.0',
     'sea-orm' => {version: '=2.0.4', default_features: false, features: %w[sqlx-sqlite runtime-tokio macros]},
     'tokio' => {version: '=1.54.1', features: %w[macros rt]},
     'async-channel' => '=2.5.0'
@@ -80,7 +79,7 @@ module RustyRuby::Desktop
             elsif field.target then "FieldKind::Reference(#{quote(field.target)})"
             else "FieldKind::#{field.kind}" end
           bounds = [field.min, field.max].map { |value| value.nil? ? 'None' : "Some(#{value})" }
-          "FieldSpec { key: #{quote(field.column.name)}, label: #{quote(field.label)}, kind: #{kind}, emacs: #{field.keymap == 'emacs'}, required: #{field.required}, email: #{field.email}, min: #{bounds.first}, max: #{bounds.last}, options: &[#{field.options.map { |v| quote(v) }.join(',')}], searchable: #{field.searchable}, tooltip: #{quote(field.tooltip)}, tooltip_component: #{quote(field.tooltip_component)} }"
+          "FieldSpec { key: #{quote(field.column.name)}, label: #{quote(field.label)}, kind: #{kind}, language: #{quote(field.language.to_s)}, emacs: #{field.keymap == 'emacs'}, required: #{field.required}, email: #{field.email}, min: #{bounds.first}, max: #{bounds.last}, options: &[#{field.options.map { |v| quote(v) }.join(',')}], searchable: #{field.searchable}, tooltip: #{quote(field.tooltip)}, tooltip_component: #{quote(field.tooltip_component)} }"
         end
         styles = editor.column_styles.map do |key, style|
           tones = style[:tones].map { |value, tone| "(#{quote(value)}, Tone::#{tone.capitalize})" }.join(',')

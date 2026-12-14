@@ -237,9 +237,9 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     def declaration_error(node, message) = reject(node, message)
 
     # Trusted compiler extensions may add crates while lowering declarations.
-    def declaration_dependency(node, name, version)
+    def declaration_dependency(node, name, version, features: nil)
       reject(node, 'invalid crate name') unless name.is_a?(String) && name.match?(/\A[a-zA-Z_][a-zA-Z_0-9-]*\z/)
-      requirement = Conversions.requirement(version)
+      requirement = Conversions.requirement(version, features: features)
       reject(node, "conflicting dependency #{name}") if @dependencies.key?(name) && @dependencies[name] != requirement
       @dependencies[name] = requirement
     end
