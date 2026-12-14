@@ -284,7 +284,8 @@ Predicate blocks accept zero/one simple parameter and can contain statements
 before a final Boolean expression. Appends through an alias are visible to later
 iterations; item borrows end before the block runs. Result ownership rules remain
 in force. Block return/next/break, pattern/item arguments, and sum blocks are not
-implemented. These aggregate methods currently target Arrays, not Hashes/Ranges.
+implemented. See [bounded Integer ranges](../../docs/differences-from-ruby.md#bounded-integer-ranges)
+for Range-specific forms.
 
 Integer `even?`, `odd?`, `zero?`, and `positive?` take no arguments and return
 Boolean, including for negative values. They currently target signed Integers,
@@ -314,9 +315,10 @@ The receiver and bound are evaluated once. Inclusive upto safely handles the
 largest representable Integer endpoint.
 
 Blocks may omit trailing parameters: zero/one for times/upto and zero/one/two for
-each_with_index. Simple positional parameters, empty blocks, supported statements,
+Array each_with_index. Range each_with_index requires both parameters.
+Simple positional parameters, empty blocks, supported statements,
 `next`, and helper returns work. Blockless Enumerator forms, destructuring/default
-block parameters, Hash/Range each_with_index, and `break` are not implemented.
+block parameters, Hash each_with_index, and `break` are not implemented.
 Result propagation/move rules remain in force inside the loop.
 
 ## Text-processing chains
@@ -394,7 +396,7 @@ current implementation; individual methods retain their type/argument limits.
 | Array `first`, `last`, `min`, `max`, `take`, `reverse`, `sort`, `uniq` | Try `scores.filter(&:positive?).uniq.sort.reverse.take(5)` with an Integer array. See [supported types and optional results](../../docs/differences-from-ruby.md#ranking-and-selecting-array-elements). |
 | Array `reduce`/`inject`, `tally`, `partition`, `each_with_object` | Try `scores.tally` or `scores.reduce(0) { \|total, score\| total + score }`. See [supported accumulator forms](../../docs/differences-from-ruby.md#counting-grouping-and-accumulating). |
 | Strings: `upcase`, `downcase`, `strip`, `include?`, `length`, `empty?`, `chars`, `lines`, `chomp`, `split`, prefix/suffix operations; Array<String> `join` | Implemented with method-specific limits. `split` requires a supported literal separator; see the compiler guide. |
-| `(0..10).each`, `(0...10).each` | Supported for bounded Integer endpoints. `..` includes the end; `...` excludes it. Descending ranges are empty. Range variables are reusable; a top-level `each` submission displays the range as its result. Other Range/Enumerable APIs, string/float ranges, and beginless/endless ranges are not supported. |
+| Bounded Integer ranges | Use `..` to include the end or `...` to exclude it. Range variables are reusable. See [Range examples](#ranges-and-modulo). String, Float, beginless and endless ranges are unsupported. |
 | `if`/`elsif`/`else`, `unless`, `while`/`until`, early helper returns | Implemented with boolean conditions and consistent result types. A conditional used as a value currently requires an `else`; arbitrary Ruby truthiness is not implied. |
 | Top-level `def`, ordinary classes, `initialize`, `attr_reader`, instance methods | Supported with required positional arguments and one inferred signature. Class reopening, inheritance, and later field mutation are not supported. |
 | `p`, `pp` | Zero/one-value inspection; pp adds nesting and terminal colors. Statements/REPL peeks borrow Results; owned return contexts follow move rules. |
@@ -407,6 +409,8 @@ current implementation; individual methods retain their type/argument limits.
 ```ruby
 (0..10).each { |i| puts i }   # 0 through 10
 (0...10).each { |i| puts i }  # 0 through 9
+(1..100).select(&:even?).map { |n| n * n }.sum  # 171700
+(5..1).step(-2) { |i| puts i }  # 5, 3, 1
 
 def divisible_by_3(i)
   i % 3 == 0

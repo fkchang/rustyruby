@@ -137,14 +137,50 @@ each item borrow before user code, so alias appends are safe and visited.
 
 The first block surface accepts zero/one simple parameter and statements followed
 by a Boolean expression. Return/next/break inside the predicate, sum blocks,
-count(item), pattern arguments, and Hash/Range aggregation remain unsupported.
+count(item), pattern arguments, and Hash aggregation remain unsupported.
 Nested Array items retain read-only snapshot restrictions; wider identity rules
 are not implied. Integer even?/odd?/zero?/positive? support signed 64-bit values,
 including negatives; Float/native unsigned receiver variants remain separate work.
 
+## Bounded Integer ranges
+
+```ruby
+total = (1..100).select(&:even?).map { |n| n * n }.sum
+# 171700
+```
+
+The range includes 100. `select` produces an Array of 50 even numbers,
+`map` squares them, and Array `sum` adds the squares. Each operation
+finishes before the next starts. The [runnable example](../examples/programs/range_scores.rb)
+also reuses a range after mapping it.
+
+Both endpoints must be signed 64-bit integers. RustyRuby evaluates them
+once when it creates the range. `..` includes the end and `...` excludes it.
+Ordinary traversal of a descending range visits no elements.
+
+| Range method | Supported form |
+| --- | --- |
+| `map` | One parameter and one expression. Returns an Array. |
+| `select` / `filter`, `reject` | A Boolean predicate. Returns the matching or rejected values in range order. |
+| `find` / `detect` | Stops at the first match. Returns an optional Integer. |
+| `count` | Counts the whole range or the values matching a predicate. |
+| `sum` | No block. Accepts an optional Integer starting value. |
+
+The predicate methods accept a one-parameter Boolean expression or
+`&:even?`, `&:odd?`, `&:zero?` or `&:positive?`. Direct `sum` and blockless
+`count` compute the answer from the endpoints without building an Array
+or visiting each number. The compiler uses wider intermediate arithmetic
+and checks that the final answer fits a signed 64-bit integer.
+
+Range `each_with_index` takes a block with two parameters, the value and
+its zero-based index. Range `step` requires an Integer step and a block
+with one parameter. `(5..1).step(-2) { |n| puts n }` prints
+5, 3 and 1, while `(5...1)` with the same step prints only 5 and 3. A step
+pointing away from the end visits nothing. A step of zero is an error.
+
 ## Iteration helpers
 
-Array `each_with_index`, Integer `times`, and Integer `upto` are implemented with
+Array and bounded Integer Range `each_with_index`, Integer `times`, and Integer `upto` are implemented with
 blocks and return their original receiver. The index starts at zero; upto includes
 its limit. Numeric receivers/bounds are evaluated once and remain signed 64-bit.
 Zero/negative times and descending upto perform no iterations.
@@ -158,8 +194,8 @@ retain borrowed-array mutation restrictions rather than silently modifying a
 detached snapshot. This is a deliberate
 runtime cost, not a zero-cost iterator claim.
 
-Only simple block parameters are supported, with omitted trailing parameters
-allowed. Blocks are required: Enumerator objects, Hash/Range each_with_index,
+Array `each_with_index`, `times` and `upto` allow omitted trailing block
+parameters. Blocks are required: Enumerator objects, Hash each_with_index,
 destructuring/default parameters, and break/break values remain gaps. Do not infer
 broader Enumerable support from these methods. Existing Array each mutation limits
 have not been broadened by this increment.
