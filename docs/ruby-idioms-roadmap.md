@@ -12,7 +12,7 @@ Range method, and a native binding's API is not necessarily part of the core.
 | --- | --- | --- |
 | Iteration | Array/Hash `each`, Array `each_with_index`, Integer `times`/`upto`; bounded Integer Range `each`. Compiled scripts also have a specialized `STDIN.each_line.with_index`. | Hash/Range `each_with_index`, blockless Enumerators, range `step`, wider range Enumerable operations. |
 | Transform | Array `map`, `select`/`filter`, `reject`, `find`/`detect`, `sort_by`, numeric `sum`, `count`, and [ranking and selection](differences-from-ruby.md#ranking-and-selecting-array-elements). Hash `sort_by` returns ordered pairs. | `flatten`, broader element types and argument forms, Range equivalents. |
-| Accumulate | Array `group_by` with supported key types. | `reduce`/`inject`, `each_with_object`, `tally`, `zip`, `partition`. |
+| Accumulate | Array `group_by`, [`reduce`/`inject`, `each_with_object`, `tally` and `partition`](differences-from-ruby.md#counting-grouping-and-accumulating) with bounded types and block forms. | `zip` and broader argument and block forms. |
 | Predicates | `empty?` on strings/arrays/hashes; Hash `key?`; Array `include?` for supported scalar types; Boolean-block `any?`/`all?`/`none?`, their Boolean-array no-block forms, Integer `even?`/`odd?`/`zero?`/`positive?`, and optional-value `nil?`. | Wider receiver types and pattern-argument forms. Bare `nil.nil?` is not implied by optional-value nil checks. |
 | Strings | Interpolation, String `+`/local `+=`, `upcase`/`downcase`/`strip`, String `include?`, Array<String> `join`, `length`, `empty?`, `chars`, `lines`, `chomp`, `to_f`, `rjust`, prefix/suffix tests and removal. `split` has literal-separator/limit restrictions. Symbol and optional String have limited `to_s`. | Broader array joining, general `to_s`/`to_i`, literal `sub`/`gsub`, `center`/`ljust`, broader split behavior. |
 | Control flow | Boolean conditions, if/elsif/else/unless, modifiers, while/until, no-value `next`, helper returns. Result-only exhaustive `case/in`. | `loop`, `break` and break values, general `case/when`, wider pattern matching. Value-producing conditionals have extra limits. |
@@ -53,9 +53,9 @@ Remaining items are proposals, not release commitments.
    `any?`/`all?`/`none?`, and the four Integer predicates. Empty/overflow/float
    differences are documented. The [top scores example](../examples/programs/top_scores.rb) combines
    `filter`, `uniq`, `sort`, `reverse`, and `take`. `first`, `last`, `min`, and `max` return optional values.
-4. **Accumulators:** `reduce`/`inject`, `tally`, and `each_with_object`. Establish
-   accumulator types from an initializer or declaration; verify mutation and
-   ownership instead of assuming a Ruby-like alias graph.
+4. **Accumulators:** The [crew report](../examples/programs/crew_report.rb)
+   uses `tally`, `partition`, `reduce` and `each_with_object`. For `zip`, decide
+   how to type missing values when the other array is shorter.
 5. **Wider surface:** Range chains, keyword/default arguments, general case/when,
    `&:method` beyond the four Integer predicates on Array selection and search, and filesystem/data libraries based on real examples.
 

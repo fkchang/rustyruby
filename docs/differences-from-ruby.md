@@ -72,6 +72,51 @@ On Integer arrays, `select`, `filter`, `find` and `detect` accept `&:positive?`,
 `&:even?` and `&:odd?`. Other symbol-to-block forms such as
 `names.map(&:upcase)` still need an explicit block.
 
+## Counting, grouping and accumulating
+
+In the [crew report](../examples/programs/crew_report.rb), a name appears
+once per shift. `tally` counts those appearances, and `partition` splits
+the crew into people working multiple shifts and everyone else.
+
+```ruby
+crew = ["Rusty", "Linus", "Rusty", "Danny", "Basher"]
+shifts = crew.tally
+groups = crew.uniq.partition { |name| shifts.fetch(name) > 1 }
+hours = shifts.values.reduce(0) { |total, count| total + count * 4 }
+```
+
+- `tally` takes no arguments and returns a hash in first-seen key order.
+  The supported keys are Integer, String and Symbol.
+- `partition` takes a one-parameter block with one Boolean expression.
+  The first array holds matches
+  and the second holds the rest. Both keep the original order, including
+  duplicates. An empty typed array produces two empty groups.
+- `reduce` and its alias `inject` require an explicit Integer, Float,
+  String or Boolean initial value. The block takes the accumulator and
+  element and returns one expression of the initial value's type. An empty
+  typed array returns the initial value. The initializer-free and symbol
+  forms of `reduce` are unsupported.
+
+With `each_with_object`, the element comes **first** and the object you're
+building comes **second**. The result is the object, regardless of the
+last expression in the block.
+
+```ruby
+badges = crew.uniq.each_with_object({}) do |name, labels|
+  labels[name] = name.upcase
+end
+```
+
+Use `[]` or `{}` to build a collection. The compiler infers its element
+types from an append or indexed assignment in the block, even when the
+receiver is empty. You can also pass a local variable holding an existing
+typed Hash. Changes through the result are visible through the original
+Hash. Existing Array accumulators and reassignment of the accumulator
+parameter are unsupported.
+
+These operations traverse a snapshot of the receiver. Avoid changing the
+source array inside the block if you want the same behavior as CRuby.
+
 ## Aggregation and Boolean predicates
 
 Array `sum` handles Integer/Float elements with zero/one numeric initializer.
