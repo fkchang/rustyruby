@@ -43,13 +43,20 @@ module RustyRuby
     def array_partition(call, env, type, source)
       reject(call, "partition takes no arguments") unless args(call).empty?
       reject(call, "partition requires a block") unless call.block
-      names, body = block_parts(call, 1)
-      reject(call.block, "partition block must contain one Boolean expression") unless body.one?
-      inner = env.merge(names.first => [:ref, type.last])
-      result_type, predicate = result_iteration(call, env, inner, callback: true) { owned(body.first, inner) }
-      type_mismatch(body.first, :bool, result_type, context: 'partition predicate') unless result_type == :bool
+      if symbol_block?(call)
+        result_type, predicate = symbol_block_value(call, env, type.last)
+        type_mismatch(call.block, :bool, result_type, context: 'partition predicate') unless result_type == :bool
+        binding = 'let v_r2r_symbol_item = &r2r_item;'
+      else
+        names, body = block_parts(call, 1)
+        reject(call.block, "partition block must contain one Boolean expression") unless body.one?
+        inner = env.merge(names.first => [:ref, type.last])
+        result_type, predicate = result_iteration(call, env, inner, callback: true) { owned(body.first, inner) }
+        type_mismatch(body.first, :bool, result_type, context: 'partition predicate') unless result_type == :bool
+        binding = "let #{var(names.first)} = &r2r_item;"
+      end
       result = [:vec, type]
-      code = "{ let r2r_values = #{source}; let mut r2r_yes = Vec::new(); let mut r2r_no = Vec::new(); for r2r_item in r2r_values.into_iter() { let #{var(names.first)} = &r2r_item; if #{predicate} { r2r_yes.push(r2r_item); } else { r2r_no.push(r2r_item); } } vec![r2r_yes, r2r_no] }"
+      code = "{ let r2r_values = #{source}; let mut r2r_yes = Vec::new(); let mut r2r_no = Vec::new(); for r2r_item in r2r_values.into_iter() { #{binding} if #{predicate} { r2r_yes.push(r2r_item); } else { r2r_no.push(r2r_item); } } vec![r2r_yes, r2r_no] }"
       [result, code]
     end
 

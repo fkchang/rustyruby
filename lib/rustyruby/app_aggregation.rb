@@ -84,6 +84,11 @@ module RustyRuby
     end
 
     def compile_array_predicate(call, env, base)
+      if symbol_block?(call)
+        result, predicate = symbol_block_value(call, env, base[1], binding_type: base[1])
+        type_mismatch(call.block, :bool, result, context: "#{call.name} predicate") unless result == :bool
+        return ['let v_r2r_symbol_item = r2r_item;', predicate]
+      end
       binding = ""
       names, body = iteration_parameters(call, 1)
       reject(call.block, "predicate block must return Boolean") if body.empty?

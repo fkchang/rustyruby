@@ -56,12 +56,18 @@ module RustyRuby
       reject(call, "#{call.name} takes no arguments") unless args(call).empty?
       if call.name == :map
         reject(call, 'map requires a block') unless call.block
-        names, body = block_parts(call, 1)
-        reject(call.block, 'Range#map block must contain one expression') unless body.one?
-        inner = env.merge(names.first => :int)
-        item_type, value = result_iteration(call, env, inner, callback: true) { owned(body.first, inner) }
-        reject(body.first, 'Results and native errors cannot be collected into Arrays') if affine_type?(item_type)
-        code = "{ let r2r_range = #{source}; let mut r2r_output = Vec::new(); for r2r_item in r2r_range.clone() { let mut #{var(names.first)} = r2r_item; r2r_output.push(#{value}); } r2r_output }"
+        if symbol_block?(call)
+          item_type, value = symbol_block_value(call, env, :int, binding_type: :int)
+          binding = 'let v_r2r_symbol_item = r2r_item;'
+        else
+          names, body = block_parts(call, 1)
+          reject(call.block, 'Range#map block must contain one expression') unless body.one?
+          inner = env.merge(names.first => :int)
+          item_type, value = result_iteration(call, env, inner, callback: true) { owned(body.first, inner) }
+          binding = "let mut #{var(names.first)} = r2r_item;"
+        end
+        reject(call.block, 'Results and native errors cannot be collected into Arrays') if affine_type?(item_type)
+        code = "{ let r2r_range = #{source}; let mut r2r_output = Vec::new(); for r2r_item in r2r_range.clone() { #{binding} r2r_output.push(#{value}); } r2r_output }"
         return [[:vec, item_type], code]
       end
       predicate = range_boolean_block(call, env)
@@ -79,11 +85,9 @@ module RustyRuby
     def range_boolean_block(call, env)
       reject(call, "#{call.name} requires a block") unless call.block
       if call.block.is_a?(Prism::BlockArgumentNode)
-        symbol = call.block.expression
-        reject(call.block, "#{call.name} supports only &:even?, &:odd?, &:zero?, or &:positive?") unless
-          symbol.is_a?(Prism::SymbolNode) && AppAggregation::INTEGER_PREDICATES.include?(symbol.unescaped.to_sym)
-        comparison = AppAggregation::INTEGER_PREDICATE_COMPARISONS.fetch(symbol.unescaped.to_sym)
-        return "let r2r_match = (r2r_item #{comparison});"
+        result, predicate = symbol_block_value(call, env, :int, binding_type: :int)
+        type_mismatch(call.block, :bool, result, context: "Range##{call.name} predicate") unless result == :bool
+        return "let v_r2r_symbol_item = r2r_item; let r2r_match = #{predicate};"
       end
       names, body = block_parts(call, 1)
       reject(call.block, "#{call.name} block must contain one Boolean expression") unless body.one?

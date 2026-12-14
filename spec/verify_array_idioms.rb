@@ -54,12 +54,12 @@ Dir.mktmpdir("rustyruby-array-idioms-") do |directory|
   {
     'scores.take("2")' => "Expected Integer for take count",
     'scores.sort(&:positive?)' => "&:predicate is supported only for Array",
-    'scores.filter(&:to_s)' => "supports only &:even?",
-    'scores.detect(&:to_s)' => "supports only &:even?",
+    'scores.filter(&:to_s)' => "&:method to_s is not supported for Integer",
+    'scores.detect(&:to_s)' => "&:method to_s is not supported for Integer",
     'scores.first(2)' => "first takes no arguments",
     'scores.min(2)' => "min takes no arguments",
     'scores.uniq { |score| score }' => "uniq does not accept a block",
-    'empty.filter(&:to_s)' => "supports only &:even?"
+    'empty.filter(&:to_s)' => "&:method to_s is not supported for Integer"
   }.each do |input, message|
     begin
       compiler.prepare(input)
