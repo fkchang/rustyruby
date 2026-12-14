@@ -10,7 +10,7 @@ module RustyRuby
 
       receiver = node.receiver
       values = args(node)
-      text_operation = range_expr(node, env) || aggregation_expr(node, env) || accumulator_expr(node, env) || array_idiom_expr(node, env) || string_transform(node, env) || string_array_join(node, env) || iteration_expr(node, env, discard: node.equal?(@discarded_expression))
+      text_operation = range_expr(node, env) || aggregation_expr(node, env) || accumulator_expr(node, env) || array_shape_expr(node, env) || array_idiom_expr(node, env) || string_transform(node, env) || string_array_join(node, env) || iteration_expr(node, env, discard: node.equal?(@discarded_expression))
       return text_operation if text_operation
       case node.name
       when :format
@@ -313,6 +313,54 @@ module RustyRuby
     end
 
     private
+
+    def array_shape_expr(call, env)
+      return unless call.receiver && %i[flatten zip].include?(call.name)
+      type, source = owned(call.receiver, env)
+      require_present(call.receiver, type, call.name)
+      reject(call.receiver, "#{call.name} requires a fully typed Array") unless fully_typed_array?(type)
+      return array_flatten(call, type, source) if call.name == :flatten
+      array_zip(call, env, type, source)
+    end
+
+    def array_flatten(call, type, source)
+      reject(call, 'flatten accepts zero or one literal Integer depth and no block') if call.block || args(call).size > 1
+      depth = args(call).first
+      reject(depth, 'flatten depth must be a literal Integer') if depth && !depth.is_a?(Prism::IntegerNode)
+      leaf = type
+      layers = 0
+      while leaf.is_a?(Array) && leaf.first == :vec
+        leaf = leaf.last
+        layers += 1
+      end
+      reject(call.receiver, 'flatten requires a fully typed Array') unless leaf
+      steps = depth && depth.value >= 0 ? [depth.value, layers - 1].min : layers - 1
+      if leaf.is_a?(Array) && leaf.first == :pair && (!depth || depth.value < 0 || depth.value > layers - 1)
+        reject(call, 'flatten cannot descend into heterogeneous pairs from zip or hash sorting')
+      end
+      current = type
+      code = "let r2r_flatten_0 = #{source};"
+      steps.times do |index|
+        code += " let r2r_flatten_#{index + 1} = r2r_flatten_#{index}.into_iter().flatten().collect::<Vec<_>>();"
+        current = current.last
+      end
+      [current, "{ #{code} r2r_flatten_#{steps} }"]
+    end
+
+    def array_zip(call, env, type, source)
+      reject(call, 'zip requires exactly one typed Array argument and no block') unless args(call).one? && !call.block
+      other_type, other = owned(args(call).first, env)
+      reject(args(call).first, 'zip argument must be a fully typed Array') unless fully_typed_array?(other_type)
+      result = [:vec, [:pair, type.last, [:option, other_type.last]]]
+      code = "{ let r2r_left = #{source}; let r2r_right = #{other}; let mut r2r_pairs = Vec::with_capacity(r2r_left.len()); for (r2r_index, r2r_item) in r2r_left.into_iter().enumerate() { r2r_pairs.push((r2r_item, r2r_right.get(r2r_index).cloned())); } r2r_pairs }"
+      [result, code]
+    end
+
+    def fully_typed_array?(type)
+      return false unless type.is_a?(Array) && type.first == :vec && type.last
+      return fully_typed_array?(type.last) if type.last.is_a?(Array) && type.last.first == :vec
+      true
+    end
 
     def array_idiom_expr(call, env)
       return unless call.receiver && %i[select filter reject find detect sort_by uniq reverse sort take first last min max].include?(call.name)

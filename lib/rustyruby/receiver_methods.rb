@@ -5,7 +5,7 @@ module RustyRuby
       string: %w[upcase downcase strip sub gsub center ljust include? chars chomp delete_prefix delete_suffix empty? end_with? length lines rjust split start_with? to_f to_i to_s],
       int: %w[to_f to_s times upto even? odd? zero? positive?], float: %w[round to_f to_s], bool: %w[to_s], symbol: %w[to_s], io_error: %w[message]
     }.freeze
-    ARRAYS = %w[count any? all? none? detect each each_with_index each_with_object empty? fetch filter find first group_by inject last length map partition reduce reject reverse select sort_by take].freeze
+    ARRAYS = %w[count any? all? none? detect each each_with_index each_with_object empty? fetch filter find first flatten group_by inject last length map partition reduce reject reverse select sort_by take zip].freeze
     HASHES = %w[each empty? fetch key? keys length sort_by values].freeze
 
     def self.for(type, classes)
