@@ -1,6 +1,6 @@
 # RustyRuby examples browser
 
-Edit and run ten Ruby examples in a terminal or native macOS window. Both
+Edit and run Ruby examples in a terminal or native macOS window. Both
 shells highlight Ruby syntax as you type. Their shared controller is compiled
 from `core.rb` with RustyRuby.
 
@@ -87,6 +87,7 @@ browser to jump between categories.
 | Start here | Run Hello, transform a collection, read a passing spec, then fix the greeting exercise. |
 | Everyday Ruby | Aggregate a collection, distinguish a missing value from `false` and `0`, handle a failed result, and map work in parallel. |
 | Rust interop | Test a Rust function with Ruby's `describe` and `it`, then call a Rust crate directly. |
+| Ruby idioms | Clean up names, rank scores, count shifts, step through ranges, try `case` and `loop`, and experiment with method arguments and structs. |
 
 For a first exercise, select **Hello greeting exercise** and verify it before
 editing. Compare the expected greeting with the actual output, change the
@@ -141,7 +142,10 @@ one Ctrl-B to the editor.
 
 ## Add an example
 
-1. Put a self-contained Ruby file in [examples](examples). Each run compiles
+1. Put a self-contained Ruby file in [examples](examples). For a Ruby idiom,
+   link `examples/programs/NAME.rb` at the repository root to that file and
+   use the filename stem with underscores changed to hyphens as the catalog
+   ID. This keeps the CLI and both browsers on the same source. Each run compiles
    a snapshot in the learner workspace, so avoid relative imports.
 2. Add a row to the catalog in [core.rb](core.rb). Copy a row of the same
    kind, give it a unique ID and filename, and place it with its category.
@@ -203,6 +207,6 @@ launcher check `ruby spec/verify_learn_launch.rb` exercises workspace
 resolution, the build cache, native shell artifacts, and local gem
 installation. Both use disposable learner workspaces.
 
-Run `ruby spec/verify_learn_lessons.rb` to check the six additional examples.
+Run `ruby spec/verify_learn_lessons.rb` to check the runnable lessons and Ruby idioms.
 Set `LEARN_LESSONS_CORE` to the `CORE` path printed by `--build-only` to
 also check each example through the browser's native controller.

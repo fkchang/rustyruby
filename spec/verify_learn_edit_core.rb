@@ -64,7 +64,13 @@ Dir.mktmpdir("learn-edit-core-") do |directory|
          catalog.include?("action\thello-exercise\tverify\tVerify exercise\n") &&
          !catalog.include?("action\thello\tverify"), "catalog actions are wrong")
   expected_items = %w[hello transform native-spec hello-exercise aggregation optional results parallel raw-spec interop]
-  expect(catalog.lines.grep(/^item\t/).map { |line| line.split("\t")[1] } == expected_items,
+  # Hello and aggregation already have browser variants. Numbers and scores take CLI arguments.
+  programs = Dir.children(File.join(ROOT, "examples/programs")).grep(/\.rb$/) -
+    %w[hello.rb aggregation.rb numbers.rb scores.rb]
+  idioms = programs.map { |file| File.basename(file, ".rb").tr("_", "-") }
+  catalog_ids = catalog.lines.grep(/^item\t/).map { |line| line.split("\t")[1] }
+  expect(catalog_ids.take(expected_items.size) == expected_items &&
+    catalog_ids.drop(expected_items.size).sort == idioms.sort,
     "catalog IDs or order changed: #{catalog}")
   {
     "aggregation" => "Collection totals",
@@ -81,7 +87,8 @@ Dir.mktmpdir("learn-edit-core-") do |directory|
     "results" => "Everyday Ruby", "parallel" => "Everyday Ruby",
     "raw-spec" => "Rust interop", "interop" => "Rust interop"
   }
-  expected_items.each do |example_id|
+  idioms.each { |id| categories[id] = "Ruby idioms" }
+  catalog_ids.each do |example_id|
     action_line = catalog.lines.index { |line| line.start_with?("action\t#{example_id}\t") }
     expect(action_line && catalog.lines[action_line + 1] == "category\t#{example_id}\t#{categories.fetch(example_id)}\n",
       "category must follow action for #{example_id}: #{catalog}")

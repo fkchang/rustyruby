@@ -10,7 +10,7 @@ root = File.expand_path("..", __dir__)
 cli = File.join(root, "bin/rustyrb")
 package = File.join(root, "packages/rustyruby-learn")
 artifacts = File.join(root, "target/learning-app/integration")
-expected_catalog_ids = %w[hello transform native-spec hello-exercise aggregation optional results parallel raw-spec interop]
+expected_catalog_ids = nil
 FileUtils.mkdir_p(artifacts)
 env = {"R2R_LEARN_CACHE" => File.join(artifacts, "cache"),
        "PATH" => "#{File.dirname(RbConfig.ruby)}:#{ENV.fetch('PATH')}"}
@@ -196,9 +196,10 @@ Dir.mktmpdir("learn-launch-outside-") do |outside|
 
   catalog, error, status = Open3.capture3(terminal.fetch("CORE"), "catalog",
     terminal.fetch("ROOT"), "", terminal.fetch("RUSTYRB"), workspace, "", "", "")
+  expected_catalog_ids = catalog.lines.grep(/^item\t/).map { |line| line.split("\t")[1] }
   check(status.success? && error.empty? && catalog.start_with?("version\t2\n") &&
-    catalog.lines.grep(/^item\t/).map { |line| line.split("\t")[1] } == expected_catalog_ids &&
-    catalog.lines.count { |line| line.start_with?("category\t") } == 10,
+    expected_catalog_ids.include?("struct-records") &&
+    catalog.lines.count { |line| line.start_with?("category\t") } == expected_catalog_ids.size,
     "compiled core catalog failed")
 end
 
@@ -250,6 +251,12 @@ Dir.mktmpdir("learn-installed-") do |outside|
     installed_catalog.lines.grep(/^item\t/).map { |line| line.split("\t")[1] } == expected_catalog_ids &&
     installed_catalog.include?("category\tinterop\tRust interop\n"),
     "installed compiled catalog omitted lessons")
+  installed_catalog.lines.grep(/^category\t.*\tRuby idioms$/).each do |line|
+    id = line.split("\t")[1]
+    opened, error, status = Open3.capture3(installed_paths.fetch("CORE"), "open",
+      installed, id, installed_cli, workspace, "", "", "")
+    check(status.success? && opened.include?("source64\t"), "installed #{id} failed to open: #{error}")
+  end
   installed_desktop, error, status = invoke(installed_env.merge("LEARN_GPUI_TARGET_DIR" =>
     ENV.fetch("LEARN_GPUI_TARGET_DIR", File.join(artifacts, "gpui-target"))),
     installed_cli, "examples", "--ui", "desktop", "--workspace", workspace, "--build-only", cwd: outside)

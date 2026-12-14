@@ -1,5 +1,6 @@
 require "io/console"
 require "pty"
+require "open3"
 require "tmpdir"
 require "timeout"
 
@@ -20,28 +21,34 @@ rescue Timeout::Error
 end
 
 Dir.mktmpdir("learn-catalog-pty-") do |workspace|
-  original = File.binread(File.join(package, "examples/interop.rb"))
+  catalog, status = Open3.capture2(core, "catalog", package, "", compiler, workspace, "", "", "")
+  raise "catalog unavailable" unless status.success?
+  ids = catalog.lines.grep(/^item\t/).map { |line| line.split("\t")[1] }
+  total = ids.size
+  position = "#{ids.index('struct-records') + 1}/#{total}"
+  original = File.binread(File.join(package, "examples/struct_records.rb"))
   trace = +"".b
   PTY.spawn({ "TERM" => "xterm-256color", "NO_COLOR" => nil }, binary, core,
     package, compiler, workspace) do |reader, writer, pid|
     reader.winsize = [12, 42]
     reaped = false
     begin
-      wait_for(reader, trace) { trace.include?("1/10") }
+      wait_for(reader, trace) { trace.include?("1/#{total}") }
       writer.write("]")
-      wait_for(reader, trace) { trace.include?("5/10") }
+      wait_for(reader, trace) { trace.include?("5/#{total}") }
       writer.write("]")
-      wait_for(reader, trace) { trace.include?("9/10") }
-      writer.write("\e[B")
-      wait_for(reader, trace) { trace.include?("10/10") }
+      wait_for(reader, trace) { trace.include?("9/#{total}") }
+      writer.write("]\x0c")
+      wait_for(reader, trace) { trace.include?("idioms") }
+      writer.write("\e[B" * (ids.index("struct-records") - ids.index("text-processing")))
       clears = trace.scan("\e[2J").length
       writer.write("\x0c")
       wait_for(reader, trace) { trace.scan("\e[2J").length > clears }
       wait_for(reader, trace) { trace[trace.rindex("\e[2J")..].include?("\e[?25l") }
       redraw = trace[trace.rindex("\e[2J")..]
-      raise "late selection clipped" unless redraw.include?("Format") &&
-        redraw.include?("itoa") && redraw.include?("10/10")
-      raise "current category missing" unless redraw.include?("Rust") && redraw.include?("interop")
+      raise "late selection clipped" unless redraw.include?("Struct") &&
+        redraw.include?("records") && redraw.include?(position)
+      raise "current category missing" unless redraw.include?("Ruby") && redraw.include?("idioms")
 
       writer.write("e")
       wait_for(reader, trace) { trace.include?("INSERT") }
@@ -57,7 +64,7 @@ Dir.mktmpdir("learn-catalog-pty-") do |workspace|
       wait_for(reader, trace) { trace.scan("\e[2J").length > clears }
       wait_for(reader, trace) { trace[trace.rindex("\e[2J")..].include?("\e[?25l") }
       after_cancel = trace[trace.rindex("\e[2J")..]
-      raise "dirty cancel changed selection" unless after_cancel.include?("10/10") &&
+      raise "dirty cancel changed selection" unless after_cancel.include?(position) &&
         after_cancel.include?("unsaved")
       writer.write("q")
       wait_for(reader, trace) { trace.include?("Discard") }
@@ -83,7 +90,7 @@ Dir.mktmpdir("learn-catalog-pty-") do |workspace|
   end
   raise "terminal was not restored" unless trace.include?("\e[?1049l")
   raise "dirty navigation wrote learner copy" unless
-    File.binread(File.join(workspace, "interop.rb")) == original
+    File.binread(File.join(workspace, "struct_records.rb")) == original
   File.binwrite(ENV["R2R_LEARN_CATALOG_TRACE"], trace) if ENV["R2R_LEARN_CATALOG_TRACE"]
 end
 

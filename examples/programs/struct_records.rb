@@ -1,0 +1,1 @@
+../../packages/rustyruby-learn/examples/struct_records.rb

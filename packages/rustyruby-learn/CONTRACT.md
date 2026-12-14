@@ -57,7 +57,7 @@ running; adapters keep polling until the core process exits and drains.
 The literal catalog rows in compiled `core.rb` are the single source for ID,
 safe fixture basename, title, category, kind, optional exercise instruction
 and expected output, and optional trusted plugin basename. The core derives
-action code and label from kind. The fixed order is:
+action code and label from kind. The catalog begins with these entries:
 
 | ID | Title | Category | Kind / action |
 | --- | --- | --- | --- |
@@ -71,6 +71,8 @@ action code and label from kind. The fixed order is:
 | `parallel` | Parallel tasks | Everyday Ruby | program / Run |
 | `raw-spec` | Test a Rust function | Rust interop | spec / Run specs |
 | `interop` | Format with itoa | Rust interop | program / Run |
+
+The **Ruby idioms** category follows Rust interop. Its programs use the same Run action. See [the catalog](core.rb) for the ordered IDs and titles.
 
 The exercise instructs the learner to change the greeting to
 `Hello, RustyRuby!` and requires exact output
@@ -155,7 +157,7 @@ five guided lessons, in course order. Each emits the unchanged
 `progress\tNEXT_ID_OR_DASH\tCOMPLETED_IDS_OR_DASH`. Completed IDs are
 comma-separated in course order. NEXT is the first incomplete lesson, or
 `-` when all five are complete. The ordinary empty-ID `catalog` retains
-the prior ten examples and omits University lessons.
+the ordinary examples and omits University lessons.
 
 | ID | Title | Exact expected output |
 | --- | --- | --- |

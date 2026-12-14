@@ -16,7 +16,7 @@ Range method, and a native binding's API is not necessarily part of the core.
 | Predicates | `empty?` on strings/arrays/hashes; Hash `key?`; Array `include?` for supported scalar types; Boolean-block `any?`/`all?`/`none?`, their Boolean-array no-block forms, Integer `even?`/`odd?`/`zero?`/`positive?`, and optional-value `nil?`. | Wider receiver types and pattern-argument forms. Bare `nil.nil?` is not implied by optional-value nil checks. |
 | Strings | Interpolation, String `+`/local `+=`, `upcase`/`downcase`/`strip`, String `include?`, Array<String> `join`, `length`, `empty?`, `chars`, `lines`, `chomp`, `to_f`, `rjust`, prefix/suffix tests and removal. `split` has literal-separator/limit restrictions. Symbol and optional String have limited `to_s`. | Broader array joining, general `to_s`/`to_i`, literal `sub`/`gsub`, `center`/`ljust`, broader split behavior. |
 | Control flow | Boolean conditions, if/elsif/else/unless, modifiers, while/until, no-value `next`, helper returns, [subject `case/when`, `loop` and `break`](differences-from-ruby.md#choosing-a-branch-and-leaving-a-loop). Result-only exhaustive `case/in`. | Subjectless case, wider pattern matching and breaks in iterator callbacks. Value-producing conditionals have extra limits. |
-| Definitions | Required positional helper arguments; constructor-initialized ordinary classes, readers and methods; static module includes and Data-style records in compiled applications. | Defaults/keywords for ordinary Ruby methods, general module namespaces, `Struct.new`. Native operations may already expose declared keywords; that does not add Ruby method keyword support. |
+| Definitions | [Positional defaults and keyword arguments](differences-from-ruby.md#method-arguments-and-records), constructor-initialized classes, readers, static module includes, Data and read-only Struct records. | Computed defaults, splats, general module namespaces and mutable Struct fields. |
 | I/O/inspection | `puts`, `warn`, `p`, `pp`; compiled scripts support ARGV, explicit STDIN reads, File.read/join and related bounded forms. File.read_result returns a native Result. | `print`, bare `gets`, File.write, filesystem predicates/globs. `p`/`pp` currently accept zero or one value. |
 | Time and other libraries | Compiled applications have monotonic millisecond timing; JSON.parse and typed JSON access through the JSON import; specific native bindings expose additional APIs. | Core Time, duration helpers, JSON.generate, Set, ENV.fetch, Random, sampling/shuffling. Do not infer core JSON.generate from a binding-specific serializer. |
 
@@ -58,7 +58,7 @@ Remaining items are proposals, not release commitments.
    how to type missing values when the other array is shorter.
 5. **Wider surface:** [Crew badges](../examples/programs/crew_badges.rb) combines
    typed `&:method` shorthand, `case/when` and `loop`. Further Range methods,
-   keyword/default arguments and filesystem/data libraries remain open.
+   filesystem operations and data libraries remain open.
 
 Small runnable applications should determine priorities within these batches.
 The submitted Tier 1 is several compiler/stdlib increments, not one small patch.

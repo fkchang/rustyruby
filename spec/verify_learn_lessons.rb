@@ -18,6 +18,15 @@ lessons = {
 }
 
 Dir.mktmpdir("learn-lessons-") do |directory|
+  programs = File.join(root, "examples/programs")
+  Dir.glob(File.join(programs, "*.rb")).sort.each do |path|
+    next unless File.symlink?(path)
+    fixture = File.join(examples, File.basename(path))
+    raise "wrong browser source for #{path}" unless File.identical?(path, fixture)
+    expected, error, status = Open3.capture3(RbConfig.ruby, path, chdir: directory)
+    raise "CRuby failed on #{path}: #{error}" unless status.success?
+    lessons[File.basename(path, ".rb").tr("_", "-")] = ["run", expected]
+  end
   lessons.each do |id, (action, expected)|
     source = File.join(examples, "#{id.tr('-', '_')}.rb")
     snapshot = File.join(directory, "#{id.tr('-', '_')}.rb")
@@ -58,4 +67,4 @@ Dir.mktmpdir("learn-lessons-") do |directory|
   end
 end
 
-puts "Six native lesson snapshots passed#{ENV['LEARN_LESSONS_CORE'] ? ' through the shared core' : ''}."
+puts "#{lessons.size} native lesson snapshots passed#{ENV['LEARN_LESSONS_CORE'] ? ' through the shared core' : ''}."

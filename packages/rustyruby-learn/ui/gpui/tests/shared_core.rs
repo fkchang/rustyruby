@@ -68,7 +68,13 @@ mod shared_core_tests {
         let mut browser = Browser::new(config.clone());
         assert!(browser.catalog());
         settle(&mut browser);
-        assert_eq!(browser.items.len(), 10);
+        assert!(browser.items.iter().any(|item|
+            item.id == "struct-records" && item.category.as_deref() == Some("Ruby idioms")));
+        select(&mut browser, "method-arguments");
+        assert!(browser.run());
+        settle(&mut browser);
+        exercise_status(&browser, "passed");
+        assert!(browser.output.contains("Linus / Scout / vault 9 / waiting"));
         assert_eq!(browser.items[0].id, "hello");
         assert_eq!(browser.items[3].id, "hello-exercise");
         assert_eq!(browser.items[0].category.as_deref(), Some("Start here"));

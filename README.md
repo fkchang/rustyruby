@@ -54,7 +54,7 @@ bin/rustyrb university
 
 **University** opens five guided exercises. Press **h** for a hint, **Tab**
 to edit, **Esc** to return, **v** to verify and **n** to continue. Press
-**q** to quit. For ten examples you can edit and run in any order, use
+**q** to quit. For examples you can edit and run in any order, use
 `bin/rustyrb examples` from the same directory.
 
 Setup checks Rust and Cargo and offers to install missing tools. The first
@@ -183,7 +183,7 @@ change. Follow each package's guide for its supported scope.
 | --- | --- | --- |
 | Compiler and CLI | [`rustyruby`](rustyruby.gemspec), [install guide](docs/installed-workflow.md) | Local gem workflow documented. Public release is WIP. |
 | Terminal UI | [`rustyruby-ratatui`](packages/rustyruby-ratatui/README.md), [tutorials](docs/tutorials/README.md) | Packaged bindings and installed-gem examples. Higher-level component selection is WIP. |
-| Native examples browser | [`rustyruby-learn`](packages/rustyruby-learn/README.md) | Edit and run ten examples in the terminal or macOS app, from a greeting exercise to Ruby specs for a Rust function. |
+| Native examples browser | [`rustyruby-learn`](packages/rustyruby-learn/README.md) | Explore Ruby idioms, guided exercises and Rust interop in the terminal or macOS app. |
 | Child-process streaming | [`rustyruby-process-stream`](packages/rustyruby-process-stream/README.md) | Packaged native and CRuby APIs; macOS/Linux scope. |
 | SQLite models / SeaORM | [`rustyruby-seaorm`](packages/rustyruby-seaorm/README.md), [callable models](examples/sqlite-models/README.md) | Experimental package with local-install examples. Schema/bootstrap contract is provisional; not a general migration system. |
 | Desktop UI / GPUI Kit | [`rustyruby-gpui`](packages/rustyruby-gpui/README.md), [Project Desk](examples/project_desk/app.rb), [DSL study](experiments/gpui_kit/README.md) | **WIP:** package, desktop examples, and installed-package verifier are present. Release polish remains unfinished; current walkthrough is macOS-focused. |

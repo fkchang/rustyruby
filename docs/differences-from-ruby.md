@@ -261,6 +261,40 @@ a break value. For example, `answer = loop { break 42 }` assigns 42.
 All exits from that loop must agree on the result type. A bare `break`
 returns `nil`. Iterator callbacks such as `each` cannot use `break`.
 
+## Method arguments and records
+
+In the [badge example](../examples/programs/method_arguments.rb), the caller
+can omit the role and the active flag, but must supply the vault number.
+
+```ruby
+def badge(name, role = "Crew", vault:, active: true)
+  status = active ? "cleared" : "waiting"
+  "#{name} / #{role} / vault #{vault} / #{status}"
+end
+
+puts badge("Rusty", vault: 7)
+puts badge("Linus", "Scout", active: false, vault: 9)
+```
+
+Defaults are scalar literals (Integer, Float, String, Symbol or Boolean).
+The compiler evaluates supplied arguments in source order and binds keywords
+by name. All calls must agree on the inferred parameter types. Splats,
+keyword splats and computed defaults are unsupported.
+
+[Struct records](../examples/programs/struct_records.rb) use a constant
+and a list of field symbols:
+
+```ruby
+Agent = Struct.new(:name, :role)
+driver = Agent.new("Rusty", "Driver")
+puts driver.name
+```
+
+Supply one positional argument per field. The first construction fixes
+the field types for subsequent instances. Fields are read-only here.
+Ruby's implicit `nil` for omitted fields, setters, custom Struct blocks
+and `keyword_init:` are unsupported.
+
 ## String operations
 
 String `upcase`, `downcase`, and `strip` return new strings. Default downcasing uses

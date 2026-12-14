@@ -401,7 +401,7 @@ current implementation; individual methods retain their type/argument limits.
 | [Symbol shorthand](../../docs/differences-from-ruby.md#symbol-shorthand) | Try `names.map(&:strip).reject(&:empty?).map(&:upcase)` with a String array. |
 | [Control flow](../../docs/differences-from-ruby.md#choosing-a-branch-and-leaving-a-loop) | Subject `case/when` accepts literal alternatives and bounded Integer ranges. Use `break` in `loop`, `while` and `until`. |
 | `if`/`elsif`/`else`, `unless`, `while`/`until`, early helper returns | Implemented with boolean conditions and consistent result types. A conditional used as a value currently requires an `else`; arbitrary Ruby truthiness is not implied. |
-| Top-level `def`, ordinary classes, `initialize`, `attr_reader`, instance methods | Supported with required positional arguments and one inferred signature. Class reopening, inheritance, and later field mutation are not supported. |
+| Top-level `def`, ordinary classes, `initialize`, `attr_reader`, instance methods | Supported with positional and keyword arguments, scalar literal defaults and one inferred signature. Class reopening, inheritance, and later field mutation are not supported. |
 | `p`, `pp` | Zero/one-value inspection; pp adds nesting and terminal colors. Statements/REPL peeks borrow Results; owned return contexts follow move rules. |
 | `puts`, `warn` | Supported in method/block bodies and as nil-valued tail expressions. |
 | `require`, native bindings, async | Outside the current REPL surface, even where available in compiled applications. |
@@ -514,10 +514,21 @@ rustyrb> puts counter.score
 
 Supported classes are defined at top level with a simple name, no superclass, constructor-initialized
 fields, optional `attr_reader` declarations, and ordinary instance methods with
-required positional arguments. Classes without an initializer also work.
+[positional and keyword parameters](../../docs/differences-from-ruby.md#method-arguments-and-records). Classes without an initializer also work.
 Instances can be passed to helpers, and methods can call other methods on `self`.
 The existing compiler infers field types from construction and one argument
 signature per method. Later instances must have consistent field types.
+
+For a small read-only record, try entering these lines separately:
+
+```ruby
+Agent = Struct.new(:name, :role)
+agent = Agent.new("Rusty", "Driver")
+agent.role
+```
+
+The constructor establishes the field types. Later instances need the same
+number and types of arguments.
 
 The REPL emits each generated type once and sends only newly needed method
 functions on later calls. Calling another method or introducing another class
