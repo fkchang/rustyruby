@@ -1,1 +1,1 @@
-require_relative '../component_sets/controls'
+require_relative '../../../packages/rustyruby-ratcn/lib/rustyruby/ratcn'

@@ -1,0 +1,30 @@
+# Ratcn Review
+
+A standalone RustyRuby terminal app. It mounts a checkbox and button, then
+shows two independently searchable review lists. Both lists use scoped
+action IDs. Choosing **Release shared** removes it from the release choices.
+**Release reserve** stays visible when it matches the search and is disabled.
+
+Use Ruby 3.4+, Bundler, and a Rust toolchain that supports Ratcn 0.1.1.
+Build the unpublished Ruby gems from the repository root.
+
+```sh
+artifacts="$(mktemp -d)"
+gem build rustyruby.gemspec --output "$artifacts/rustyruby-0.0.1.gem"
+(cd packages/rustyruby-ratcn && gem build rustyruby-ratcn.gemspec --output "$artifacts/rustyruby-ratcn-0.1.0.gem")
+gem install "$artifacts/rustyruby-0.0.1.gem" "$artifacts/rustyruby-ratcn-0.1.0.gem"
+```
+
+Copy this example directory wherever you want to run the app. In that
+directory, Bundler resolves the gems and RustyRuby resolves
+`require 'rustyruby/ratcn'`. The example includes Ruby and Cargo lockfiles.
+
+```sh
+bundle install
+bundle exec rustyrb run app.rb
+```
+
+Press Space to toggle **Approved**. Tab to **Review approval** and press Enter.
+Tab again to search Build choices. Tab into a results list, use the arrow keys
+to move its cursor, then press Enter to choose. Escape clears the focused
+picker's search. Ctrl-C quits.

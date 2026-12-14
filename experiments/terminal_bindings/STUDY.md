@@ -15,6 +15,10 @@ ratcn_panel do
 end.run!
 ```
 
+For an installed-gem workflow, try the [standalone review app](../../examples/ratcn_review).
+The experiment commands below load the same Ratcn binding and DSL from their
+existing plugin paths.
+
 ## Run both versions
 
 Use Ruby 3.4 with Prism, Cargo, and a Rust toolchain compatible with ratcn 0.1.1. Cargo downloads the dependencies on the first build. The panel uses Ratatui 0.30.2. The earlier tutorials use their own 0.29 adapter.

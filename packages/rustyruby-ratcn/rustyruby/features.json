@@ -1,0 +1,8 @@
+{
+  "features": {
+    "rustyruby/ratcn": {
+      "source": "lib/rustyruby/ratcn.rb",
+      "binding": "rustyruby/bindings/panel.rb"
+    }
+  }
+}
