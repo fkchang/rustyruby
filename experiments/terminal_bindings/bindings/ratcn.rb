@@ -24,15 +24,15 @@ native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
       {
         let (terminal, engine, state, theme) = &mut #{session};
         let mut invalid = None;
-        let mut search = None;
+        let mut searches = std::collections::HashMap::new();
         terminal.draw(|frame| {
           let area = frame.area();
           engine.render(frame, area, state, theme, |ctx| {
-            let mut #{rows} = (ctx, area.rows(), std::collections::HashSet::<String>::new(), &mut invalid, &mut search);
+            let mut #{rows} = (ctx, area.rows(), std::collections::HashSet::<String>::new(), &mut invalid, &mut searches);
             #{body}
           });
         })?;
-        state.search = search;
+        state.finish_draw(searches);
         if let Some(reason) = invalid { return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, reason)); }
       }
     RUST
@@ -67,17 +67,36 @@ native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
     RUST
   end
 
-  operation :searchable, on: :rows, args: [:string, :string], returns: :unit do |rows, (id, choices)|
+  render_search = lambda do |rows, id, disabled, choices|
     <<~RUST
-      if #{rows}.4.is_some() {
-        *#{rows}.3 = Some(String::from("only one searchable list is supported"));
-      } else {
-        match ratcn_panel::searchable(#{rows}.0, &mut #{rows}.1, &mut #{rows}.2, #{id}, &(#{choices})) {
-          Ok(frame) => *#{rows}.4 = Some(frame),
-          Err(reason) => *#{rows}.3 = Some(reason),
-        }
+      if let Err(reason) = ratcn_panel::searchable(#{rows}.0, &mut #{rows}.1,
+          &mut #{rows}.2, &mut #{rows}.4, #{id}, #{choices}, &(#{disabled})) {
+        *#{rows}.3 = Some(reason);
       }
     RUST
+  end
+
+  operation :searchable, on: :rows, args: [:string, :string, :string], returns: :unit do |rows, (id, disabled, choices)|
+    <<~RUST
+      match ratcn_panel::literal_choices(&(#{choices})) {
+        Ok(choices) => { #{render_search.call(rows, id, disabled, 'choices')} }
+        Err(reason) => *#{rows}.3 = Some(reason),
+      }
+    RUST
+  end
+
+  operation :searchable_from, on: :rows, args: [:string, :string], yields: :choices do |rows, (id, disabled), choices, body|
+    <<~RUST
+      {
+        let mut #{choices} = Vec::new();
+        #{body}
+        #{render_search.call(rows, id, disabled, choices)}
+      }
+    RUST
+  end
+
+  operation :choice, on: :choices, args: [:string, :string], returns: :unit do |choices, (id, label)|
+    "#{choices}.push((#{id}, #{label}));"
   end
 
   operation :unsupported_control, on: :rows, args: [:string], returns: :unit do |rows, (kind)|
@@ -100,7 +119,7 @@ native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
             } else {
               match #{session}.1.handle_event(Event::Key(k), &#{session}.2) {
                 EventResult::Emit(message) => #{session}.2.dispatch(message),
-                EventResult::Ignored if k.code == KeyCode::Esc && k.modifiers.is_empty() => #{session}.2.dispatch(PanelMessage::ClearSearch),
+                EventResult::Ignored if k.code == KeyCode::Esc && k.modifiers.is_empty() => #{session}.2.clear_focused_search(),
                 EventResult::Ignored if k.code == KeyCode::Char('q') && k.modifiers.is_empty() => String::from("quit"),
                 _ => String::new(),
               }

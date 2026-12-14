@@ -13,7 +13,7 @@ rewrite_statement(:run!, receiver_call: :ratcn_panel) do |call, emit|
   event = emit.fresh_name('event')
   done = emit.fresh_name('done')
   actions = {}
-  picker_declared = false
+  picker_ids = {}
   literal_symbol = ->(value) { value.is_a?(Prism::SymbolNode) && value.unescaped.match?(/\A[a-z][a-z0-9_]*\z/) }
 
   emit.call(panel, "rust_import 'ratcn::Panel', as: :#{ui}")
@@ -26,26 +26,50 @@ rewrite_statement(:run!, receiver_call: :ratcn_panel) do |call, emit|
       node.receiver.nil? && %i[mount text searchable on_action].include?(node.name)
     args = node.arguments&.arguments || []
     if node.name == :searchable
-      emit.reject(node, 'only one searchable declaration is supported') if picker_declared
       id, options = args
-      emit.reject(node, 'searchable expects an ID symbol and choices: a literal hash') unless
-        args.length == 2 && !node.block && literal_symbol.call(id) &&
-        options.is_a?(Prism::KeywordHashNode) && options.elements.one?
-      pair = options.elements.first
-      emit.reject(options, 'searchable expects choices: a literal hash') unless
-        pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode) &&
-        pair.key.unescaped == 'choices' && pair.value.is_a?(Prism::HashNode)
-      choices = {}
-      pair.value.elements.each do |entry|
-        emit.reject(entry, 'searchable choices require unique symbol IDs and single-line string labels') unless
-          entry.is_a?(Prism::AssocNode) && literal_symbol.call(entry.key) &&
-          entry.value.is_a?(Prism::StringNode) && !entry.value.unescaped.strip.empty? &&
-          !entry.value.unescaped.match?(/[[:cntrl:]]/) && !choices.key?(entry.key.unescaped)
-        choices[entry.key.unescaped] = entry.value.unescaped
+      emit.reject(node, 'searchable expects an ID symbol and choices:') unless
+        args.length == 2 && !node.block && literal_symbol.call(id) && options.is_a?(Prism::KeywordHashNode)
+      id = id.unescaped
+      emit.reject(node, "duplicate searchable picker ID: #{id}") if picker_ids[id]
+      picker_ids[id] = true
+      keywords = {}
+      options.elements.each do |pair|
+        emit.reject(pair, 'expected one choices: and optional disabled:') unless
+          pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode) &&
+          %w[choices disabled].include?(pair.key.unescaped) && !keywords.key?(pair.key.unescaped)
+        keywords[pair.key.unescaped] = pair.value
       end
-      encoded = choices.map { |key, label| "#{key}\t#{label}" }.join("\n")
-      emit.call(node, "#{rows}.searchable(#{id.unescaped.dump}, #{encoded.dump})")
-      picker_declared = true
+      disabled = keywords['disabled']
+      if disabled
+        emit.reject(disabled, 'disabled: expects distinct choice ID symbols') unless
+          disabled.is_a?(Prism::ArrayNode) && disabled.elements.all?(&literal_symbol) &&
+          disabled.elements.map(&:unescaped).uniq.size == disabled.elements.size
+      end
+      disabled = disabled&.elements&.map(&:unescaped) || []
+      choices = keywords['choices']
+      if choices.is_a?(Prism::LocalVariableReadNode)
+        list = emit.fresh_name('choices')
+        key = emit.fresh_name('choice_key')
+        label = emit.fresh_name('choice_label')
+        emit.call(node, "#{rows}.searchable_from(#{id.dump}, #{disabled.join(' ').dump}) do |#{list}|")
+        emit.call(node, "#{choices.name}.each do |#{key}, #{label}|")
+        emit.call(node, "#{list}.choice(\"\#{#{key}}\", #{label})")
+        emit.call(node, 'end')
+        emit.call(node, 'end')
+      else
+        emit.reject(node, 'choices: expects a literal hash or local hash variable') unless choices.is_a?(Prism::HashNode)
+        encoded = {}
+        choices.elements.each do |entry|
+          emit.reject(entry, 'searchable choices require unique symbol IDs and single-line string labels') unless
+            entry.is_a?(Prism::AssocNode) && literal_symbol.call(entry.key) &&
+            entry.value.is_a?(Prism::StringNode) && !entry.value.unescaped.strip.empty? &&
+            !entry.value.unescaped.match?(/[[:cntrl:]]/) && !encoded.key?(entry.key.unescaped)
+          encoded[entry.key.unescaped] = entry.value.unescaped
+        end
+        emit.reject(node, 'disabled: refers to an unknown literal choice') unless (disabled - encoded.keys).empty?
+        labels = encoded.map { |key, label| "#{key}\t#{label}" }.join("\n")
+        emit.call(node, "#{rows}.searchable(#{id.dump}, #{disabled.join(' ').dump}, #{labels.dump})")
+      end
       next
     end
     emit.reject(node, "#{node.name} requires one argument") unless args.size == 1

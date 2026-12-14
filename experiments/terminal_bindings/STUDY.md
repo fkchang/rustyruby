@@ -79,9 +79,12 @@ Enter or Space increments the counter. Press `q` to exit. The portable surface i
 
 ## Filter review choices
 
-`ratcn_panel` accepts one keyboard search picker. Declare its choices as a
-literal hash with stable symbol IDs and single-line labels. Selection sends the
-picker ID and choice ID to the same `on_action` dispatcher as other controls.
+Each `searchable` picker has its own query, selection, and list cursor.
+Declare choices as a literal hash with stable symbol IDs or a local
+String-to-String or Symbol-to-String hash. Use single-line labels. Selection
+sends the picker ID and choice ID to the same `on_action` dispatcher as other
+controls. Two pickers can both have a `:shared` choice and use separate handlers
+such as `on_action('build.shared')` and `on_action('release.shared')`.
 
 ```ruby
 status = 'Ready'
@@ -101,12 +104,22 @@ bin/rustyrb run --plugin ./experiments/terminal_bindings/bindings/ratcn_stream_w
 Type in the focused **Search choices** field to filter labels. Tab to the
 results, move with Up and Down, and press Enter to choose a row. An empty
 choice set shows **No records**. A filter with no results shows **No matches**.
-Escape or the **Clear search** button clears a query. Type `q` in the search
-field as usual. Press Ctrl-C to quit from any control. The `q` shortcut also
+Tab and Shift-Tab move between controls and pickers. Escape clears the query
+for the focused picker. Its **Clear search** button runs the same action and
+returns focus to that picker's input. Type `q` in the search field as usual. Press Ctrl-C to quit from any control. The `q` shortcut also
 works when the focused control leaves that key unhandled.
 
-The picker uses Ratcn Input and List. It belongs to the experimental Ratcn
-panel, with a literal choice set and terminal keyboard input.
+Run the [two-picker demo](ratcn/multiple_searches.rb) to see independent
+searches and a runtime choice update.
+
+```sh
+bin/rustyrb run --plugin ./experiments/terminal_bindings/bindings/ratcn_stream_weaver.rb experiments/terminal_bindings/ratcn/multiple_searches.rb
+```
+
+`disabled: [:reserve]` leaves that choice visible and skips it during keyboard
+selection. The release picker reads its local hash at each redraw. Selecting
+**Release shared** removes that choice from the hash and returns focus to the
+release search field when only the disabled reserve remains.
 
 ## Verify the contract
 

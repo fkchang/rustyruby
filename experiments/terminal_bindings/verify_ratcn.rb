@@ -148,12 +148,56 @@ module RatcnChecks
     puts "Ratcn searchable list passed: distinct empty states, guarded clearing, stable selection and cleanup."
   end
 
+  def self.verify_multiple_searches(dir)
+    source = File.join(RatatuiTutorialChecks::ROOT, "experiments/terminal_bindings/ratcn/multiple_searches.rb")
+    binary = build(dir, "multiple-searches", "ratcn_stream_weaver", source)
+    RatatuiTutorialChecks.with_session(binary) do |app|
+      app.await("two pickers") { |s, _| s.include?("Build spare") && s.include?("Release shared") }
+      app.key("shared\t\e[B\r")
+      app.await("Build scoped action") { |s, _| s.include?("Build accepted") && !s.include?("Build spare") }
+
+      app.key("\t\tmissing")
+      app.await("Release no matches") { |s, _| s.include?("No matches") && !s.include?("Release shared") }
+      app.key("\e")
+      app.await("Escape clears just Release") { |s, _| s.include?("Release shared") && !s.include?("Build spare") }
+      app.key("reserve\r")
+      app.await("disabled row stays visible without dispatch") do |s, _|
+        s.include?("Release reserve") && !s.include?("Release shared") && s.include?("Build accepted")
+      end
+      app.key("\t\r")
+      app.await("Tab skips disabled results to Clear search") { |s, _| s.include?("Release shared") && !s.include?("Build spare") }
+      app.key("\t\e[B\e[B\r\r")
+      app.await("Release scoped action removes its ID") do |s, _|
+        s.include?("Release accepted") && !s.include?("Release shared") && s.include?("Release reserve")
+      end
+
+      app.key("nope")
+      app.await("focus remains in Release after removal") { |s, _| s.include?("No matches") && !s.include?("Release reserve") }
+      app.key("\e")
+      app.await("Release cleared after dynamic removal") { |s, _| s.include?("Release reserve") && s.include?("Release accepted") }
+      before = app.output.bytesize
+      app.key("\e[Z")
+      app.await("BackTab changes focus") { |_, raw| raw.bytesize > before }
+      app.key("\e")
+      app.await("BackTab and Escape clear Build independently") do |s, _|
+        s.include?("Build spare") && s.include?("Release reserve") && s.include?("Release accepted")
+      end
+      app.key("query\t\e[B\r")
+      app.await("former widget id remains a public choice id") { |s, _| s.include?("Build query accepted") }
+      app.key("\x03")
+      app.finish
+      raise "multiple picker terminal did not exit cleanly" unless app.status.success?
+    end
+    puts "Ratcn multiple pickers passed: scoped actions and Escape, live choice removal, disabled results and independent focus."
+  end
+
   def self.verify_search_declarations(dir)
     binding = File.join(RatatuiTutorialChecks::ROOT, "experiments/terminal_bindings/bindings/ratcn_stream_weaver.rb")
     cases = {
-      "searchable :review, choices: labels" => "choices: a literal hash",
+      "searchable :review, choices: labels" => "choices: expects a literal hash or local hash variable",
       "searchable :review, choices: { build: 'One', build: 'Two' }" => "require unique symbol IDs",
-      "searchable :review, choices: {}\n  searchable :extra, choices: {}" => "only one searchable declaration"
+      "searchable :review, choices: {}\n  searchable :review, choices: {}" => "duplicate searchable picker ID",
+      "searchable :review, choices: { build: 'One' }, disabled: [:other]" => "unknown literal choice"
     }
     cases.each do |declaration, reason|
       source = File.join(dir, "invalid_search.rb")
@@ -161,6 +205,35 @@ module RatcnChecks
       _out, error, status = Open3.capture3(*RatatuiTutorialChecks::CLI, "emit", "--plugin", binding, source)
       raise "missing searchable diagnostic: #{error}" if status.success? ||
         !error.match?(/invalid_search\.rb:[23]:/) || !error.include?(reason)
+    end
+  end
+
+  def self.verify_picker_runtime_errors(dir)
+    card = File.join(RatatuiTutorialChecks::ROOT, "experiments/terminal_bindings/ratcn/review_card")
+    collision = <<~RUBY
+      require_relative '#{card}'
+      ratcn_panel do
+        mount review_card('release', 'Release', false)
+        searchable :release, choices: { review: 'Search review' }
+      end.run!
+    RUBY
+    invalid_label = <<~'RUBY'
+      choices = { 'release' => "Line one\nLine two" }
+      ratcn_panel do
+        searchable :review, choices: choices
+      end.run!
+    RUBY
+    [
+      ["picker-collision", collision, 'duplicate control ID: "release.review"'],
+      ["invalid-choice", invalid_label, 'invalid searchable choice in "review": "release"']
+    ].each do |name, body, expected|
+      source = File.join(dir, "#{name}.rb")
+      File.write(source, body)
+      binary = build(dir, name, "ratcn_stream_weaver", source)
+      RatatuiTutorialChecks.with_session(binary) do |app|
+        error = app.finish
+        raise "expected #{expected} after terminal cleanup: #{error}" if app.status.success? || !error.include?(expected)
+      end
     end
   end
 
@@ -179,7 +252,9 @@ module RatcnChecks
     raise "CRuby review card: #{out}#{err}" unless status.success?
 
     Dir.mktmpdir("ratcn-panels") do |dir|
+      verify_multiple_searches(dir)
       verify_search_declarations(dir)
+      verify_picker_runtime_errors(dir)
       verify_search(dir)
       verify_component_sets(dir)
       screens = {"direct" => "ratcn", "stream_weaver" => "ratcn_stream_weaver"}.map do |name, plugin|
