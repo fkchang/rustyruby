@@ -11,6 +11,7 @@ starting point within that subset.
 | [Hello](programs/hello.rb) | `rustyrb run examples/programs/hello.rb` | One-line output. |
 | [Results](results/README.md) | `rustyrb run examples/results/main.rb` | Native Result values, explicit propagation, matching, and a fallback. |
 | [Numbers](programs/numbers.rb) | `rustyrb run examples/programs/numbers.rb -- 1 2 3` | Arguments, integer parsing, and blocks. |
+| [Top scores](programs/top_scores.rb) | `rustyrb run examples/programs/top_scores.rb` | Keep the five highest distinct positive scores and print the original array for comparison. |
 | [Text processing](programs/text_processing.rb) | `rustyrb run examples/programs/text_processing.rb` | String transformations, filtering, join, and String +=. |
 | [Iteration helpers](programs/iteration.rb) | `rustyrb run examples/programs/iteration.rb` | Array indices, integer repetition, inclusive iteration, and receiver returns. |
 | [Aggregation](programs/aggregation.rb) | `rustyrb run examples/programs/aggregation.rb` | Sum, count, short-circuit predicates, and Integer predicates. |

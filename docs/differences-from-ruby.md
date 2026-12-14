@@ -40,6 +40,38 @@ Local String `+=`, `upcase`/`downcase`/`strip`, String `include?`, and bounded
 Array<String> `join` are implemented. Float `%` and the full Range/Enumerable APIs
 remain incomplete.
 
+## Ranking and selecting array elements
+
+The [top scores example](../examples/programs/top_scores.rb) keeps only
+positive scores and takes the five highest distinct values.
+
+```ruby
+scores = [42, 0, 91, 17, 42, -3, 88, 73, 65, 91]
+top_scores = scores.filter(&:positive?).uniq.sort.reverse.take(5)
+# [91, 88, 73, 65, 42]
+```
+
+Each step runs eagerly. `uniq` keeps the first occurrence of each value,
+`sort` orders ascending, and `reverse` flips the order. The original array
+keeps its values and order. `take(0)` returns an empty array, a count larger
+than the array returns all its elements, and a negative count fails.
+
+`filter` and `detect` are aliases for `select` and `find`. An empty typed
+array has no first, last, minimum or maximum element. Handle those results
+as [optional values](#what-nil-does-and-does-not-imply), just as you would
+handle a failed `find`.
+
+| Array method | Supported form |
+| --- | --- |
+| `first`, `last`, `reverse` | No arguments or block. Use `take(n)` for a prefix. |
+| `take(n)` | One Integer count, no block. |
+| `min`, `max`, `sort` | Integer or String elements, no arguments or comparator block. |
+| `uniq` | Integer, String, Boolean or unsigned 64-bit elements, no block. |
+
+On Integer arrays, `select`, `filter`, `find` and `detect` accept `&:positive?`, `&:zero?`,
+`&:even?` and `&:odd?`. Other symbol-to-block forms such as
+`names.map(&:upcase)` still need an explicit block.
+
 ## Aggregation and Boolean predicates
 
 Array `sum` handles Integer/Float elements with zero/one numeric initializer.
