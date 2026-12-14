@@ -6,20 +6,19 @@ module RustyRuby
       return nil unless method && call.receiver.nil? && !call.block
 
       parameters = helper_parameters(method)
-      actual = args(call)
-      reject(call, "wrong number of arguments for #{call.name}") unless actual.length == parameters.length
       @helper_signatures ||= {}
       @helper_compiling ||= []
       reject(call, "recursive helper #{call.name}") if @helper_compiling.include?(call.name)
-      values = helper_arguments(actual, env)
+      values, bindings = bound_helper_arguments(call, parameters, env)
       types = values.map(&:first)
       if (signature = @helper_signatures[call.name])
-        argument_mismatch(call, parameters, signature, types) unless signature == types
+        helper_argument_mismatch(call, parameters, signature, values) unless signature == types
       else
         @helper_signatures[call.name] = types
         compile_app_helper(method, parameters, types)
       end
-      [@helper_returns.fetch(call.name), "#{app_helper_name(method)}(#{values.map(&:last).join(', ')})"]
+      invocation = "#{app_helper_name(method)}(#{values.map { |value| value[1] }.join(', ')})"
+      [@helper_returns.fetch(call.name), bindings.empty? ? invocation : "{ #{bindings.join(' ')} #{invocation} }"]
     end
 
     def helper_arguments(actual, env)
@@ -264,16 +263,83 @@ module RustyRuby
       app_helper_name(method)
       params = method.parameters
       return [] if params.nil?
-      reject(method, "expected simple required parameters") unless params.is_a?(Prism::ParametersNode) &&
-        params.optionals.empty? && params.rest.nil? && params.posts.empty? &&
-        params.keywords.empty? && params.keyword_rest.nil? && params.block.nil? &&
-        params.requireds.all? { |param| param.is_a?(Prism::RequiredParameterNode) }
-      names = params.requireds.map(&:name)
+      reject(method, "expected required, optional, or keyword parameters without splats or blocks") unless params.is_a?(Prism::ParametersNode) &&
+        params.rest.nil? && params.posts.empty? && params.keyword_rest.nil? && params.block.nil? &&
+        params.requireds.all? { |param| param.is_a?(Prism::RequiredParameterNode) } &&
+        params.optionals.all? { |param| param.is_a?(Prism::OptionalParameterNode) } &&
+        params.keywords.all? { |param| param.is_a?(Prism::RequiredKeywordParameterNode) || param.is_a?(Prism::OptionalKeywordParameterNode) }
+      parameters = params.requireds + params.optionals + params.keywords
+      names = parameters.map(&:name)
       reject(method, "duplicate parameter") unless names.uniq == names
-      params.requireds.each do |param|
+      parameters.each do |param|
         reject(param, "unsupported helper parameter name") unless param.name.to_s.match?(/\A[a-z_][a-zA-Z0-9_]*\z/)
+        next unless param.is_a?(Prism::OptionalParameterNode) || param.is_a?(Prism::OptionalKeywordParameterNode)
+        reject(param.value, "default values must be scalar literals") unless scalar_default?(param.value)
       end
-      params.requireds
+      parameters
+    end
+
+    def scalar_default?(node)
+      return true if [Prism::IntegerNode, Prism::FloatNode, Prism::StringNode, Prism::SymbolNode,
+        Prism::TrueNode, Prism::FalseNode].any? { |kind| node.is_a?(kind) }
+      node.is_a?(Prism::CallNode) && node.name == :-@ &&
+        (node.receiver.is_a?(Prism::IntegerNode) || node.receiver.is_a?(Prism::FloatNode)) &&
+        args(node).empty? && !node.block
+    end
+
+    def bound_helper_arguments(call, parameters, env)
+      supplied = args(call)
+      keyword_hash = supplied.last if supplied.last.is_a?(Prism::KeywordHashNode)
+      positional = keyword_hash ? supplied[0...-1] : supplied
+      reject(call, "keyword arguments must follow positional arguments") if positional.any? { |node| node.is_a?(Prism::KeywordHashNode) }
+      ordinary = parameters.reject { |param| keyword_parameter?(param) }
+      required = ordinary.count { |param| param.is_a?(Prism::RequiredParameterNode) }
+      reject(call, "wrong number of positional arguments for #{call.name}") unless (required..ordinary.size).cover?(positional.size)
+      chosen = {}
+      evaluation = []
+      positional.each_with_index do |node, index|
+        chosen[ordinary[index].name] = node
+        evaluation << node
+      end
+      (keyword_hash&.elements || []).each do |pair|
+        reject(pair, "keyword splats and dynamic keyword keys are unsupported") unless pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode)
+        name = pair.key.unescaped.to_sym
+        reject(pair, "unknown keyword #{name} for #{call.name}") unless parameters.any? { |param| keyword_parameter?(param) && param.name == name }
+        reject(pair, "duplicate keyword #{name} for #{call.name}") if chosen.key?(name)
+        chosen[name] = pair.value
+        evaluation << pair.value
+      end
+      parameters.each do |param|
+        if !chosen.key?(param.name) && param.is_a?(Prism::RequiredKeywordParameterNode)
+          reject(call, "missing required keyword #{param.name} for #{call.name}")
+        end
+      end
+      defaults = []
+      parameters.each do |param|
+        next if chosen.key?(param.name)
+        if param.respond_to?(:value)
+          chosen[param.name] = param.value
+          defaults << param.value
+        end
+      end
+      bindings = []
+      lowered = {}
+      (evaluation + defaults).each do |node|
+        type, code = helper_arguments([node], env).first
+        name = fresh_owned_name("r2r_argument")
+        bindings << "let #{name} = #{code};"
+        lowered[node] = [type, name, node]
+      end
+      [parameters.map { |param| lowered.fetch(chosen.fetch(param.name)) }, bindings]
+    end
+
+    def keyword_parameter?(param)
+      param.is_a?(Prism::RequiredKeywordParameterNode) || param.is_a?(Prism::OptionalKeywordParameterNode)
+    end
+
+    def helper_argument_mismatch(call, parameters, expected, values)
+      index = expected.zip(values.map(&:first)).index { |left, right| left != right }
+      type_mismatch(values[index][2], expected[index], values[index][0], context: "argument #{parameters[index].name} to #{call.name}")
     end
 
     def compile_app_helper(method, parameters, types, key: method.name, function: app_helper_name(method), extra_env: {}, receiver: nil)
