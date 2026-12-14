@@ -88,14 +88,12 @@ Dir.mktmpdir("rustyruby-text-") do |directory|
   compiler.commit(compiler.prepare('numbers = [1]'))
   raise "String completion missing" unless compiler.completion.candidates("text.st") == ["text.start_with?", "text.strip"]
   raise "join completion missing" unless compiler.completion.candidates("words.j") == ["words.join"]
-  raise "join offered for numeric array" unless compiler.completion.candidates("numbers.j").empty?
+  raise "join completion missing for numeric array" unless compiler.completion.candidates("numbers.j") == ["numbers.join"]
   {
     'text += 1' => "Expected String for String += operand",
     'text.include?(1)' => "Expected String for String#include? argument",
     'text.upcase(:ascii)' => "locale/options are not supported",
-    'words.join(nil)' => "Expected String for join separator",
-    'numbers.join(",")' => "join requires Array<String>",
-    '[["a"]].join' => "join requires Array<String>"
+    'words.join(nil)' => "Expected String for join separator"
   }.each do |input, message|
     begin
       compiler.prepare(input)

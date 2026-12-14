@@ -96,7 +96,8 @@ module RustyRuby
       if node.respond_to?(:block) && node.block.is_a?(Prism::BlockNode)
         parameters = node.block.parameters&.parameters&.requireds || []
         body = node.block.body.is_a?(Prism::StatementsNode) ? node.block.body.body : []
-        bindings = mutable_string_parameters(inner, parameters.map(&:name), body)
+        names = parameters.flat_map { |param| param.is_a?(Prism::MultiTargetNode) ? param.lefts.map(&:name) : param.name }
+        bindings = mutable_string_parameters(inner, names, body)
       end
       code = with_result_control { yield }
       unless bindings.empty?

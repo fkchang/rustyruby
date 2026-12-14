@@ -1,3 +1,5 @@
+require_relative "app_strings"
+
 module RustyRuby
   # Completion catalog for the interactive subset, not CRuby's method table.
   module ReceiverMethods
@@ -5,8 +7,8 @@ module RustyRuby
       string: %w[upcase downcase strip sub gsub center ljust include? chars chomp delete_prefix delete_suffix empty? end_with? length lines rjust split start_with? to_f to_i to_s],
       int: %w[to_f to_s times upto even? odd? zero? positive?], float: %w[round to_f to_s], bool: %w[to_s], symbol: %w[to_s], io_error: %w[message]
     }.freeze
-    ARRAYS = %w[count any? all? none? detect each each_with_index each_with_object empty? fetch filter find first group_by inject last length map partition reduce reject reverse select sort_by take].freeze
-    HASHES = %w[each empty? fetch key? keys length sort_by values].freeze
+    ARRAYS = %w[count any? all? none? detect each each_with_index each_with_object empty? fetch filter find first flatten group_by inject last length map partition reduce reject reverse select sort_by take zip].freeze
+    HASHES = %w[each each_with_index empty? fetch key? keys length sort_by values].freeze
 
     def self.for(type, classes)
       return [] if type.is_a?(Array) && type.first == :moved
@@ -22,7 +24,7 @@ module RustyRuby
       when :option then type.last == :string ? %w[nil? to_s] : %w[nil?]
       when :vec
         names = ARRAYS.dup
-        names << "join" if type.last == :string
+        names << "join" if AppStrings.join_element_supported?(type.last)
         names << "include?" if %i[string int bool u64].include?(type.last)
         names << "sum" if %i[int float].include?(type.last)
         names << "tally" if %i[int string symbol].include?(type.last)

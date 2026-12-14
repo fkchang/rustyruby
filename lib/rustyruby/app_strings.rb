@@ -153,12 +153,13 @@ module RustyRuby
 
     def string_array_join(call, env)
       return unless call.receiver && call.name == :join
-      reject(call, "Array<String>#join accepts zero or one String separator and no block") unless args(call).size <= 1 && !call.block
+      reject(call, "Array#join accepts zero or one String separator and no block") unless args(call).size <= 1 && !call.block
       type, receiver = expr(call.receiver, env)
       base = type.is_a?(Array) && type.first == :ref ? type.last : type
       require_present(call.receiver, base, "join")
-      base[1] = :string if base.is_a?(Array) && base.first == :vec && base[1].nil?
-      reject(call.receiver, "join requires Array<String>; numeric, nested, and unknown element types are not supported") unless base == [:vec, :string]
+      infer_join_elements!(base) if base.is_a?(Array) && base.first == :vec
+      reject(call.receiver, "join requires an Array of supported scalar, optional, or nested values") unless
+        base.is_a?(Array) && base.first == :vec && AppStrings.join_element_supported?(base[1])
       if args(call).empty?
         separator = rust_string("")
       else
@@ -172,15 +173,44 @@ module RustyRuby
       end
       reference = direct_local_reference(call.receiver)
       local_type = env[reference.name] if reference
+      joined = if base[1] == :string
+        "r2r_values.join(&r2r_separator)"
+      else
+        item = join_item(base[1], "r2r_item")
+        "r2r_values.iter().map(|r2r_item| #{item}).collect::<Vec<String>>().join(&r2r_separator)"
+      end
       if local_type.is_a?(Array) && local_type.first == :shared
-        code = "{ let r2r_list = std::rc::Rc::clone(&#{var(reference.name)}); let r2r_separator = #{separator}; let r2r_values: &[String] = &r2r_list.borrow(); let r2r_joined = r2r_values.join(&r2r_separator); r2r_joined }"
+        code = "{ let r2r_list = std::rc::Rc::clone(&#{var(reference.name)}); let r2r_separator = #{separator}; let r2r_borrow = r2r_list.borrow(); let r2r_values: &[#{rust_type(base[1])}] = &*r2r_borrow; #{joined} }"
       elsif reference
-        code = "{ let r2r_separator = #{separator}; let r2r_values: &[String] = &(#{receiver}); r2r_values.join(&r2r_separator) }"
+        code = "{ let r2r_separator = #{separator}; let r2r_values: &[#{rust_type(base[1])}] = &(#{receiver}); #{joined} }"
       else
         _, receiver = owned(call.receiver, env)
-        code = "{ let r2r_list: Vec<String> = #{receiver}; let r2r_separator = #{separator}; r2r_list.join(&r2r_separator) }"
+        code = "{ let r2r_list: Vec<#{rust_type(base[1])}> = #{receiver}; let r2r_separator = #{separator}; let r2r_values = &r2r_list; #{joined} }"
       end
       [:string, code]
+    end
+
+    def infer_join_elements!(type)
+      return unless type.is_a?(Array) && %i[vec option].include?(type.first)
+      type[-1] ||= :string
+      infer_join_elements!(type.last)
+    end
+
+    def self.join_element_supported?(type)
+      return true if type.nil? || %i[string int bool float symbol nil].include?(type)
+      type.is_a?(Array) && %i[vec option].include?(type.first) && join_element_supported?(type.last)
+    end
+
+    def join_item(type, code)
+      if type.is_a?(Array) && type.first == :vec
+        nested = join_item(type.last, "r2r_nested_item")
+        return "(#{code}).iter().map(|r2r_nested_item| #{nested}).collect::<Vec<String>>().join(&r2r_separator)"
+      end
+      if type.is_a?(Array) && type.first == :option
+        present = join_item(type.last, "r2r_some")
+        return "match (#{code}).as_ref() { Some(r2r_some) => #{present}, None => String::new() }"
+      end
+      interpolation_value(type, code)
     end
   end
 end

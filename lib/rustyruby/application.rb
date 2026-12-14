@@ -733,7 +733,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         return [:int, "r2r_integer_division(#{left}, #{right}, #{runtime_site(node)})"]
       end
       reject(node, "division requires numeric operands") if operator == :/
-      unless a == b && [:int,:u64,:string,:bool].include?(a)
+      unless a == b && ([:int,:u64,:string,:bool].include?(a) || (a == :symbol && %i[== !=].include?(operator)))
         reject(node, "Operator #{operator} cannot combine #{type_name(a)} and #{type_name(b)}; incompatible operands.", kind: :type_mismatch)
       end
       if (checked = {:+ => :checked_add, :- => :checked_sub, :* => :checked_mul}[operator])
