@@ -19,6 +19,7 @@ require_relative "app_inspection"
 require_relative "app_strings"
 require_relative "app_iteration"
 require_relative "app_aggregation"
+require_relative "app_accumulators"
 
 module RustyRuby
   # A compilation unit shares types, declarations and source locations across
@@ -33,6 +34,7 @@ module RustyRuby
     include AppStrings
     include AppIteration
     include AppAggregation
+    include AppAccumulators
     include AppRuntimeDiagnostics
     include AppDiagnostics
     include AppHashes

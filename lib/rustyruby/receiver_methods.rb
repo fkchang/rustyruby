@@ -5,7 +5,7 @@ module RustyRuby
       string: %w[upcase downcase strip include? chars chomp delete_prefix delete_suffix empty? end_with? length lines rjust split start_with? to_f],
       int: %w[to_f times upto even? odd? zero? positive?], float: %w[round to_f], symbol: %w[to_s], io_error: %w[message]
     }.freeze
-    ARRAYS = %w[count any? all? none? detect each each_with_index empty? fetch filter find first group_by last length map reject reverse select sort_by take].freeze
+    ARRAYS = %w[count any? all? none? detect each each_with_index each_with_object empty? fetch filter find first group_by inject last length map partition reduce reject reverse select sort_by take].freeze
     HASHES = %w[each empty? fetch key? keys length sort_by values].freeze
 
     def self.for(type, classes)
@@ -25,6 +25,7 @@ module RustyRuby
         names << "join" if type.last == :string
         names << "include?" if %i[string int bool u64].include?(type.last)
         names << "sum" if %i[int float].include?(type.last)
+        names << "tally" if %i[int string symbol].include?(type.last)
         names << "uniq" if %i[int string bool u64].include?(type.last)
         names.concat(%w[sort min max]) if %i[int string].include?(type.last)
         names
