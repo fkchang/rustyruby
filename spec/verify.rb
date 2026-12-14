@@ -137,6 +137,7 @@ end
 require_relative "verify_programs"
 require_relative "verify_iteration"
 require_relative "verify_aggregation"
+require_relative "verify_array_idioms"
 require_relative "verify_phlex"
 require_relative "verify_score_report"
 require_relative "verify_conversions"

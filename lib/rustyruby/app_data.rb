@@ -10,7 +10,7 @@ module RustyRuby
 
       receiver = node.receiver
       values = args(node)
-      text_operation = aggregation_expr(node, env) || string_transform(node, env) || string_array_join(node, env) || iteration_expr(node, env, discard: node.equal?(@discarded_expression))
+      text_operation = aggregation_expr(node, env) || array_idiom_expr(node, env) || string_transform(node, env) || string_array_join(node, env) || iteration_expr(node, env, discard: node.equal?(@discarded_expression))
       return text_operation if text_operation
       case node.name
       when :format
@@ -196,7 +196,7 @@ module RustyRuby
       when :Integer
         return nil unless receiver.nil? && !node.block
         data_integer(node, values, env)
-      when :find, :group_by
+      when :find, :detect, :group_by
         return unless receiver && node.block && values.empty?
         type, source = borrowing(receiver, env)
         reject(node, "#{node.name} requires a typed Array") unless type.is_a?(Array) && type.first == :vec && type.last
@@ -206,7 +206,7 @@ module RustyRuby
         inner = env.merge(names.first => [:ref, type.last])
         result, code = result_iteration(node, env, inner, callback: true) { owned(body.first, inner) }
         reject(node, "Results and native errors cannot be collected into arrays yet") if affine_type?(result)
-        if node.name == :find
+        if %i[find detect].include?(node.name)
           reject(node, "find expects a boolean predicate") unless result == :bool
           return [[:option, type.last], "(#{source}).iter().find(|&#{item}| #{code}).cloned()"]
         end
@@ -223,7 +223,7 @@ module RustyRuby
             groups
           }
         RUST
-      when :select, :reject, :sort_by
+      when :select, :filter, :reject, :sort_by
         return nil unless receiver && values.empty? && node.block
         names, body = block_parts(node, 1)
         reject(node, 'expected one expression in collection block') unless body.length == 1
@@ -301,6 +301,61 @@ module RustyRuby
     end
 
     private
+
+    def array_idiom_expr(call, env)
+      return unless call.receiver && %i[select filter find detect uniq reverse sort take first last min max].include?(call.name)
+      values = args(call)
+      shorthand = call.block.is_a?(Prism::BlockArgumentNode)
+      return unless shorthand || !%i[select filter find detect].include?(call.name)
+      reject(call, "#{call.name} does not accept &:predicate") if shorthand && !%i[select filter find detect].include?(call.name)
+      reject(call, "#{call.name} does not accept a block") if call.block && !shorthand
+      reject(call, "take requires one Integer count") if call.name == :take && values.size != 1
+      reject(call, "#{call.name} takes no arguments") unless call.name == :take || values.empty?
+      type, source = borrowing(call.receiver, env)
+      require_present(call.receiver, type, call.name)
+      reject(call.receiver, "#{call.name} requires a typed Array") unless type.is_a?(Array) && type.first == :vec && type.last
+      item = type.last
+      return array_symbol_predicate(call, type, source) if shorthand
+      case call.name
+      when :uniq then array_uniq_expr(call, env, type)
+      when :reverse
+        [type, "(#{source}).iter().rev().cloned().collect::<Vec<_>>()"]
+      when :sort
+        reject(call.receiver, "sort supports Array<Integer> or Array<String>") unless %i[int string].include?(item)
+        [type, "{ let mut r2r_sorted = (#{source}).to_vec(); r2r_sorted.sort(); r2r_sorted }"]
+      when :take then array_take_expr(call, env, type, source)
+      when :first, :last
+        [[:option, item], "(#{source}).#{call.name}().cloned()"]
+      when :min, :max
+        reject(call.receiver, "#{call.name} supports Array<Integer> or Array<String>") unless %i[int string].include?(item)
+        [[:option, item], "(#{source}).iter().#{call.name}().cloned()"]
+      end
+    end
+
+    def array_uniq_expr(call, env, type)
+      reject(call.receiver, "uniq supports Array<Integer>, Array<String>, Array<Boolean>, or Array<UnsignedInteger>") unless %i[int string bool u64].include?(type.last)
+      _, source = owned(call.receiver, env)
+      [type, "{ let r2r_values = #{source}; let mut r2r_seen = std::collections::HashSet::new(); let mut r2r_unique = Vec::new(); for r2r_item in r2r_values.iter() { if r2r_seen.insert(r2r_item) { r2r_unique.push(r2r_item.clone()); } } r2r_unique }"]
+    end
+
+    def array_take_expr(call, env, type, source)
+      count_type, count = owned(args(call).first, env)
+      type_mismatch(args(call).first, :int, count_type, context: 'take count') unless count_type == :int
+      limit = checked_runtime_value(call, 'usize::try_from(r2r_count).ok()', 'negative array take count')
+      [type, "{ let r2r_values = #{source}; let r2r_count = #{count}; let r2r_limit = #{limit}; r2r_values.iter().take(r2r_limit).cloned().collect::<Vec<_>>() }"]
+    end
+
+    def array_symbol_predicate(call, type, source)
+      symbol = call.block.expression
+      reject(call.block, "#{call.name} supports only &:even?, &:odd?, &:zero?, or &:positive? on Array<Integer>") unless
+        symbol.is_a?(Prism::SymbolNode) && AppAggregation::INTEGER_PREDICATES.include?(symbol.unescaped.to_sym) && type.last == :int
+      comparison = AppAggregation::INTEGER_PREDICATE_COMPARISONS.fetch(symbol.unescaped.to_sym)
+      filtering = %i[select filter].include?(call.name)
+      operation = filtering ? 'filter' : 'find'
+      suffix = filtering ? '.cloned().collect::<Vec<_>>()' : '.cloned()'
+      result = filtering ? type : [:option, type.last]
+      [result, "(#{source}).iter().#{operation}(|r2r_item| ((**r2r_item) #{comparison}))#{suffix}"]
+    end
 
     def data_integer(node, values, env)
       reject(node, 'Integer requires text, base 10, and exception: false') unless
