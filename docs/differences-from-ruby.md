@@ -68,9 +68,35 @@ handle a failed `find`.
 | `min`, `max`, `sort` | Integer or String elements, no arguments or comparator block. |
 | `uniq` | Integer, String, Boolean or unsigned 64-bit elements, no block. |
 
-On Integer arrays, `select`, `filter`, `find` and `detect` accept `&:positive?`, `&:zero?`,
-`&:even?` and `&:odd?`. Other symbol-to-block forms such as
-`names.map(&:upcase)` still need an explicit block.
+## Symbol shorthand
+
+Use `&:method` when a block just calls one supported method on its argument.
+For example, `names.map(&:strip)` means `names.map { |name| name.strip }`.
+The compiler checks the method against the element type.
+
+```ruby
+names = [" Rusty ", "", "Linus", " Danny", "Basher "]
+badges = names.map(&:strip).reject(&:empty?).map(&:upcase)
+# ["RUSTY", "LINUS", "DANNY", "BASHER"]
+```
+
+The enclosing method still determines the required result. A String's
+`length` works as a sort key, but `select(&:length)` is invalid because
+selection requires a Boolean. Use an explicit block for arguments or
+multiple calls, as in `names.map { |name| name.strip.upcase }`.
+
+| Element type | Supported methods after `&:` |
+| --- | --- |
+| String | `upcase`, `downcase`, `strip`, `chomp`, `length`, `empty?`, `to_f` |
+| Integer | `even?`, `odd?`, `zero?`, `positive?`, `to_f` |
+| Float | `to_f` |
+| Symbol | `to_s` |
+| Array | `length`, `empty?` |
+
+Arrays accept this shorthand with `map`, `sort_by`, `select`/`filter`,
+`reject`, `find`/`detect`, `count`, `any?`, `all?`, `none?` and `partition`.
+Bounded Integer ranges accept it with `map`, `select`/`filter`, `reject`,
+`find`/`detect` and `count`. The method name must be a literal symbol.
 
 ## Counting, grouping and accumulating
 
@@ -88,8 +114,8 @@ hours = shifts.values.reduce(0) { |total, count| total + count * 4 }
 - `tally` takes no arguments and returns a hash in first-seen key order.
   The supported keys are Integer, String and Symbol.
 - `partition` takes a one-parameter block with one Boolean expression.
-  The first array holds matches
-  and the second holds the rest. Both keep the original order, including
+  The first array holds matches and the second holds the rest.
+  Both keep the original order, including
   duplicates. An empty typed array produces two empty groups.
 - `reduce` and its alias `inject` require an explicit Integer, Float,
   String or Boolean initial value. The block takes the accumulator and
@@ -196,9 +222,44 @@ runtime cost, not a zero-cost iterator claim.
 
 Array `each_with_index`, `times` and `upto` allow omitted trailing block
 parameters. Blocks are required: Enumerator objects, Hash each_with_index,
-destructuring/default parameters, and break/break values remain gaps. Do not infer
+destructuring/default parameters, and `break` in iterator blocks remain gaps. Do not infer
 broader Enumerable support from these methods. Existing Array each mutation limits
 have not been broadened by this increment.
+
+## Choosing a branch and leaving a loop
+
+The [crew badges example](../examples/programs/crew_badges.rb) uses the
+badge index to choose a role. The compiler evaluates the subject once
+and takes the first matching branch.
+
+```ruby
+index = 0
+loop do
+  break if index >= badges.length
+  role = case index
+  when 0
+    "Lead"
+  when 1..2
+    "Crew"
+  else
+    "Reserve"
+  end
+  puts "#{role}: #{badges.fetch(index)}"
+  index += 1
+end
+```
+
+The subject can be an Integer, String, Symbol or Boolean. Match it with
+literals of the same type, such as `when "quit", "exit"`, or use literal
+Integer ranges such as `when 1...5`. A `case` used as a value needs an
+`else` and compatible branch types. Keep using `case/in` to match
+`Ok` and `Err`.
+
+`break` leaves the innermost `loop`, `while` or `until`. A modifier such as
+`break if finished` still needs a Boolean condition. Only `loop` accepts
+a break value. For example, `answer = loop { break 42 }` assigns 42.
+All exits from that loop must agree on the result type. A bare `break`
+returns `nil`. Iterator callbacks such as `each` cannot use `break`.
 
 ## String operations
 

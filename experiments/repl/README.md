@@ -318,7 +318,7 @@ Blocks may omit trailing parameters: zero/one for times/upto and zero/one/two fo
 Array each_with_index. Range each_with_index requires both parameters.
 Simple positional parameters, empty blocks, supported statements,
 `next`, and helper returns work. Blockless Enumerator forms, destructuring/default
-block parameters, Hash each_with_index, and `break` are not implemented.
+block parameters, Hash each_with_index, and `break` inside iterator callbacks are not implemented.
 Result propagation/move rules remain in force inside the loop.
 
 ## Text-processing chains
@@ -326,6 +326,7 @@ Result propagation/move rules remain in force inside the loop.
 ```ruby
 names = [" alice ", "BOB", " carol "]
 clean = names.map { |name| name.strip.downcase }
+badges = names.map(&:strip).reject(&:empty?).map(&:upcase)
 selected = clean.select { |name| name.include?("a") }
 message = "Selected: "
 message += selected.join(", ")
@@ -397,6 +398,8 @@ current implementation; individual methods retain their type/argument limits.
 | Array `reduce`/`inject`, `tally`, `partition`, `each_with_object` | Try `scores.tally` or `scores.reduce(0) { \|total, score\| total + score }`. See [supported accumulator forms](../../docs/differences-from-ruby.md#counting-grouping-and-accumulating). |
 | Strings: `upcase`, `downcase`, `strip`, `include?`, `length`, `empty?`, `chars`, `lines`, `chomp`, `split`, prefix/suffix operations; Array<String> `join` | Implemented with method-specific limits. `split` requires a supported literal separator; see the compiler guide. |
 | Bounded Integer ranges | Use `..` to include the end or `...` to exclude it. Range variables are reusable. See [Range examples](#ranges-and-modulo). String, Float, beginless and endless ranges are unsupported. |
+| [Symbol shorthand](../../docs/differences-from-ruby.md#symbol-shorthand) | Try `names.map(&:strip).reject(&:empty?).map(&:upcase)` with a String array. |
+| [Control flow](../../docs/differences-from-ruby.md#choosing-a-branch-and-leaving-a-loop) | Subject `case/when` accepts literal alternatives and bounded Integer ranges. Use `break` in `loop`, `while` and `until`. |
 | `if`/`elsif`/`else`, `unless`, `while`/`until`, early helper returns | Implemented with boolean conditions and consistent result types. A conditional used as a value currently requires an `else`; arbitrary Ruby truthiness is not implied. |
 | Top-level `def`, ordinary classes, `initialize`, `attr_reader`, instance methods | Supported with required positional arguments and one inferred signature. Class reopening, inheritance, and later field mutation are not supported. |
 | `p`, `pp` | Zero/one-value inspection; pp adds nesting and terminal colors. Statements/REPL peeks borrow Results; owned return contexts follow move rules. |

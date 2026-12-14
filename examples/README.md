@@ -14,6 +14,7 @@ starting point within that subset.
 | [Top scores](programs/top_scores.rb) | `rustyrb run examples/programs/top_scores.rb` | Keep the five highest distinct positive scores and print the original array for comparison. |
 | [Range scores](programs/range_scores.rb) | `rustyrb run examples/programs/range_scores.rb` | Sum the squares of even numbers, reuse an exclusive range and count down in steps of two. |
 | [Crew report](programs/crew_report.rb) | `rustyrb run examples/programs/crew_report.rb` | Count shifts, split the crew into two groups, total hours and build a lookup table for badges. |
+| [Crew badges](programs/crew_badges.rb) | `rustyrb run examples/programs/crew_badges.rb` | Clean up names with `&:method`, assign roles with `case`, and stop the loop with `break`. |
 | [Text processing](programs/text_processing.rb) | `rustyrb run examples/programs/text_processing.rb` | String transformations, filtering, join, and String +=. |
 | [Iteration helpers](programs/iteration.rb) | `rustyrb run examples/programs/iteration.rb` | Array indices, integer repetition, inclusive iteration, and receiver returns. |
 | [Aggregation](programs/aggregation.rb) | `rustyrb run examples/programs/aggregation.rb` | Sum, count, short-circuit predicates, and Integer predicates. |
