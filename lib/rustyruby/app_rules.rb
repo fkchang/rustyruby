@@ -41,6 +41,8 @@ module RustyRuby
 
     def rule_statement(node, env)
       case node
+      when Prism::CaseNode
+        case_statement(node, env)
       when Prism::CaseMatchNode
         "#{result_match(node, env).last};"
       when Prism::WhileNode, Prism::UntilNode
@@ -57,6 +59,8 @@ module RustyRuby
       when Prism::NextNode
         reject(node, "next takes no value") unless args(node).empty?
         "continue;"
+      when Prism::BreakNode
+        break_statement(node, env)
       end
     end
 
@@ -79,6 +83,130 @@ module RustyRuby
 
     private
 
+    def subject_case(node, env, value:)
+      reject(node, "case requires a subject and at least one when") unless node.predicate && node.conditions.any?
+      subject_type, subject = owned(node.predicate, env)
+      reject(node.predicate, "case subject must be an Integer, String, Symbol, or Boolean") unless %i[int string symbol bool].include?(subject_type)
+      reject(node, "case expression requires else") if value && !node.else_clause
+      branch_envs = []
+      branch_types = []
+      arms = node.conditions.map do |branch|
+        reject(branch, "when requires at least one condition") if branch.conditions.empty?
+        predicate = branch.conditions.map { |condition| case_condition(condition, subject_type) }.join(" || ")
+        code, type, inner = case_branch(branch, env, value: value)
+        branch_envs << inner
+        branch_types << type if type
+        "if #{predicate} {\n#{app_indent(code)}\n}"
+      end
+      if node.else_clause
+        code, type, inner = case_branch(node.else_clause, env, value: value)
+        branch_envs << inner
+        branch_types << type if type
+        arms << "{\n#{app_indent(code)}\n}"
+      end
+      merge_owned_moves(env, *branch_envs)
+      if value
+        reject(node, "case branches must return the same type") unless branch_types.uniq.size == 1
+      end
+      code = arms.join(" else ")
+      code += ";" unless value
+      [value ? branch_types.first : nil, "{ let r2r_case = #{subject}; #{code} }"]
+    end
+
+    def case_branch(branch, env, value:)
+      inner = env.dup
+      if value
+        type, code = with_result_control { app_branch_value(branch.statements, inner, branch) }
+        [code, type, inner]
+      else
+        [with_result_control { app_branch_statements(branch.statements, inner) }, nil, inner]
+      end
+    end
+
+    def case_statement(node, env)
+      subject_case(node, env, value: false).last
+    end
+
+    def case_expr(node, env)
+      subject_case(node, env, value: true)
+    end
+
+    def case_condition(node, type)
+      if node.is_a?(Prism::RangeNode)
+        reject(node, "when range requires an Integer subject and two literal Integer bounds") unless type == :int && node.left && node.right
+        lower = case_integer_literal(node.left)
+        upper = case_integer_literal(node.right)
+        return "(r2r_case >= #{lower} && r2r_case #{node.exclude_end? ? '<' : '<='} #{upper})"
+      end
+      case_literal(node)
+      literal_type, code = owned(node, {})
+      type_mismatch(node, type, literal_type, context: "when condition") unless type == literal_type
+      "r2r_case == #{code}"
+    end
+
+    def case_integer_literal(node)
+      case_literal(node)
+      type, code = owned(node, {})
+      reject(node, "when range bounds must be literal Integers") unless type == :int
+      code
+    end
+
+    def case_literal(node)
+      return if [Prism::IntegerNode, Prism::StringNode, Prism::SymbolNode, Prism::TrueNode, Prism::FalseNode].any? { |kind| node.is_a?(kind) }
+      return if node.is_a?(Prism::CallNode) && node.name == :-@ && node.receiver.is_a?(Prism::IntegerNode) && args(node).empty? && !node.block
+      reject(node, "when conditions must be literals or bounded Integer ranges")
+    end
+
+    def loop_call?(node)
+      node.is_a?(Prism::CallNode) && node.receiver.nil? && node.name == :loop && args(node).empty? && node.block.is_a?(Prism::BlockNode)
+    end
+
+    def loop_call(node, env, value:)
+      reject(node.block, "loop does not accept block parameters") if node.block.parameters
+      body = node.block.body
+      reject(node.block, "expected ordinary loop statements") unless body.nil? || body.is_a?(Prism::StatementsNode)
+      inner = env.dup
+      compiled, scope = lower_in_break_scope(:loop) do
+        result_iteration(node, env, inner) { app_branch_statements(body, inner) }
+      end
+      reject(node, "loop expression requires break") if value && !scope[:type]
+      code = "loop {\n#{app_indent(compiled)}\n}"
+      [scope[:type] || :nil, value ? code : "#{code};"]
+    end
+
+    def break_statement(node, env)
+      scope = @ruby_break_scopes&.last
+      reject(node, "break outside a supported loop") unless scope
+      arguments = args(node)
+      reject(node, "break accepts at most one value") if arguments.size > 1
+      reject(node, "break with a value requires loop do/end") if arguments.any? && scope[:kind] != :loop
+      type, code = arguments.empty? ? [:nil, "()"] : owned(arguments.first, env)
+      if scope[:type] && scope[:type] != type
+        type_mismatch(node, scope[:type], type, context: "loop break value")
+      end
+      scope[:type] ||= type
+      scope[:kind] == :loop ? "break #{code};" : "break;"
+    end
+
+    def lower_in_break_scope(kind)
+      @ruby_break_scopes ||= []
+      scope = {kind: kind, type: nil}
+      @ruby_break_scopes << scope
+      [yield, scope]
+    ensure
+      @ruby_break_scopes.pop
+    end
+
+    def reject_callback_break(node)
+      return unless node.block.is_a?(Prism::BlockNode)
+      pending = [node.block]
+      until pending.empty?
+        child = pending.pop
+        reject(child, "break in a callback block is unsupported") if child.is_a?(Prism::BreakNode)
+        pending.concat(child.compact_child_nodes)
+      end
+    end
+
     def loop_statement(node, env)
       reject(node, "post-test loops are unsupported") if node.begin_modifier?
       before_condition = env.dup
@@ -89,7 +217,9 @@ module RustyRuby
       # Existing locals are mutable across iterations; declarations within a
       # loop are scoped to its body and cannot become available afterward.
       inner = env.dup
-      body = result_iteration(node, env, inner) { app_branch_statements(node.statements, inner) }
+      body, = lower_in_break_scope(:condition) do
+        result_iteration(node, env, inner) { app_branch_statements(node.statements, inner) }
+      end
       "while #{condition} {\n#{app_indent(body)}\n}"
     end
 
@@ -154,6 +284,8 @@ module RustyRuby
       parent_control_depth = @result_control_depth
       @result_control_depth = 0
       parent_return = @app_active_return
+      parent_break_scopes = @ruby_break_scopes
+      @ruby_break_scopes = []
       parent_capabilities = @native_capabilities
       @native_capabilities = Set.new
       @app_active_return = nil
@@ -209,6 +341,7 @@ module RustyRuby
         @result_control_depth = parent_control_depth
         @helper_compiling.pop
         @app_active_return = parent_return
+        @ruby_break_scopes = parent_break_scopes
         @native_capabilities = parent_capabilities
       end
     end
@@ -266,7 +399,7 @@ module RustyRuby
       reject(origin, "empty conditional branch") if body.empty?
       prefix = body[0...-1].map { |child| statement(child, env) }
       last = body.last
-      if last.is_a?(Prism::ReturnNode)
+      if last.is_a?(Prism::ReturnNode) || last.is_a?(Prism::BreakNode)
         prefix << statement(last, env)
         [nil, prefix.join("\n")]
       elsif last.is_a?(Prism::CaseMatchNode) && app_terminates?(statements)
@@ -292,7 +425,7 @@ module RustyRuby
     def app_terminates?(statements)
       last = statements&.body&.last
       case last
-      when Prism::ReturnNode, Prism::NextNode then true
+      when Prism::ReturnNode, Prism::NextNode, Prism::BreakNode then true
       when Prism::CaseMatchNode
         last.conditions.size == 2 && !last.else_clause && last.conditions.all? { |arm| app_terminates?(arm.statements) }
       when Prism::IfNode, Prism::UnlessNode

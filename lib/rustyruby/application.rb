@@ -590,6 +590,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         end
         [:string, "format!(\"#{'{}' * pieces.size}\", #{pieces.join(', ')})"]
       when Prism::CaseMatchNode then result_match(node, env)
+      when Prism::CaseNode then case_expr(node, env)
       when Prism::HashNode then hash_literal(node, env)
       when Prism::ArrayNode
         return [[:vec,nil], "Vec::new()"] if node.elements.empty?
@@ -613,6 +614,8 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         [type, "(#{value})"]
       when Prism::CallNode
         reject(node, "unsupported safe navigation") if node.safe_navigation?
+        return loop_call(node, env, value: true) if loop_call?(node)
+        reject_callback_break(node)
         output_expr(node, env) || inspection_expr(node, env) || result_expr(node, env) || hash_assignment_expr(node, env) || library_expr(node, env) || object_expr(node, env) || hash_expr(node, env) || parallel_map(node, env) || native_expr(node,env) || view_expr(node,env) || app_reader_expr(node,env) || record_expr(node,env) || data_expr(node,env) ||
           operator_expr(node,env) || helper_call(node,env) || conversion_expr(node,env) || unsupported_call(node,env)
       when Prism::BeginNode then rescued_fetch(node, env)
@@ -770,6 +773,8 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     end
 
     def statement(node, env)
+      return mark(node, loop_call(node, env, value: false).last) if loop_call?(node)
+      reject_callback_break(node) if node.is_a?(Prism::CallNode)
       hash_write = header_assignment(node, env) || hash_statement(node, env)
       return mark(node, hash_write) if hash_write
       capture = capture_assignment(node, env)

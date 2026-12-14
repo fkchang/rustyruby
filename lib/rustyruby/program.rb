@@ -118,7 +118,7 @@ module RustyRuby
     end
 
     def requires_application_types?(node)
-      node.is_a?(Prism::CaseMatchNode) || node.is_a?(Prism::InterpolatedStringNode) || node.is_a?(Prism::RangeNode) || node.is_a?(Prism::FloatNode) || node.is_a?(Prism::HashNode) || node.is_a?(Prism::ModuleNode) ||
+      node.is_a?(Prism::CaseNode) || node.is_a?(Prism::CaseMatchNode) || node.is_a?(Prism::BreakNode) || node.is_a?(Prism::InterpolatedStringNode) || node.is_a?(Prism::RangeNode) || node.is_a?(Prism::FloatNode) || node.is_a?(Prism::HashNode) || node.is_a?(Prism::ModuleNode) ||
         node.is_a?(Prism::LocalVariableOperatorWriteNode) ||
         (node.is_a?(Prism::ConstantReadNode) && node.name == :File) ||
         (node.is_a?(Prism::CallNode) && %i[p pp + % << to_f rjust upcase downcase strip include? join each_with_index times upto sum count any? all? none? even? odd? zero? positive? filter detect uniq reverse sort take first last min max reduce inject tally partition each_with_object].include?(node.name)) ||
@@ -131,7 +131,8 @@ module RustyRuby
         (node.is_a?(Prism::CallNode) && !node.receiver && node.name == :require &&
           node.arguments&.arguments&.first.is_a?(Prism::StringNode) &&
           node.arguments.arguments.first.unescaped != "phlex") ||
-          node.is_a?(Prism::ConstantWriteNode) || node.is_a?(Prism::WhileNode) || node.is_a?(Prism::UntilNode) ||
+          node.is_a?(Prism::ConstantWriteNode) || node.is_a?(Prism::WhileNode) || node.is_a?(Prism::UntilNode) || node.is_a?(Prism::CaseNode) ||
+          (node.is_a?(Prism::CallNode) && !node.receiver && node.name == :loop && node.block) ||
           (node.is_a?(Prism::CallNode) && %i[require_relative rust_import each with_index].include?(node.name))
       end
       return true if statements.any? { |n| requires_application_types?(n) }
