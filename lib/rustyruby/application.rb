@@ -176,7 +176,8 @@ module RustyRuby
         fields = klass[:fields].map { |field, type| "f_#{field}: #{rust_type(type)}" }
         "#[derive(Clone)]\nstruct O_#{name} { #{fields.join(', ')} }"
       end
-      records = @records.map do |name, record|
+      records = @records.filter_map do |name, record|
+        next if @persistent_locals && !record[:types]
         reject(record[:node], "cannot infer fields for #{name} without a constructor call") unless record[:types]
         fields = record[:fields].zip(record[:types]).map { |f, t| "f_#{f}: #{rust_type(t)}" }
         "#[derive(Clone)]\nstruct R_#{name} { #{fields.join(', ')} }"
@@ -206,6 +207,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       sources = ["#![forbid(unsafe_code)]", "#![allow(non_snake_case, non_camel_case_types, unused_variables, unused_parens, unused_mut)]",
                  *definitions, "fn main() {\n#{main.join("\n")}\n}"]
       class_members = @objects.transform_values { |klass| (klass[:methods].keys + klass[:readers]).map(&:to_s).uniq - ["initialize"] }
+      @records.each { |name, record| class_members[name] = record[:fields].map(&:to_s) }
       result(sources.join("\n\n"), definitions: definitions, inspection: inspection,
              local_types: env.dup, class_members: class_members, live_owned: live_owned)
     end
@@ -307,16 +309,18 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
 
     def declare_record(node)
       call = node.value
-      unless call.is_a?(Prism::CallNode) && call.receiver.is_a?(Prism::ConstantReadNode) &&
-          call.receiver.name == :Data && call.name == :define && !call.block
-        reject(node, "expected Data.define with literal fields")
-      end
+      reject(node, "expected Data.define or Struct.new with literal fields") unless
+        call.is_a?(Prism::CallNode) && call.receiver.is_a?(Prism::ConstantReadNode) && !call.block &&
+        ((call.receiver.name == :Data && call.name == :define) || (call.receiver.name == :Struct && call.name == :new))
+      kind = call.receiver.name == :Struct ? :struct : :data
+      reject(call, "Struct.new requires at least one field symbol") if kind == :struct && args(call).empty?
       fields = args(call).map do |arg|
         reject(arg, "expected a simple field symbol") unless arg.is_a?(Prism::SymbolNode) && arg.unescaped.match?(/\A[a-z_][a-z0-9_]*\z/)
         arg.unescaped.to_sym
       end
-      reject(node, "duplicate record or field") if fields.uniq != fields || @records.key?(node.name) || @components.key?(node.name) || @native_imports.key?(node.name)
-      @records[node.name] = {node: node, fields: fields}
+      reject(node, "duplicate record or field") if fields.uniq != fields || @records.key?(node.name) || @objects.key?(node.name) ||
+        @components.key?(node.name) || @native_imports.key?(node.name) || %i[Struct Data].include?(node.name)
+      @records[node.name] = {node: node, fields: fields, kind: kind}
     end
 
     def args(node) = node.arguments&.arguments || []
@@ -626,6 +630,11 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     end
 
     def record_expr(call, env)
+      if call.receiver && call.name.to_s.end_with?("=") && !call.receiver.is_a?(Prism::ConstantReadNode)
+        type, = borrowing(call.receiver, env)
+        field = call.name.to_s.delete_suffix("=").to_sym
+        reject(call, "record fields are read-only; #{field} mutation is not supported") if @records[type]&.dig(:fields)&.include?(field)
+      end
       if call.name == :new && call.receiver.is_a?(Prism::ConstantReadNode) && (rec = @records[call.receiver.name])
         reject(call, "wrong record constructor arguments") if call.block || args(call).size != rec[:fields].size
         values = args(call).map { |arg| owned(arg, env) }

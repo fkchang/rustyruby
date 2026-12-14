@@ -33,6 +33,13 @@ module RustyRuby
           return "{ let r2r_object = #{code}; let r2r_fields: Vec<String> = vec![#{parts.join(', ')}]; format!(#{rust_string("#<#{type.last}{}>")}, if r2r_fields.is_empty() { String::new() } else { format!(\" {}\", r2r_fields.join(\" \")) }) }"
         end
       end
+      if (record = @records[type])
+        fields = record[:fields].zip(record[:types]).map do |field, field_type|
+          "format!(#{rust_string("#{field}={}")}, #{inspect_value(field_type, "&r2r_record.f_#{field}")})"
+        end
+        label = record[:kind] == :struct ? "struct" : "data"
+        return "{ let r2r_record = #{code}; let r2r_fields = vec![#{fields.join(', ')}]; format!(#{rust_string("#<#{label} #{type}{}>")}, if r2r_fields.is_empty() { String::new() } else { format!(\" {}\", r2r_fields.join(\", \")) }) }"
+      end
       case type
       when :nil then "{ let _ = #{code}; \"nil\".to_owned() }"
       when :io_error then "format!(\"IOError({:?})\", (#{code}).to_string())"

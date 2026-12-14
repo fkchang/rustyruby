@@ -12,7 +12,7 @@ module RustyRuby
       return [] if type.is_a?(Array) && type.first == :moved
       type = type[1] if type.is_a?(Array) && type.first == :owned
       type = type.last while type.is_a?(Array) && %i[ref shared].include?(type.first)
-      return SCALARS.fetch(type, []) unless type.is_a?(Array)
+      return SCALARS.fetch(type) { classes.fetch(type, []) } unless type.is_a?(Array)
 
       case type.first
       when :result then %w[ok? err? value! expect]

@@ -42,6 +42,8 @@ module RustyRuby
         @mapped_source.append("#{@result} = #{last.name}\n", at: last.location.start_offset)
       when Prism::DefNode
         @mapped_source.append("#{@result} = #{last.name.inspect}\n", at: last.location.start_offset)
+      when Prism::ConstantWriteNode
+        @mapped_source.append("#{@result} = #{last.name.inspect}\n", at: last.location.start_offset)
       when Prism::ClassNode
         member = last.body&.body&.last
         value = if member.is_a?(Prism::DefNode)

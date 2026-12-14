@@ -10,7 +10,7 @@ module RustyRuby
     ALLOWED = %i[program_node statements_node local_variable_write_node local_variable_read_node
       local_variable_operator_write_node integer_node float_node string_node interpolated_string_node
       embedded_statements_node true_node false_node def_node parameters_node required_parameter_node
-      call_node arguments_node parentheses_node if_node unless_node else_node return_node while_node
+      call_node arguments_node parentheses_node if_node unless_node else_node return_node while_node constant_write_node
       until_node next_node break_node case_node when_node and_node or_node class_node constant_read_node instance_variable_write_node
       instance_variable_read_node symbol_node self_node nil_node array_node hash_node assoc_node
       block_node block_argument_node block_parameters_node index_operator_write_node range_node case_match_node in_node array_pattern_node local_variable_target_node].freeze
@@ -97,6 +97,12 @@ module RustyRuby
 
     def class_names(program)
       names = []
+      program.statements.body.grep(Prism::ConstantWriteNode).each do |node|
+        if names.include?(node.name)
+          raise Unsupported, "session:#{node.location.start_line}: duplicate record #{node.name}; use \\reset"
+        end
+        names << node.name
+      end
       program.statements.body.grep(Prism::ClassNode).each do |node|
         name = node.constant_path
         unless name.is_a?(Prism::ConstantReadNode)
@@ -118,7 +124,7 @@ module RustyRuby
       if node.is_a?(Prism::ClassNode) && node.superclass
         raise Unsupported, "session:#{node.location.start_line}: class inheritance is not supported in the REPL"
       end
-      if node.is_a?(Prism::ConstantReadNode) && !([:Hash, :File] + AppResults::RESULT_CONSTANTS + AppHashTypes::HASH_SCALARS.keys).include?(node.name) && !classes.include?(node.name)
+      if node.is_a?(Prism::ConstantReadNode) && !([:Hash, :File, :Struct, :Data] + AppResults::RESULT_CONSTANTS + AppHashTypes::HASH_SCALARS.keys).include?(node.name) && !classes.include?(node.name)
         raise Unsupported, "session:#{node.location.start_line}: constant #{node.name} is not a class defined in this REPL"
       end
       if node.is_a?(Prism::CallNode) && %i[require require_relative rust_import exit abort].include?(node.name)
