@@ -109,7 +109,7 @@ Dir.mktmpdir("rustyruby-iteration-") do |directory|
   compiler = RustyRuby::ReplCompiler.new(File.join(directory, "session.rb"))
   compiler.commit(compiler.prepare('values = [1]'))
   compiler.commit(compiler.prepare('count = 2'))
-  raise "Array completion absent" unless compiler.completion.candidates("values.each_w") == ["values.each_with_index"]
+  raise "Array completion absent" unless compiler.completion.candidates("values.each_w") == ["values.each_with_index", "values.each_with_object"]
   raise "Integer completion absent" unless compiler.completion.candidates("count.t") == ["count.times", "count.to_f"]
   raise "upto completion absent" unless compiler.completion.candidates("count.u") == ["count.upto"]
   {
@@ -119,7 +119,6 @@ Dir.mktmpdir("rustyruby-iteration-") do |directory|
     '1.upto(2.5) {}' => "Expected Integer for upto limit",
     '1.5.times {}' => "Expected Integer for times receiver",
     'values.each_with_index { |a, b, c| puts a }' => "at most 2 simple block parameters",
-    '(1..2).each_with_index { |a, i| puts a }' => "requires a typed Array",
     'r = Result.of(Integer, String).ok(1); 2.times { r.expect("bad") }' => "cannot consume an outer Result"
   }.each do |input, message|
     begin

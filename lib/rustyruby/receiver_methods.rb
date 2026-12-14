@@ -17,7 +17,7 @@ module RustyRuby
       case type.first
       when :result then %w[ok? err? value! expect]
       when :hash then HASHES
-      when :range then %w[each]
+      when :range then %w[count detect each each_with_index filter find map reject select step sum]
       when :object then classes.fetch(type.last, [])
       when :option then type.last == :string ? %w[nil? to_s] : %w[nil?]
       when :vec

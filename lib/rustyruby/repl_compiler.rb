@@ -124,8 +124,8 @@ module RustyRuby
       if node.is_a?(Prism::CallNode) && %i[require require_relative rust_import exit abort].include?(node.name)
         raise Unsupported, "session:#{node.location.start_line}: #{node.name} is not supported in the REPL prototype"
       end
-      if node.is_a?(Prism::CallNode) && node.block.is_a?(Prism::BlockArgumentNode) && !%i[select filter find detect].include?(node.name)
-        raise Unsupported, "session:#{node.location.start_line}: &:predicate is supported only for Array select/filter/find/detect"
+      if node.is_a?(Prism::CallNode) && node.block.is_a?(Prism::BlockArgumentNode) && !%i[select filter reject find detect count].include?(node.name)
+        raise Unsupported, "session:#{node.location.start_line}: &:predicate is supported only for Array select/filter/find/detect or Integer Range predicates"
       end
       if node.is_a?(Prism::StringNode) || node.is_a?(Prism::SymbolNode)
         value = node.unescaped.dup.force_encoding(Encoding::UTF_8)

@@ -10,7 +10,7 @@ module RustyRuby
 
       receiver = node.receiver
       values = args(node)
-      text_operation = aggregation_expr(node, env) || accumulator_expr(node, env) || array_idiom_expr(node, env) || string_transform(node, env) || string_array_join(node, env) || iteration_expr(node, env, discard: node.equal?(@discarded_expression))
+      text_operation = range_expr(node, env) || aggregation_expr(node, env) || accumulator_expr(node, env) || array_idiom_expr(node, env) || string_transform(node, env) || string_array_join(node, env) || iteration_expr(node, env, discard: node.equal?(@discarded_expression))
       return text_operation if text_operation
       case node.name
       when :format
