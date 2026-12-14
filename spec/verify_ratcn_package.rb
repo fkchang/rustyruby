@@ -92,7 +92,15 @@ module RatcnPackageChecks
       app.key(" ")
       app.await("packaged checkbox") { |screen, _| screen.include?("■ Approved") }
       app.key("\t\r")
-      app.await("packaged button") { |screen, _| screen.include?("Approval reviewed") }
+      app.await("mounted button opens its dialog") { |screen, _| screen.include?("Review approval?") }
+      app.key(" ")
+      app.await("Space uses default Cancel") do |screen, _|
+        screen.include?("Approval review cancelled") && !screen.include?("Review approval?") && screen.include?("■ Approved")
+      end
+      app.key("\r")
+      app.await("cancel restored exact mounted-button focus") { |screen, _| screen.include?("Review approval?") }
+      app.key("\e[Z\r")
+      app.await("BackTab wraps to Confirm") { |screen, _| screen.include?("Approval reviewed") && !screen.include?("Review approval?") }
 
       app.key("\tzz")
       app.await("packaged filter empty state") { |screen, _| screen.include?("No matches") && !screen.include?("Build shared") }
@@ -102,12 +110,37 @@ module RatcnPackageChecks
       app.await("packaged literal choice") { |screen, _| screen.include?("Build accepted") && !screen.include?("Build spare") }
 
       app.key("\t\tshared\t\e[B\r")
-      app.await("packaged runtime choice changes") { |screen, _| screen.include?("Release accepted") && !screen.include?("Release shared") }
+      app.await("release picker opens its dialog") { |screen, _| screen.include?("Accept release?") }
+      app.key("q\e[A\e[B\t\e[Zq")
+      app.key("\e")
+      app.await("Escape cancels without leaking keys") do |screen, _|
+        screen.include?("Release cancelled 1") && !screen.include?("Accept release?") &&
+          screen.include?("○ Release shared") && screen.include?("■ Approved") &&
+          !screen.include?("Build spare") && !screen.include?("sharedq")
+      end
+      app.key("\r\r")
+      app.await("focus returns to Release choice and double Enter cancels") do |screen, _|
+        screen.include?("Release cancelled 2") && !screen.include?("Accept release?") && screen.include?("○ Release shared")
+      end
+      app.key("\r")
+      app.await("release can reopen after cancellation") { |screen, _| screen.include?("Accept release?") }
+      app.key("\t ")
+      app.await("confirm changes only the runtime Release list") do |screen, _|
+        screen.include?("Release accepted") && !screen.include?("Release shared") && screen.include?("■ Approved")
+      end
       app.key("\x03")
       app.finish
       raise "installed Ratcn app did not exit cleanly" unless app.status.success?
     end
-    puts "Installed Ratcn passed mounted controls, two searchable pickers, scoped actions, and terminal cleanup."
+    RatatuiTutorialChecks.with_session(native) do |app|
+      app.await("ready to quit from a modal") { |screen, _| screen.include?("Review approval") }
+      app.key("\t\r")
+      app.await("approval dialog before Ctrl-C") { |screen, _| screen.include?("Review approval?") }
+      app.key("\x03")
+      app.finish
+      raise "Ctrl-C did not quit a modal cleanly" unless app.status.success?
+    end
+    puts "Installed Ratcn passed scoped confirmation, cancel/default/escape, modal focus containment, and terminal cleanup."
   end
 end
 

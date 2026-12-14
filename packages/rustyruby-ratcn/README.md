@@ -29,6 +29,22 @@ own queries and selections. Escape clears the focused picker's search. Tab
 and Shift-Tab move between controls, and Ctrl-C restores the terminal and
 quits.
 
+Use `confirm_dialog` to intercept a button or choice action. Bind the
+dialog outcomes with `on_action`.
+
+```ruby
+confirm_dialog :release, on: 'release.shared',
+  title: 'Accept release?', description: 'Remove it from the review queue.'
+on_action('release.confirm') { message = 'Release accepted' }
+on_action('release.cancel') { message = 'Release cancelled' }
+```
+
+Declare the dialog and handlers inside the panel. Each dialog needs a separate
+ID and trigger. Cancel starts focused. Tab and Shift-Tab stay inside the dialog,
+Escape cancels, and closing it returns focus to the control that opened it.
+If confirmation removes a selected row and its list becomes unavailable, focus
+returns to that picker's search field.
+
 See the [standalone review example](../../examples/ratcn_review) for local
 installation and a panel with mounted controls and two searches. This package
 uses Ratcn 0.1.1 and Ratatui 0.30.2. Use it in its own compiled entry point and

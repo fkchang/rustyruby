@@ -1,7 +1,8 @@
 mod ratcn_panel {
+    use super::ratcn_confirmation::Confirmation;
     use ratatui::{layout::Rect, widgets::Paragraph};
     use ratcn::{
-        runtime::{DeclareCtx, FocusState},
+        runtime::{DeclareCtx, FocusState, ModalState},
         Button, Input, InputState, List, ListItem,
     };
     use std::collections::{HashMap, HashSet};
@@ -9,6 +10,9 @@ mod ratcn_panel {
     #[derive(Default)]
     pub struct State {
         pub focus: FocusState,
+        pub modals: ModalState,
+        confirmations: HashMap<String, Confirmation>,
+        pending_choice: Option<(String, String)>,
         pickers: HashMap<String, Picker>,
         frames: HashMap<String, SearchFrame>,
         empty_query: InputState,
@@ -36,9 +40,104 @@ mod ratcn_panel {
         Move(String, String),
         Select(String, String),
         ClearSearch(String),
+        DialogAnswer(String, bool),
     }
 
     impl State {
+        pub fn register_confirmation(
+            &mut self,
+            id: &str,
+            trigger: String,
+            title: String,
+            description: String,
+        ) -> Result<(), String> {
+            let dialog = Confirmation::new(id, title, description);
+            if self.confirmations.contains_key(&trigger)
+                || self
+                    .confirmations
+                    .values()
+                    .any(|other| other.modal_id == dialog.modal_id)
+            {
+                return Err(String::from("duplicate confirmation dialog ID or trigger"));
+            }
+            self.confirmations.insert(trigger, dialog);
+            Ok(())
+        }
+
+        pub fn reserved_confirmation_ids(&self) -> HashSet<String> {
+            self.confirmations
+                .values()
+                .flat_map(|dialog| {
+                    [
+                        dialog.modal_id.clone(),
+                        dialog.confirm_action.clone(),
+                        dialog.cancel_action.clone(),
+                    ]
+                })
+                .collect()
+        }
+
+        pub fn active_confirmation(&self) -> Option<&Confirmation> {
+            let id = self.modals.top()?;
+            self.confirmations
+                .values()
+                .find(|dialog| dialog.modal_id == id.as_str())
+        }
+
+        fn commit_choice(&mut self, picker_id: String, choice: String) {
+            let picker = self.pickers.entry(picker_id).or_default();
+            picker.cursor = Some(choice.clone());
+            picker.selected = Some(choice);
+        }
+
+        fn activate(
+            &mut self,
+            action: String,
+            source: String,
+            choice: Option<(String, String)>,
+        ) -> String {
+            if let Some(dialog) = self.confirmations.get(&action) {
+                self.focus = FocusState::intent([source]);
+                let modal_id = dialog.modal_id.clone();
+                self.modals
+                    .open(modal_id.clone(), &mut self.focus)
+                    .expect("confirmation opens with an empty modal stack");
+                self.focus = FocusState::intent([modal_id, String::from("cancel")]);
+                self.pending_choice = choice;
+                return String::new();
+            }
+            if let Some((picker, choice)) = choice {
+                self.commit_choice(picker, choice);
+            }
+            action
+        }
+
+        fn answer(&mut self, id: String, mut confirmed: bool) -> String {
+            let Some(dialog) = self
+                .active_confirmation()
+                .filter(|dialog| dialog.modal_id == id)
+            else {
+                return String::new();
+            };
+            let confirm_action = dialog.confirm_action.clone();
+            let cancel_action = dialog.cancel_action.clone();
+            self.modals.close(&mut self.focus);
+            if let Some((picker, choice)) = self.pending_choice.take() {
+                confirmed &= self
+                    .frames
+                    .get(&picker)
+                    .is_some_and(|frame| frame.selectable.contains(&choice));
+                if confirmed {
+                    self.commit_choice(picker, choice);
+                }
+            }
+            if confirmed {
+                confirm_action
+            } else {
+                cancel_action
+            }
+        }
+
         fn query(&self, id: &str) -> &InputState {
             self.pickers
                 .get(id)
@@ -83,7 +182,9 @@ mod ratcn_panel {
         pub fn dispatch(&mut self, action: Message) -> String {
             match action {
                 Message::Focus(focus) => self.focus = focus,
-                Message::Activate(id) => return id,
+                Message::DialogAnswer(id, confirmed) => return self.answer(id, confirmed),
+                _ if self.modals.top().is_some() => {}
+                Message::Activate(id) => return self.activate(id.clone(), id, None),
                 Message::Query(id, query) if self.frames.contains_key(&id) => {
                     self.focus = FocusState::intent([format!("{id}.$query")]);
                     let picker = self.pickers.entry(id).or_default();
@@ -107,10 +208,8 @@ mod ratcn_panel {
                         .is_some_and(|frame| frame.visible.contains(&choice)) =>
                 {
                     let action = format!("{id}.{choice}");
-                    let picker = self.pickers.entry(id).or_default();
-                    picker.cursor = Some(choice.clone());
-                    picker.selected = Some(choice);
-                    return action;
+                    let source = format!("{id}.$results");
+                    return self.activate(action, source, Some((id, choice)));
                 }
                 Message::ClearSearch(id)
                     if self.frames.contains_key(&id) && !self.query(&id).value().is_empty() =>

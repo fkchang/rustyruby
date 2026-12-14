@@ -1,5 +1,44 @@
 use_plugin './ratcn.rb'
 
+module RatcnPanelConfirmations
+  def self.parse(nodes, emit, literal_symbol)
+    dialogs = {}
+    triggers = {}
+    nodes.each do |node|
+      args = node.arguments&.arguments || []
+      id, options = args
+      emit.reject(node, 'confirm_dialog expects a symbol ID, on: and title:') unless
+        args.length == 2 && !node.block && literal_symbol.call(id) && options.is_a?(Prism::KeywordHashNode)
+      id = id.unescaped
+      emit.reject(node, "duplicate confirmation dialog ID: #{id}") if dialogs.key?(id)
+
+      values = {}
+      options.elements.each do |pair|
+        emit.reject(pair, 'confirm_dialog accepts on:, title: and description: as distinct literal strings') unless
+          pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode) &&
+          %w[on title description].include?(pair.key.unescaped) && !values.key?(pair.key.unescaped) &&
+          pair.value.is_a?(Prism::StringNode) && !pair.value.unescaped.match?(/[[:cntrl:]]/)
+        values[pair.key.unescaped] = pair.value.unescaped
+      end
+      trigger = values['on']
+      title = values['title']
+      emit.reject(node, 'confirm_dialog requires a nonempty on: action and title:') if
+        trigger.nil? || trigger.strip.empty? || trigger == 'quit' || title.nil? || title.strip.empty?
+      emit.reject(node, "duplicate confirmation trigger: #{trigger}") if triggers.key?(trigger)
+      triggers[trigger] = node
+      dialogs[id] = [node, trigger, title, values.fetch('description', '')]
+    end
+
+    dialogs.each_key do |id|
+      %w[confirm cancel].each do |outcome|
+        trigger = "#{id}.#{outcome}"
+        emit.reject(triggers[trigger], "confirmation outcome cannot trigger a dialog: #{trigger}") if triggers.key?(trigger)
+      end
+    end
+    dialogs
+  end
+end
+
 rewrite_statement(:run!, receiver_call: :ratcn_panel) do |call, emit|
   panel = call.receiver
   emit.reject(call, 'ratcn_panel and run! take no arguments') if panel.arguments || call.arguments || call.block
@@ -16,13 +55,22 @@ rewrite_statement(:run!, receiver_call: :ratcn_panel) do |call, emit|
   picker_ids = {}
   literal_symbol = ->(value) { value.is_a?(Prism::SymbolNode) && value.unescaped.match?(/\A[a-z][a-z0-9_]*\z/) }
 
+  declarations, body = block.body.body.partition do |node|
+    node.is_a?(Prism::CallNode) && node.receiver.nil? && node.name == :confirm_dialog
+  end
+  dialogs = RatcnPanelConfirmations.parse(declarations, emit, literal_symbol)
+
   emit.call(panel, "rust_import 'ratcn::Panel', as: :#{ui}")
   emit.call(panel, "#{done} = false")
   emit.call(panel, "#{ui}.run do |#{session}|")
+  dialogs.each do |id, (node, trigger, title, description)|
+    args = [id, trigger, title, description].map(&:dump).join(', ')
+    emit.call(node, "#{session}.register_confirmation(#{args})")
+  end
   emit.call(panel, "until #{done}")
   emit.call(panel, "#{session}.draw do |#{rows}|")
-  block.body.body.each do |node|
-    emit.reject(node, 'expected mount, text, searchable or on_action') unless node.is_a?(Prism::CallNode) &&
+  body.each do |node|
+    emit.reject(node, 'expected mount, text, searchable, confirm_dialog or on_action') unless node.is_a?(Prism::CallNode) &&
       node.receiver.nil? && %i[mount text searchable on_action].include?(node.name)
     args = node.arguments&.arguments || []
     if node.name == :searchable
@@ -96,6 +144,9 @@ rewrite_statement(:run!, receiver_call: :ratcn_panel) do |call, emit|
         emit.call(node, "#{rows}.text(#{arg.slice})")
       end
     end
+  end
+  dialogs.each_value do |_, trigger|
+    emit.reject(actions.fetch(trigger), "confirmation trigger cannot also have an on_action handler: #{trigger}") if actions.key?(trigger)
   end
   emit.call(panel, 'end')
   emit.call(panel, "#{event} = #{session}.read_action")

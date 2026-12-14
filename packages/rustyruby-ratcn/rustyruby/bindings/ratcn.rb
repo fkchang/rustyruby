@@ -1,7 +1,7 @@
 # Ratcn's 0.30 backend is independent of the 0.29 tutorial adapter.
 native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
   dependency 'ratatui', version: '=0.30.2'
-  rust_items File.read(File.expand_path('search.rs', __dir__))
+  rust_items %w[search.rs dialog.rs].map { |name| File.read(File.join(__dir__, name)) }.join("\n")
 
   operation :run, on: :class, args: [], yields: :session do |_, _, session, body|
     <<~RUST
@@ -9,7 +9,9 @@ native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
         use ratcn::runtime::Ratcn;
         use ratcn_panel::{Message as PanelMessage, State as PanelState};
         let result = ratatui::run(|terminal| -> std::io::Result<()> {
-          let engine = Ratcn::new().focus(|state: &PanelState| &state.focus, PanelMessage::Focus);
+          let engine = Ratcn::new()
+            .focus(|state: &PanelState| &state.focus, PanelMessage::Focus)
+            .modals(|state: &PanelState| &state.modals);
           let mut #{session} = (terminal, engine, PanelState::default(), ratcn::Theme::default_dark());
           #{body}
           Ok(())
@@ -28,13 +30,21 @@ native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
         terminal.draw(|frame| {
           let area = frame.area();
           engine.render(frame, area, state, theme, |ctx| {
-            let mut #{rows} = (ctx, area.rows(), std::collections::HashSet::<String>::new(), &mut invalid, &mut searches);
+            let mut #{rows} = (ctx, area.rows(), state.reserved_confirmation_ids(), &mut invalid, &mut searches);
             #{body}
+            ratcn_confirmation::render(#{rows}.0, area);
           });
         })?;
         state.finish_draw(searches);
         if let Some(reason) = invalid { return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, reason)); }
       }
+    RUST
+  end
+
+  operation :register_confirmation, on: :session, args: [:string, :string, :string, :string], returns: :unit do |session, (id, trigger, title, description)|
+    <<~RUST
+      #{session}.2.register_confirmation(&(#{id}), #{trigger}, #{title}, #{description})
+        .map_err(|reason| std::io::Error::new(std::io::ErrorKind::InvalidInput, reason))?;
     RUST
   end
 
@@ -119,6 +129,7 @@ native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
             } else {
               match #{session}.1.handle_event(Event::Key(k), &#{session}.2) {
                 EventResult::Emit(message) => #{session}.2.dispatch(message),
+                _ if #{session}.2.modals.top().is_some() => String::new(),
                 EventResult::Ignored if k.code == KeyCode::Esc && k.modifiers.is_empty() => #{session}.2.clear_focused_search(),
                 EventResult::Ignored if k.code == KeyCode::Char('q') && k.modifiers.is_empty() => String::from("quit"),
                 _ => String::new(),

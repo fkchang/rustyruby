@@ -208,6 +208,25 @@ module RatcnChecks
     end
   end
 
+  def self.verify_confirmation_declarations(dir)
+    binding = File.join(RatatuiTutorialChecks::ROOT, "experiments/terminal_bindings/bindings/ratcn_stream_weaver.rb")
+    first = "confirm_dialog :approval, on: 'review', title: 'Review approval?'"
+    cases = {
+      "confirm_dialog :approval, on: 'other', title: 'Other?'" => "duplicate confirmation dialog ID",
+      "confirm_dialog :release, on: 'review', title: 'Other?'" => "duplicate confirmation trigger",
+      "confirm_dialog :release, on: 'approval.confirm', title: 'Release?'" => "confirmation outcome cannot trigger a dialog",
+      "on_action('review') { puts 'unexpected' }" => "confirmation trigger cannot also have an on_action handler",
+      "confirm_dialog :release, on: 'quit', title: 'Quit?'" => "requires a nonempty on: action and title:"
+    }
+    cases.each do |declaration, reason|
+      source = File.join(dir, "invalid_dialog.rb")
+      File.write(source, "ratcn_panel do\n  #{first}\n  #{declaration}\nend.run!\n")
+      _out, error, status = Open3.capture3(*RatatuiTutorialChecks::CLI, "emit", "--plugin", binding, source)
+      raise "missing confirmation diagnostic: #{error}" if status.success? ||
+        !error.match?(/invalid_dialog\.rb:3:/) || !error.include?(reason)
+    end
+  end
+
   def self.verify_picker_runtime_errors(dir)
     card = File.join(RatatuiTutorialChecks::ROOT, "experiments/terminal_bindings/ratcn/review_card")
     collision = <<~RUBY
@@ -223,9 +242,29 @@ module RatcnChecks
         searchable :review, choices: choices
       end.run!
     RUBY
+    controls = File.join(RatatuiTutorialChecks::ROOT, "experiments/terminal_bindings/ratcn/controls")
+    mounted_outcome = <<~RUBY
+      require_relative '#{controls}'
+      def actions()
+        [button('release.confirm', 'Direct confirm')]
+      end
+      ratcn_panel do
+        mount actions()
+        confirm_dialog :release, on: 'review', title: 'Review release?'
+      end.run!
+    RUBY
+    picker_outcome = <<~'RUBY'
+      outcomes = { 'cancel' => 'Direct cancel' }
+      ratcn_panel do
+        searchable :release, choices: outcomes
+        confirm_dialog :release, on: 'review', title: 'Review release?'
+      end.run!
+    RUBY
     [
       ["picker-collision", collision, 'duplicate control ID: "release.review"'],
-      ["invalid-choice", invalid_label, 'invalid searchable choice in "review": "release"']
+      ["invalid-choice", invalid_label, 'invalid searchable choice in "review": "release"'],
+      ["mounted-outcome", mounted_outcome, 'duplicate control ID: "release.confirm"'],
+      ["picker-outcome", picker_outcome, 'duplicate control ID: "release.cancel"']
     ].each do |name, body, expected|
       source = File.join(dir, "#{name}.rb")
       File.write(source, body)
@@ -254,6 +293,7 @@ module RatcnChecks
     Dir.mktmpdir("ratcn-panels") do |dir|
       verify_multiple_searches(dir)
       verify_search_declarations(dir)
+      verify_confirmation_declarations(dir)
       verify_picker_runtime_errors(dir)
       verify_search(dir)
       verify_component_sets(dir)

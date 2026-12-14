@@ -2,7 +2,7 @@
 
 A standalone RustyRuby terminal app. It mounts a checkbox and button, then
 shows two independently searchable review lists. Both lists use scoped
-action IDs. Choosing **Release shared** removes it from the release choices.
+action IDs. Choosing **Release shared** asks for confirmation before removing it from the release choices.
 **Release reserve** stays visible when it matches the search and is disabled.
 
 Use Ruby 3.4+, Bundler, and a Rust toolchain that supports Ratcn 0.1.1.
@@ -24,7 +24,11 @@ bundle install
 bundle exec rustyrb run app.rb
 ```
 
-Press Space to toggle **Approved**. Tab to **Review approval** and press Enter.
+Press Space to toggle **Approved**. Tab to **Review approval** and press Enter
+to open its confirmation. Tab to **Confirm** and press Enter to review. Escape
+or **Cancel** dismisses it and returns focus to **Review approval**.
+
 Tab again to search Build choices. Tab into a results list, use the arrow keys
-to move its cursor, then press Enter to choose. Escape clears the focused
-picker's search. Ctrl-C quits.
+to move its cursor, then press Enter to choose. **Release shared** also opens a
+dialog with **Cancel** focused. Confirm to remove that row. Escape clears a
+focused search when the panel has no open dialog. Ctrl-C quits from either.
