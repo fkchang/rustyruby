@@ -3,6 +3,11 @@
 Project Desk is a Ruby-authored native app built with GPUI Kit through
 `require 'rustyruby/desktop'`.
 
+The [StreamWeaver](https://github.com/fkchang/stream_weaver) influence is
+easy to spot in [the task editor](app.rb). Look for `field :status` and
+`column :status`. The first gives you a list of choices when you edit a task.
+The second shows the same value as a colored badge in the table.
+
 Install the local gems using the [package guide](../../packages/rustyruby-gpui/README.md),
 then run from this directory:
 

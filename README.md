@@ -243,6 +243,21 @@ supported, and the DSL can run under CRuby with Minitest installed. Hooks, mocks
 
 The [RSpec acceptance spec](spec/developer_ux_spec.rb) exercises the one-line UX and runs the vote report at three stages: all-local classes, a Ruby-only path gem, and a gem with an internal Rust dependency. Run `rspec spec/developer_ux_spec.rb` from the repository root.
 
+## Native desktop apps with GPUI Kit
+
+[StreamWeaver](https://github.com/fkchang/stream_weaver) inspired the
+[GPUI Kit desktop DSL](packages/rustyruby-gpui/README.md). The idea is
+to describe the interface you want in Ruby. In
+[Project Desk](examples/project_desk/app.rb), one line in the task editor
+gives you a searchable picker for the project a task belongs to:
+
+```ruby
+field :project, searchable: true
+```
+
+RustyRuby uses the model's association to build the picker and compiles the
+app to a native GPUI Kit executable.
+
 ## Interactive Ratatui tutorials
 
 [StreamWeaver](https://github.com/fkchang/stream_weaver) lets you describe a

@@ -5,6 +5,13 @@ Write native GPUI Kit applications in a Ruby editor DSL. Ordinary Bundler
 without Ruby or Python. This is an experimental, locally installable package,
 not a published RubyGems release.
 
+The desktop DSL draws inspiration from
+[StreamWeaver](https://github.com/fkchang/stream_weaver), where Ruby blocks
+describe a web interface. Here, an `editor` block describes a native form.
+For example, `field :notes, multiline: true` gives the user room to write,
+while `field :status, options: %w[Planned Active Done]` gives them a choice
+of three values. GPUI Kit supplies the controls.
+
 Text fields use the [platform keymap](docs/text-keymaps.md) by default.
 Use `field :notes, multiline: true, keymap: :emacs` to opt in for one field.
 
