@@ -61,7 +61,7 @@ Dir.mktmpdir("rustyruby-completion-") do |directory|
     span = (0..2)
     names
   SOURCE
-  check.call("names.", %w[each empty? fetch key? keys length sort_by values].map { |name| "names.#{name}" })
+  check.call("names.", %w[each each_with_index empty? fetch key? keys length sort_by values].map { |name| "names.#{name}" })
   check.call("names.fe", ["names.fetch"])
   check.call("fe", ["fetch"], "puts names.")
   check.call("counter.", ["counter.bump", "counter.value"])

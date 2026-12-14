@@ -37,10 +37,63 @@ module RustyRuby
     def iteration_expr(call, env, discard: false)
       return unless iteration_call(call)
       if call.name == :each_with_index
-        array_each_with_index(call, env, discard: discard)
+        type, = expr(call.receiver, env)
+        base = type.is_a?(Array) && type.first == :ref ? type.last : type
+        base.is_a?(Array) && base.first == :hash ? hash_each_with_index(call, env, base, discard: discard) : array_each_with_index(call, env, discard: discard)
       else
         integer_iteration(call, env, discard: discard)
       end
+    end
+
+    def hash_each_with_index(call, env, type, discard:)
+      reject(call, "each_with_index takes no arguments") unless args(call).empty?
+      reject(call.receiver, "Hash#each_with_index requires known key and value types") unless type[1] && type[2]
+      parameters, body = hash_index_parameters(call)
+      _, receiver = owned(call.receiver, env)
+      inner = env.dup
+      bindings = []
+      if parameters.first.is_a?(Prism::MultiTargetNode)
+        key, value = parameters.first.lefts.map(&:name)
+        inner[key], inner[value] = type[1], type[2]
+        bindings << "let mut #{var(key)} = r2r_key;"
+        bindings << "let mut #{var(value)} = r2r_value;"
+      elsif parameters.first
+        name = parameters.first.name
+        inner[name] = [:pair, type[1], type[2]]
+        bindings << "let mut #{var(name)} = (r2r_key, r2r_value);"
+      end
+      if parameters[1]
+        name = parameters[1].name
+        inner[name] = :int
+        index = checked_runtime_value(call, "i64::try_from(r2r_index).ok()", "iteration index outside i64 range")
+        bindings << "let mut #{var(name)} = #{index};"
+      end
+      compiled = result_iteration(call, env, inner) { iteration_body(body, inner) }
+      result = discard ? "()" : "r2r_receiver"
+      code = "{ let r2r_receiver = #{receiver}; for (r2r_index, (r2r_key, r2r_value)) in r2r_receiver.iter().enumerate() {\n#{bindings.join("\n")}\n#{compiled}\n} #{result} }"
+      [discard ? :nil : type, code]
+    end
+
+    def hash_index_parameters(call)
+      block = call.block
+      reject(call, "Hash#each_with_index requires a block") unless block.is_a?(Prism::BlockNode)
+      params = block.parameters
+      declaration = params.parameters if params.is_a?(Prism::BlockParametersNode)
+      reject(block, "Hash#each_with_index accepts at most two simple parameters") if params &&
+        (!declaration || !params.locals.empty? || declaration.requireds != declaration.compact_child_nodes || declaration.requireds.size > 2)
+      parameters = declaration&.requireds || []
+      if parameters.first.is_a?(Prism::MultiTargetNode)
+        pair = parameters.first
+        reject(pair, "expected (key, value) destructuring") unless pair.lefts.size == 2 && pair.rest.nil? && pair.rights.empty? &&
+          pair.lefts.all? { |item| item.is_a?(Prism::RequiredParameterNode) }
+      elsif parameters.first && !parameters.first.is_a?(Prism::RequiredParameterNode)
+        reject(parameters.first, "expected a pair parameter")
+      end
+      reject(parameters[1], "expected an index parameter") if parameters[1] && !parameters[1].is_a?(Prism::RequiredParameterNode)
+      names = parameters.flat_map { |param| param.is_a?(Prism::MultiTargetNode) ? param.lefts.map(&:name) : param.name }
+      reject(block, "duplicate Hash iteration parameter") unless names.uniq == names
+      reject(block, "expected ordinary Hash iteration statements") unless block.body.nil? || block.body.is_a?(Prism::StatementsNode)
+      [parameters, block.body&.body || []]
     end
 
     def integer_iteration(call, env, discard:)

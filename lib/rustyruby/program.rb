@@ -118,7 +118,7 @@ module RustyRuby
     end
 
     def requires_application_types?(node)
-      node.is_a?(Prism::CaseNode) || node.is_a?(Prism::CaseMatchNode) || node.is_a?(Prism::BreakNode) || node.is_a?(Prism::InterpolatedStringNode) || node.is_a?(Prism::RangeNode) || node.is_a?(Prism::FloatNode) || node.is_a?(Prism::HashNode) || node.is_a?(Prism::KeywordHashNode) || node.is_a?(Prism::ModuleNode) ||
+      node.is_a?(Prism::CaseNode) || node.is_a?(Prism::CaseMatchNode) || node.is_a?(Prism::BreakNode) || node.is_a?(Prism::InterpolatedStringNode) || node.is_a?(Prism::RangeNode) || node.is_a?(Prism::FloatNode) || node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::HashNode) || node.is_a?(Prism::KeywordHashNode) || node.is_a?(Prism::ModuleNode) ||
         node.is_a?(Prism::OptionalParameterNode) || node.is_a?(Prism::RequiredKeywordParameterNode) || node.is_a?(Prism::OptionalKeywordParameterNode) ||
         node.is_a?(Prism::LocalVariableOperatorWriteNode) ||
         (node.is_a?(Prism::ConstantReadNode) && node.name == :File) ||
