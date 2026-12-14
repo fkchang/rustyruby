@@ -51,6 +51,7 @@ examples = [
   ["crew-badges", "crew_badges.rb", "Case and loop", "Ruby idioms", "program", "", "", ""],
   ["method-arguments", "method_arguments.rb", "Defaults and keywords", "Ruby idioms", "program", "", "", ""],
   ["struct-records", "struct_records.rb", "Struct records", "Ruby idioms", "program", "", "", ""],
+  ["vault-labels", "vault_labels.rb", "Format vault labels", "Ruby idioms", "program", "", "", ""],
   ["uni-hello", "uni_hello.rb", "Name the agent", "Getting started", "exercise",
     "Set the agent to Mira so the badge line matches the target.", "Agent Mira opens vault 7\n", "",
     "Interpolation puts the right agent and vault number in one message.",

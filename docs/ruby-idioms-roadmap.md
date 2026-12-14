@@ -14,7 +14,7 @@ Range method, and a native binding's API is not necessarily part of the core.
 | Transform | Array and bounded Integer Range `map`, `select`/`filter`, `reject`, `find`/`detect`, `sum` and `count`. Arrays also support `sort_by` and [ranking and selection](differences-from-ruby.md#ranking-and-selecting-array-elements). Hash `sort_by` returns ordered pairs. | Array `flatten`, broader element types and argument forms, Range `sort_by`. |
 | Accumulate | Array `group_by`, [`reduce`/`inject`, `each_with_object`, `tally` and `partition`](differences-from-ruby.md#counting-grouping-and-accumulating) with bounded types and block forms. | `zip` and broader argument and block forms. |
 | Predicates | `empty?` on strings/arrays/hashes; Hash `key?`; Array `include?` for supported scalar types; Boolean-block `any?`/`all?`/`none?`, their Boolean-array no-block forms, Integer `even?`/`odd?`/`zero?`/`positive?`, and optional-value `nil?`. | Wider receiver types and pattern-argument forms. Bare `nil.nil?` is not implied by optional-value nil checks. |
-| Strings | Interpolation, String `+`/local `+=`, `upcase`/`downcase`/`strip`, String `include?`, Array<String> `join`, `length`, `empty?`, `chars`, `lines`, `chomp`, `to_f`, `rjust`, prefix/suffix tests and removal. `split` has literal-separator/limit restrictions. Symbol and optional String have limited `to_s`. | Broader array joining, general `to_s`/`to_i`, literal `sub`/`gsub`, `center`/`ljust`, broader split behavior. |
+| Strings | Interpolation, String `+`/local `+=`, `upcase`/`downcase`/`strip`, String `include?`, Array<String> `join`, `length`, `empty?`, `chars`, `lines`, `chomp`, `to_f`, `rjust`, prefix/suffix tests and removal. `split` has literal-separator/limit restrictions. [String operations](differences-from-ruby.md#string-operations) include literal `sub`/`gsub`, `center`, `ljust`, `to_i` and scalar `to_s`. | Broader array joining, regular expressions, replacement blocks and broader split behavior. |
 | Control flow | Boolean conditions, if/elsif/else/unless, modifiers, while/until, no-value `next`, helper returns, [subject `case/when`, `loop` and `break`](differences-from-ruby.md#choosing-a-branch-and-leaving-a-loop). Result-only exhaustive `case/in`. | Subjectless case, wider pattern matching and breaks in iterator callbacks. Value-producing conditionals have extra limits. |
 | Definitions | [Positional defaults and keyword arguments](differences-from-ruby.md#method-arguments-and-records), constructor-initialized classes, readers, static module includes, Data and read-only Struct records. | Computed defaults, splats, general module namespaces and mutable Struct fields. |
 | I/O/inspection | `puts`, `warn`, `p`, `pp`; compiled scripts support ARGV, explicit STDIN reads, File.read/join and related bounded forms. File.read_result returns a native Result. | `print`, bare `gets`, File.write, filesystem predicates/globs. `p`/`pp` currently accept zero or one value. |
@@ -44,7 +44,7 @@ The text, iteration, aggregation and initial Array ranking batches are implement
 Remaining items are proposals, not release commitments.
 
 1. **Text work shipped:** local String `+=`, `upcase`, `downcase`, `strip`, String
-   `include?`, and `Array<String>#join`. Literal substitution and broader conversions remain open.
+   `include?`, and `Array<String>#join`. See [vault labels](../examples/programs/vault_labels.rb) for substitution, padding and conversions.
 2. **Iteration shipped:** Array `each_with_index`, Integer `times`, and `upto`.
    Verified direct/alias appends, empty/negative bounds, endpoint overflow avoidance,
    binding behavior, evaluation order, and return values. Bounded Integer ranges also support signed `step` and
@@ -70,9 +70,9 @@ The submitted Tier 1 is several compiler/stdlib increments, not one small patch.
   Do not describe these operations as universally “no runtime cost.” Fusing eager
   Ruby chains into lazy iterators can also change observable side-effect order.
 - Define Ruby-compatible whitespace and Unicode behavior before mapping `strip`
-  or case conversion directly to a Rust method. Literal substitution still needs
-  a decision about Ruby replacement-string escapes and backreferences.
-- Permissive `to_i` parsing and fixed-width overflow need an explicit contract.
+  or case conversion directly to a Rust method. Keep literal substitution
+  separate from regular-expression matching and capture groups.
+- Permissive `to_i` parsing uses checked signed 64-bit arithmetic.
   Checked parsing/Result alternatives must remain distinguishable.
 - Wall-clock `Time.now` is useful for timestamps. Elapsed durations should use a
   monotonic clock; that does not require imitating every Ruby Time behavior.

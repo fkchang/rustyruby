@@ -1,0 +1,1 @@
+../../packages/rustyruby-learn/examples/vault_labels.rb

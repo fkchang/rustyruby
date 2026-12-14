@@ -17,6 +17,7 @@ starting point within that subset.
 | [Crew badges](programs/crew_badges.rb) | `rustyrb run examples/programs/crew_badges.rb` | Clean up names with `&:method`, assign roles with `case`, and stop the loop with `break`. |
 | [Method arguments](programs/method_arguments.rb) | `rustyrb run examples/programs/method_arguments.rb` | Mix a positional default with required and optional keywords. |
 | [Struct records](programs/struct_records.rb) | `rustyrb run examples/programs/struct_records.rb` | Declare a record and read its fields on two instances. |
+| [Vault labels](programs/vault_labels.rb) | `rustyrb run examples/programs/vault_labels.rb` | Replace text, parse a number and line up labels using custom padding. |
 | [Text processing](programs/text_processing.rb) | `rustyrb run examples/programs/text_processing.rb` | String transformations, filtering, join, and String +=. |
 | [Iteration helpers](programs/iteration.rb) | `rustyrb run examples/programs/iteration.rb` | Array indices, integer repetition, inclusive iteration, and receiver returns. |
 | [Aggregation](programs/aggregation.rb) | `rustyrb run examples/programs/aggregation.rb` | Sum, count, short-circuit predicates, and Integer predicates. |

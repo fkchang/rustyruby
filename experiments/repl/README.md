@@ -333,6 +333,11 @@ message += selected.join(", ")
 # => "Selected: alice, carol"
 ```
 
+Try `"007 doors".to_i`, `"Crew".center(10, "=")` or
+`[7, 12, 21].map(&:to_s).join(" / ")`. The
+[vault labels example](../../examples/programs/vault_labels.rb) also uses
+`sub`, `gsub` and `ljust`.
+
 String transformations are nonmutating; `+=` preserves earlier aliases when the
 local is rebound. `upcase`/`downcase`/`strip` take no options; `include?` takes one
 String. Join currently handles String arrays only, with a String separator or
@@ -396,7 +401,7 @@ current implementation; individual methods retain their type/argument limits.
 | `each`, Array `each_with_index`, Integer `times`/`upto`, `map`, `select`/`filter`, `reject`, `find`/`detect`, `sort_by`, `group_by`, `include?`, `all?` | Implemented for supported collection types. Explicit map/filter blocks use simple parameters and a single expression. |
 | Array `first`, `last`, `min`, `max`, `take`, `reverse`, `sort`, `uniq` | Try `scores.filter(&:positive?).uniq.sort.reverse.take(5)` with an Integer array. See [supported types and optional results](../../docs/differences-from-ruby.md#ranking-and-selecting-array-elements). |
 | Array `reduce`/`inject`, `tally`, `partition`, `each_with_object` | Try `scores.tally` or `scores.reduce(0) { \|total, score\| total + score }`. See [supported accumulator forms](../../docs/differences-from-ruby.md#counting-grouping-and-accumulating). |
-| Strings: `upcase`, `downcase`, `strip`, `include?`, `length`, `empty?`, `chars`, `lines`, `chomp`, `split`, prefix/suffix operations; Array<String> `join` | Implemented with method-specific limits. `split` requires a supported literal separator; see the compiler guide. |
+| Strings: `upcase`, `downcase`, `strip`, `include?`, `length`, `empty?`, `chars`, `lines`, `chomp`, `split`, `sub`, `gsub`, `center`, `ljust`, `to_i`, `to_s`, prefix/suffix operations; Array<String> `join` | See [supported arguments](../../docs/differences-from-ruby.md#string-operations). Substitution uses String patterns and `split` requires a supported literal separator. |
 | Bounded Integer ranges | Use `..` to include the end or `...` to exclude it. Range variables are reusable. See [Range examples](#ranges-and-modulo). String, Float, beginless and endless ranges are unsupported. |
 | [Symbol shorthand](../../docs/differences-from-ruby.md#symbol-shorthand) | Try `names.map(&:strip).reject(&:empty?).map(&:upcase)` with a String array. |
 | [Control flow](../../docs/differences-from-ruby.md#choosing-a-branch-and-leaving-a-loop) | Subject `case/when` accepts literal alternatives and bounded Integer ranges. Use `break` in `loop`, `while` and `until`. |

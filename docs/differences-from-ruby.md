@@ -87,9 +87,10 @@ multiple calls, as in `names.map { |name| name.strip.upcase }`.
 
 | Element type | Supported methods after `&:` |
 | --- | --- |
-| String | `upcase`, `downcase`, `strip`, `chomp`, `length`, `empty?`, `to_f` |
-| Integer | `even?`, `odd?`, `zero?`, `positive?`, `to_f` |
-| Float | `to_f` |
+| String | `upcase`, `downcase`, `strip`, `chomp`, `length`, `empty?`, `to_f`, `to_i`, `to_s` |
+| Integer | `even?`, `odd?`, `zero?`, `positive?`, `to_f`, `to_s` |
+| Float | `to_f`, `to_s` |
+| Boolean | `to_s` |
 | Symbol | `to_s` |
 | Array | `length`, `empty?` |
 
@@ -296,6 +297,41 @@ Ruby's implicit `nil` for omitted fields, setters, custom Struct blocks
 and `keyword_init:` are unsupported.
 
 ## String operations
+
+The [vault labels example](../examples/programs/vault_labels.rb) uses
+`sub` to replace the first separator and `gsub` to replace the rest.
+
+```ruby
+"Vault_007_North_Wing".sub("_", " ").gsub("_", "-")  # "Vault 007-North-Wing"
+"Crew".center(10, "=")                               # "===Crew==="
+"Vault".ljust(8, ".") + "007 doors".to_i.to_s        # "Vault...7"
+[7, 12, 21].map(&:to_s).join(" / ")                  # "7 / 12 / 21"
+```
+
+`sub` and `gsub` take a String pattern and String replacement. The pattern
+matches literal text. Regex patterns and replacement blocks are unsupported.
+In replacement strings, `\&` and `\0` insert the matched text. Named
+captures are unsupported. An empty pattern matches before the first
+character for `sub` and at every character boundary for `gsub`.
+
+`center` and `ljust` count characters, not terminal columns. They default
+to spaces and repeat a supplied nonempty pad string as needed. When an
+odd number of characters is needed, `center` adds the extra one on the
+right. Padded output is limited to 16 MiB.
+
+`String#to_i` reads a leading integer and returns zero if no digits match.
+For example, `"12 crates".to_i` returns 12, while `"crates".to_i` returns 0.
+Use `Integer(text, 10, exception: false)` when invalid input needs to be
+distinguished from zero. Values outside the signed 64-bit range fail.
+
+The default base is 10. A literal base from 2 through 36 selects another
+radix, as in `"ff".to_i(16)`. Base 0 recognizes prefixes such as `0x` for
+hexadecimal and a leading zero for octal.
+
+No-argument `to_s` supports String, Integer, Float, Boolean, Symbol and
+optional String values. Float conversion uses the same formatting as
+interpolation. To join numbers, convert each element first with
+`map(&:to_s)`.
 
 String `upcase`, `downcase`, and `strip` return new strings. Default downcasing uses
 context-independent character mappings to match Ruby's treatment of Greek sigma,
