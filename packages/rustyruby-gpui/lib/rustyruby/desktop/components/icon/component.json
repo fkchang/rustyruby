@@ -1,0 +1,19 @@
+{
+  "api_version": 1,
+  "kind": "gpui-kit-component",
+  "name": "icon",
+  "component_kind": "icon",
+  "icons": [
+    "file_code",
+    "folder_open"
+  ],
+  "dependencies": {},
+  "files": [
+    "component.json",
+    "component.rs",
+    "test.rs",
+    "example.rb",
+    "schema.rb",
+    "README.md"
+  ]
+}

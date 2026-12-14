@@ -128,7 +128,9 @@ module RustyRuby::Desktop
           action_declarations.register_context_menu(item, name)
         elsif call?(item, :empty_state)
           presentations.register_empty(item, name)
-        else fail_at(item, 'editor expects field, table, column, actions, context_menu or empty_state')
+        elsif call?(item, :virtual_list)
+          presentations.register_virtual_list(item, name)
+        else fail_at(item, 'editor expects field, table, column, actions, context_menu, empty_state or virtual_list')
         end
       end
       fail_at(node, 'declare every model field exactly once') unless fields.map { |f| f.column.name }.sort == table.fields.map(&:name).sort

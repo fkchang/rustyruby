@@ -94,3 +94,14 @@ struct ResizableRequest {
 trait ResizableControl {
     fn render(&self, id: ElementId, request: ResizableRequest) -> AnyElement;
 }
+
+#[derive(Clone, Copy)]
+struct IconSpec { component: &'static str, name: &'static str }
+
+type ListRows = std::rc::Rc<dyn Fn(std::ops::Range<usize>, &mut Window, &mut App) -> Vec<AnyElement>>;
+
+trait VirtualListControl {
+    fn render(&self, id: ElementId, count: usize, filtered: bool, rows: ListRows) -> AnyElement;
+    fn reveal(&self, index: usize, filtered: bool);
+    fn reset_search_scroll(&self);
+}

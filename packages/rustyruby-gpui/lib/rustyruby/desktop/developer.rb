@@ -7,7 +7,8 @@ module RustyRuby::Desktop
       'field' => 'text input', 'activity' => 'activity label', 'display' => 'title and text renderer',
       'decorator' => 'field help trigger', 'dialog' => 'confirmation dialog',
       'menu' => 'dropdown and context menu', 'command_palette' => 'searchable command palette',
-      'empty' => 'empty state with an optional action', 'resizable' => 'two retained resizable panels'
+      'empty' => 'empty state with an optional action', 'resizable' => 'two retained resizable panels',
+      'virtual_list' => 'virtual record browser', 'icon' => 'bundled file and folder icons'
     }.freeze
 
     def self.generate(arguments)
@@ -54,7 +55,8 @@ module RustyRuby::Desktop
         MD
       }
       files['component.json'] = JSON.pretty_generate(api_version: 1, kind: 'gpui-kit-component', name: name,
-        component_kind: kind, **(kind == 'field' ? {schema_type: 'string'} : {}), dependencies: {},
+        component_kind: kind, **(kind == 'field' ? {schema_type: 'string'} : {}),
+        **(kind == 'icon' ? {icons: %w[file_code folder_open]} : {}), dependencies: {},
         files: ['component.json', *files.keys]) + "\n"
       puts RustyRuby::ContributionBundle.create(destination, files)
     end
@@ -85,6 +87,8 @@ module RustyRuby::Desktop
         lines << '    table :name'
         lines << "    empty_state :no_records, title: 'No samples yet', description: 'Create a sample to see it here.', action: :new_record, component: :#{name}"
       end
+      lines << "    virtual_list :name, component: :#{name}" if kind == 'virtual_list'
+      lines << "    empty_state :no_records, icon: :folder_open, icon_component: :#{name}" if kind == 'icon'
       lines.concat ['  end', 'end']
       lines.join("\n") + "\n"
     end

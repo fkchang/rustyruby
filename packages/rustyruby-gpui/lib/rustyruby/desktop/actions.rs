@@ -38,6 +38,12 @@ fn configure_editor(cx: &mut App) {
         keys.push(desktop_binding(palette.shortcut, OPEN_PALETTE_ACTION, cx));
     }
     cx.bind_keys(keys);
+    if !VIRTUAL_LISTS.is_empty() {
+        cx.bind_keys([
+            KeyBinding::new("up", PreviousVirtualRecord, Some("VirtualRecordList")),
+            KeyBinding::new("down", NextVirtualRecord, Some("VirtualRecordList")),
+        ]);
+    }
     let mut file: Vec<_> = ["new_record", "save", "close_tab", "import_csv"].into_iter().filter_map(action_spec)
         .map(|action| MenuItem::action(action.label, RunDesktopAction(action.id))).collect();
     if PALETTE_SPEC.is_some() { file.push(MenuItem::action("Command Palette...", RunDesktopAction(OPEN_PALETTE_ACTION))); }

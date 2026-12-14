@@ -96,7 +96,8 @@ impl EditorApp {
         self.search.update(cx, |input, cx| input.set_value("", window, cx));
         self.refresh_tables(cx);
         let model = EDITORS[index].model;
-        self.selected_record = self.tables.get(model).and_then(|table| table.read(cx).delegate().selected).map(|id| (model, id));
+        self.selected_record = self.tables.get(model).and_then(|table| table.read(cx).delegate().selected)
+            .or_else(|| self.virtual_lists.get(model).and_then(|list| list.selected)).map(|id| (model, id));
         cx.notify();
     }
     fn setup_tables(&mut self, window: &mut Window, cx: &mut Context<Self>) {

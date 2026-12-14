@@ -3,7 +3,7 @@ require 'rustyruby/contribution_bundle'
 
 module RustyRuby::Desktop
   class Components
-    KINDS = %w[field activity display decorator dialog menu command_palette empty resizable].freeze
+    KINDS = %w[field activity display decorator dialog menu command_palette empty resizable virtual_list icon].freeze
     attr_reader :used
 
     def initialize(root)
@@ -41,6 +41,10 @@ module RustyRuby::Desktop
         languages = manifest['languages']
         raise ArgumentError, 'languages must list supported names on a field component' unless manifest['component_kind'] == 'field' && languages.is_a?(Array) && !languages.empty? && languages.all? { |language| language.is_a?(String) && language.match?(/\A[a-z][a-z0-9_]*\z/) }
       end
+      if manifest['component_kind'] == 'icon'
+        icons = manifest['icons']
+        raise ArgumentError, 'icons must list supported names' unless icons.is_a?(Array) && !icons.empty? && icons.all? { |name| name.is_a?(String) && name.match?(/\A[a-z][a-z0-9_]*\z/) }
+      end
       raise ArgumentError, 'component requires component.rs and test.rs' unless %w[component.rs test.rs].all? { |file| manifest['files'].include?(file) }
       deps = manifest.fetch('dependencies', {})
       raise ArgumentError, 'dependencies must map crate names to version strings' unless deps.is_a?(Hash) && deps.all? { |key, value| key.match?(/\A[a-zA-Z_][a-zA-Z0-9_-]*\z/) && value.is_a?(String) && !value.empty? }
@@ -59,7 +63,7 @@ module RustyRuby::Desktop
 
     def dispatch
       groups = @used.values.group_by { |bundle| bundle.manifest['component_kind'] }
-      fields, activities, displays, decorators, dialogs, menus, palettes, empty_states, resizables = KINDS.map { |kind| groups.fetch(kind, []) }
+      fields, activities, displays, decorators, dialogs, menus, palettes, empty_states, resizables, lists, icons = KINDS.map { |kind| groups.fetch(kind, []) }
       <<~RUST
         fn render_display_component(name: &str, id: ElementId, value: &DisplayValue, window: &mut Window, cx: &mut App) -> AnyElement {
           match name { #{displays.map { |b| "\"#{b.name}\" => extension_#{b.name}::render(id, value, window, cx)," }.join} _ => div().child(value.text.clone()).into_any_element() }
@@ -84,6 +88,12 @@ module RustyRuby::Desktop
         }
         fn create_resizable_component(name: &str, cx: &mut App) -> Box<dyn ResizableControl> {
           match name { #{resizables.map { |b| "\"#{b.name}\" => extension_#{b.name}::create(cx)," }.join} _ => panic!("unknown resizable component") }
+        }
+        fn create_virtual_list_component(name: &str, cx: &mut App) -> Box<dyn VirtualListControl> {
+          match name { #{lists.map { |b| "\"#{b.name}\" => extension_#{b.name}::create(cx)," }.join} _ => panic!("unknown virtual list component") }
+        }
+        fn build_icon_component(icon: IconSpec) -> gpui_kit::component::Icon {
+          match icon.component { #{icons.map { |b| "\"#{b.name}\" => extension_#{b.name}::build(icon.name)," }.join} _ => panic!("unknown icon component") }
         }
         fn create_field_component(name: &str, field: &'static FieldSpec, value: &Value, changed: ComponentChange, window: &mut Window, cx: &mut App) -> Box<dyn FieldControl> {
           match name { #{fields.map { |b| "\"#{b.name}\" => extension_#{b.name}::create(field, value, changed, window, cx)," }.join} _ => panic!("unknown field component") }

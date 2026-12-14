@@ -8,6 +8,7 @@ struct EmptyOverride {
     title: Option<&'static str>,
     description: Option<&'static str>,
     action: Option<&'static str>,
+    icon: Option<IconSpec>,
 }
 
 impl EditorApp {
@@ -31,7 +32,9 @@ impl EditorApp {
         let request = EmptyRequest {
             title: custom.and_then(|entry| entry.title).map_or(title, String::from),
             description: custom.and_then(|entry| entry.description).map_or(description, String::from),
-            content: None,
+            content: custom.and_then(|entry| entry.icon).map(|icon| ContentSlot {
+                name: "empty-state-icon", content: build_icon_component(icon).into_any_element(),
+            }),
             action: Some(EmptyAction { element_id: action_element_id.into(), id, label,
                 enabled: self.can_run_action(id, cx), items: action_items(app, None, None) }),
         };

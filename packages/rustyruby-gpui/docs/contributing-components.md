@@ -9,7 +9,7 @@ rustyrb g gpui-kit-component date_picker
 This copies the packaged DatePicker into `components/date_picker` for editing.
 A new name generates a working text-input adapter with a schema, example and
 native test. `--kind` accepts `field`, `activity`, `display`, `decorator`, `dialog`,
-`menu`, `command_palette`, `empty`, and `resizable`.
+`menu`, `command_palette`, `empty`, `resizable`, `virtual_list`, and `icon`.
 
 ```ruby
 desktop 'Project Desk' do
@@ -77,6 +77,8 @@ adapter shows 100% only after a successful commit.
 | `command_palette` | `open` presents the live action provider in a modal, reports dismissal, and returns the dialog ID. | `command_palette shortcut: 'primary-k'` |
 | `empty` | `render` presents the supplied title, optional description, content slot, and action. The app decides when it is shown. | `empty_state :no_records, title: 'No tasks yet'` |
 | `resizable` | `create` retains the panel state for the window. `render` places the two named regions, keeping their minimum widths and previously resized split. | `resizable_panels :records, :editor` |
+| `virtual_list` | `create` retains a per-model viewport. `render` requests the visible row range from the host. | `virtual_list :title, icon: :file_code` |
+| `icon` | `build` returns a native Kit icon by one of the names declared in manifest `icons`. | `empty_state :no_records, icon: :folder_open` |
 
 Columns support `neutral`, `info`, `success`, `warning`, and `danger` tones.
 Unmapped labels use `neutral` and retain their original sorting and accessible
@@ -98,6 +100,12 @@ supporting content and resolves an optional action again at activation. A
 Resizable adapter takes the `records` and `editor` slots, renders the current
 children, and retains only the split layout state. Keep the same control across
 redraws so resizing and navigation preserve the app's editor entities and focus.
+
+Use `component:` to select a custom virtual list bundle. On virtual lists and
+empty states, `icon_component:` selects a custom icon bundle when `icon:` is
+present. The default Icon bundle supports `:file_code` and `:folder_open`.
+Keep the host's text label, since the icons are decorative. The desktop runtime
+owns the matching records and validates the selected identity before opening it.
 
 ## Ruby features
 

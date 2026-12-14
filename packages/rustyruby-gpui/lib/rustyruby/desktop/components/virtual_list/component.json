@@ -1,0 +1,15 @@
+{
+  "api_version": 1,
+  "kind": "gpui-kit-component",
+  "name": "virtual_list",
+  "component_kind": "virtual_list",
+  "dependencies": {},
+  "files": [
+    "component.json",
+    "component.rs",
+    "test.rs",
+    "example.rb",
+    "schema.rb",
+    "README.md"
+  ]
+}

@@ -8,6 +8,7 @@ struct EditorApp {
     search: Entity<InputState>,
     tables: BTreeMap<&'static str, Entity<TableState<RecordTable>>>,
     selected_record: Option<(&'static str, i64)>,
+    virtual_lists: BTreeMap<&'static str, VirtualRecordList>,
     database: Result<Database, DbError>,
     database_path: String,
     task: Option<Task<()>>,
@@ -34,7 +35,11 @@ struct EditorApp {
 impl EditorApp {
     fn new(path: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search records"));
-        let subscription = cx.subscribe(&search, |app, _, _: &InputEvent, cx| { app.refresh_tables(cx); cx.notify(); });
+        let subscription = cx.subscribe(&search, |app, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) { app.reset_virtual_search_scroll(); }
+            app.refresh_tables(cx);
+            cx.notify();
+        });
         let weak = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
             let _ = weak.update(cx, |app, cx| app.request_intent(Intent::Quit, window, cx));
@@ -42,8 +47,9 @@ impl EditorApp {
         });
         route_desktop_actions(cx.weak_entity(), window.window_handle(), cx);
         let resize_layout = RESIZABLE_COMPONENT.map(|component| create_resizable_component(component, cx));
+        let virtual_lists = VIRTUAL_LISTS.iter().map(|spec| (spec.model, VirtualRecordList::new(spec, cx))).collect();
         let mut app = Self { records: Vec::new(), selected_model: 0, editors: Vec::new(), active: None, next_key: 0,
-            search, tables: BTreeMap::new(), selected_record: None, database: Database::start(path.clone()), database_path: path, task: None, prompt_task: None, pending: None,
+            search, tables: BTreeMap::new(), selected_record: None, virtual_lists, database: Database::start(path.clone()), database_path: path, task: None, prompt_task: None, pending: None,
             quit_requested: false, exit_ready: false, busy: false, loaded: false, picking_file: false, preparing_review: false, review: None,
             palette_dialog: None,
             resize_layout, records_ready: false,
@@ -56,13 +62,18 @@ impl EditorApp {
     fn locked(&self) -> bool { self.busy || self.pending.is_some() || self.picking_file || self.review.is_some() }
     fn active_editor(&self) -> Option<&EditorSession> { self.editors.iter().find(|e| Some(e.key) == self.active) }
 
+    #[cfg(test)]
     fn filtered(&self, cx: &App) -> Vec<Record> {
         self.filtered_model(EDITORS[self.selected_model].model, cx)
     }
 
     fn filtered_model(&self, model: &str, cx: &App) -> Vec<Record> {
+        self.matching_records(model, cx).cloned().collect()
+    }
+
+    fn matching_records<'a>(&'a self, model: &'a str, cx: &App) -> impl Iterator<Item = &'a Record> {
         let query = self.search.read(cx).value().trim().to_lowercase();
-        self.records.iter().filter(|record| record.model == model && self.record_matches_query(record, &query)).cloned().collect()
+        self.records.iter().filter(move |record| record.model == model && self.record_matches_query(record, &query))
     }
 
     fn record_matches_query(&self, record: &Record, query: &str) -> bool {

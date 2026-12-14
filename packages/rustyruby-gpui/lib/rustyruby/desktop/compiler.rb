@@ -45,7 +45,7 @@ module RustyRuby::Desktop
       items += "const FEEDBACK_COMPONENT: &str = #{quote(@parsed.feedback)};\n"
       items += "const IMPORT_SPEC: Option<ImportSpec> = #{@parsed.import ? "Some(ImportSpec { model: #{quote(@parsed.import[:model])}, progress: #{quote(@parsed.import[:progress])}, spinner: #{quote(@parsed.import[:spinner])}, review_dialog: #{@parsed.import[:review_dialog]}, dialog: #{quote(@parsed.import[:dialog])} })" : 'None'};\n"
       items += "mod text_keymap {\n#{File.read(File.join(__dir__, 'text_keymap.rs'))}\n}\n"
-      %w[values bootstrap component_api controls view record_table worker manager lifecycle actions presentation render import_ui import_review].each { |file| items += File.read(File.join(__dir__, "#{file}.rs")) }
+      %w[values bootstrap component_api controls view record_table record_list worker manager lifecycle actions presentation render import_ui import_review].each { |file| items += File.read(File.join(__dir__, "#{file}.rs")) }
       items += File.read(File.join(__dir__, @parsed.import ? 'csv_import.rs' : 'no_import.rs'))
       startup = <<~RUST
         let launch = match launch_options() { Ok(options) => options, Err(message) => { eprintln!("{message}"); std::process::exit(2); } };
@@ -125,12 +125,23 @@ module RustyRuby::Desktop
         editor = @parsed.editors.find { |candidate| candidate.name == empty.editor }
         state = "EmptyKind::#{empty.state.split('_').map(&:capitalize).join}"
         "EmptyOverride { model: #{quote(editor.table.model_name)}, state: #{state}, component: #{quote(empty.component)}, " \
-          "title: #{optional_string.call(empty.title)}, description: #{optional_string.call(empty.description)}, action: #{optional_string.call(empty.action)} }"
+          "title: #{optional_string.call(empty.title)}, description: #{optional_string.call(empty.description)}, action: #{optional_string.call(empty.action)}, icon: #{icon_metadata(empty.icon)} }"
+      end
+      lists = @parsed.editors.filter_map do |editor|
+        list = declarations.virtual_lists[editor.name]
+        next unless list
+        "VirtualListSpec { model: #{quote(editor.table.model_name)}, field: #{quote(list.field)}, component: #{quote(list.component)}, icon: #{icon_metadata(list.icon)} }"
       end
       <<~RUST
         static EMPTY_OVERRIDES: &[EmptyOverride] = &[#{states.join(',')}];
+        static VIRTUAL_LISTS: &[VirtualListSpec] = &[#{lists.join(',')}];
         const RESIZABLE_COMPONENT: Option<&str> = #{optional_string.call(declarations.panel_layout&.component)};
       RUST
+    end
+
+    def icon_metadata(icon)
+      return 'None' unless icon
+      "Some(IconSpec { component: #{quote(icon[:component])}, name: #{quote(icon[:name])} })"
     end
   end
 end

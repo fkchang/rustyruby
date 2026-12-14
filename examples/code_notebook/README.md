@@ -1,7 +1,10 @@
 # Code Notebook
 
-A single-model desktop notebook for storing Ruby snippets. The browser lists
-saved snippets and opens the selected record in a resizable editor pane.
+A single-model desktop notebook for storing Ruby snippets. The virtual browser
+shows labeled file icons and opens the selected snippet in a resizable editor
+pane. Browse with the arrow keys, then press Enter to open a snippet, or click
+one directly. Search scans the records in memory and the browser renders only
+the rows it needs.
 
 Install `rustyruby` and `rustyruby-gpui` built from the same updated checkout,
 along with `rustyruby-seaorm`. The compiler needs support for the code editor's

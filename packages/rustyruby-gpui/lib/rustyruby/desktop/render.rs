@@ -2,7 +2,7 @@ impl Render for EditorApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let locked = self.locked();
         let definition = &EDITORS[self.selected_model];
-        let rows = if definition.columns.is_empty() { self.filtered(cx) } else { Vec::new() };
+        let rows: Vec<_> = if definition.columns.is_empty() { self.matching_records(definition.model, cx).collect() } else { Vec::new() };
         let count = self.records.iter().filter(|record| record.model == definition.model).count();
         let visible = self.tables.get(definition.model).map_or(rows.len(), |table| table.read(cx).delegate().rows.len());
         let empty = self.record_empty_kind(count, visible);
@@ -24,23 +24,14 @@ impl Render for EditorApp {
                     app.switch_model(*index, window, cx);
                 })));
         }
-        let mut list = div().id("record-list").flex_1().min_h_0().overflow_y_scroll().flex().flex_col().gap_1();
-        for record in &rows {
-            let id = record.id; let model = record.model;
-            let selected = self.active_editor().and_then(|e| e.baseline.as_ref()).is_some_and(|r| r.model == model && r.id == id);
-            list = list.child(Button::new(SharedString::from(format!("{model}-{id}"))).w_full().label(record.title()).selected(selected)
-                .disabled(locked).on_click(cx.listener(move |app, _, window, cx| app.dispatch_action("open_selected", Some((model, id)), window, cx))));
-        }
-        if let Some(kind) = empty.filter(|_| definition.columns.is_empty()) {
-            let (component, id, request) = self.record_empty_request(definition, kind, cx.weak_entity(), cx);
-            list = list.child(render_empty_component(component, id.into(), request, window, cx));
-        }
         let listing = if let Some(table) = self.tables.get(definition.model) {
             div().id("record-browser").key_context("RecordBrowser").flex_1().min_h_0().flex().flex_col().gap_2()
                 .child(div().flex_1().min_h_0().child(DataTable::new(table).accessibility_label(definition.plural)))
                 .child(Button::new("open-selected").label("Open selected").disabled(!self.can_run_action("open_selected", cx))
                     .on_click(cx.listener(|app, _, window, cx| app.dispatch_action("open_selected", None, window, cx)))).into_any_element()
-        } else { list.into_any_element() };
+        } else if self.virtual_lists.contains_key(definition.model) {
+            self.virtual_record_browser(definition, &rows, empty, window, cx)
+        } else { self.fixed_record_list(definition, &rows, empty, window, cx) };
         sidebar = sidebar.child(Input::new(&self.search).id("search").disabled(locked))
             .when(empty != Some(EmptyKind::NoRecords), |pane| pane
                 .child(Button::new("new-record").label(format!("New {}", definition.singular.to_lowercase())).primary().disabled(!self.can_run_action("new_record", cx))
@@ -102,5 +93,24 @@ impl Render for EditorApp {
         }
         div().size_full().flex().bg(cx.theme().background).text_color(cx.theme().foreground)
             .child(self.render_regions(sidebar.into_any_element(), main.into_any_element()))
+    }
+}
+
+impl EditorApp {
+    fn fixed_record_list(&self, definition: &'static EditorSpec, rows: &[&Record], empty: Option<EmptyKind>,
+        window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let locked = self.locked();
+        let mut list = div().id("record-list").flex_1().min_h_0().overflow_y_scroll().flex().flex_col().gap_1();
+        for record in rows {
+            let id = record.id; let model = record.model;
+            let selected = self.active_editor().and_then(|e| e.baseline.as_ref()).is_some_and(|r| r.model == model && r.id == id);
+            list = list.child(Button::new(SharedString::from(format!("{model}-{id}"))).w_full().label(record.title()).selected(selected)
+                .disabled(locked).on_click(cx.listener(move |app, _, window, cx| app.dispatch_action("open_selected", Some((model, id)), window, cx))));
+        }
+        if let Some(kind) = empty {
+            let (component, id, request) = self.record_empty_request(definition, kind, cx.weak_entity(), cx);
+            list = list.child(render_empty_component(component, id.into(), request, window, cx));
+        }
+        list.into_any_element()
     }
 }

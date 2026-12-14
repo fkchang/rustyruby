@@ -168,6 +168,15 @@ have minimum widths. The split is retained while switching models and editor
 tabs in the same window. Resizing the window redistributes space between the
 two panels. A new session starts with the default split.
 
+Declare `virtual_list :title, icon: :file_code` inside an editor to use a
+virtualized record browser with a plain text label field. Arrow keys move the
+selection while the list has focus. Enter and a click open a record. Search
+keeps the selected identity and prevents opening a record hidden by the query.
+Each model keeps its scroll position for the current window. Search filters
+the records in memory, and Kit builds widgets only for the visible range.
+Use `empty_state :no_records, icon: :folder_open` to add a decorative icon to
+the empty state. Virtual lists and tables are alternate record browsers.
+
 Save/Revert, stable editor tabs, dirty tracking and native Save/Discard/Cancel
 prompts are conventional defaults. Quit waits for an in-flight save. Save on
 Quit is atomic across dirty models; failure preserves edits. Native menus and
