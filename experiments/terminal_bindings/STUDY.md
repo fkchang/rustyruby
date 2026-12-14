@@ -77,10 +77,45 @@ bin/rustyrb run --plugin ./experiments/terminal_bindings/bindings/plain_stream_w
 
 Enter or Space increments the counter. Press `q` to exit. The portable surface in this experiment covers buttons and status text. The earlier ratcn-specific review panel also supports checkboxes. A higher-level component built entirely from portable primitives can run on either set.
 
+## Filter review choices
+
+`ratcn_panel` accepts one keyboard search picker. Declare its choices as a
+literal hash with stable symbol IDs and single-line labels. Selection sends the
+picker ID and choice ID to the same `on_action` dispatcher as other controls.
+
+```ruby
+status = 'Ready'
+
+ratcn_panel do
+  searchable :review, choices: { build: 'Build checks', release: 'Release plan' }
+  text status
+
+  on_action('review.release') { status = 'Reviewing Release plan' }
+end.run!
+```
+
+```sh
+bin/rustyrb run --plugin ./experiments/terminal_bindings/bindings/ratcn_stream_weaver.rb experiments/terminal_bindings/ratcn/searchable_review.rb
+```
+
+Type in the focused **Search choices** field to filter labels. Tab to the
+results, move with Up and Down, and press Enter to choose a row. An empty
+choice set shows **No records**. A filter with no results shows **No matches**.
+Escape or the **Clear search** button clears a query. Type `q` in the search
+field as usual. Press Ctrl-C to quit from any control. The `q` shortcut also
+works when the focused control leaves that key unhandled.
+
+The picker uses Ratcn Input and List. It belongs to the experimental Ratcn
+panel, with a literal choice set and terminal keyboard input.
+
 ## Verify the contract
 
 ```sh
 ruby experiments/terminal_bindings/verify_ratcn.rb
 ```
 
-This compiles both programs, drives them through a pseudo-terminal, and compares the visible states. The spec exercises both checkboxes and buttons, forward and reverse focus, and terminal restoration. It also mounts two cards with conflicting IDs and verifies that the app reports the error after cleanup.
+This compiles the examples and drives them through a pseudo-terminal. It compares
+the direct and DSL review cards, exercises forward and reverse focus, and checks
+terminal restoration. It also covers keyboard filtering and choice dispatch,
+empty results, both clear actions, and invalid search declarations. Mounting two
+cards with conflicting IDs reports a diagnostic after cleanup.

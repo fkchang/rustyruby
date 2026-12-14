@@ -4,9 +4,24 @@ require_relative "../../spec/verify_ratatui_tutorials"
 module RatcnChecks
   def self.build(dir, name, plugin, source)
     path = File.join(dir, name)
-    out, err, status = Open3.capture3(*RatatuiTutorialChecks::CLI, "build", "--plugin",
-      File.join(RatatuiTutorialChecks::ROOT, "experiments/terminal_bindings/bindings", "#{plugin}.rb"), source, "--out", path)
+    binding = File.join(RatatuiTutorialChecks::ROOT, "experiments/terminal_bindings/bindings", "#{plugin}.rb")
+    target = ENV["R2R_RATCN_TARGET_DIR"]
+    return build_cached(path, binding, source, File.expand_path(target)) if target && !ENV["R2R_TUTORIAL_CLI"]
+
+    out, err, status = Open3.capture3(*RatatuiTutorialChecks::CLI, "build", "--plugin", binding, source, "--out", path)
     raise "build #{name}: #{out}#{err}" unless status.success?
+    path
+  end
+
+  def self.build_cached(path, binding, source, target)
+    require_relative "../../lib/rustyruby/commands"
+    project = "#{path}-cargo"
+    compiled = RustyRuby::Commands.program(source, plugins: [binding])
+    RustyRuby::Commands.write_cargo_project(compiled, project)
+    out, err, status = Open3.capture3({"CARGO_INCREMENTAL" => "0", "CARGO_PROFILE_DEV_DEBUG" => "0"},
+      "cargo", "build", "--manifest-path", File.join(project, "Cargo.toml"), "--target-dir", target)
+    raise "build #{File.basename(path)}: #{out}#{err}" unless status.success?
+    FileUtils.cp(File.join(target, "debug", "rustyruby_program"), path)
     path
   end
 
@@ -87,6 +102,68 @@ module RatcnChecks
     puts "Shared panel passed with ratcn and plain Ratatui: wrapped and bare buttons, scoped events and keyboard activation."
   end
 
+  def self.verify_search(dir)
+    source = File.join(RatatuiTutorialChecks::ROOT, "experiments/terminal_bindings/ratcn/searchable_review.rb")
+    binary = build(dir, "searchable", "ratcn_stream_weaver", source)
+    RatatuiTutorialChecks.with_session(binary) do |app|
+      app.await("all choices") { |screen, _| %w[Build Release QA].all? { |label| screen.include?(label) } }
+      app.key("zz")
+      app.await("empty search") { |screen, _| screen.include?("No matches") && screen.include?("Clear search") }
+      app.key("\r")
+      app.await("empty Enter does not activate") { |screen, _| screen.include?("No matches") && screen.include?("Ready") }
+      app.key("\e")
+      app.await("Escape clears search") { |screen, _| screen.include?("Release plan") && screen.include?("Ready") }
+
+      app.key("q")
+      app.await("q is searchable") { |screen, _| screen.include?("QA queue") && !screen.include?("Release plan") }
+      app.key("\t\e[B\r")
+      app.await("filtered choice activates by ID") { |screen, _| screen.include?("Reviewing QA queue") }
+      app.key("\t\r")
+      app.await("clear button uses the same action") { |screen, _| screen.include?("Release plan") && screen.include?("Reviewing QA queue") }
+      app.key("\x03")
+      app.finish
+      raise "search terminal did not exit cleanly" unless app.status.success?
+    end
+
+    RatatuiTutorialChecks.with_session(binary) do |app|
+      app.await("ready for arrows") { |screen, _| screen.include?("Release plan") }
+      app.key("\t\e[B\e[B\r")
+      app.await("two arrows select the second choice") { |screen, _| screen.include?("Reviewing Release plan") }
+      app.key("\e[A\r")
+      app.await("up selects the first choice") { |screen, _| screen.include?("Reviewing Build checks") }
+      app.key("q")
+      app.finish
+      raise "arrow test did not exit cleanly" unless app.status.success?
+    end
+
+    empty = File.join(dir, "empty.rb")
+    File.write(empty, "ratcn_panel do\n  searchable :review, choices: {}\nend.run!\n")
+    binary = build(dir, "empty-search", "ratcn_stream_weaver", empty)
+    RatatuiTutorialChecks.with_session(binary) do |app|
+      app.await("empty data") { |screen, _| screen.include?("No records") && !screen.include?("No matches") }
+      app.key("\x03")
+      app.finish
+      raise "empty terminal did not exit cleanly" unless app.status.success?
+    end
+    puts "Ratcn searchable list passed: distinct empty states, guarded clearing, stable selection and cleanup."
+  end
+
+  def self.verify_search_declarations(dir)
+    binding = File.join(RatatuiTutorialChecks::ROOT, "experiments/terminal_bindings/bindings/ratcn_stream_weaver.rb")
+    cases = {
+      "searchable :review, choices: labels" => "choices: a literal hash",
+      "searchable :review, choices: { build: 'One', build: 'Two' }" => "require unique symbol IDs",
+      "searchable :review, choices: {}\n  searchable :extra, choices: {}" => "only one searchable declaration"
+    }
+    cases.each do |declaration, reason|
+      source = File.join(dir, "invalid_search.rb")
+      File.write(source, "ratcn_panel do\n  #{declaration}\nend.run!\n")
+      _out, error, status = Open3.capture3(*RatatuiTutorialChecks::CLI, "emit", "--plugin", binding, source)
+      raise "missing searchable diagnostic: #{error}" if status.success? ||
+        !error.match?(/invalid_search\.rb:[23]:/) || !error.include?(reason)
+    end
+  end
+
   def self.verify
     examples = File.join(RatatuiTutorialChecks::ROOT, "experiments/terminal_bindings/ratcn")
     # Component descriptions can also be exercised as Ruby, before any render.
@@ -102,6 +179,8 @@ module RatcnChecks
     raise "CRuby review card: #{out}#{err}" unless status.success?
 
     Dir.mktmpdir("ratcn-panels") do |dir|
+      verify_search_declarations(dir)
+      verify_search(dir)
       verify_component_sets(dir)
       screens = {"direct" => "ratcn", "stream_weaver" => "ratcn_stream_weaver"}.map do |name, plugin|
         drive(build(dir, name, plugin, File.join(examples, "#{name}.rb")))
