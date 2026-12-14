@@ -10,11 +10,11 @@ Range method, and a native binding's API is not necessarily part of the core.
 
 | Area | Current bounded core support | Remaining work from the list |
 | --- | --- | --- |
-| Iteration | Array/Hash `each`, Array and Range `each_with_index`, Integer `times`/`upto`, bounded Integer Range `each` and `step`. Compiled scripts also have a specialized `STDIN.each_line.with_index`. | Hash `each_with_index`, blockless Enumerators, wider Range operations. |
-| Transform | Array and bounded Integer Range `map`, `select`/`filter`, `reject`, `find`/`detect`, `sum` and `count`. Arrays also support `sort_by` and [ranking and selection](differences-from-ruby.md#ranking-and-selecting-array-elements). Hash `sort_by` returns ordered pairs. | Array `flatten`, broader element types and argument forms, Range `sort_by`. |
-| Accumulate | Array `group_by`, [`reduce`/`inject`, `each_with_object`, `tally` and `partition`](differences-from-ruby.md#counting-grouping-and-accumulating) with bounded types and block forms. | `zip` and broader argument and block forms. |
+| Iteration | Array/Hash `each`, Array, Hash and Range `each_with_index`, Integer `times`/`upto`, bounded Integer Range `each` and `step`. Compiled scripts also have a specialized `STDIN.each_line.with_index`. | Blockless Enumerators, wider Range operations. |
+| Transform | Array and bounded Integer Range `map`, `select`/`filter`, `reject`, `find`/`detect`, `sum` and `count`. Arrays also support `flatten`, `sort_by` and [ranking and selection](differences-from-ruby.md#ranking-and-selecting-array-elements). Hash `sort_by` returns ordered pairs. | Broader element types and argument forms, Range `sort_by`. |
+| Accumulate | Array `group_by`, `zip`, [`reduce`/`inject`, `each_with_object`, `tally` and `partition`](differences-from-ruby.md#counting-grouping-and-accumulating) with bounded types and block forms. | Multi-array and block forms of `zip`. |
 | Predicates | `empty?` on strings/arrays/hashes; Hash `key?`; Array `include?` for supported scalar types; Boolean-block `any?`/`all?`/`none?`, their Boolean-array no-block forms, Integer `even?`/`odd?`/`zero?`/`positive?`, and optional-value `nil?`. | Wider receiver types and pattern-argument forms. Bare `nil.nil?` is not implied by optional-value nil checks. |
-| Strings | Interpolation, String `+`/local `+=`, `upcase`/`downcase`/`strip`, String `include?`, Array<String> `join`, `length`, `empty?`, `chars`, `lines`, `chomp`, `to_f`, `rjust`, prefix/suffix tests and removal. `split` has literal-separator/limit restrictions. [String operations](differences-from-ruby.md#string-operations) include literal `sub`/`gsub`, `center`, `ljust`, `to_i` and scalar `to_s`. | Broader array joining, regular expressions, replacement blocks and broader split behavior. |
+| Strings | Interpolation, String `+`/local `+=`, `upcase`/`downcase`/`strip`, String `include?`, Array `join`, `length`, `empty?`, `chars`, `lines`, `chomp`, `to_f`, `rjust`, prefix/suffix tests and removal. `split` has literal-separator/limit restrictions. [String operations](differences-from-ruby.md#string-operations) include literal `sub`/`gsub`, `center`, `ljust`, `to_i` and scalar `to_s`. | Regular expressions, replacement blocks and broader split behavior. |
 | Control flow | Boolean conditions, if/elsif/else/unless, modifiers, while/until, no-value `next`, helper returns, [subject `case/when`, `loop` and `break`](differences-from-ruby.md#choosing-a-branch-and-leaving-a-loop). Result-only exhaustive `case/in`. | Subjectless case, wider pattern matching and breaks in iterator callbacks. Value-producing conditionals have extra limits. |
 | Definitions | [Positional defaults and keyword arguments](differences-from-ruby.md#method-arguments-and-records), constructor-initialized classes, readers, static module includes, Data and read-only Struct records. | Computed defaults, splats, general module namespaces and mutable Struct fields. |
 | I/O/inspection | `puts`, `warn`, `p`, `pp`; compiled scripts support ARGV, explicit STDIN reads, File.read/join and related bounded forms. File.read_result returns a native Result. | `print`, bare `gets`, File.write, filesystem predicates/globs. `p`/`pp` currently accept zero or one value. |
@@ -54,8 +54,8 @@ Remaining items are proposals, not release commitments.
    differences are documented. The [top scores example](../examples/programs/top_scores.rb) combines
    `filter`, `uniq`, `sort`, `reverse`, and `take`. `first`, `last`, `min`, and `max` return optional values.
 4. **Accumulators:** The [crew report](../examples/programs/crew_report.rb)
-   uses `tally`, `partition`, `reduce` and `each_with_object`. For `zip`, decide
-   how to type missing values when the other array is shorter.
+   uses `tally`, `partition`, `reduce` and `each_with_object`. The [crew manifest](../examples/programs/crew_manifest.rb)
+   uses `zip` with an optional second value when the other array is shorter.
 5. **Wider surface:** [Crew badges](../examples/programs/crew_badges.rb) combines
    typed `&:method` shorthand, `case/when` and `loop`. Further Range methods,
    filesystem operations and data libraries remain open.

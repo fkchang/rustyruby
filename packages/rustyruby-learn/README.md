@@ -93,6 +93,10 @@ For a first exercise, select **Hello greeting exercise** and verify it before
 editing. Compare the expected greeting with the actual output, change the
 string to `Hello, RustyRuby!`, then verify again.
 
+In **Ruby idioms**, open [Crew manifest](examples/crew_manifest.rb).
+Run it, then add a third name to `crew` and run it again. Watch how the
+last pair changes from `[21, nil]` to a staffed vault.
+
 For a second experiment, open [the Rust function spec](examples/raw_spec.rb)
 and change the expected value from 42 to 43. **Run specs** shows which
 assertion failed. The [bundled binding](examples/lessons_plugin.rb) contains

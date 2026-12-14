@@ -28,7 +28,7 @@ records interactive limits. Bindings may support features absent from the REPL.
 | Aliasing and mutation | Assigning a collection usually creates another reference to the same object. | Hashes share storage through assignments, nested fetches, helpers, and class fields. Direct local array aliases share storage, but array/helper/field identity has separate limits. | Hash identity is preserved; this does not imply general Ruby object identity or cyclic/heterogeneous graphs. |
 | Methods | A method can accept many unrelated argument types at different calls. | One inferred argument signature per method. | Current limitation; dynamic dispatch and overloading are not implied. |
 | Ordinary classes | Reopening, inheritance, and field setters are normal. | Constructor-initialized fields, readers, and ordinary methods work; general reopening, inheritance, and later field mutation do not. | Current limitation. REPL class changes require a reset. |
-| Symbols | Full Symbol API, interning, dynamic creation, and object identity. | A distinct Rust wrapper over static text; literals, supported hash keys, and `to_s` work. | Not a String alias. Direct symbol comparisons and dynamic `to_sym` remain gaps. |
+| Symbols | Full Symbol API, interning, dynamic creation, and object identity. | A distinct Rust wrapper over static text. Literals, supported hash keys, `to_s`, `==` and `!=` between Symbols work. | Conversion from String with `to_sym` and ordering comparisons remain unsupported. |
 | Result values | Failures commonly raise exceptions; assignment leaves both names usable. | Results are ordinary Ok/Err values. Assignment/matching/value! consume them; predicates and display borrow. | Major departure: see the [Result guide](result-model.md). General rescue is deferred. |
 | Exceptions | Many failures can be rescued dynamically. | General Ruby exception handling is incomplete; native panics are possible. | Do not assume `rescue` catches every native failure. A native REPL failure resets the session. |
 | Libraries | A gem installed for CRuby can generally be required. | A library needs supported Ruby source, a declared rustyruby feature, or a native binding. | Installed does not mean compilable. The current REPL rejects imports. |
@@ -205,9 +205,44 @@ with one parameter. `(5..1).step(-2) { |n| puts n }` prints
 5, 3 and 1, while `(5...1)` with the same step prints only 5 and 3. A step
 pointing away from the end visits nothing. A step of zero is an error.
 
+## Combining arrays and numbering hash entries
+
+The [crew manifest](../examples/programs/crew_manifest.rb) has three vaults
+and only two lookouts. Keeping the unstaffed vault visible matters.
+
+```ruby
+routes = [[7, 12], [21]]
+vaults = routes.flatten
+puts vaults.join(" -> ")      # 7 -> 12 -> 21
+p vaults.zip(["Rusty", "Linus"])
+# [[7, "Rusty"], [12, "Linus"], [21, nil]]
+```
+
+`flatten` walks nested arrays in order and leaves the original collection
+intact. A literal depth limits how many levels to remove. Zero keeps the
+original shape and a negative depth flattens all levels.
+
+`zip` takes one other typed Array and returns one pair per element in
+the receiver. Extra elements in the second array are ignored. The second
+value of each pair is optional because that array can be shorter.
+Use `vaults.zip(crew).each { |vault, name| ... }` to visit the pairs.
+Passing a block directly to `zip` or flattening into a pair is unsupported.
+Both methods need known element types. For an empty input, use a typed
+result such as `crew.select { |name| name.empty? }` instead of a bare `[]`.
+
+For a Hash, `each_with_index` yields entries in insertion order. Put the
+key and value in parentheses to unpack the entry. The index starts at zero.
+
+```ruby
+checkpoints = {"Lobby" => 7, "Gallery" => 12, "Roof" => 21}
+checkpoints.each_with_index do |(place, vault), index|
+  puts "#{index + 1}. #{place} / vault #{vault}"
+end
+```
+
 ## Iteration helpers
 
-Array and bounded Integer Range `each_with_index`, Integer `times`, and Integer `upto` are implemented with
+Array, Hash and bounded Integer Range `each_with_index`, Integer `times`, and Integer `upto` are implemented with
 blocks and return their original receiver. The index starts at zero; upto includes
 its limit. Numeric receivers/bounds are evaluated once and remain signed 64-bit.
 Zero/negative times and descending upto perform no iterations.
@@ -222,8 +257,8 @@ detached snapshot. This is a deliberate
 runtime cost, not a zero-cost iterator claim.
 
 Array `each_with_index`, `times` and `upto` allow omitted trailing block
-parameters. Blocks are required: Enumerator objects, Hash each_with_index,
-destructuring/default parameters, and `break` in iterator blocks remain gaps. Do not infer
+parameters. Blocks are required: Enumerator objects, general block parameter
+destructuring, defaults and `break` in iterator blocks remain gaps. Do not infer
 broader Enumerable support from these methods. Existing Array each mutation limits
 have not been broadened by this increment.
 
@@ -330,8 +365,7 @@ hexadecimal and a leading zero for octal.
 
 No-argument `to_s` supports String, Integer, Float, Boolean, Symbol and
 optional String values. Float conversion uses the same formatting as
-interpolation. To join numbers, convert each element first with
-`map(&:to_s)`.
+interpolation. To join numbers, use `[7, 12, 21].join(" / ")` directly.
 
 String `upcase`, `downcase`, and `strip` return new strings. Default downcasing uses
 context-independent character mappings to match Ruby's treatment of Greek sigma,
@@ -348,11 +382,13 @@ value: `s = "a"; s += (s += "b")` produces `"aab"`. Instance-field/hash-entry St
 compound assignment and rebinding a narrowed borrowed optional String are not
 included; copy a borrowed value to an owned local where needed.
 
-`String#include?` accepts a String and is case-sensitive. `Array<String>#join`
-accepts zero/one String separator; no argument means `""`. An empty array literal
-can infer its element type from join. Numeric/nested arrays, implicit element
-conversions, nil separators, and Ruby's global output-field separator are not
-implemented. See the [text-processing example](../examples/programs/text_processing.rb).
+`String#include?` accepts a String and is case-sensitive. `Array#join`
+accepts one String separator or defaults to `""`. It formats Strings,
+Integers, Floats, Booleans and Symbols, and uses an empty string for a
+missing optional value. Nested arrays reuse the separator at every level,
+so `[[7, 12], [21]].join("-")` returns `"7-12-21"`. An empty array literal
+can infer its element type from join. See the
+[text-processing example](../examples/programs/text_processing.rb).
 
 ## Current hashes: familiar syntax, narrower types
 

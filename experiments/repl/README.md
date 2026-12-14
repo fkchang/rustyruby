@@ -300,8 +300,7 @@ names.each_with_index { |name, index| puts "#{index}: #{name}" }
 2.upto(4) { |number| puts number }  # 2, 3, 4; returns 2
 ```
 
-`each_with_index` currently supports Arrays, starts at zero, and returns the
-receiver. Direct local assignments and the REPL result preserve its array alias.
+On Arrays, `each_with_index` starts at zero and returns the receiver. Direct local assignments and the REPL result preserve its array alias.
 The loop releases the item borrow before the body: appending to the same Array,
 including through an alias, is supported and later iterations visit appended
 items. Rebinding the receiver's local name does not redirect an active iteration.
@@ -317,9 +316,18 @@ largest representable Integer endpoint.
 Blocks may omit trailing parameters: zero/one for times/upto and zero/one/two for
 Array each_with_index. Range each_with_index requires both parameters.
 Simple positional parameters, empty blocks, supported statements,
-`next`, and helper returns work. Blockless Enumerator forms, destructuring/default
-block parameters, Hash each_with_index, and `break` inside iterator callbacks are not implemented.
+`next`, and helper returns work. Hash iteration accepts `entries.each_with_index { |(key, value), i| puts "#{i} #{key} #{value}" }`.
+Blockless Enumerator forms, general destructuring, default block parameters
+and `break` inside iterator callbacks are unsupported.
 Result propagation/move rules remain in force inside the loop.
+
+Try the [crew manifest](../../examples/programs/crew_manifest.rb) one line at a time:
+
+```ruby
+vaults = [[7, 12], [21]].flatten
+vaults.join(" -> ")
+vaults.zip(["Rusty", "Linus"])
+```
 
 ## Text-processing chains
 
@@ -340,7 +348,7 @@ Try `"007 doors".to_i`, `"Crew".center(10, "=")` or
 
 String transformations are nonmutating; `+=` preserves earlier aliases when the
 local is rebound. `upcase`/`downcase`/`strip` take no options; `include?` takes one
-String. Join currently handles String arrays only, with a String separator or
+String. Join accepts a String separator or
 no argument for `""`. `[].join` works through contextual String-element inference.
 The [differences guide](../../docs/differences-from-ruby.md#string-operations)
 records Unicode, whitespace, borrowed-binding, and compound-assignment limits.
@@ -393,7 +401,7 @@ current implementation; individual methods retain their type/argument limits.
 | `"hello " + name` | Supported for two Strings; operands are evaluated once, left to right, and neither is mutated. |
 | Numeric `+`, `-`, `*`, `/`, local `+=`; integer `%` | Supported; integer arithmetic checks overflow, integer division rounds down, and modulo follows the divisor’s sign. Float `%` and string/array `+=` are not supported. |
 | Symbol literals and symbol hash keys | Supported as a distinct type; `:a.to_s` returns `"a"`. See representation below. |
-| `:a == :a`, `"a".to_sym`, dynamic symbols | Not supported yet. |
+| `:a == :a`, `:a != :b` | Equality between Symbols is supported. Dynamic symbols and `"a".to_sym` remain unsupported. |
 | Result values | `Result.of(T, E).ok/err`, `returns`, contextual `Ok`/`Err`, exhaustive matching, `.ok?`/`.err?`, `.value!` in declared helpers, and `.expect`. Owned moves differ from ordinary Ruby assignment. |
 | Local variables | Persist across submissions; each named local retains its inferred type. `_` can change type between results. |
 | Arrays: literals, `<<`, `[]`, `fetch`, `length`, `empty?` | Supported with homogeneous elements. `[]` handles negative/missing indices; `fetch` requires nonnegative indices. Indexed writes are not supported. |
@@ -401,7 +409,7 @@ current implementation; individual methods retain their type/argument limits.
 | `each`, Array `each_with_index`, Integer `times`/`upto`, `map`, `select`/`filter`, `reject`, `find`/`detect`, `sort_by`, `group_by`, `include?`, `all?` | Implemented for supported collection types. Explicit map/filter blocks use simple parameters and a single expression. |
 | Array `first`, `last`, `min`, `max`, `take`, `reverse`, `sort`, `uniq` | Try `scores.filter(&:positive?).uniq.sort.reverse.take(5)` with an Integer array. See [supported types and optional results](../../docs/differences-from-ruby.md#ranking-and-selecting-array-elements). |
 | Array `reduce`/`inject`, `tally`, `partition`, `each_with_object` | Try `scores.tally` or `scores.reduce(0) { \|total, score\| total + score }`. See [supported accumulator forms](../../docs/differences-from-ruby.md#counting-grouping-and-accumulating). |
-| Strings: `upcase`, `downcase`, `strip`, `include?`, `length`, `empty?`, `chars`, `lines`, `chomp`, `split`, `sub`, `gsub`, `center`, `ljust`, `to_i`, `to_s`, prefix/suffix operations; Array<String> `join` | See [supported arguments](../../docs/differences-from-ruby.md#string-operations). Substitution uses String patterns and `split` requires a supported literal separator. |
+| Strings: `upcase`, `downcase`, `strip`, `include?`, `length`, `empty?`, `chars`, `lines`, `chomp`, `split`, `sub`, `gsub`, `center`, `ljust`, `to_i`, `to_s`, prefix/suffix operations; Array `join` | See [supported arguments](../../docs/differences-from-ruby.md#string-operations). Substitution uses String patterns and `split` requires a supported literal separator. |
 | Bounded Integer ranges | Use `..` to include the end or `...` to exclude it. Range variables are reusable. See [Range examples](#ranges-and-modulo). String, Float, beginless and endless ranges are unsupported. |
 | [Symbol shorthand](../../docs/differences-from-ruby.md#symbol-shorthand) | Try `names.map(&:strip).reject(&:empty?).map(&:upcase)` with a String array. |
 | [Control flow](../../docs/differences-from-ruby.md#choosing-a-branch-and-leaving-a-loop) | Subject `case/when` accepts literal alternatives and bounded Integer ranges. Use `break` in `loop`, `while` and `until`. |
@@ -457,9 +465,8 @@ struct R2rSymbol(&'static str);
 
 The wrapper makes symbols distinct from Strings; the text is immutable and lives
 for the native program's lifetime. This is not CRuby's global symbol-interning
-system, and it does not implement the entire Symbol API. The underlying Rust
-type supports equality, but Ruby symbol comparison has not yet been wired into
-the expression compiler. Symbols can contain more than one word (`:"two words"`),
+system, and it does not implement the entire Symbol API. Use `==` and `!=`
+to compare two Symbols. Symbols can contain more than one word (`:"two words"`),
 although their current REPL inspection needs better quoting for such names.
 
 ```text
