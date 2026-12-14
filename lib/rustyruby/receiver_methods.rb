@@ -2,7 +2,7 @@ module RustyRuby
   # Completion catalog for the interactive subset, not CRuby's method table.
   module ReceiverMethods
     SCALARS = {
-      string: %w[upcase downcase strip include? chars chomp delete_prefix delete_suffix empty? end_with? length lines rjust split start_with? to_f],
+      string: %w[upcase downcase strip sub gsub center ljust include? chars chomp delete_prefix delete_suffix empty? end_with? length lines rjust split start_with? to_f],
       int: %w[to_f times upto even? odd? zero? positive?], float: %w[round to_f], symbol: %w[to_s], io_error: %w[message]
     }.freeze
     ARRAYS = %w[count any? all? none? detect each each_with_index each_with_object empty? fetch filter find first group_by inject last length map partition reduce reject reverse select sort_by take].freeze

@@ -27,7 +27,10 @@ module RustyRuby
     end
 
     def string_transform(call, env)
-      return unless call.receiver && %i[upcase downcase strip].include?(call.name)
+      return unless call.receiver
+      return string_literal_replace(call, env) if %i[sub gsub].include?(call.name)
+      return string_padding(call, env) if %i[center ljust].include?(call.name)
+      return unless %i[upcase downcase strip].include?(call.name)
       reject(call, "#{call.name} takes no arguments or block; locale/options are not supported") unless args(call).empty? && !call.block
       type, receiver = borrowing(call.receiver, env)
       require_present(call.receiver, type, call.name)
@@ -39,6 +42,102 @@ module RustyRuby
       end
       [:string, code]
     end
+
+    def string_literal_replace(call, env)
+      reject(call, "#{call.name} requires a String pattern and String replacement, with no block") unless args(call).size == 2 && !call.block
+      type, receiver = owned(call.receiver, env)
+      type_mismatch(call.receiver, :string, type, context: "#{call.name} receiver") unless type == :string
+      pattern_type, pattern = owned(args(call)[0], env)
+      type_mismatch(args(call)[0], :string, pattern_type, context: "#{call.name} pattern") unless pattern_type == :string
+      replacement_type, replacement = owned(args(call)[1], env)
+      type_mismatch(args(call)[1], :string, replacement_type, context: "#{call.name} replacement") unless replacement_type == :string
+      @runtime[:literal_replace] = LITERAL_REPLACE_RUNTIME
+      all = call.name == :gsub ? 'true' : 'false'
+      [:string, "{ let r2r_text = #{receiver}; let r2r_pattern = #{pattern}; let r2r_replacement = #{replacement}; r2r_literal_replace(&r2r_text, &r2r_pattern, &r2r_replacement, #{all}, #{runtime_site(call)}) }"]
+    end
+
+    def string_padding(call, env)
+      reject(call, "#{call.name} requires width and optional nonempty String padding, with no block") unless (1..2).cover?(args(call).size) && !call.block
+      type, receiver = owned(call.receiver, env)
+      type_mismatch(call.receiver, :string, type, context: "#{call.name} receiver") unless type == :string
+      width_type, width = owned(args(call)[0], env)
+      type_mismatch(args(call)[0], :int, width_type, context: "#{call.name} width") unless width_type == :int
+      padding = rust_string(' ')
+      if args(call).size == 2
+        pad_type, padding = owned(args(call)[1], env)
+        type_mismatch(args(call)[1], :string, pad_type, context: "#{call.name} padding") unless pad_type == :string
+        reject(args(call)[1], 'zero width padding') if args(call)[1].is_a?(Prism::StringNode) && args(call)[1].unescaped.empty?
+      end
+      @runtime[:string_padding] = STRING_PADDING_RUNTIME
+      center = call.name == :center ? 'true' : 'false'
+      [:string, "{ let r2r_text = #{receiver}; let r2r_width = #{width}; let r2r_pad = #{padding}; r2r_string_pad(&r2r_text, r2r_width, &r2r_pad, #{center}, #{runtime_site(call)}) }"]
+    end
+
+    LITERAL_REPLACE_RUNTIME = <<~'RUST'
+      fn r2r_expand_replacement(replacement: &str, whole: &str, before: &str, after: &str, site: &str) -> String {
+          let mut result = String::new();
+          let mut chars = replacement.chars().peekable();
+          while let Some(ch) = chars.next() {
+              if ch != '\\' { result.push(ch); continue; }
+              match chars.next() {
+                  Some('&' | '0') => result.push_str(whole),
+                  Some('\\') => result.push('\\'),
+                  Some('`') => result.push_str(before),
+                  Some('\'') => result.push_str(after),
+                  Some('+' | '1'..='9') => {},
+                  Some('k') if chars.peek() == Some(&'<') => panic!("{}named capture replacements require a regexp and are not supported", site),
+                  Some(other) => { result.push('\\'); result.push(other); },
+                  None => result.push('\\'),
+              }
+          }
+          result
+      }
+
+      fn r2r_literal_replace(text: &str, pattern: &str, replacement: &str, all: bool, site: &str) -> String {
+          let mut result = String::new();
+          let mut offset = 0;
+          for (start, _) in text.match_indices(pattern) {
+              let end = start + pattern.len();
+              result.push_str(&text[offset..start]);
+              result.push_str(&r2r_expand_replacement(replacement, &text[start..end], &text[..start], &text[end..], site));
+              offset = end;
+              if !all { break; }
+          }
+          result.push_str(&text[offset..]);
+          result
+      }
+    RUST
+
+    STRING_PADDING_RUNTIME = <<~'RUST'
+      const R2R_PADDING_LIMIT: usize = 16 * 1024 * 1024;
+
+      fn r2r_push_padding(result: &mut String, pad: &str, count: usize, site: &str) {
+          for ch in pad.chars().cycle().take(count) {
+              if result.len().checked_add(ch.len_utf8()).is_none_or(|length| length > R2R_PADDING_LIMIT) {
+                  panic!("{}padding output exceeds 16 MiB safety limit", site);
+              }
+              result.push(ch);
+          }
+      }
+
+      fn r2r_string_pad(text: &str, width: i64, pad: &str, center: bool, site: &str) -> String {
+          if pad.is_empty() { panic!("{}zero width padding", site); }
+          let missing = width as i128 - text.chars().count() as i128;
+          if missing <= 0 { return text.to_owned(); }
+          let extra = usize::try_from(missing).ok().filter(|count| *count <= R2R_PADDING_LIMIT)
+              .unwrap_or_else(|| panic!("{}padding output exceeds 16 MiB safety limit", site));
+          if text.len() > R2R_PADDING_LIMIT { panic!("{}padding output exceeds 16 MiB safety limit", site); }
+          let left = if center { extra / 2 } else { 0 };
+          let mut result = String::new();
+          r2r_push_padding(&mut result, pad, left, site);
+          if result.len().checked_add(text.len()).is_none_or(|length| length > R2R_PADDING_LIMIT) {
+              panic!("{}padding output exceeds 16 MiB safety limit", site);
+          }
+          result.push_str(text);
+          r2r_push_padding(&mut result, pad, extra - left, site);
+          result
+      }
+    RUST
 
     def string_append(node, env, discard: false)
       name = var(node.name)
