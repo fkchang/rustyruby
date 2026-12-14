@@ -131,6 +131,7 @@ module RustyRuby
         [[:option, :string], '{ let mut line = String::new(); (std::io::stdin().read_line(&mut line).expect("stdin read failed") > 0).then_some(line) }']
       when :map
         return unless receiver && values.empty? && node.block
+        return array_symbol_map(node, env) if symbol_block?(node)
         names, body = block_parts(node, 1)
         reject(node, "expected one expression in map block") unless body.one?
         type, list = borrowing(receiver, env)
@@ -303,11 +304,11 @@ module RustyRuby
     private
 
     def array_idiom_expr(call, env)
-      return unless call.receiver && %i[select filter find detect uniq reverse sort take first last min max].include?(call.name)
+      return unless call.receiver && %i[select filter reject find detect sort_by uniq reverse sort take first last min max].include?(call.name)
       values = args(call)
-      shorthand = call.block.is_a?(Prism::BlockArgumentNode)
-      return unless shorthand || !%i[select filter find detect].include?(call.name)
-      reject(call, "#{call.name} does not accept &:predicate") if shorthand && !%i[select filter find detect].include?(call.name)
+      shorthand = symbol_block?(call)
+      return unless shorthand || !%i[select filter reject find detect sort_by].include?(call.name)
+      reject(call, "#{call.name} does not accept &:predicate") if shorthand && !%i[select filter reject find detect sort_by].include?(call.name)
       reject(call, "#{call.name} does not accept a block") if call.block && !shorthand
       reject(call, "take requires one Integer count") if call.name == :take && values.size != 1
       reject(call, "#{call.name} takes no arguments") unless call.name == :take || values.empty?
@@ -315,7 +316,7 @@ module RustyRuby
       require_present(call.receiver, type, call.name)
       reject(call.receiver, "#{call.name} requires a typed Array") unless type.is_a?(Array) && type.first == :vec && type.last
       item = type.last
-      return array_symbol_predicate(call, type, source) if shorthand
+      return array_symbol_operation(call, env, type, source) if shorthand
       case call.name
       when :uniq then array_uniq_expr(call, env, type)
       when :reverse
@@ -345,16 +346,49 @@ module RustyRuby
       [type, "{ let r2r_values = #{source}; let r2r_count = #{count}; let r2r_limit = #{limit}; r2r_values.iter().take(r2r_limit).cloned().collect::<Vec<_>>() }"]
     end
 
-    def array_symbol_predicate(call, type, source)
+    def symbol_block?(call)
+      call.block.is_a?(Prism::BlockArgumentNode)
+    end
+
+    def symbol_block_value(call, env, item_type, binding_type: [:ref, item_type])
       symbol = call.block.expression
-      reject(call.block, "#{call.name} supports only &:even?, &:odd?, &:zero?, or &:positive? on Array<Integer>") unless
-        symbol.is_a?(Prism::SymbolNode) && AppAggregation::INTEGER_PREDICATES.include?(symbol.unescaped.to_sym) && type.last == :int
-      comparison = AppAggregation::INTEGER_PREDICATE_COMPARISONS.fetch(symbol.unescaped.to_sym)
-      filtering = %i[select filter].include?(call.name)
+      method = symbol.unescaped.to_sym if symbol.is_a?(Prism::SymbolNode)
+      allowed = case item_type
+      when :string then %i[upcase downcase strip chomp length empty? to_f]
+      when :int then %i[to_f even? odd? zero? positive?]
+      when :symbol then %i[to_s]
+      when :float then %i[to_f]
+      else
+        item_type.is_a?(Array) && item_type.first == :vec ? %i[length empty?] : []
+      end
+      reject(call.block, "&:method #{method || symbol&.slice} is not supported for #{type_name(item_type)}") unless allowed.include?(method)
+      method_call = Prism.parse("r2r_symbol_item = nil\nr2r_symbol_item.#{method}").value.statements.body.last
+      inner = env.merge(r2r_symbol_item: binding_type)
+      result_iteration(call, env, inner, callback: true) { owned(method_call, inner) }
+    end
+
+    def array_symbol_map(call, env)
+      type, source = borrowing(call.receiver, env)
+      reject(call.receiver, 'map expects a typed Array') unless type.is_a?(Array) && type.first == :vec && type.last
+      result, value = symbol_block_value(call, env, type.last)
+      reject(call.block, 'Results and native errors cannot be collected into arrays') if affine_type?(result)
+      [[:vec, result], "(#{source}).iter().map(|v_r2r_symbol_item| #{value}).collect::<Vec<_>>()"]
+    end
+
+    def array_symbol_operation(call, env, type, source)
+      result, value = symbol_block_value(call, env, type.last)
+      if call.name == :sort_by
+        reject(call.block, 'sort_by key must be an integer or String') unless %i[int string].include?(result)
+        _, owned_source = owned(call.receiver, env)
+        return [type, "{ let mut r2r_sorted = #{owned_source}; r2r_sorted.sort_by_cached_key(|v_r2r_symbol_item| #{value}); r2r_sorted }"]
+      end
+      type_mismatch(call.block, :bool, result, context: "#{call.name} predicate") unless result == :bool
+      filtering = %i[select filter reject].include?(call.name)
       operation = filtering ? 'filter' : 'find'
+      value = "!(#{value})" if call.name == :reject
       suffix = filtering ? '.cloned().collect::<Vec<_>>()' : '.cloned()'
-      result = filtering ? type : [:option, type.last]
-      [result, "(#{source}).iter().#{operation}(|r2r_item| ((**r2r_item) #{comparison}))#{suffix}"]
+      output_type = filtering ? type : [:option, type.last]
+      [output_type, "(#{source}).iter().#{operation}(|&v_r2r_symbol_item| #{value})#{suffix}"]
     end
 
     def data_integer(node, values, env)
