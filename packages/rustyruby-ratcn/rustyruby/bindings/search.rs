@@ -10,6 +10,7 @@ mod ratcn_panel {
     #[derive(Default)]
     pub struct State {
         pub focus: FocusState,
+        pub pointer_pressed: bool,
         pub viewport: super::ratcn_viewport::Viewport,
         pub modals: ModalState,
         confirmations: HashMap<String, Confirmation>,
@@ -94,8 +95,9 @@ mod ratcn_panel {
             action: String,
             source: String,
             choice: Option<(String, String)>,
+            mouse: bool,
         ) -> String {
-            if self.viewport.reveal_before_activation(&source) {
+            if !mouse && self.viewport.reveal_before_activation(&source) {
                 return String::new();
             }
             if let Some(dialog) = self.confirmations.get(&action) {
@@ -202,14 +204,24 @@ mod ratcn_panel {
         }
 
         pub fn dispatch(&mut self, action: Message) -> String {
+            self.dispatch_event(action, false)
+        }
+
+        pub fn dispatch_mouse(&mut self, action: Message) -> String {
+            self.dispatch_event(action, true)
+        }
+
+        fn dispatch_event(&mut self, action: Message, mouse: bool) -> String {
             match action {
                 Message::Focus(focus) => self.focus = focus,
                 Message::DialogAnswer(id, confirmed) => return self.answer(id, confirmed),
                 _ if self.modals.top().is_some() => {}
-                Message::Activate(id) => return self.activate(id.clone(), id, None),
+                Message::Activate(id) => return self.activate(id.clone(), id, None, mouse),
                 Message::Query(id, query) if self.frames.contains_key(&id) => {
                     self.focus = FocusState::intent([format!("{id}.$query")]);
-                    self.viewport.reveal(&format!("{id}.$query"));
+                    if !self.pointer_pressed {
+                        self.viewport.reveal(&format!("{id}.$query"));
+                    }
                     let picker = self.pickers.entry(id).or_default();
                     if picker.query.value() != query.value() {
                         picker.cursor = None;
@@ -222,7 +234,9 @@ mod ratcn_panel {
                         .get(&id)
                         .is_some_and(|frame| frame.visible.contains(&choice)) =>
                 {
-                    self.viewport.reveal(&format!("{id}.$results"));
+                    if !self.pointer_pressed {
+                        self.viewport.reveal(&format!("{id}.$results"));
+                    }
                     self.pickers.entry(id).or_default().cursor = Some(choice);
                 }
                 Message::Select(id, choice)
@@ -233,7 +247,7 @@ mod ratcn_panel {
                 {
                     let action = format!("{id}.{choice}");
                     let source = format!("{id}.$results");
-                    return self.activate(action, source, Some((id, choice)));
+                    return self.activate(action, source, Some((id, choice)), mouse);
                 }
                 Message::ClearSearch(id)
                     if self.frames.contains_key(&id) && !self.query(&id).value().is_empty() =>

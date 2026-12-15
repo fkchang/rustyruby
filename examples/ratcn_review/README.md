@@ -40,3 +40,8 @@ Press Down then Enter to open its confirmation in the visible window.
 
 The Build list has more choices than fit on a short screen. Use Down to reach
 **Build nightly** and resize the terminal while that row is focused.
+
+You can also click **Approved**, **Review approval**, either search input,
+or a visible result. Click **Cancel** or **Confirm** in a dialog. Try Page
+Down in a short terminal and click an exposed Build result to review that
+specific row.

@@ -1,6 +1,6 @@
 # rustyruby-ratcn
 
-An optional RustyRuby gem for keyboard-driven Ratcn panels. Require
+An optional RustyRuby gem for interactive Ratcn panels. Require
 `rustyruby/ratcn` from a Bundler application to use `ratcn_panel`, `button`,
 and `checkbox`. A mounted Ruby component returns an array of control
 descriptions. Scoped `on_action` handlers own the app's state. Use a Ruby helper when
@@ -56,6 +56,10 @@ behind them.
 Scrollable content is limited to 262,144 logical cells and 65,535 rows, using
 the current terminal width. Larger panels report an error after restoring the
 terminal.
+
+In a terminal with mouse reporting, primary clicks activate buttons, toggle
+checkboxes, focus search inputs, and choose visible, enabled results. Click
+**Cancel** or **Confirm** to answer a dialog. Keyboard controls still work.
 
 See the [standalone review example](../../examples/ratcn_review) for local
 installation and a panel with mounted controls and two searches. This package

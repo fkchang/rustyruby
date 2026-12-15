@@ -77,12 +77,123 @@ module RatcnPackageChecks
       native = File.join(target, "debug", "rustyruby_program")
       verify_pty(native)
       verify_scroll_pty(native)
+      verify_mouse_pty(native)
       if (destination = ENV["R2R_RATCN_DEMO_BINARY"])
         FileUtils.mkdir_p(File.dirname(destination))
         FileUtils.cp(native, destination)
         puts "Verified demo: #{File.expand_path(destination)}"
       end
     end
+  end
+
+  def self.mouse_point(app, label, after: nil)
+    lines = app.screen.lines
+    from = after ? lines.index { |line| line.include?(after) }.to_i + 1 : 0
+    y = (from...lines.size).find { |row| lines[row].include?(label) }
+    raise "mouse target #{label.inspect} is missing" unless y
+    [lines[y].index(label) + 1, y + 1]
+  end
+
+  def self.mouse_report(app, point, kind)
+    x, y = point
+    app.key("\e[<#{kind == :drag ? 32 : 0};#{x};#{y}#{kind == :up ? 'm' : 'M'}")
+  end
+
+  def self.click(app, label, after: nil)
+    point = mouse_point(app, label, after: after)
+    mouse_report(app, point, :down)
+    mouse_report(app, point, :up)
+  end
+
+  def self.mouse_redraw(app, label, events: 1)
+    before = app.output.bytesize
+    yield
+    app.await(label) { |_, raw| raw.byteslice(before..).scan("\e[?25l").size >= events }
+  end
+
+  def self.finish_mouse_pty(app)
+    app.key("\x03")
+    app.finish
+    modes = [1000, 1002, 1003, 1006, 1015]
+    unless app.status.success? && modes.all? { |mode| app.output.include?("\e[?#{mode}h") && app.output.include?("\e[?#{mode}l") }
+      raise "mouse reporting was not restored on exit"
+    end
+  end
+
+  def self.verify_mouse_pty(native)
+    RatatuiTutorialChecks.with_session(native) do |app|
+      app.await("mouse demo starts unchecked") { |s, _| s.include?("□ Approved") }
+      checkbox = mouse_point(app, "Approved")
+      pressed = mouse_redraw(app, "checkbox press does not toggle") { mouse_report(app, checkbox, :down) }
+      raise "checkbox toggled on mouse down" unless pressed.include?("□ Approved")
+      mouse_report(app, checkbox, :up)
+      app.await("SGR click toggles checkbox", seconds: 2) { |s, _| s.include?("■ Approved") }
+      frame = mouse_redraw(app, "orphan release") { mouse_report(app, checkbox, :up) }
+      raise "orphan release toggled the checkbox" unless frame.include?("■ Approved")
+
+      mouse_redraw(app, "second checkbox press") { mouse_report(app, checkbox, :down) }
+      mouse_redraw(app, "resize with mouse button held") { app.resize(25, 78) }
+      frame = mouse_redraw(app, "release after resize") { mouse_report(app, checkbox, :up) }
+      raise "stale release toggled the checkbox" unless frame.include?("■ Approved")
+
+      button = mouse_point(app, "Review approval")
+      mouse_redraw(app, "drag starts on checkbox") { mouse_report(app, checkbox, :down) }
+      frame = mouse_redraw(app, "drag release on a different control", events: 2) do
+        mouse_report(app, button, :drag)
+        mouse_report(app, button, :up)
+      end
+      raise "drag activated a control" unless frame.include?("■ Approved") && !frame.include?("Review approval?")
+
+      click(app, "Review approval")
+      app.await("click opens approval dialog") { |s, _| s.include?("Review approval?") }
+      frame = mouse_redraw(app, "modal captures click behind it", events: 2) { click(app, "Approved") }
+      raise "click leaked behind the modal" unless frame.include?("■ Approved") && frame.include?("Review approval?")
+      click(app, "Cancel")
+      app.await("mouse Cancel restores button focus") { |s, _| s.include?("Approval review cancelled") && !s.include?("Review approval?") }
+      app.key("\r")
+      app.await("keyboard reopens clicked button") { |s, _| s.include?("Review approval?") }
+      click(app, "Confirm")
+      app.await("mouse Confirm commits approval") { |s, _| s.include?("Approval reviewed") && !s.include?("Review approval?") }
+
+      mouse_redraw(app, "disabled Clear search receives a click", events: 2) { click(app, "Clear search", after: "Release review") }
+      app.key("\tzz")
+      app.await("disabled button leaves keyboard focus on approval") do |s, _|
+        s.include?("No matches") && !s.include?("Build shared") && s.include?("Release shared")
+      end
+      app.key("\e")
+      app.await("Build search restored") { |s, _| s.include?("Build shared") }
+
+      frame = mouse_redraw(app, "disabled release row remains unselected", events: 2) { click(app, "Release reserve") }
+      raise "disabled row changed selection" unless frame.include?("○ Release reserve") && frame.include?("Approval reviewed")
+      click(app, "Search choices", after: "Release review")
+      app.key("shared")
+      app.await("clicked Release input accepts keyboard filtering") do |s, _|
+        s.include?("Release shared") && !s.include?("Release reserve")
+      end
+      click(app, "Release shared")
+      app.await("filtered row opens Release confirmation") { |s, _| s.include?("Accept release?") }
+      click(app, "Cancel")
+      app.await("Release cancelled once") { |s, _| s.include?("Release cancelled 1") && s.include?("○ Release shared") }
+      click(app, "Release shared")
+      app.await("the same Release row reopens") { |s, _| s.include?("Accept release?") }
+      click(app, "Confirm")
+      app.await("mouse release removes only confirmed row") { |s, _| s.include?("Release accepted") && !s.include?("Release shared") }
+      finish_mouse_pty(app)
+    end
+
+    RatatuiTutorialChecks.with_session(native, rows: 7, columns: 72) do |app|
+      app.await("mouse overflow starts at top") { |s, _| s.include?("□ Approved") }
+      app.key("\e[6~")
+      app.await("paged viewport clips part of Build choices") { |s, _| s.include?("Build Windows") && !s.include?("Build shared") }
+      point = mouse_point(app, "Build Windows")
+      frame = mouse_redraw(app, "mouse down keeps the target in place") { mouse_report(app, point, :down) }
+      raise "focus moved the pressed row" unless frame.lines[point[1] - 1].include?("Build Windows")
+      mouse_report(app, point, :up)
+      app.key("\t\t\t" + "\e[6~" * 2)
+      app.await("same scrolled row dispatches") { |s, _| s.include?("Build Windows accepted") }
+      finish_mouse_pty(app)
+    end
+    puts "Installed Ratcn passed SGR clicks, stale-release isolation, scrolled and filtered row identity, modal capture, and mouse cleanup."
   end
 
   def self.verify_scroll_pty(native)

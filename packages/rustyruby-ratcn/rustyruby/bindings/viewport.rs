@@ -26,7 +26,7 @@ mod ratcn_viewport {
             height: u16,
             spans: HashMap<String, Range<u16>>,
             focus: &FocusState,
-            modal: bool,
+            defer_reveal: bool,
         ) {
             let id = focus.path().last().map(|leaf| leaf.as_str());
             let moved = id.is_some_and(|id| self.spans.get(id) != spans.get(id));
@@ -36,7 +36,7 @@ mod ratcn_viewport {
             self.offset = self.offset.min(self.max_offset());
             self.spans = spans;
             self.focus = focus.clone();
-            if !modal && reveal {
+            if !defer_reveal && reveal {
                 if let Some(id) = id {
                     self.reveal(id);
                 }
@@ -188,9 +188,13 @@ mod ratcn_viewport {
                     state.focus = FocusState::intent([id]);
                 }
             }
-            state
-                .viewport
-                .prepare(area, height as u16, spans, &state.focus, modal);
+            state.viewport.prepare(
+                area,
+                height as u16,
+                spans,
+                &state.focus,
+                modal || state.pointer_pressed,
+            );
             Ok(())
         }
 

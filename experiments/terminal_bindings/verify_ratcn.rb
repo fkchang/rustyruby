@@ -290,6 +290,9 @@ module RatcnChecks
       if app.status.success? || !error.include?("panel exceeds Ratcn's scrolling limit")
         raise "wide resize did not report the panel limit after cleanup: #{error}"
       end
+      unless app.output.include?("\e[?1006h") && app.output.include?("\e[?1006l")
+        raise "mouse reporting was not restored after the panel error"
+      end
     end
   end
 

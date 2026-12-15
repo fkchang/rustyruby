@@ -1,7 +1,7 @@
 # Ratcn's 0.30 backend is independent of the 0.29 tutorial adapter.
 native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
   dependency 'ratatui', version: '=0.30.2'
-  rust_items %w[search.rs dialog.rs viewport.rs].map { |name| File.read(File.join(__dir__, name)) }.join("\n")
+  rust_items %w[search.rs dialog.rs viewport.rs mouse.rs].map { |name| File.read(File.join(__dir__, name)) }.join("\n")
 
   operation :run, on: :class, args: [], yields: :session do |_, _, session, body|
     <<~RUST
@@ -9,6 +9,7 @@ native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
         use ratcn::runtime::{Ratcn, TabWrap};
         use ratcn_panel::{Message as PanelMessage, State as PanelState};
         let result = ratatui::run(|terminal| -> std::io::Result<()> {
+          let _mouse_capture = ratcn_mouse::Capture::enable()?;
           let engine = Ratcn::new()
             .focus(|state: &PanelState| &state.focus, PanelMessage::Focus)
             .modals(|state: &PanelState| &state.modals)
@@ -107,6 +108,7 @@ native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
         use ratcn::runtime::EventResult;
         match event::read()? {
           Event::Key(k) if k.kind == KeyEventKind::Press => {
+            #{session}.2.pointer_pressed = false;
             if k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) {
               String::from("quit")
             } else {
@@ -122,6 +124,11 @@ native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
                 _ => String::new(),
               }
             }
+          }
+          Event::Mouse(mouse) => ratcn_mouse::route(&mut #{session}.1, &mut #{session}.2, mouse),
+          Event::Resize(..) => {
+            #{session}.2.pointer_pressed = false;
+            String::new()
           }
           _ => String::new(),
         }
