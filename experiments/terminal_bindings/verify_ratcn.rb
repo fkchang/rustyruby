@@ -276,6 +276,23 @@ module RatcnChecks
     end
   end
 
+  def self.verify_scroll_limit(dir)
+    source = File.join(dir, "wide-panel.rb")
+    text = 280.times.map { |index| "  text 'Panel note #{index}'" }.join("\n")
+    File.write(source, "ratcn_panel do\n#{text}\nend.run!\n")
+    binary = build(dir, "wide-panel", "ratcn_stream_weaver", source)
+    RatatuiTutorialChecks.with_session(binary, rows: 7, columns: 64) do |app|
+      app.await("bounded tall panel draws") { |screen, _| screen.include?("Panel note 0") }
+      app.key("\e[6~")
+      app.await("page key works with text only") { |screen, _| screen.include?("Panel note 7") && !screen.include?("Panel note 0") }
+      app.resize(7, 1000)
+      error = app.finish
+      if app.status.success? || !error.include?("panel exceeds Ratcn's scrolling limit")
+        raise "wide resize did not report the panel limit after cleanup: #{error}"
+      end
+    end
+  end
+
   def self.verify
     examples = File.join(RatatuiTutorialChecks::ROOT, "experiments/terminal_bindings/ratcn")
     # Component descriptions can also be exercised as Ruby, before any render.
@@ -296,6 +313,7 @@ module RatcnChecks
       verify_confirmation_declarations(dir)
       verify_picker_runtime_errors(dir)
       verify_search(dir)
+      verify_scroll_limit(dir)
       verify_component_sets(dir)
       screens = {"direct" => "ratcn", "stream_weaver" => "ratcn_stream_weaver"}.map do |name, plugin|
         drive(build(dir, name, plugin, File.join(examples, "#{name}.rb")))

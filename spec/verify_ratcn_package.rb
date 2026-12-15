@@ -76,12 +76,74 @@ module RatcnPackageChecks
         project, "cargo", "build", "--locked", "--target-dir", target)
       native = File.join(target, "debug", "rustyruby_program")
       verify_pty(native)
+      verify_scroll_pty(native)
       if (destination = ENV["R2R_RATCN_DEMO_BINARY"])
         FileUtils.mkdir_p(File.dirname(destination))
         FileUtils.cp(native, destination)
         puts "Verified demo: #{File.expand_path(destination)}"
       end
     end
+  end
+
+  def self.verify_scroll_pty(native)
+    RatatuiTutorialChecks.with_session(native, rows: 7, columns: 72) do |app|
+      app.await("small panel starts at Approved") { |screen, _| screen.include?("□ Approved") }
+      app.key("\e[6~" * 3)
+      app.await("manual paging reaches the static tail") do |screen, _|
+        screen.include?("Ctrl-C quits.") && !screen.include?("Approved")
+      end
+      app.key("\e[5~")
+      app.await("PageUp returns toward the review controls") do |screen, _|
+        screen.include?("Release shared") && !screen.include?("Ctrl-C quits.")
+      end
+      app.key("\e[6~")
+      app.await("manual page down again") { |screen, _| screen.include?("Ctrl-C quits.") }
+      app.key(" ")
+      app.await("activation reveals a hidden control without dispatch") { |screen, _| screen.include?("□ Approved") }
+      app.key("\e[Z")
+      app.await("reverse wrap reveals offscreen Release results") { |screen, _| screen.include?("Release shared") }
+      app.key("\e[Zshared\t\e[B\r")
+      app.await("offscreen filtered choice opens confirmation") { |screen, _| screen.include?("Accept release?") }
+      previous = app.output.bytesize
+      app.resize(9, 62)
+      app.await("confirmation redraws in the resized viewport") do |screen, raw|
+        raw.bytesize > previous && screen.include?("Accept release?") && screen.include?("Cancel")
+      end
+      app.key("q\e[6~\e")
+      app.await("Escape restores the scrolled list") do |screen, _|
+        !screen.include?("Accept release?") && screen.include?("○ Release shared") &&
+          screen.lines.any? { |line| line.match?(/\Ashared\s*[║█]?\s*\z/) }
+      end
+      app.key("\r")
+      app.await("restored Release list is still focused") { |screen, _| screen.include?("Accept release?") }
+      app.key("\t\r")
+      app.await("confirmed row disappears") { |screen, _| !screen.include?("Accept release?") && !screen.include?("Release shared") }
+      app.await("removed choice leaves its focused query in view") do |screen, _|
+        !screen.include?("Accept release?") && screen.lines.any? { |line| line.match?(/\Ashared\s*[║█]?\s*\z/) }
+      end
+      app.key("\e")
+      app.await("Release query clears") { |screen, _| screen.include?("Release reserve") }
+      app.key("reserve")
+      app.await("disabled-only picker restores search focus") { |screen, _| screen.lines.any? { |line| line.match?(/\Areserve\s*[║█]?\s*\z/) } }
+      app.key("\x03")
+      app.finish
+      raise "scrolling panel did not exit cleanly" unless app.status.success?
+    end
+
+    RatatuiTutorialChecks.with_session(native, rows: 5, columns: 64) do |app|
+      app.await("small viewport shows Build heading") { |screen, _| screen.include?("Build review") }
+      app.key("\t\t\t" + "\e[B" * 8)
+      app.await("long result list scrolls to its cursor") { |screen, _| screen.include?("Build nightly") }
+      previous = app.output.bytesize
+      app.resize(4, 58)
+      app.await("focused long list keeps its cursor visible after resize") do |screen, raw|
+        raw.bytesize > previous && screen.include?("Build nightly")
+      end
+      app.key("\x03")
+      app.finish
+      raise "long-list panel did not exit cleanly" unless app.status.success?
+    end
+    puts "Installed Ratcn passed small-terminal paging, focus-following, dialog resize, and long-list scrolling."
   end
 
   def self.verify_pty(native)

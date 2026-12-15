@@ -45,6 +45,18 @@ Escape cancels, and closing it returns focus to the control that opened it.
 If confirmation removes a selected row and its list becomes unavailable, focus
 returns to that picker's search field.
 
+Panels scroll automatically when their content exceeds the terminal height.
+Tab and Shift-Tab keep the focused control in view, including across a resize.
+Page Up and Page Down scroll the panel when the focused widget leaves those
+keys unhandled. If paging clips an action, the first activation key reveals
+it and a second press runs it. Result lists size to the terminal and scroll
+their own cursor. Dialogs stay in the visible terminal while the panel is
+behind them.
+
+Scrollable content is limited to 262,144 logical cells and 65,535 rows, using
+the current terminal width. Larger panels report an error after restoring the
+terminal.
+
 See the [standalone review example](../../examples/ratcn_review) for local
 installation and a panel with mounted controls and two searches. This package
 uses Ratcn 0.1.1 and Ratatui 0.30.2. Use it in its own compiled entry point and

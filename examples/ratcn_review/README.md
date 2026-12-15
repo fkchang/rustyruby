@@ -32,3 +32,11 @@ Tab again to search Build choices. Tab into a results list, use the arrow keys
 to move its cursor, then press Enter to choose. **Release shared** also opens a
 dialog with **Cancel** focused. Confirm to remove that row. Escape clears a
 focused search when the panel has no open dialog. Ctrl-C quits from either.
+
+Try the app in a terminal about seven rows tall. Page Down from **Approved**
+to read the guide at the end. Pressing Space once brings the checkbox back
+into view. Shift-Tab from the checkbox wraps to the offscreen Release list.
+Press Down then Enter to open its confirmation in the visible window.
+
+The Build list has more choices than fit on a short screen. Use Down to reach
+**Build nightly** and resize the terminal while that row is focused.

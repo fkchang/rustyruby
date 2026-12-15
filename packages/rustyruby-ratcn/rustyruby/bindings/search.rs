@@ -10,6 +10,7 @@ mod ratcn_panel {
     #[derive(Default)]
     pub struct State {
         pub focus: FocusState,
+        pub viewport: super::ratcn_viewport::Viewport,
         pub modals: ModalState,
         confirmations: HashMap<String, Confirmation>,
         pending_choice: Option<(String, String)>,
@@ -29,8 +30,6 @@ mod ratcn_panel {
     pub struct SearchFrame {
         selectable: HashSet<String>,
         visible: HashSet<String>,
-        has_list: bool,
-        has_clear: bool,
     }
 
     pub enum Message {
@@ -96,6 +95,9 @@ mod ratcn_panel {
             source: String,
             choice: Option<(String, String)>,
         ) -> String {
+            if self.viewport.reveal_before_activation(&source) {
+                return String::new();
+            }
             if let Some(dialog) = self.confirmations.get(&action) {
                 self.focus = FocusState::intent([source]);
                 let modal_id = dialog.modal_id.clone();
@@ -155,21 +157,41 @@ mod ratcn_panel {
                         .take_if(|choice| !frame.selectable.contains(choice));
                 }
             }
-            if let Some((id, control)) = self.focused_picker() {
-                if let Some(frame) = frames.get(id) {
-                    if (control == "$results" && !frame.has_list)
-                        || (control == "$clear_search" && !frame.has_clear)
-                    {
-                        self.focus = FocusState::intent([format!("{id}.$query")]);
-                    }
-                }
-            }
             self.frames = frames;
         }
 
         fn focused_picker(&self) -> Option<(&str, &str)> {
             let (id, control) = self.focus.path().first()?.as_ref().split_once('.')?;
             matches!(control, "$query" | "$results" | "$clear_search").then_some((id, control))
+        }
+
+        pub fn reconcile_picker_focus(
+            &mut self,
+            id: &str,
+            choices: &[(String, String)],
+            disabled: &str,
+        ) {
+            let Some((picker, control)) = self.focused_picker() else {
+                return;
+            };
+            if picker != id {
+                return;
+            }
+            let query = self.query(id).value();
+            let still_focusable = match control {
+                "$clear_search" => !query.is_empty(),
+                "$results" => {
+                    let query = query.trim().to_lowercase();
+                    let disabled: HashSet<_> = disabled.split_whitespace().collect();
+                    choices.iter().any(|(choice, label)| {
+                        !disabled.contains(choice.as_str()) && label.to_lowercase().contains(&query)
+                    })
+                }
+                _ => true,
+            };
+            if !still_focusable {
+                self.focus = FocusState::intent([format!("{id}.$query")]);
+            }
         }
 
         pub fn clear_focused_search(&mut self) -> String {
@@ -187,6 +209,7 @@ mod ratcn_panel {
                 Message::Activate(id) => return self.activate(id.clone(), id, None),
                 Message::Query(id, query) if self.frames.contains_key(&id) => {
                     self.focus = FocusState::intent([format!("{id}.$query")]);
+                    self.viewport.reveal(&format!("{id}.$query"));
                     let picker = self.pickers.entry(id).or_default();
                     if picker.query.value() != query.value() {
                         picker.cursor = None;
@@ -199,6 +222,7 @@ mod ratcn_panel {
                         .get(&id)
                         .is_some_and(|frame| frame.visible.contains(&choice)) =>
                 {
+                    self.viewport.reveal(&format!("{id}.$results"));
                     self.pickers.entry(id).or_default().cursor = Some(choice);
                 }
                 Message::Select(id, choice)
@@ -215,6 +239,7 @@ mod ratcn_panel {
                     if self.frames.contains_key(&id) && !self.query(&id).value().is_empty() =>
                 {
                     self.focus = FocusState::intent([format!("{id}.$query")]);
+                    self.viewport.reveal(&format!("{id}.$query"));
                     let picker = self.pickers.entry(id).or_default();
                     picker.query = InputState::default();
                     picker.cursor = None;
@@ -243,8 +268,9 @@ mod ratcn_panel {
         ids: &mut HashSet<String>,
         frames: &mut HashMap<String, SearchFrame>,
         id: String,
-        choices: Vec<(String, String)>,
+        choices: &[(String, String)],
         disabled: &str,
+        row_limit: u16,
     ) -> Result<(), String> {
         if !valid_id(&id) {
             return Err(format!("invalid searchable picker ID: {id:?}"));
@@ -264,10 +290,9 @@ mod ratcn_panel {
         let query = query.trim().to_lowercase();
         let mut items = Vec::new();
         let no_records = choices.is_empty();
-        let row_limit = choices.len().clamp(1, 6);
         let disabled: HashSet<_> = disabled.split_whitespace().collect();
         for (key, label) in choices {
-            if !valid_id(&key) || label.trim().is_empty() || label.chars().any(char::is_control) {
+            if !valid_id(key) || label.trim().is_empty() || label.chars().any(char::is_control) {
                 return Err(format!("invalid searchable choice in {id:?}: {key:?} needs a lowercase ID and single-line label"));
             }
             let action = format!("{id}.{key}");
@@ -282,7 +307,7 @@ mod ratcn_panel {
                 if enabled {
                     frame.visible.insert(key.clone());
                 }
-                items.push(ListItem::new(key, label).disabled(!enabled));
+                items.push(ListItem::new(key.clone(), label.clone()).disabled(!enabled));
             }
         }
 
@@ -312,7 +337,7 @@ mod ratcn_panel {
                 };
                 ctx.paint_widget(Paragraph::new(message), area);
             } else {
-                frame.has_list = !frame.visible.is_empty() && area.width > 0;
+                let enabled = !frame.visible.is_empty() && area.width > 0;
                 let cursor_id = id.clone();
                 let select_id = id.clone();
                 let move_id = id.clone();
@@ -320,7 +345,7 @@ mod ratcn_panel {
                 ctx.component(
                     list_id,
                     List::new(items)
-                        .disabled(!frame.has_list)
+                        .disabled(!enabled)
                         .item_focus(
                             move |state: &State| {
                                 state
@@ -343,16 +368,13 @@ mod ratcn_panel {
                 );
             }
         }
-        if !frame.has_list {
-            frame.visible.clear();
-        }
         if let Some(area) = rows.next() {
-            frame.has_clear = can_clear && area.width > 0;
+            let enabled = can_clear && area.width > 0;
             let action_id = id.clone();
             ctx.component(
                 clear_id,
                 Button::new("Clear search")
-                    .disabled(!frame.has_clear)
+                    .disabled(!enabled)
                     .on_press(move || Message::ClearSearch(action_id.clone())),
                 area,
             );
