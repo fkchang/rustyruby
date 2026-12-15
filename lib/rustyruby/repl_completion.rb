@@ -3,7 +3,7 @@ require_relative "receiver_methods"
 module RustyRuby
   class ReplCompletion
     COMMANDS = %w[\\rust \\reset \\quit \\exit].freeze
-    GLOBALS = %w[Hash Result File Dir Time ENV IOError puts warn print p pp format _].freeze
+    GLOBALS = %w[Hash Set Result File Dir Time ENV IOError puts warn print p pp format _].freeze
 
     def initialize(source = "", types: {}, classes: {}, result_name: nil)
       @types = types.transform_keys(&:to_s)
@@ -47,6 +47,8 @@ module RustyRuby
       return [] if receiver.start_with?(ReplSubmission::PREFIX)
       methods = if @types.key?(receiver)
         ReceiverMethods.for(@types[receiver], @classes)
+      elsif receiver == "Set"
+        %w[new]
       elsif receiver == "Hash"
         %w[new of]
       elsif receiver == "Result"

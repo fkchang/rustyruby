@@ -54,6 +54,9 @@ module RustyRuby
         when :vec
           item = pretty_value(type.last, "r2r_item")
           return "R2rPretty::Group(\"[\".into(), \"]\", \", \", (#{code}).iter().map(|r2r_item| #{item}).collect())"
+        when :set
+          item = pretty_value(type.last, "r2r_item")
+          return "R2rPretty::Group("#<Set: {".into(), "}>", ", ", (#{code}).to_vec().iter().map(|r2r_item| #{item}).collect())"
         when :hash
           key = pretty_value(type[1], "r2r_key")
           value = pretty_value(type[2], "r2r_item")
