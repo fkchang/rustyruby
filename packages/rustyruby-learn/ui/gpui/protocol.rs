@@ -105,6 +105,7 @@ pub struct Records {
     pub error: Option<String>,
     pub conflict: Option<String>,
     pub rust: Option<RustOutput>,
+    pub linemap: Option<String>,
 }
 
 struct Decoder<'a> {
@@ -132,7 +133,6 @@ impl Decoder<'_> {
         if self.records.result.is_some()
             || self.records.error.is_some()
             || self.records.conflict.is_some()
-            || self.records.rust.is_some()
         {
             return Err("extra record after a terminal record");
         }
@@ -146,6 +146,9 @@ impl Decoder<'_> {
         let (kind, payload) = text
             .split_once('\t')
             .ok_or("expected a tab-separated record")?;
+        if self.records.rust.is_some() && kind != "linemap" {
+            return Err("extra record after Rust preview");
+        }
         if oversized && kind != "output" {
             return Err("record exceeds transport limit");
         }
@@ -277,6 +280,13 @@ impl Decoder<'_> {
             }
             (Action::Rust, "diagnostic64") => {
                 records.rust = Some(RustOutput::Diagnostic(decode(payload, SOURCE_BYTES)?));
+            }
+            (Action::Rust, "linemap")
+                if matches!(records.rust, Some(RustOutput::Generated(_)))
+                    && payload.is_ascii()
+                    && payload.len() <= SOURCE_BYTES =>
+            {
+                put(&mut records.linemap, payload.into())?;
             }
             (action, "started") if action.is_job() && !self.started => {
                 let [code, id] = fields::<2>(payload)?;

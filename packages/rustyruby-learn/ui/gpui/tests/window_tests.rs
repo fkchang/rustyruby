@@ -4,9 +4,10 @@ mod window_tests {
     use crate::process::Launch;
     use gpui_kit::base::test_support::texts;
     use gpui_kit::component::highlighter::{HighlightTheme, SyntaxHighlighter};
+    use gpui_kit::component::input::{Position, RopeExt};
     use gpui_kit::test::{TestQueryExt, TestWindowExt};
     use gpui_kit::{
-        point, px, size, AppContext, Entity, Focusable, ScrollDelta, TestAppContext,
+        point, px, size, AppContext, Entity, Focusable, Modifiers, ScrollDelta, TestAppContext,
         VisualTestContext,
     };
     use std::{
@@ -25,6 +26,126 @@ mod window_tests {
             assert!(Instant::now() < deadline, "learning window did not settle");
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[gpui_kit::test]
+    fn ruby_and_rust_carets_reveal_match_without_changing_selection(cx: &mut TestAppContext) {
+        let path = std::env::temp_dir().join(format!("learn line links {}", std::process::id()));
+        fs::create_dir_all(&path).unwrap();
+        fs::write(path.join("rust-linemap"), "1:3:4,30:57:62,1:64:65").unwrap();
+        let launch = Launch {
+            core: std::env::var_os("LEARN_GPUI_FIXTURE").unwrap().into(),
+            root: path.clone(),
+            workspace: path.clone(),
+            rustyrb: path.join("compiler path with spaces"),
+        };
+        cx.update(configure);
+        let mut view = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let app = cx.new(|cx| LearnWindow::new(launch, window, cx));
+            view = Some(app.clone());
+            gpui_kit::base::Root::new(app, window, cx)
+        });
+        let view = view.unwrap();
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        cx.update(|window, _| assert!(window.is_window_active()));
+        settle(&view, cx);
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.click(("example", 0usize), cx);
+        });
+        settle(&view, cx);
+        let draft = format!("puts '🍀'\n{}puts 'last'\n", "# helper\n".repeat(28));
+        let (ruby, rust) = cx.update(|window, cx| {
+            let ruby = view.read(cx).source.clone();
+            let rust = view.read(cx).rust.clone();
+            ruby.update(cx, |state, cx| state.set_value(draft.clone(), window, cx));
+            window.render_frame(cx);
+            window.click("show-rust", cx);
+            (ruby, rust)
+        });
+        settle(&view, cx);
+
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert!(rust.read(cx).row_bounds(64).is_some());
+            ruby.update(cx, |state, cx| {
+                state.set_cursor_position(Position::new(1, 0), window, cx)
+            });
+            window.render_frame(cx);
+            window.press("up", cx);
+        });
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert!(ruby.focus_handle(cx).is_focused(window));
+            assert_eq!(ruby.read(cx).selected_range(), 0..0);
+            assert!(rust.read(cx).row_bounds(2).is_some());
+            assert_eq!(rust.read(cx).selected_range(), 192..192);
+            assert_eq!(
+                view.read(cx).ruby_highlights.get_ranges(cx),
+                vec![0.."puts '🍀'".len()]
+            );
+            let text = rust.read(cx).text();
+            assert_eq!(
+                view.read(cx).rust_highlights.get_ranges(cx),
+                vec![
+                    text.line_start_offset(2)..text.line_end_offset(3),
+                    text.line_start_offset(63)..text.line_end_offset(64),
+                ]
+            );
+            window.press("down", cx);
+        });
+        cx.update(|window, cx| {
+            assert!(view.read(cx).rust_highlights.get_ranges(cx).is_empty());
+            assert!(view.read(cx).ruby_highlights.get_ranges(cx).is_empty());
+            window.press("up", cx);
+        });
+        let click = cx.update(|window, cx| {
+            rust.update(cx, |state, cx| {
+                let height = f64::from(f32::from(state.line_height().unwrap()));
+                state.set_scroll_y_f64(-54.0 * height, cx);
+            });
+            window.render_frame(cx);
+            let row = rust.read(cx).row_bounds(56).unwrap();
+            point(row.origin.x + px(70.), row.origin.y + row.size.height / 2.)
+        });
+        cx.simulate_click(click, Modifiers::none());
+
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert!(rust.focus_handle(cx).is_focused(window));
+            assert_eq!(rust.read(cx).cursor_position().line, 56);
+            assert_eq!(ruby.read(cx).selected_range(), 0..0);
+            assert!(ruby.read(cx).row_bounds(29).is_some());
+            let text = ruby.read(cx).text();
+            assert_eq!(
+                view.read(cx).ruby_highlights.get_ranges(cx),
+                vec![text.line_start_offset(29)..text.line_end_offset(29)]
+            );
+            ruby.focus_handle(cx).focus(window, cx);
+            window.render_frame(cx);
+        });
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert_eq!(view.read(cx).rust_highlights.get_ranges(cx).len(), 2);
+            rust.focus_handle(cx).focus(window, cx);
+            window.render_frame(cx);
+        });
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert_eq!(view.read(cx).rust_highlights.get_ranges(cx).len(), 1);
+            ruby.focus_handle(cx).focus(window, cx);
+            window.render_frame(cx);
+            window.input("# edit\n", cx);
+        });
+        cx.update(|_, cx| {
+            assert_eq!(ruby.read(cx).value().as_ref(), format!("# edit\n{draft}"));
+            assert!(view.read(cx).browser.rust_line_map().is_none());
+            assert!(view.read(cx).rust_highlights.get_ranges(cx).is_empty());
+            assert!(view.read(cx).ruby_highlights.get_ranges(cx).is_empty());
+        });
+        fs::remove_dir_all(path).unwrap();
     }
 
     #[gpui_kit::test]

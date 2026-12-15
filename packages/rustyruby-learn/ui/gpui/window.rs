@@ -4,7 +4,10 @@ use browser::{Browser, Choice, Intent, RustPreview};
 use gpui_kit::component::{
     alert::Alert,
     button::{Button, ButtonVariants},
-    input::{Editor, EditorState, InputEvent, Textarea, TextareaState},
+    input::{
+        Editor, EditorState, InputEvent, Position, RangeDecoration, RangeDecorationCollection,
+        RangeDecorationStyle, RopeExt, Textarea, TextareaState,
+    },
     label::Label,
     ActiveTheme, Disableable, Selectable, Sizable,
 };
@@ -17,6 +20,12 @@ use std::{path::PathBuf, time::Duration};
 const POLL_INTERVAL: Duration = Duration::from_millis(35);
 actions!(learn_gpui, [RunExample, SaveDraft, QuitBrowser]);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CodePane {
+    Ruby,
+    Rust,
+}
+
 struct LearnWindow {
     browser: Browser,
     source: Entity<EditorState>,
@@ -26,7 +35,10 @@ struct LearnWindow {
     editor_epoch: u64,
     poller: Option<Task<()>>,
     prompt_task: Option<Task<()>>,
-    _edits: Subscription,
+    _editor_events: [Subscription; 4],
+    ruby_highlights: RangeDecorationCollection,
+    rust_highlights: RangeDecorationCollection,
+    linked_cursor: Option<(CodePane, usize)>,
     hint_revealed: bool,
 }
 
@@ -48,11 +60,37 @@ impl LearnWindow {
             state.set_readonly(true, cx);
             state
         });
-        let edits = cx.subscribe(&source, |view, source, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                view.browser.edit(source.read(cx).value().to_string());
-                cx.notify();
-            }
+        let ruby_events = cx.subscribe_in(
+            &source,
+            window,
+            |view, source, event: &InputEvent, window, cx| match event {
+                InputEvent::Change => {
+                    view.browser.edit(source.read(cx).value().to_string());
+                    view.clear_stale_highlights(cx);
+                    cx.notify();
+                }
+                InputEvent::Focus => view.link_caret(CodePane::Ruby, window, cx),
+                _ => {}
+            },
+        );
+        let rust_focus =
+            cx.subscribe_in(&rust, window, |view, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::Focus) {
+                    view.link_caret(CodePane::Rust, window, cx);
+                }
+            });
+        // GPUI sends state notifications for caret movement and mouse selection.
+        let ruby_cursor = cx.observe_in(&source, window, |view, _, window, cx| {
+            view.link_caret(CodePane::Ruby, window, cx);
+        });
+        let rust_cursor = cx.observe_in(&rust, window, |view, _, window, cx| {
+            view.link_caret(CodePane::Rust, window, cx);
+        });
+        let ruby_highlights = source.update(cx, |state, cx| {
+            state.create_range_decorations_collection(Vec::new(), cx)
+        });
+        let rust_highlights = rust.update(cx, |state, cx| {
+            state.create_range_decorations_collection(Vec::new(), cx)
         });
         let weak = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
@@ -81,7 +119,10 @@ impl LearnWindow {
             editor_epoch: 0,
             poller: None,
             prompt_task: None,
-            _edits: edits,
+            _editor_events: [ruby_events, rust_focus, ruby_cursor, rust_cursor],
+            ruby_highlights,
+            rust_highlights,
+            linked_cursor: None,
             hint_revealed: false,
         };
         view.browser.catalog();
@@ -120,6 +161,7 @@ impl LearnWindow {
     }
 
     fn update_controls(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_stale_highlights(cx);
         let readonly = !self.browser.can_edit();
         self.source.update(cx, |state, cx| {
             if self.editor_epoch != self.browser.document_epoch {
@@ -141,7 +183,7 @@ impl LearnWindow {
             });
         }
         let preview = match &self.browser.rust_preview {
-            Some(RustPreview::Ready(output)) => output.text(),
+            Some(RustPreview::Ready { output, .. }) => output.text(),
             _ => "",
         };
         if self.rust.read(cx).value().as_ref() != preview {
@@ -149,7 +191,10 @@ impl LearnWindow {
                 state.set_value(preview.to_owned(), window, cx);
                 if matches!(
                     self.browser.rust_preview,
-                    Some(RustPreview::Ready(RustOutput::Generated(_)))
+                    Some(RustPreview::Ready {
+                        output: RustOutput::Generated(_),
+                        ..
+                    })
                 ) {
                     let offset = ["\nfn main(", "\n#[test]"]
                         .iter()
@@ -159,6 +204,58 @@ impl LearnWindow {
                     state.set_selected_range(offset..offset, cx);
                 }
             });
+            if self.browser.rust_line_map().is_some() {
+                cx.on_next_frame(window, |view, window, cx| {
+                    view.link_caret(CodePane::Ruby, window, cx);
+                });
+            }
+        }
+    }
+
+    fn clear_stale_highlights(&mut self, cx: &mut App) {
+        if self.browser.rust_line_map().is_none() && self.linked_cursor.take().is_some() {
+            self.ruby_highlights.clear(cx);
+            self.rust_highlights.clear(cx);
+        }
+    }
+
+    fn link_caret(&mut self, origin: CodePane, window: &Window, cx: &mut App) {
+        let Some(line_map) = self.browser.rust_line_map() else {
+            return;
+        };
+        let active = match origin {
+            CodePane::Ruby => &self.source,
+            CodePane::Rust => &self.rust,
+        };
+        if !active.focus_handle(cx).is_focused(window) {
+            return;
+        }
+        let state = active.read(cx);
+        let row = state.text().offset_to_point(state.cursor()).row;
+        if self.linked_cursor == Some((origin, row)) {
+            return;
+        }
+        self.linked_cursor = Some((origin, row));
+        let ruby_row = match origin {
+            CodePane::Ruby => Some(row),
+            CodePane::Rust => line_map.ruby_line(row),
+        };
+        let Some(ruby_row) = ruby_row.filter(|row| !line_map.rust_ranges(*row).is_empty()) else {
+            self.ruby_highlights.clear(cx);
+            self.rust_highlights.clear(cx);
+            return;
+        };
+        let rust_ranges = line_map.rust_ranges(ruby_row);
+        let color = cx.theme().primary.opacity(0.22);
+        self.ruby_highlights.set(
+            line_decorations(self.source.read(cx), &[(ruby_row, ruby_row)], color),
+            cx,
+        );
+        self.rust_highlights
+            .set(line_decorations(self.rust.read(cx), rust_ranges, color), cx);
+        match origin {
+            CodePane::Ruby => reveal_lines(&self.rust, rust_ranges[0], cx),
+            CodePane::Rust => reveal_lines(&self.source, (ruby_row, ruby_row), cx),
         }
     }
 
@@ -572,7 +669,7 @@ impl LearnWindow {
                 "Generated Rust",
                 Label::new("Ruby source changed. Refresh to update.").into_any_element(),
             ),
-            RustPreview::Ready(output) => {
+            RustPreview::Ready { output, .. } => {
                 let title = match output {
                     RustOutput::Generated(_) => "Generated Rust",
                     RustOutput::Diagnostic(_) => "Rust preview diagnostic",
@@ -704,6 +801,42 @@ impl LearnWindow {
         }
         Some(panel.into_any_element())
     }
+}
+
+fn line_decorations(
+    editor: &EditorState,
+    rows: &[(usize, usize)],
+    color: Hsla,
+) -> Vec<RangeDecoration> {
+    let text = editor.text();
+    rows.iter()
+        .map(|&(first, last)| {
+            let start = text.line_start_offset(first);
+            let mut end = text.line_end_offset(last);
+            if start == end {
+                end = text.line_start_offset(last + 1);
+            }
+            RangeDecoration::new(start..end)
+                .with_style(RangeDecorationStyle::Fill)
+                .with_color(color)
+        })
+        .collect()
+}
+
+fn reveal_lines(editor: &Entity<EditorState>, (first, last): (usize, usize), cx: &mut App) {
+    editor.update(cx, |state, cx| {
+        let unfolded = state.unfold_at(Position::new(first as u32, 0), cx);
+        if !unfolded && state.row_bounds(first).is_some() && state.row_bounds(last).is_some() {
+            return;
+        }
+        if let Some(line_height) = state.line_height() {
+            let row = state.display_map().buffer_line_to_display_row(first);
+            state.set_scroll_y_f64(
+                -(row.saturating_sub(2) as f64) * f64::from(f32::from(line_height)),
+                cx,
+            );
+        }
+    });
 }
 
 fn exact_text(text: &str) -> String {

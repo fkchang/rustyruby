@@ -69,6 +69,11 @@ the current draft, including unsaved edits. Edits clear the previous result,
 and opening another example or lesson closes the pane. **Hide** restores the
 full-width Ruby editor. Compiler diagnostics appear in the Rust pane.
 
+Move the caret in Ruby to reveal the corresponding Rust block. Click a Rust
+line to reveal the Ruby line that generated it. Highlights leave the editor
+selections intact. Compiler-generated Rust without a Ruby source line has no
+highlight.
+
 Command-S saves and Command-R runs the selected action. Command-Q or normal
 window close prompts about unsaved edits. During a job, **Stop** asks the core
 to stop it. Quitting during a job waits for the core and both output streams.

@@ -79,6 +79,7 @@ mod lifecycle_tests {
             let records =
                 protocol::read_records(Cursor::new(wire), Action::Rust, "program").unwrap();
             assert_eq!(records.rust.unwrap().text(), source);
+            assert!(records.linemap.is_none());
         }
         for wire in [
             "version\t2\n".into(),
@@ -95,6 +96,57 @@ mod lifecycle_tests {
                 protocol::read_records(Cursor::new(wire), Action::Rust, "program").unwrap();
             assert!(records.error.is_some() && records.rust.is_none());
         }
+    }
+
+    #[test]
+    fn rust_wire_only_allows_one_linemap_after_generated_code() {
+        let generated = "version\t2\nrust64\tYQ==\n";
+        let records = protocol::read_records(
+            Cursor::new(format!("{generated}linemap\t1:1:1\n")),
+            Action::Rust,
+            "program",
+        )
+        .unwrap();
+        assert_eq!(records.linemap.as_deref(), Some("1:1:1"));
+        assert_eq!(records.rust.unwrap().text(), "a");
+
+        for wire in [
+            "version\t2\nlinemap\t1:1:1\nrust64\tYQ==\n".into(),
+            "version\t2\ndiagnostic64\tYQ==\nlinemap\t1:1:1\n".into(),
+            format!("{generated}linemap\t1:1:1\nlinemap\t1:1:1\n"),
+            format!("{generated}linemap\t🦀\n"),
+            format!("{generated}linemap\t{}\n", "1".repeat(65537)),
+        ] {
+            let records =
+                protocol::read_records(Cursor::new(wire), Action::Rust, "program").unwrap();
+            assert!(records.error.is_some() && records.linemap.is_none());
+        }
+    }
+
+    #[test]
+    fn out_of_bounds_rust_map_keeps_the_preview_usable() {
+        let root = Scratch::new();
+        let mut browser = opened(root.launch(), "program");
+        let map_path = root.0.join("rust-linemap");
+        fs::write(&map_path, "1:3:4,1:60:65").unwrap();
+        browser.preview_rust();
+        settle(&mut browser);
+        assert_eq!(
+            browser.rust_line_map().unwrap().rust_ranges(0),
+            &[(2, 3), (59, 64)]
+        );
+
+        fs::write(map_path, "1:3:4,900:60:65").unwrap();
+        browser.preview_rust();
+        assert!(browser.rust_line_map().is_none());
+        settle(&mut browser);
+        assert!(matches!(
+            browser.rust_preview,
+            Some(RustPreview::Ready {
+                output: RustOutput::Generated(_),
+                line_map: None,
+            })
+        ));
     }
 
     #[test]
@@ -133,7 +185,10 @@ mod lifecycle_tests {
         settle(&mut browser);
         assert!(matches!(
             browser.rust_preview,
-            Some(RustPreview::Ready(RustOutput::Diagnostic(_)))
+            Some(RustPreview::Ready {
+                output: RustOutput::Diagnostic(_),
+                line_map: None
+            })
         ));
         assert!(browser.error.is_none());
         assert_eq!(browser.output, output);

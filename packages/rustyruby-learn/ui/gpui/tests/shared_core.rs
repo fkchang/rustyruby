@@ -75,11 +75,20 @@ mod shared_core_tests {
             browser.edit("puts 'Rust preview scratch'\n".into());
             browser.preview_rust();
             settle(&mut browser);
-            let Some(RustPreview::Ready(RustOutput::Generated(rust))) = &browser.rust_preview
+            let Some(RustPreview::Ready {
+                output: RustOutput::Generated(rust),
+                ..
+            }) = &browser.rust_preview
             else {
                 panic!("expected Rust code from the real core");
             };
             assert!(rust.contains("fn main()") && rust.contains("Rust preview scratch"));
+            let map = browser
+                .rust_line_map()
+                .expect("real previews carry a line map");
+            let (first, last) = map.rust_ranges(0)[0];
+            assert_eq!(map.ruby_line(first), Some(0));
+            assert_eq!(map.ruby_line(last), Some(0));
             assert_eq!(browser.progress, original_progress);
             assert!(browser.document.as_ref().unwrap().dirty());
             let working_copy = if university {
@@ -94,8 +103,10 @@ mod shared_core_tests {
             browser.edit("puts\n".into());
             browser.preview_rust();
             settle(&mut browser);
-            let Some(RustPreview::Ready(RustOutput::Diagnostic(diagnostic))) =
-                &browser.rust_preview
+            let Some(RustPreview::Ready {
+                output: RustOutput::Diagnostic(diagnostic),
+                line_map: None,
+            }) = &browser.rust_preview
             else {
                 panic!("expected diagnostic from the real core");
             };

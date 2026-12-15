@@ -1,6 +1,7 @@
 use crate::{
     process::{Launch, Pending, Request},
     protocol::{Action, Item, Job, JobResult, Progress, Records, RustOutput},
+    r2r_learn_workspace::LineMap,
 };
 
 #[derive(Clone, PartialEq, Eq)]
@@ -47,7 +48,19 @@ struct Operation {
 pub enum RustPreview {
     Loading,
     Stale,
-    Ready(RustOutput),
+    Ready {
+        output: RustOutput,
+        line_map: Option<LineMap>,
+    },
+}
+
+impl RustPreview {
+    fn diagnostic(error: String) -> Self {
+        Self::Ready {
+            output: RustOutput::Diagnostic(error),
+            line_map: None,
+        }
+    }
 }
 
 pub struct Browser {
@@ -152,6 +165,13 @@ impl Browser {
         self.can_edit() && self.rust_pending.is_none()
     }
 
+    pub fn rust_line_map(&self) -> Option<&LineMap> {
+        match &self.rust_preview {
+            Some(RustPreview::Ready { line_map, .. }) => line_map.as_ref(),
+            _ => None,
+        }
+    }
+
     pub fn preview_rust(&mut self) {
         if !self.can_preview_rust() {
             return;
@@ -169,9 +189,9 @@ impl Browser {
                 self.rust_preview = Some(RustPreview::Loading);
             }
             Err(error) => {
-                self.rust_preview = Some(RustPreview::Ready(RustOutput::Diagnostic(format!(
+                self.rust_preview = Some(RustPreview::diagnostic(format!(
                     "Cannot start Rust preview worker: {error}"
-                ))));
+                )));
             }
         }
     }
@@ -338,15 +358,25 @@ impl Browser {
             .expect("finished Rust preview")
             .finish();
         if matches!(self.rust_preview, Some(RustPreview::Loading)) {
-            let output = match result {
-                Ok(records) => records.rust.unwrap_or_else(|| {
-                    RustOutput::Diagnostic(records.error.expect("validated Rust preview error"))
-                }),
-                Err(error) => RustOutput::Diagnostic(error),
-            };
-            self.rust_preview = Some(RustPreview::Ready(output));
+            self.rust_preview = Some(match result {
+                Ok(records) => self.rust_result(records),
+                Err(error) => RustPreview::diagnostic(error),
+            });
         }
         true
+    }
+
+    fn rust_result(&self, records: Records) -> RustPreview {
+        let Some(output) = records.rust else {
+            return RustPreview::diagnostic(records.error.expect("validated Rust preview error"));
+        };
+        let line_map = match (&output, records.linemap, &self.document) {
+            (RustOutput::Generated(rust), Some(payload), Some(document)) => {
+                LineMap::parse(&payload, rust, &document.draft)
+            }
+            _ => None,
+        };
+        RustPreview::Ready { output, line_map }
     }
 
     fn poll_operation(&mut self) -> bool {

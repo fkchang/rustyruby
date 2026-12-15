@@ -213,6 +213,9 @@ fn main() {
                 println!("diagnostic64\tdW5zdXBwb3J0ZWQgY2FsbCBpbiBSdWJ5Cg==");
             } else {
                 println!("rust64\t{}Zm4gbWFpbigpIHt9Cg==", "Ly8gYQoK".repeat(32));
+                if let Ok(map) = fs::read_to_string(root.join("rust-linemap")) {
+                    println!("linemap\t{map}");
+                }
             }
         }
         "reset" => {
