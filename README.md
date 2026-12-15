@@ -414,12 +414,21 @@ and can also accept integer arguments. The method body can use either of these f
 The classifier preserves the string value. The search returns the first match
 in input order and maps Ruby’s `nil` to `None`.
 
-## Upstream references
+## Optional compiler references
 
-From the project root, these optional checkouts can live in the ignored reference directory.
+RustyRuby uses Prism directly. Both projects below are optional for building
+and testing RustyRuby.
 
-    mkdir -p reference
-    git clone https://github.com/ruby2js/ruby2js.git reference/ruby2js
-    git clone https://github.com/rubys/roundhouse.git reference/roundhouse
+- [Ruby2JS](https://github.com/ruby2js/ruby2js) translates Ruby to JavaScript.
+- [Roundhouse](https://github.com/rubys/roundhouse) compiles Rails applications
+  to several targets. Our [tooling study](docs/roundhouse-tooling-findings.md)
+  looks at how it maps generated code back to Ruby source.
 
-The compiler uses Prism directly. Both reference checkouts are optional for building and testing the compiler.
+To follow the studies locally, run these commands from the RustyRuby checkout.
+Git ignores the resulting `reference/` directory.
+
+```sh
+mkdir -p reference
+git clone https://github.com/ruby2js/ruby2js.git reference/ruby2js
+git clone https://github.com/rubys/roundhouse.git reference/roundhouse
+```
