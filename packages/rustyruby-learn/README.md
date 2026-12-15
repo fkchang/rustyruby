@@ -97,6 +97,10 @@ In **Ruby idioms**, open [Crew manifest](examples/crew_manifest.rb).
 Run it, then add a third name to `crew` and run it again. Watch how the
 last pair changes from `[21, nil]` to a staffed vault.
 
+In [Numeric helpers](examples/safe_dial.rb), try moving the reading past
+the target. In [Dates and durations](examples/shift_clock.rb), change
+2024 to 2025 and compare the date of the next shift.
+
 Try [Read and write a log](examples/vault_log.rb) to see how a program
 handles end of input. The browser runs the example with closed stdin, so
 it prints `Lookout: unassigned`. From the checkout, try

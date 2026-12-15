@@ -353,6 +353,23 @@ no argument for `""`. `[].join` works through contextual String-element inferenc
 The [differences guide](../../docs/differences-from-ruby.md#string-operations)
 records Unicode, whitespace, borrowed-binding, and compound-assignment limits.
 
+## Numbers and timestamps
+
+```ruby
+[-4, 3, 27].map { |n| n.clamp(-10, 10) }  # [-4, 3, 10]
+(-2.4).floor                              # -3
+(-2.4).ceil                               # -2
+start = Time.now
+deadline = start + 90
+deadline - start                          # 90.0
+Time.at(-1).to_i                          # -1
+```
+
+`Time.now` reads the wall clock. Use compiled scripts for `Time.utc` and
+`require "date"`, which need a Cargo dependency. The
+[shift clock example](../../examples/programs/shift_clock.rb) shows the
+difference between seconds and calendar days.
+
 ## Terminal and file I/O
 
 `print("Vault ", 7)` writes `Vault 7` without a newline, so the REPL's

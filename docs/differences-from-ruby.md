@@ -40,6 +40,59 @@ Local String `+=`, `upcase`/`downcase`/`strip`, String `include?`, and bounded
 Array<String> `join` are implemented. Float `%` and the full Range/Enumerable APIs
 remain incomplete.
 
+## Numeric helpers
+
+The [dial example](../examples/programs/safe_dial.rb) uses `abs` to measure
+a distance, `between?` to check it and `clamp` to limit a turn.
+
+```ruby
+distance = (39 - 42).abs             # 3
+distance.between?(0, 3)              # true
+[-4, 3, 27].map { |n| n.clamp(-10, 10) }  # [-4, 3, 10]
+(-2.4).floor                         # -3
+(-2.4).ceil                          # -2
+```
+
+Use two inclusive bounds of the same type as the receiver, all Integer
+or all Float. Reversed bounds make `between?` false and cause `clamp` to
+fail. No-argument `floor` and `ceil` return Integers. The result must fit
+in a signed 64-bit Integer, including when taking the absolute value of
+the most negative Integer.
+
+## Times and calendar dates
+
+The [shift clock](../examples/programs/shift_clock.rb) uses two units.
+Adding an Integer to a Time advances it by that many seconds. Adding one
+to a Date advances it by one calendar day.
+
+```ruby
+require "date"
+
+start = Time.now
+deadline = start + 90
+puts deadline - start           # 90.0
+puts Date.new(2024, 2, 28) + 1  # 2024-02-29
+```
+
+Use `Time.at(seconds)` for a Unix timestamp and `time.to_i` for whole
+seconds since the epoch. Subtracting two times gives a Float in seconds.
+For measuring how long code takes to run, use
+`Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)` so changes
+to the system clock do not affect the measurement.
+
+Compiled programs can use `Time.utc(year, month, day, hour, minute, second)`
+with trailing time components omitted. Add `require "date"` to use
+`Date.new(year, month, day)`, `Date.today` and `Date.yesterday`. The latter
+is a RustyRuby convenience equivalent to `Date.today - 1` in plain Ruby.
+Subtracting two dates returns an Integer day count here. CRuby returns a
+Rational. Date calculations follow the Gregorian calendar.
+
+Use a Date for the next calendar day. Advancing a timestamp by 86,400
+seconds always adds 24 elapsed hours, even when daylight saving changes
+the length of the local day. Calendar operations and `Time.utc` use the
+Chrono crate and require Cargo. `Time.now` and `Time.at` work in the REPL
+without importing a crate.
+
 ## Ranking and selecting array elements
 
 The [top scores example](../examples/programs/top_scores.rb) keeps only
@@ -88,8 +141,8 @@ multiple calls, as in `names.map { |name| name.strip.upcase }`.
 | Element type | Supported methods after `&:` |
 | --- | --- |
 | String | `upcase`, `downcase`, `strip`, `chomp`, `length`, `empty?`, `to_f`, `to_i`, `to_s` |
-| Integer | `even?`, `odd?`, `zero?`, `positive?`, `to_f`, `to_s` |
-| Float | `to_f`, `to_s` |
+| Integer | `even?`, `odd?`, `zero?`, `positive?`, `abs`, `floor`, `ceil`, `to_f`, `to_s` |
+| Float | `abs`, `floor`, `ceil`, `to_f`, `to_s` |
 | Boolean | `to_s` |
 | Symbol | `to_s` |
 | Array | `length`, `empty?` |
