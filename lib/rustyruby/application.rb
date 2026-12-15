@@ -22,6 +22,7 @@ require_relative "app_strings"
 require_relative "app_iteration"
 require_relative "app_aggregation"
 require_relative "app_numeric"
+require_relative "app_random"
 require_relative "app_ranges"
 require_relative "app_accumulators"
 
@@ -40,6 +41,7 @@ module RustyRuby
     include AppIteration
     include AppAggregation
     include AppNumeric
+    include AppRandom
     include AppRanges
     include AppAccumulators
     include AppRuntimeDiagnostics
@@ -478,6 +480,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       when :date then "chrono::NaiveDate"
       when :symbol then "R2rSymbol"
       when :float then "f64"
+      when :random then "R2rRandom"
       when :int then "i64"
       when :u64 then "u64"
       when :bool then "bool"
