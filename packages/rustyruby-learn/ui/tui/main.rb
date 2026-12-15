@@ -129,6 +129,24 @@ def reset_copy(core, root, id, compiler, workspace, revision)
   [saved, problem]
 end
 
+def rust_payload(response, exit_code)
+  lines = response.lines
+  first = lines.fetch(0, "").chomp
+  line = lines.fetch(1, "").chomp
+  kind = record_kind(line)
+  if exit_code == 2
+    return ["error", record_payload(first)] if record_kind(first) == "error"
+    return ["error", record_payload(line)] if first == "version\t2" && kind == "error"
+  end
+  return ["error", "Rust generation failed (exit #{exit_code})"] if exit_code != 0
+  return ["error", "Incompatible learning core: protocol v2 required"] if first != "version\t2"
+  if lines.length == 2 && (kind == "rust64" || kind == "diagnostic64")
+    payload = record_payload(line)
+    return [kind, LearnWorkspace.decode64(payload)] if LearnWorkspace.valid64(payload)
+  end
+  ["error", "Invalid or oversized Rust response from core"]
+end
+
 core = ARGV.fetch(0, "")
 root = ARGV.fetch(1, "")
 compiler = ARGV.fetch(2, "")
@@ -261,6 +279,22 @@ end
 
 editor = UI.editor(source)
 slot = ProcessStream.slot
+rust_preview = UI.preview
+rust_slot = ProcessStream.slot
+rust_visible = false
+rust_requested = false
+rust_accept = false
+rust_quitting = false
+rust_stage = ""
+rust_response = ""
+rust_records = 0
+rust_stream_problem = ""
+rust_label = ""
+rust_draft = ""
+rust_row = 0
+rust_column = 0
+rust_height = 0
+rust_width = 0
 saved_source = source
 draft = source
 focus = "browser"
@@ -356,12 +390,20 @@ UI.run_stderr do |terminal|
 
       dirty = draft != saved_source
       edit_label = "Ruby source  [" + focus + (dirty ? " · unsaved" : " · saved") + "]"
-      if compact
-        frame.render(UI.paragraph(edit_label), editor_area.top(1))
-        frame.render_editor(editor, editor_area.body(1, 0), focus == "editor")
-      else
-        frame.render(UI.paragraph(edit_label), editor_area.top(1))
-        frame.render_editor(editor, editor_area.body(1, 0), focus == "editor")
+      rust_fits = editor_area.width >= 40 && editor_area.height >= 2
+      ruby_area = rust_visible && rust_fits ? editor_area.left(50) : editor_area
+      edit_label = dirty ? "Ruby · unsaved" : "Ruby · saved" if ruby_area.width < 34
+      frame.render(UI.paragraph(edit_label), ruby_area.top(1))
+      frame.render_editor(editor, ruby_area.body(1, 0), focus == "editor")
+      if rust_visible && rust_fits
+        rust_area = editor_area.right(50)
+        rust_body = rust_area.body(1, 0)
+        rust_height = rust_body.height
+        rust_width = rust_body.width
+        title = rust_label != "" && draft != rust_draft ? "Rust · stale" : rust_label
+        title = "Generating Rust…" if rust_requested || rust_accept
+        frame.render(UI.paragraph(title), rust_area.top(1))
+        frame.render_preview(rust_preview, rust_body, rust_row, rust_column)
       end
 
       feedback = feedback_seen ? "Expected: " + expected.chomp + "\nActual: " +
@@ -390,7 +432,9 @@ UI.run_stderr do |terminal|
         frame.render(UI.paragraph(capped(output_text, 8192)).wrapped.scroll_lines(info_scroll).block(UI.bordered.rounded.title(output_label)), output_area)
       end
 
-      status = if modal == "select" || modal == "quit"
+      status = if rust_quitting
+        "Finishing Rust preview…"
+      elsif modal == "select" || modal == "quit"
         "Unsaved draft: S Save / D Discard / C Cancel"
       elsif modal == "reset"
         compact ? "Replace copy + draft with original? Y/N" :
@@ -402,6 +446,8 @@ UI.run_stderr do |terminal|
         "Error: " + problem
       elsif pending
         stopping ? "Stopping current action…" : "Running " + action_label + "…"
+      elsif rust_visible && !rust_fits
+        "Widen terminal to view Rust"
       elsif university && result_status == "failed" && result_exit == "0"
         "Output differs from expected. Edit and Verify again."
       elsif university && result_status == "failed"
@@ -417,20 +463,27 @@ UI.run_stderr do |terminal|
       else
         action_label == "" ? result : action_label + ": " + result
       end
-      hints = if pending
+      hints = if rust_quitting
+        ""
+      elsif pending
         "s Stop · q Quit after stop"
       elsif focus == "editor"
         compact ? "INSERT · Esc browser · Ctrl-S Save" :
           "INSERT · Esc browser · Ctrl-S Save · Ctrl-L Redraw · Ctrl-A/E ends · Ctrl-Y Yank"
       else
         action_hint = labels.empty? ? "" : labels.fetch(selection)
+        rust_hint = rust_visible ? "g Hide · G Refresh · j/k Scroll · ←/→ Pan" : "g Show Rust"
+        if compact && rust_visible
+          rust_hint = "g Hide G Refresh j/k ↑↓ ←→"
+        end
         if university
-          compact ? "↑↓ steps · Tab/e Edit · v Verify · h Hint\nn Next · PgDn Info · q Quit" :
-            "↑↓ Steps · Tab/e Edit · v Verify · h Hint · n Continue\nPgUp/PgDn lesson · Ctrl-S Save · x Restore · q Quit"
+          compact ? "↑↓ Steps e Edit v Verify h Hint n Next\n" + rust_hint + " · q Quit · PgDn Info" :
+            "↑↓ Steps · Tab/e Edit · v Verify · h Hint · n Continue\n" +
+            rust_hint + " · PgUp/PgDn Lesson · Ctrl-S Save · x Restore · q Quit"
         else
-          compact ? "↑↓ select [ ] group · Tab/e Edit · r Act\nx Orig l Reload q Quit" :
+          compact ? "↑↓ Select [ ] Group · Tab/e Edit · r Act\n" + rust_hint + " · q Quit · x Orig · l Reload" :
             "↑↓ Select · [ ] Category · Tab/e Edit · r/Enter " + action_hint + "\n" +
-            "x Restore original · l Reload saved · q Quit · Ctrl-L Redraw"
+            rust_hint + " · x Restore original · l Reload saved · q Quit · Ctrl-L Redraw"
         end
       end
       frame.render(UI.paragraph(capped(status, 150) + "\n" + capped(hints, 150)),
@@ -439,14 +492,15 @@ UI.run_stderr do |terminal|
 
     input = terminal.poll_editor_event(80)
     key = input.name
+    previous_selection = selection
     dirty = draft != saved_source
     reload_clean = modal == "" && !pending && focus == "browser" &&
       key == "l" && !dirty && !ids.empty?
 
     if key == "ctrl-l" || key == "resize"
       terminal.clear_screen
-    elsif pending
-      if key == "s" || key == "q" || key == "ctrl-c"
+    elsif pending || rust_quitting
+      if !rust_quitting && (key == "s" || key == "q" || key == "ctrl-c")
         quitting = true if key == "q" || key == "ctrl-c"
         unless stopping
           stop_result = LearnWorkspace.request_stop(stop_token)
@@ -573,6 +627,34 @@ UI.run_stderr do |terminal|
         end
       elsif key == "e" || key == "tab"
         focus = "editor" if problem == "" && !ids.empty?
+      elsif (key == "g" || key == "G") && !ids.empty? && revision.length == 64
+        rust_visible = key == "G" || !rust_visible
+        rust_requested = rust_visible
+        rust_accept = false
+        rust_label = ""
+        rust_row = rust_preview.preview_replace("", false)
+        rust_column = 0
+      elsif rust_visible && (key == "j" || key == "k" || key == "J" || key == "K")
+        distance = key == "J" || key == "K" ? rust_height : 1
+        if key == "j" || key == "J"
+          last_row = rust_preview.preview_length - 1
+          if rust_row < last_row
+            rust_row = rust_row + distance
+            rust_row = last_row if rust_row > last_row
+          end
+        else
+          rust_row = rust_row > distance ? rust_row - distance : 0
+        end
+      elsif rust_visible && (key == "left" || key == "right")
+        if key == "left"
+          rust_column = rust_column > 8 ? rust_column - 8 : 0
+        else
+          last_column = rust_preview.preview_width - rust_width
+          if rust_column < last_column
+            rust_column = rust_column + 8
+            rust_column = last_column if rust_column > last_column
+          end
+        end
       elsif university && key == "h"
         hint_visible = !hint_visible
         info_scroll = 0
@@ -685,6 +767,76 @@ UI.run_stderr do |terminal|
       end
     end
 
+    if previous_selection != selection
+      rust_visible = false
+      rust_requested = false
+      rust_accept = false
+      rust_label = ""
+      rust_row = rust_preview.preview_replace("", false)
+      rust_column = 0
+    end
+
+    if rust_stage != ""
+      drained_rust = 0
+      while rust_stage != "" && drained_rust < 8
+        event = rust_slot.poll_action
+        kind = event.kind
+        if kind == "pending"
+          drained_rust = 8
+        elsif kind == "line"
+          if rust_accept
+            rust_records = rust_records + 1
+            line = event.text
+            if rust_records <= 2 && line.length <= 88_000
+              rust_response = rust_response + line + "\n"
+            else
+              rust_stream_problem = "Invalid or oversized Rust response from core"
+            end
+          end
+        elsif kind == "exit" || kind == "signal" || kind == "spawn_error"
+          if rust_accept
+            payload = if rust_stream_problem != ""
+              ["error", rust_stream_problem]
+            elsif kind == "spawn_error"
+              ["error", "Cannot start learning core: " + event.text]
+            elsif kind == "signal"
+              ["error", "Rust generation was interrupted"]
+            else
+              rust_payload(rust_response, event.exit_code)
+            end
+            code = payload.fetch(0) == "rust64"
+            rust_label = code ? "Generated Rust" : (payload.fetch(0) == "diagnostic64" ?
+              "Rust diagnostic" : "Rust preview error")
+            rust_row = rust_preview.preview_replace(payload.fetch(1), code)
+            rust_accept = false
+          end
+          rust_slot.finish
+          LearnWorkspace.cleanup_stage(rust_stage)
+          rust_stage = ""
+        else
+          rust_stream_problem = "Learning core stream: " + event.text
+        end
+        drained_rust = drained_rust + 1
+      end
+    end
+
+    if rust_requested && rust_stage == "" && !finished && !rust_quitting
+      rust_requested = false
+      rust_draft = draft
+      stage = LearnWorkspace.stage(draft)
+      if stage.start_with?("error\t")
+        rust_label = "Rust preview error"
+        rust_row = rust_preview.preview_replace(record_payload(stage), false)
+      else
+        rust_response = ""
+        rust_records = 0
+        rust_stream_problem = ""
+        rust_stage = stage
+        rust_accept = true
+        rust_slot.launch(core, "rust", root, ids.fetch(selection), compiler, workspace, revision, stage, "")
+      end
+    end
+
     drained = 0
     while pending && drained < 64
       event = slot.poll_action
@@ -749,5 +901,13 @@ UI.run_stderr do |terminal|
       end
       drained = drained + 1
     end
+    if finished && rust_stage != ""
+      rust_quitting = true
+      rust_visible = false
+      rust_accept = false
+      rust_requested = false
+      finished = false
+    end
+    finished = true if rust_quitting && rust_stage == ""
   end
 end
