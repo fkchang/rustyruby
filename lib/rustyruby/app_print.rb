@@ -16,6 +16,9 @@ module RustyRuby
         when :vec
           item = inspect_value(type.last, "r2r_item")
           return "{ let r2r_value = #{code}; let r2r_parts = r2r_value.iter().map(|r2r_item| #{item}).collect::<Vec<_>>(); format!(\"[{}]\", r2r_parts.join(\", \")) }"
+        when :set
+          item = inspect_value(type.last, "r2r_item")
+          return "{ let r2r_value = #{code}; let r2r_parts = r2r_value.to_vec().iter().map(|r2r_item| #{item}).collect::<Vec<_>>(); format!(#{rust_string("#<Set: {{{}}}>")}, r2r_parts.join(#{rust_string(", ")})) }"
         when :hash
           key = inspect_value(type[1], "r2r_key")
           value = inspect_value(type[2], "r2r_item")
