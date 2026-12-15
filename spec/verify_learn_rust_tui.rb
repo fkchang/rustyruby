@@ -105,11 +105,21 @@ Dir.mktmpdir("rustyruby-learn-rust-tui-") do |directory|
     check(screen.include?("Rubysource") && screen.include?("GeneratedRust") && screen.include?("fnmain()"),
       "Ruby and generated Rust did not render together")
     check(/\e\[[\d;]*38;2;[\d;]+mfn/.match?(frame), "generated Rust did not receive a syntax color")
+    check(screen.include?("saved]·L1".b) && frame.include?("48;2;13;68;73"),
+      "Examples did not highlight the Rust generated for line 1")
+    input.write("k")
+    frame = redraw(input, reader, trace)
+    check(!frame.include?("48;2;13;68;73"), "unmapped Rust highlighted Ruby")
+    input.write("j")
+    frame = redraw(input, reader, trace)
+    check(visible(frame).include?("saved]·L1".b) && frame.include?("48;2;13;68;73"),
+      "Rust row navigation did not highlight its Ruby source")
 
     input.write("e")
     seen(reader, trace, "INSERT")
     input.write("\e[200~puts \"preview draft marker\"\n\e[201~")
     seen(reader, trace, "stale")
+    check(!redraw(input, reader, trace).include?("48;2;13;68;73"), "stale Rust retained linked highlights")
     input.write("\e")
     sleep 0.2
     mark = trace.length
@@ -136,6 +146,7 @@ Dir.mktmpdir("rustyruby-learn-rust-tui-") do |directory|
     sleep 0.2
     input.write("g")
     seen(reader, trace, "Rust diagnostic")
+    check(!redraw(input, reader, trace).include?("48;2;13;68;73"), "diagnostic retained linked highlights")
     input.write("qd")
   end
   check(File.binread(File.join(examples, "hello.rb")) == fixture, "preview or discard modified saved Ruby")
@@ -157,6 +168,33 @@ Dir.mktmpdir("rustyruby-learn-rust-tui-") do |directory|
   end
   check(File.binread(File.join(course, "uni_hello.rb")) ==
     File.binread(File.join(PACKAGE, "examples/uni_hello.rb")), "preview modified the lesson copy")
+
+  session(binary, core, course, mode: "university", size: [12, 110]) do |input, reader, trace|
+    seen(reader, trace, "g Show Rust")
+    input.write("g")
+    seen(reader, trace, "fn main()")
+    input.write("e\x0e\x0e")
+    frame = redraw(input, reader, trace)
+    screen = visible(frame)
+    check(screen.include?("saved]·L3".b) && screen.include?("letmutv_vault=7_i64;") &&
+      !screen.include?("fnmain()") && frame.include?("48;2;13;68;73"),
+      "Ruby cursor did not scroll and highlight Rust in University")
+    input.write("\e")
+    sleep 0.2
+    input.write("j")
+    frame = redraw(input, reader, trace)
+    check(visible(frame).include?("saved]·L4".b) && frame.include?("48;2;13;68;73"),
+      "University tracing did not link a Rust block back to its Ruby line")
+    input.write("e#")
+    frame = redraw(input, reader, trace)
+    check(visible(frame).include?("#vault=7") && !frame.include?("48;2;13;68;73"),
+      "returning to the editor moved the caret or edited the highlighted line")
+    input.write("\e")
+    sleep 0.2
+    input.write("qd")
+  end
+  check(File.binread(File.join(course, "uni_hello.rb")) ==
+    File.binread(File.join(PACKAGE, "examples/uni_hello.rb")), "tracing changed the saved lesson")
 
   fake = File.join(directory, "preview-core")
   File.write(fake, <<~SH)
@@ -180,9 +218,19 @@ Dir.mktmpdir("rustyruby-learn-rust-tui-") do |directory|
     seen(reader, trace, "g Show Rust")
     input.write("g")
     seen(reader, trace, "SECOND")
-    input.write("j\e[C\e[C\e[C")
+    input.write("J\e[C\e[C\e[C")
     seen(reader, trace, "PAN_MARKER")
     check(!File.exist?(File.read(stage)), "completed preview did not clean up staged source")
+    input.write("q")
+  end
+
+  code = Base64.strict_encode64("fn main() {\n    println!(\"unlinked\");\n}\n")
+  File.write(response, "version\t2\nrust64\t#{code}\nlinemap\t1:2:20\n")
+  session(binary, fake, File.join(directory, "invalid-map"), env: env) do |input, reader, trace|
+    seen(reader, trace, "g Show Rust")
+    input.write("g")
+    seen(reader, trace, "unlinked")
+    check(!redraw(input, reader, trace).include?("48;2;13;68;73"), "invalid line map highlighted code")
     input.write("q")
   end
 
@@ -216,4 +264,4 @@ Dir.mktmpdir("rustyruby-learn-rust-tui-") do |directory|
   check(File.binread(File.join(workspace, "hello.rb")) == fixture, "quit saved the discarded draft")
 end
 
-puts "Learn Rust TUI PTY: opt-in, refresh, stale draft, diagnostics, selection, narrow course, scrolling, and quit passed."
+puts "Learn Rust TUI PTY: bidirectional tracing, refresh, stale draft, diagnostics, narrow course, scrolling, and quit passed."

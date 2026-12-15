@@ -39,6 +39,16 @@ extend_surface 'ratatui::UI' do
         pub initial: String,
         pub last_kill: String,
       }
+      #[derive(Default)]
+      pub struct Preview {
+        pub lines: Vec<ratatui::text::Line<'static>>,
+        pub map: crate::r2r_learn_workspace::LineMap,
+      }
+      pub fn linked_style() -> ratatui::style::Style {
+        use ratatui::style::{Color, Modifier, Style};
+        Style::default().fg(Color::Rgb(245, 241, 222)).bg(Color::Rgb(13, 68, 73))
+          .add_modifier(Modifier::BOLD)
+      }
       pub struct PasteGuard;
       impl Drop for PasteGuard {
         fn drop(&mut self) {
@@ -237,8 +247,12 @@ extend_surface 'ratatui::UI' do
     RUST
   end
 
-  operation :render_editor, on: :frame, args: [:editor, :area, :bool], returns: :unit do |frame, args|
-    editor, area, focused = args
+  operation :editor_row, on: :editor, args: [], returns: :int do |editor, _args|
+    "#{editor}.borrow().state.cursor.row as i64"
+  end
+
+  operation :render_editor, on: :frame, args: [:editor, :area, :bool, :int], returns: :unit do |frame, args|
+    editor, area, focused, linked = args
     <<~RUST.strip
       {
         let mut value = #{editor}.borrow_mut();
@@ -246,16 +260,33 @@ extend_surface 'ratatui::UI' do
         let foreground = ratatui::style::Color::Rgb(235, 219, 178);
         let theme = edtui::EditorTheme::default()
           .base(ratatui::style::Style::default().fg(foreground).bg(background))
+          .selection_style(r2r_learn_tui::linked_style())
           .hide_status_line();
         let theme = if #{focused} {
           theme.cursor_style(ratatui::style::Style::default().fg(background).bg(foreground))
         } else {
           theme.cursor_style(ratatui::style::Style::default())
         };
+        let prior = usize::try_from(#{linked}).ok().map(|row| {
+          use edtui::actions::{Execute, SelectLine};
+          // Borrow the visual selection only for this draw. The editor caret,
+          // editing mode and actual selection remain independent of Rust browsing.
+          let state = &mut value.state;
+          let prior = (state.cursor, state.selection.take());
+          let mode = state.mode;
+          if !#{focused} { state.cursor = edtui::Index2::new(row, 0); }
+          SelectLine.execute(state);
+          state.mode = mode;
+          prior
+        });
         let syntax = edtui::SyntaxHighlighter::new("gruvbox-dark", "rb");
         let view = edtui::EditorView::new(&mut value.state)
           .theme(theme).wrap(true).tab_width(2).syntax_highlighter(Some(syntax));
         #{frame}.render_widget(view, #{area});
+        if let Some((cursor, selection)) = prior {
+          value.state.cursor = cursor;
+          value.state.selection = selection;
+        }
       }
     RUST
   end

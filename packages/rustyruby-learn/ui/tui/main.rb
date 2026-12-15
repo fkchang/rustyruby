@@ -140,9 +140,12 @@ def rust_payload(response, exit_code)
   end
   return ["error", "Rust generation failed (exit #{exit_code})"] if exit_code != 0
   return ["error", "Incompatible learning core: protocol v2 required"] if first != "version\t2"
-  if lines.length == 2 && (kind == "rust64" || kind == "diagnostic64")
+  mapping = lines.fetch(2, "").chomp
+  mapped = lines.length == 3 && kind == "rust64" && mapping.start_with?("linemap\t")
+  if (lines.length == 2 || mapped) && (kind == "rust64" || kind == "diagnostic64")
     payload = record_payload(line)
-    return [kind, LearnWorkspace.decode64(payload)] if LearnWorkspace.valid64(payload)
+    return [kind, LearnWorkspace.decode64(payload), mapped ? record_payload(mapping) : ""] if
+      LearnWorkspace.valid64(payload)
   end
   ["error", "Invalid or oversized Rust response from core"]
 end
@@ -292,7 +295,9 @@ rust_stream_problem = ""
 rust_label = ""
 rust_draft = ""
 rust_row = 0
+rust_scroll = 0
 rust_column = 0
+rust_navigation = false
 rust_height = 0
 rust_width = 0
 saved_source = source
@@ -393,17 +398,40 @@ UI.run_stderr do |terminal|
       rust_fits = editor_area.width >= 40 && editor_area.height >= 2
       ruby_area = rust_visible && rust_fits ? editor_area.left(50) : editor_area
       edit_label = dirty ? "Ruby · unsaved" : "Ruby · saved" if ruby_area.width < 34
+      linked_ruby = -1
+      if rust_visible && rust_fits && rust_label == "Generated Rust" && draft == rust_draft
+        if rust_navigation
+          linked_ruby = rust_preview.preview_ruby_row(rust_row)
+        else
+          row = editor.editor_row
+          first_rust = rust_preview.preview_first_rust_row(row)
+          if first_rust >= 0
+            linked_ruby = row
+            rust_row = first_rust
+          end
+        end
+      end
+      edit_label = edit_label + " · L#{linked_ruby + 1}" if linked_ruby >= 0
       frame.render(UI.paragraph(edit_label), ruby_area.top(1))
-      frame.render_editor(editor, ruby_area.body(1, 0), focus == "editor")
+      frame.render_editor(editor, ruby_area.body(1, 0), focus == "editor", linked_ruby)
       if rust_visible && rust_fits
         rust_area = editor_area.right(50)
         rust_body = rust_area.body(1, 0)
         rust_height = rust_body.height
-        rust_width = rust_body.width
+        rust_width = rust_body.width - 2
         title = rust_label != "" && draft != rust_draft ? "Rust · stale" : rust_label
         title = "Generating Rust…" if rust_requested || rust_accept
+        if rust_navigation
+          title = title + " · L#{rust_row + 1}"
+        end
+        if rust_row < rust_scroll || (!rust_navigation && rust_row >= rust_scroll + rust_height)
+          rust_scroll = rust_row
+        elsif rust_row >= rust_scroll + rust_height
+          rust_scroll = rust_row - rust_height + 1
+        end
+        rust_cursor = rust_navigation || linked_ruby >= 0 ? rust_row : -1
         frame.render(UI.paragraph(title), rust_area.top(1))
-        frame.render_preview(rust_preview, rust_body, rust_row, rust_column)
+        frame.render_preview(rust_preview, rust_body, rust_scroll, rust_column, rust_cursor, linked_ruby)
       end
 
       feedback = feedback_seen ? "Expected: " + expected.chomp + "\nActual: " +
@@ -468,22 +496,24 @@ UI.run_stderr do |terminal|
       elsif pending
         "s Stop · q Quit after stop"
       elsif focus == "editor"
-        compact ? "INSERT · Esc browser · Ctrl-S Save" :
+        insert_hint = compact ? "INSERT · Esc browser · Ctrl-S Save" :
           "INSERT · Esc browser · Ctrl-S Save · Ctrl-L Redraw · Ctrl-A/E ends · Ctrl-Y Yank"
+        insert_hint + (rust_visible && rust_fits ? "\n↑↓ Follow Ruby into Rust" : "")
       else
         action_hint = labels.empty? ? "" : labels.fetch(selection)
-        rust_hint = rust_visible ? "g Hide · G Refresh · j/k Scroll · ←/→ Pan" : "g Show Rust"
+        rust_hint = rust_visible ? "g Hide · G Refresh · j/k Rust row · J/K Page · ←/→ Pan" : "g Show Rust"
         if compact && rust_visible
-          rust_hint = "g Hide G Refresh j/k ↑↓ ←→"
+          rust_hint = "g Hide G Refresh j/k Rust J/K ←→"
         end
         if university
           compact ? "↑↓ Steps e Edit v Verify h Hint n Next\n" + rust_hint + " · q Quit · PgDn Info" :
-            "↑↓ Steps · Tab/e Edit · v Verify · h Hint · n Continue\n" +
-            rust_hint + " · PgUp/PgDn Lesson · Ctrl-S Save · x Restore · q Quit"
+            "↑↓ Steps · Tab/e Edit · v Verify · h Hint · n Continue · q Quit\n" +
+            rust_hint + " · PgUp/PgDn Lesson · Ctrl-S Save · x Restore"
         else
           compact ? "↑↓ Select [ ] Group · Tab/e Edit · r Act\n" + rust_hint + " · q Quit · x Orig · l Reload" :
-            "↑↓ Select · [ ] Category · Tab/e Edit · r/Enter " + action_hint + "\n" +
-            rust_hint + " · x Restore original · l Reload saved · q Quit · Ctrl-L Redraw"
+            "↑↓ Select · [ ] Category · Tab/e Edit · r/Enter " + action_hint + " · q Quit\n" +
+            rust_hint + (rust_visible ? " · x Restore · l Reload" :
+              " · x Restore original · l Reload saved · Ctrl-L Redraw")
         end
       end
       frame.render(UI.paragraph(capped(status, 150) + "\n" + capped(hints, 150)),
@@ -626,15 +656,22 @@ UI.run_stderr do |terminal|
           finished = true
         end
       elsif key == "e" || key == "tab"
-        focus = "editor" if problem == "" && !ids.empty?
+        if problem == "" && !ids.empty?
+          focus = "editor"
+          rust_navigation = false
+        end
       elsif (key == "g" || key == "G") && !ids.empty? && revision.length == 64
         rust_visible = key == "G" || !rust_visible
         rust_requested = rust_visible
         rust_accept = false
         rust_label = ""
-        rust_row = rust_preview.preview_replace("", false)
+        rust_row = rust_preview.preview_replace("", false, "", "")
+        rust_scroll = 0
         rust_column = 0
-      elsif rust_visible && (key == "j" || key == "k" || key == "J" || key == "K")
+        rust_navigation = false
+      elsif rust_visible && rust_preview.preview_length > 0 &&
+          (key == "j" || key == "k" || key == "J" || key == "K")
+        rust_navigation = true
         distance = key == "J" || key == "K" ? rust_height : 1
         if key == "j" || key == "J"
           last_row = rust_preview.preview_length - 1
@@ -772,8 +809,10 @@ UI.run_stderr do |terminal|
       rust_requested = false
       rust_accept = false
       rust_label = ""
-      rust_row = rust_preview.preview_replace("", false)
+      rust_row = rust_preview.preview_replace("", false, "", "")
+      rust_scroll = 0
       rust_column = 0
+      rust_navigation = false
     end
 
     if rust_stage != ""
@@ -787,7 +826,7 @@ UI.run_stderr do |terminal|
           if rust_accept
             rust_records = rust_records + 1
             line = event.text
-            if rust_records <= 2 && line.length <= 88_000
+            if rust_records <= 3 && line.length <= 88_000
               rust_response = rust_response + line + "\n"
             else
               rust_stream_problem = "Invalid or oversized Rust response from core"
@@ -807,7 +846,8 @@ UI.run_stderr do |terminal|
             code = payload.fetch(0) == "rust64"
             rust_label = code ? "Generated Rust" : (payload.fetch(0) == "diagnostic64" ?
               "Rust diagnostic" : "Rust preview error")
-            rust_row = rust_preview.preview_replace(payload.fetch(1), code)
+            rust_row = rust_preview.preview_replace(payload.fetch(1), code, payload.fetch(2, ""), rust_draft)
+            rust_scroll = rust_row
             rust_accept = false
           end
           rust_slot.finish
@@ -826,7 +866,7 @@ UI.run_stderr do |terminal|
       stage = LearnWorkspace.stage(draft)
       if stage.start_with?("error\t")
         rust_label = "Rust preview error"
-        rust_row = rust_preview.preview_replace(record_payload(stage), false)
+        rust_row = rust_preview.preview_replace(record_payload(stage), false, "", "")
       else
         rust_response = ""
         rust_records = 0

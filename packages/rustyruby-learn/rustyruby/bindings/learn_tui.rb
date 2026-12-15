@@ -59,10 +59,11 @@ extend_surface 'ratatui::UI' do
   end
 
   operation :preview, on: :class, args: [], returns: :rust_preview do |_receiver, _args|
-    'std::rc::Rc::new(std::cell::RefCell::new(Vec::<ratatui::text::Line<\'static>>::new()))'
+    'std::rc::Rc::new(std::cell::RefCell::new(r2r_learn_tui::Preview::default()))'
   end
 
-  operation :preview_replace, on: :rust_preview, args: [:string, :bool], returns: :int do |preview, args|
+  operation :preview_replace, on: :rust_preview, args: [:string, :bool, :string, :string],
+    returns: :int do |preview, args|
     <<~RUST.strip
       {
         use edtui::syntect::{easy::HighlightLines, highlighting::ThemeSet, parsing::SyntaxSet};
@@ -71,13 +72,16 @@ extend_surface 'ratatui::UI' do
         static THEMES: std::sync::LazyLock<ThemeSet> = std::sync::LazyLock::new(ThemeSet::load_defaults);
         let text = #{args[0]};
         let code = #{args[1]};
+        let mut preview = #{preview}.borrow_mut();
+        preview.map = if code {
+          r2r_learn_workspace::LineMap::parse(&#{args[2]}, &text, &#{args[3]}).unwrap_or_default()
+        } else { Default::default() };
         // Large previews stay scrollable without spending time highlighting long lines.
         let mut highlight = if code && text.len() <= 32_768 && text.lines().all(|line| line.len() <= 2_048) {
           SYNTAXES.find_syntax_by_extension("rs").zip(THEMES.themes.get("base16-ocean.dark"))
             .map(|(syntax, theme)| HighlightLines::new(syntax, theme))
         } else { None };
-        let mut lines = #{preview}.borrow_mut();
-        *lines = text.lines().map(|line| {
+        preview.lines = text.lines().map(|line| {
           let mut visible = String::new();
           for ch in line.chars() {
             match ch {
@@ -110,26 +114,50 @@ extend_surface 'ratatui::UI' do
   end
 
   operation :preview_length, on: :rust_preview, args: [], returns: :int do |preview, _args|
-    "#{preview}.borrow().len() as i64"
+    "#{preview}.borrow().lines.len() as i64"
   end
 
   operation :preview_width, on: :rust_preview, args: [], returns: :int do |preview, _args|
-    "#{preview}.borrow().iter().map(|line| line.width()).max().unwrap_or(0) as i64"
+    "#{preview}.borrow().lines.iter().map(|line| line.width()).max().unwrap_or(0) as i64"
   end
 
-  operation :render_preview, on: :frame, args: [:rust_preview, :area, :int, :int], returns: :unit do |frame, args|
-    preview, area, row, column = args
+  operation :preview_ruby_row, on: :rust_preview, args: [:int], returns: :int do |preview, args|
+    "#{preview}.borrow().map.ruby_line(#{args[0]} as usize).map_or(-1, |row| row as i64)"
+  end
+
+  operation :preview_first_rust_row, on: :rust_preview, args: [:int], returns: :int do |preview, args|
+    "#{preview}.borrow().map.rust_ranges(#{args[0]} as usize).first().map_or(-1, |&(row, _)| row as i64)"
+  end
+
+  operation :render_preview, on: :frame, args: [:rust_preview, :area, :int, :int, :int, :int],
+    returns: :unit do |frame, args|
+    preview, area, row, column, current, linked = args
     <<~RUST.strip
       {
-        let lines = #{preview}.borrow();
+        use ratatui::{layout::Rect, style::{Color, Style}};
+        let preview = #{preview}.borrow();
+        let lines = &preview.lines;
         let area = #{area};
         let row = usize::try_from(#{row}).unwrap_or(0).min(lines.len());
         let end = row.saturating_add(usize::from(area.height)).min(lines.len());
         let column = u16::try_from(#{column}).unwrap_or(u16::MAX);
+        let style = Style::default().fg(Color::Rgb(235, 219, 178)).bg(Color::Rgb(40, 40, 40));
+        let body = Rect::new(area.x + 2, area.y, area.width.saturating_sub(2), area.height);
         let paragraph = ratatui::widgets::Paragraph::new(lines[row..end].to_vec()).scroll((0, column))
-          .style(ratatui::style::Style::default().fg(ratatui::style::Color::Rgb(235, 219, 178))
-            .bg(ratatui::style::Color::Rgb(40, 40, 40)));
-        #{frame}.render_widget(paragraph, area);
+          .style(style);
+        #{frame}.buffer_mut().set_style(area, style);
+        #{frame}.render_widget(paragraph, body);
+        let linked = usize::try_from(#{linked}).ok();
+        for index in row..end {
+          let linked_row = linked.is_some_and(|line| preview.map.ruby_line(index) == Some(line));
+          let y = area.y + (index - row) as u16;
+          if linked_row {
+            #{frame}.buffer_mut().set_style(Rect::new(area.x, y, area.width, 1), r2r_learn_tui::linked_style());
+          }
+          let mark = if index as i64 == #{current} { "›" } else if linked_row { "│" } else { " " };
+          let marker_style = if linked_row { r2r_learn_tui::linked_style() } else { style };
+          #{frame}.buffer_mut().set_string(area.x, y, mark, marker_style);
+        }
       }
     RUST
   end
