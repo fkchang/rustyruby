@@ -481,6 +481,64 @@ To include a hidden name, start its segment with a literal dot. Recursive
 `**`, brace expansion, character classes, escapes and patterns ending in
 a slash are unsupported.
 
+## Random draws
+
+The [crew draw](../examples/programs/crew_draw.rb) passes one generator
+through several operations. Each call advances its state.
+
+```ruby
+rng = Random.new(11)
+crew = ["Rusty", "Danny", "Linus", "Basher"]
+lookouts = crew.sample(2, random: rng)
+order = crew.shuffle(random: rng)
+door = rng.rand(6) + 1
+```
+
+Use `rand` for a Float from zero up to but excluding one. With a positive
+Integer bound, `rand(n)` returns an Integer from zero up to but excluding
+`n`. `Random.new` creates an independent generator. A seed lets you replay
+a sequence in RustyRuby. CRuby uses a different generator.
+
+`sample` returns an optional element. For an empty typed array it returns
+`nil`. `sample(n)` chooses up to `n` positions without replacement, so equal
+values can appear twice if they occupy different positions. `shuffle`
+returns a new array. Neither changes the source.
+
+## Sets
+
+The [guest list](../examples/programs/guest_list.rb) uses `require "set"`
+and `Set.new(names)` to keep each guest once. `add` and `delete` update
+the same set. `include?` checks membership and `to_a` returns the members
+in insertion order.
+
+You can also use `names.to_set`. Both constructors accept a typed array
+of Integers, Strings, Symbols or Booleans. Assigning a set to another
+variable shares its membership. Union (`|`), intersection (`&`) and
+difference (`-`) return new sets of the same element type.
+
+## Environment settings and JSON
+
+The [dispatch note](../examples/programs/dispatch_note.rb) combines a runtime
+setting with a typed hash:
+
+```ruby
+require "json"
+city = ENV.fetch("RUSTYRB_CREW_CITY", "Las Vegas")
+puts JSON.generate({city: city, meeting: "Lobby"})
+```
+
+`ENV.fetch` reads a String key at runtime. A missing key uses the supplied
+String fallback or raises a runtime error if there is no fallback. An
+empty environment value is present. As in Ruby, the fallback argument is
+evaluated even if the key exists.
+
+`JSON.generate` accepts Strings, Symbols, Integers, finite Floats, Booleans,
+`nil`, typed arrays, hashes keyed by Strings or Symbols, and parsed JSON.
+Missing optional values become `null`. Keys keep their insertion order.
+The usual homogeneous element and value type rules still apply to Ruby
+collection literals. JSON generation and random draws require compiled
+programs with Cargo dependencies.
+
 ## Current hashes: familiar syntax, narrower types
 
 This works and preserves insertion order:

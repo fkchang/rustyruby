@@ -101,6 +101,15 @@ In [Numeric helpers](examples/safe_dial.rb), try moving the reading past
 the target. In [Dates and durations](examples/shift_clock.rb), change
 2024 to 2025 and compare the date of the next shift.
 
+Three more experiments in **Ruby idioms**:
+
+- [Draw a crew](examples/crew_draw.rb). Run it twice with the same seed,
+  then change the seed. Check that each lookout appears only once.
+- [Sets and guest lists](examples/guest_list.rb). Add Rusty a second time
+  and see what happens to the count.
+- [Settings to JSON](examples/dispatch_note.rb). Start the browser with
+  `RUSTYRB_CREW_CITY=Reno bin/rustyrb examples` to override the default city.
+
 Try [Read and write a log](examples/vault_log.rb) to see how a program
 handles end of input. The browser runs the example with closed stdin, so
 it prints `Lookout: unassigned`. From the checkout, try

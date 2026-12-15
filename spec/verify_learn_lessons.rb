@@ -8,6 +8,17 @@ package = File.join(root, "packages/rustyruby-learn")
 examples = File.join(package, "examples")
 compiler = File.join(root, "bin/rustyrb")
 plugin = File.join(examples, "lessons_plugin.rb")
+
+def valid_crew_draw?(output)
+  crew = %w[Basher Danny Linus Rusty]
+  lines = output.lines(chomp: true)
+  return false unless lines.size == 3 && lines.last.match?(/\ADoor: [1-6]\z/)
+
+  lookouts = lines[0].delete_prefix("Lookouts: ").split(", ")
+  order = lines[1].delete_prefix("Order: ").split(", ")
+  lookouts.size == 2 && lookouts[0] != lookouts[1] && (lookouts - crew).empty? && order.sort == crew
+end
+
 lessons = {
   "aggregation" => ["run", "Load: 35\nHeavy enough: true\nAll keys named: true\nMissing weight entries: 0\n"],
   "optional" => ["run", "Alarm recorded: true\nAlarm sounding: false\nGuard count recorded: true\nZero is truthy: true\nCode missing: true\n"],
@@ -34,7 +45,15 @@ Dir.mktmpdir("learn-lessons-") do |directory|
     args = [RbConfig.ruby, compiler, action == "run-specs" ? "test" : "run"]
     args += ["--plugin", plugin] if %w[raw-spec interop].include?(id)
     output, error, status = Open3.capture3(*args, snapshot, chdir: directory)
-    raise "#{id} native snapshot failed:\n#{output}#{error}" unless status.success? && error.empty? && output == expected
+    raise "#{id} native snapshot failed:\n#{output}#{error}" unless status.success? && error.empty?
+    if id == "crew-draw"
+      # The two runtimes use different generators. Check the draw, then replay
+      # the native seed through the shared browser core below.
+      raise "invalid draw" unless valid_crew_draw?(expected) && valid_crew_draw?(output)
+      lessons[id] = [action, output]
+    elsif output != expected
+      raise "#{id} output differs: #{output.inspect} != #{expected.inspect}"
+    end
   end
 
   if (core = ENV["LEARN_LESSONS_CORE"])

@@ -372,6 +372,15 @@ difference between seconds and calendar days.
 
 ## Terminal and file I/O
 
+Use `ENV.fetch("RUSTYRB_CREW_CITY", "Las Vegas")` to read a String setting
+with a fallback. An empty value stays empty. Try the
+[dispatch note](../../examples/programs/dispatch_note.rb) as a compiled
+script to serialize the result with `JSON.generate`.
+
+Use `Set.new(["Rusty", "Linus", "Rusty"])` or `[7, 12, 7].to_set` directly
+in the REPL. Run the [crew draw](../../examples/programs/crew_draw.rb) as
+a compiled script for `rand`, `sample` and `shuffle`.
+
 `print("Vault ", 7)` writes `Vault 7` without a newline, so the REPL's
 `=> nil` can appear on the same line. Run scripts that call `gets` from
 the command line. The REPL reserves stdin for your next submission.

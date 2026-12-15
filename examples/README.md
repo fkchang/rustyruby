@@ -22,6 +22,9 @@ starting point within that subset.
 | [Vault log](programs/vault_log.rb) | `echo Rusty \| rustyrb run examples/programs/vault_log.rb` | Find and read a log, then read a name from stdin. Pass `-- PATH` instead to write a log, replacing that file. |
 | [Numeric helpers](programs/safe_dial.rb) | `rustyrb run examples/programs/safe_dial.rb` | Measure a distance, limit a turn and round a negative offset in both directions. |
 | [Dates and durations](programs/shift_clock.rb) | `rustyrb run examples/programs/shift_clock.rb` | Measure a 90-second interval and schedule shifts across leap day. |
+| [Draw a crew](programs/crew_draw.rb) | `rustyrb run examples/programs/crew_draw.rb` | Sample two lookouts, shuffle the roster and choose a door with a seeded generator. |
+| [Guest list](programs/guest_list.rb) | `rustyrb run examples/programs/guest_list.rb` | Remove duplicates, update a Set and check membership. |
+| [Dispatch note](programs/dispatch_note.rb) | `RUSTYRB_CREW_CITY=Reno rustyrb run examples/programs/dispatch_note.rb` | Read a setting with a fallback and produce a JSON object. |
 | [Text processing](programs/text_processing.rb) | `rustyrb run examples/programs/text_processing.rb` | String transformations, filtering, join, and String +=. |
 | [Iteration helpers](programs/iteration.rb) | `rustyrb run examples/programs/iteration.rb` | Array indices, integer repetition, inclusive iteration, and receiver returns. |
 | [Aggregation](programs/aggregation.rb) | `rustyrb run examples/programs/aggregation.rb` | Sum, count, short-circuit predicates, and Integer predicates. |
