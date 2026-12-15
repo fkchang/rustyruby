@@ -3,7 +3,7 @@ require_relative "receiver_methods"
 module RustyRuby
   class ReplCompletion
     COMMANDS = %w[\\rust \\reset \\quit \\exit].freeze
-    GLOBALS = %w[Hash Result File IOError puts warn p pp format _].freeze
+    GLOBALS = %w[Hash Result File Dir IOError puts warn p pp format _].freeze
 
     def initialize(source = "", types: {}, classes: {}, result_name: nil)
       @types = types.transform_keys(&:to_s)
@@ -52,7 +52,9 @@ module RustyRuby
       elsif receiver == "Result"
         %w[of]
       elsif receiver == "File"
-        %w[read_result]
+        %w[exist? join read read_result readlines write]
+      elsif receiver == "Dir"
+        %w[glob]
       elsif @classes.key?(receiver.to_sym)
         %w[new]
       else
