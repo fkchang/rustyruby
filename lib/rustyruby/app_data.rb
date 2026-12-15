@@ -10,7 +10,7 @@ module RustyRuby
 
       receiver = node.receiver
       values = args(node)
-      text_operation = range_expr(node, env) || aggregation_expr(node, env) || accumulator_expr(node, env) || array_shape_expr(node, env) || array_idiom_expr(node, env) || string_transform(node, env) || string_array_join(node, env) || iteration_expr(node, env, discard: node.equal?(@discarded_expression))
+      text_operation = numeric_expr(node, env) || range_expr(node, env) || aggregation_expr(node, env) || accumulator_expr(node, env) || array_shape_expr(node, env) || array_idiom_expr(node, env) || string_transform(node, env) || string_array_join(node, env) || iteration_expr(node, env, discard: node.equal?(@discarded_expression))
       return text_operation if text_operation
       case node.name
       when :format
@@ -415,9 +415,9 @@ module RustyRuby
       method = symbol.unescaped.to_sym if symbol.is_a?(Prism::SymbolNode)
       allowed = case item_type
       when :string then %i[upcase downcase strip chomp length empty? to_f to_i to_s]
-      when :int then %i[to_f to_s even? odd? zero? positive?]
+      when :int then %i[to_f to_s even? odd? zero? positive? abs floor ceil]
       when :symbol then %i[to_s]
-      when :float then %i[to_f to_s]
+      when :float then %i[to_f to_s abs floor ceil]
       when :bool then %i[to_s]
       else
         item_type.is_a?(Array) && item_type.first == :vec ? %i[length empty?] : []

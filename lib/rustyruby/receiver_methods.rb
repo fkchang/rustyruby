@@ -5,7 +5,7 @@ module RustyRuby
   module ReceiverMethods
     SCALARS = {
       string: %w[upcase downcase strip sub gsub center ljust include? chars chomp delete_prefix delete_suffix empty? end_with? length lines rjust split start_with? to_f to_i to_s],
-      int: %w[to_f to_s times upto even? odd? zero? positive?], float: %w[round to_f to_s], bool: %w[to_s], symbol: %w[to_s], io_error: %w[message],
+      int: %w[to_f to_s times upto even? odd? zero? positive? abs clamp between? floor ceil], float: %w[round to_f to_s abs clamp between? floor ceil], bool: %w[to_s], symbol: %w[to_s], io_error: %w[message],
       time: %w[to_i], date: %w[to_s]
     }.freeze
     ARRAYS = %w[count any? all? none? detect each each_with_index each_with_object empty? fetch filter find first flatten group_by inject last length map partition reduce reject reverse select sort_by take zip].freeze

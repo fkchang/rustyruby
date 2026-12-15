@@ -20,6 +20,7 @@ require_relative "app_inspection"
 require_relative "app_strings"
 require_relative "app_iteration"
 require_relative "app_aggregation"
+require_relative "app_numeric"
 require_relative "app_ranges"
 require_relative "app_accumulators"
 
@@ -37,6 +38,7 @@ module RustyRuby
     include AppStrings
     include AppIteration
     include AppAggregation
+    include AppNumeric
     include AppRanges
     include AppAccumulators
     include AppRuntimeDiagnostics
