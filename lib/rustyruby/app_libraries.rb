@@ -28,6 +28,16 @@ module RustyRuby
       if call.name == :__dir__ && !call.receiver && values.empty?
         return [:string, "#{rust_string(File.dirname(File.realpath(location_for(call).first)))}.to_owned()"]
       end
+      if call.receiver.is_a?(Prism::ConstantReadNode) && call.receiver.name == :ENV && call.name == :fetch
+        reject(call, "ENV.fetch requires a String key and optional String fallback") unless (1..2).cover?(values.size)
+        key = string_value(values.first, env)
+        if values.size == 2
+          fallback = string_value(values.last, env)
+          return [:string, "{ let r2r_env_key = #{key}; let r2r_env_fallback = #{fallback}; std::env::var(&r2r_env_key).unwrap_or(r2r_env_fallback) }"]
+        end
+        missing = checked_runtime_value(call, "std::env::var(&r2r_env_key).ok()", "ENV.fetch missing key")
+        return [:string, "{ let r2r_env_key = #{key}; #{missing} }"]
+      end
       if call.receiver.is_a?(Prism::ConstantReadNode) && call.receiver.name == :File
         case call.name
         when :write
@@ -92,6 +102,15 @@ module RustyRuby
         reject(call, "expected JSON.parse(text)") unless values.one?
         text = string_value(values.first, env)
         return [:json, "serde_json::from_str::<serde_json::Value>(&#{text}).expect(\"invalid JSON\")"]
+      end
+      if library_call?(call, :JSON, :generate, "json")
+        reject(call, "JSON.generate requires one typed value") unless values.one?
+        @dependencies["serde_json"] = {version: "1", features: ["preserve_order"]} if @dependencies["serde_json"] == "1"
+        return [:string, '"[]".to_owned()'] if values.first.is_a?(Prism::ArrayNode) && values.first.elements.empty?
+        return [:string, '"{}".to_owned()'] if values.first.is_a?(Prism::HashNode) && values.first.elements.empty?
+        type, value = borrowing(values.first, env)
+        encoded = json_value(type, "r2r_json_input", values.first)
+        return [:string, "{ let r2r_json_input = #{value}; let r2r_json_value = #{encoded}; serde_json::to_string(&r2r_json_value).expect(\"JSON.generate failed\") }"]
       end
       if call.receiver && @features.include?("json") && !call.block &&
           %i[is_a? to_s to_i length key?].include?(call.name) &&
@@ -168,6 +187,40 @@ module RustyRuby
             #{var(call.receiver.name)}.headers_mut().insert(name, value);
         }
       RUST
+    end
+
+    def json_value(type, value, node)
+      case type
+      when :json then "(#{value}).clone()"
+      when :nil then "serde_json::Value::Null"
+      when :string then "serde_json::Value::String((#{value}).to_string())"
+      when :symbol then "serde_json::Value::String((#{value}).0.to_owned())"
+      when :bool then "serde_json::Value::Bool(*(#{value}))"
+      when :int then "serde_json::Value::Number(serde_json::Number::from(*(#{value})))"
+      when :float
+        number = checked_runtime_value(node, "serde_json::Number::from_f64(*(#{value}))", "JSON.generate cannot serialize nonfinite Float")
+        "serde_json::Value::Number(#{number})"
+      when Array
+        if type.first == :vec
+          reject(node, "JSON.generate requires a typed Array") unless type.last
+          member = json_value(type.last, "r2r_item", node)
+          return "serde_json::Value::Array((#{value}).iter().map(|r2r_item| #{member}).collect())"
+        end
+        if type.first == :option
+          member = json_value(type.last, "r2r_some", node)
+          return "match (#{value}).as_ref() { Some(r2r_some) => #{member}, None => serde_json::Value::Null }"
+        end
+        if type.first == :hash
+          reject(node, "JSON.generate requires String or Symbol hash keys") unless %i[string symbol].include?(type[1])
+          reject(node, "JSON.generate requires a fully typed Hash") unless type[2]
+          key = type[1] == :symbol ? "r2r_key.0.to_owned()" : "r2r_key.to_string()"
+          member = json_value(type[2], "r2r_item", node)
+          return "{ let mut r2r_object = serde_json::Map::new(); for (r2r_key, r2r_item) in (#{value}).entries().iter() { r2r_object.insert(#{key}, #{member}); } serde_json::Value::Object(r2r_object) }"
+        end
+        reject(node, "JSON.generate does not support #{type_name(type)} values")
+      else
+        reject(node, "JSON.generate does not support #{type_name(type)} values")
+      end
     end
 
     def equality_terms(terms)

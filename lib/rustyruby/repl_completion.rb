@@ -3,7 +3,7 @@ require_relative "receiver_methods"
 module RustyRuby
   class ReplCompletion
     COMMANDS = %w[\\rust \\reset \\quit \\exit].freeze
-    GLOBALS = %w[Hash Result File Dir Time IOError puts warn print p pp format _].freeze
+    GLOBALS = %w[Hash Result File Dir Time ENV IOError puts warn print p pp format _].freeze
 
     def initialize(source = "", types: {}, classes: {}, result_name: nil)
       @types = types.transform_keys(&:to_s)
@@ -57,6 +57,8 @@ module RustyRuby
         %w[glob]
       elsif receiver == "Time"
         %w[now at]
+      elsif receiver == "ENV"
+        %w[fetch]
       elsif @classes.key?(receiver.to_sym)
         %w[new]
       else
