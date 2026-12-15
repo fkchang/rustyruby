@@ -118,6 +118,12 @@ module RustyRuby
     end
 
     def requires_application_types?(node)
+      # A dynamic method name is not a Symbol value for type inference.
+      # Keep the search compiler's diagnostic on the unsupported predicate.
+      if node.is_a?(Prism::CallNode) && node.name == :send && !node.block &&
+          node.arguments&.arguments&.one? && node.arguments.arguments.first.is_a?(Prism::SymbolNode)
+        return node.receiver && requires_application_types?(node.receiver)
+      end
       node.is_a?(Prism::CaseNode) || node.is_a?(Prism::CaseMatchNode) || node.is_a?(Prism::BreakNode) || node.is_a?(Prism::InterpolatedStringNode) || node.is_a?(Prism::RangeNode) || node.is_a?(Prism::FloatNode) || node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::HashNode) || node.is_a?(Prism::KeywordHashNode) || node.is_a?(Prism::ModuleNode) ||
         node.is_a?(Prism::OptionalParameterNode) || node.is_a?(Prism::RequiredKeywordParameterNode) || node.is_a?(Prism::OptionalKeywordParameterNode) ||
         node.is_a?(Prism::LocalVariableOperatorWriteNode) ||
