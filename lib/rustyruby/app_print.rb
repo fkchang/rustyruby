@@ -46,6 +46,8 @@ module RustyRuby
       when :string, :float then "format!(\"{:?}\", #{code})"
       when :int, :u64, :bool then "format!(\"{}\", #{code})"
       when :symbol then "format!(\":{}\", (#{code}).0)"
+      when :time then "format!(\"Time({})\", r2r_time_seconds(*(#{code})).expect(\"Time epoch outside i64 range\"))"
+      when :date then "format!(\"{}\", (#{code}).format(\"%Y-%m-%d\"))"
       else raise Unsupported, "cannot display #{type.inspect}"
       end
     end
@@ -80,6 +82,7 @@ module RustyRuby
       case type
       when :string then "(#{code}).to_string()"
       when :symbol then "(#{code}).0.to_owned()"
+      when :date then "(#{code}).format(\"%Y-%m-%d\").to_string()"
       when :io_error then "(#{code}).to_string()"
       when :nil then "{ let _ = #{code}; String::new() }"
       else inspect_value(type, code)
