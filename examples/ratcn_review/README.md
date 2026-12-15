@@ -59,3 +59,15 @@ draft in place. A valid submission displays the two values in the terminal.
 **Clear draft** asks before resetting both fields. Escape keeps the draft
 and returns focus to **Clear draft**. Tab, Shift-Tab, and mouse clicks
 move between the fields and buttons.
+
+
+## Multiline note
+
+```sh
+bundle exec rustyrb run multiline.rb
+```
+
+Type notes across several lines and use Tab to reach **Submit note**.
+The demo displays an escaped preview so you can see the exact line breaks.
+Whitespace alone leaves the draft in place. **Clear note** asks before
+discarding the text. Escape keeps the draft and caret, even after a resize.

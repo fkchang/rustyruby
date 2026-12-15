@@ -68,6 +68,7 @@ module RatcnPackageChecks
         raise "installed CLI did not resolve the packaged panel binding"
       end
       run(environment, app, RUBY, File.join(bin, "rustyrb"), "emit", "form.rb")
+      run(environment, app, RUBY, File.join(bin, "rustyrb"), "emit", "multiline.rb")
       puts "Installed CLI resolved require 'rustyruby/ratcn' outside the checkout."
 
       native = build_native(root, app, environment, "app.rb")
@@ -78,6 +79,9 @@ module RatcnPackageChecks
       form = build_native(root, app, environment, "form.rb")
       verify_form_pty(form)
       retain_binary(form, ENV["R2R_RATCN_FORM_BINARY"])
+      multiline = build_native(root, app, environment, "multiline.rb")
+      verify_textarea_pty(multiline)
+      retain_binary(multiline, ENV["R2R_RATCN_TEXTAREA_BINARY"])
     end
   end
 
@@ -147,6 +151,55 @@ module RatcnPackageChecks
       finish_mouse_pty(app)
     end
     puts "Installed Ratcn passed bound inputs, Unicode/caret retention, scoped validation, confirmed clear, and mouse/keyboard focus."
+  end
+
+  def self.verify_textarea_pty(native)
+    RatatuiTutorialChecks.with_session(native, rows: 24, columns: 110) do |app|
+      app.await("blank multiline field") { |s, _| s.include?("Type review notes") }
+      app.key("  \r \t\r")
+      app.await("whitespace validation keeps the exact blank draft") { |s, _| s.include?('Note cannot be blank. Draft: [  \n ]') }
+      click(app, "Clear note")
+      app.await("clear whitespace confirmation") { |s, _| s.include?("Clear this note?") }
+      app.key("\t\r")
+      app.await("blank draft reset") { |s, _| s.include?("Draft cleared") && s.include?("Type review notes") }
+
+      click(app, "Type review notes")
+      app.key("Caféq \rline two\rline three\rlast line\rline five")
+      app.await("five lines scroll within the editor") { |s, _| s.include?("line five") && !s.include?("Caféq") }
+      app.key("\e[D" * 4)
+      click(app, "Clear note")
+      app.await("clear multiline confirmation") { |s, _| s.include?("Clear this note?") }
+      previous = app.output.bytesize
+      app.resize(10, 104)
+      app.await("multiline dialog resizes") { |s, raw| raw.bytesize > previous && s.include?("Clear this note?") }
+      app.key("\e")
+      app.await("cancel keeps multiline draft") { |s, _| s.include?("Draft kept") && s.include?("line five") }
+      app.key("\e[Z\e[ZX")
+      app.await("caret retained on the fifth line") { |s, _| s.include?("line Xfive") }
+      app.key("\t\r")
+      app.await("explicit submit echoes exact multiline value") do |s, _|
+        s.include?('Submitted [Caféq \nline two\nline three\nlast line\nline Xfive]')
+      end
+      app.key("\t\r\t\r")
+      app.await("confirmed reset updates the retained editor") do |s, _|
+        s.include?("Type review notes") && s.include?("Draft cleared") && !s.include?("line Xfive")
+      end
+      finish_mouse_pty(app)
+    end
+
+    RatatuiTutorialChecks.with_session(native, rows: 4, columns: 34) do |app|
+      app.await("multiline editor fits short terminal") { |s, _| s.include?("Type review notes") }
+      app.key("headmark" + "x" * 170 + "tailmark")
+      app.await("wrapped line follows its caret") { |s, _| s.include?("tailmark") && !s.include?("headmark") }
+      app.key("\e[H")
+      app.await("Home follows to start of the long line") { |s, _| s.include?("headmark") && !s.include?("tailmark") }
+      app.key("\t")
+      app.await("Tab reveals Submit outside the small editor viewport") { |s, _| s.include?("Submit note") }
+      app.key("\e[Z")
+      app.await("BackTab restores the textarea and same caret") { |s, _| s.include?("headmark") && !s.include?("tailmark") }
+      finish_mouse_pty(app)
+    end
+    puts "Installed Ratcn passed multiline editing, viewport and wrap focus, exact submission, and confirmed reset."
   end
 
   def self.mouse_point(app, label, after: nil)

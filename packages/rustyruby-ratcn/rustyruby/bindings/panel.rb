@@ -72,14 +72,14 @@ rewrite_statement(:run!, receiver_call: :ratcn_panel) do |call, emit|
   emit.call(panel, "until #{done}")
   emit.call(panel, "#{session}.draw do |#{rows}|")
   body.each do |node|
-    emit.reject(node, 'expected mount, text, input, searchable, confirm_dialog or on_action') unless node.is_a?(Prism::CallNode) &&
-      node.receiver.nil? && %i[mount text input searchable on_action].include?(node.name)
+    emit.reject(node, 'expected mount, text, input, textarea, searchable, confirm_dialog or on_action') unless node.is_a?(Prism::CallNode) &&
+      node.receiver.nil? && %i[mount text input textarea searchable on_action].include?(node.name)
     args = node.arguments&.arguments || []
-    if node.name == :input
-      id, name, placeholder, submit = RatcnPanelInputs.parse(node, emit, literal_symbol, dialogs)
+    if %i[input textarea].include?(node.name)
+      id, name, placeholder, option = RatcnPanelInputs.parse(node, emit, literal_symbol, dialogs)
       emit.reject(node, "duplicate input ID: #{id}") if inputs.key?(id)
       inputs[id] = [node, name]
-      emit.call(node, "#{rows}.input(#{id.dump}, #{name}, #{placeholder.dump}, #{submit.dump})")
+      emit.call(node, "#{rows}.#{node.name}(#{id.dump}, #{name}, #{placeholder.dump}, #{option})")
       next
     end
     if node.name == :searchable

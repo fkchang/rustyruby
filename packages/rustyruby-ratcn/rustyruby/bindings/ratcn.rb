@@ -62,8 +62,12 @@ native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
     "#{rows}.rows.push(ratcn_viewport::Row::Input(#{id}, #{value}, #{placeholder}, #{submit}));"
   end
 
+  operation :textarea, on: :rows, args: [:string, :string, :string, :int], returns: :unit do |rows, (id, value, placeholder, height)|
+    "#{rows}.rows.push(ratcn_viewport::Row::TextArea(#{id}, #{value}, #{placeholder}, #{height}));"
+  end
+
   operation :input_value, on: :session, args: [:string], returns: :string do |session, (id)|
-    "#{session}.2.field(&(#{id})).value().to_owned()"
+    "#{session}.2.field(&(#{id})).value()"
   end
 
   operation :checkbox, on: :rows, args: [:string, :string, :bool], returns: :unit do |rows, (id, label, checked)|

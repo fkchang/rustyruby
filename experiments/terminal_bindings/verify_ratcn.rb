@@ -234,7 +234,12 @@ module RatcnChecks
       "input :name, value: value, submit: 'quit'" => "submit: requires a nonempty action outside reserved outcomes",
       "confirm_dialog :discard, on: 'clear', title: 'Clear?'\n  input :name, value: value, submit: 'discard.confirm'" =>
         "submit: requires a nonempty action outside reserved outcomes",
-      "input :name, value: value\n  input :name, value: value" => "duplicate input ID"
+      "input :name, value: value\n  input :name, value: value" => "duplicate input ID",
+      "textarea :note, value: 'default'" => "value: must name a local String",
+      "textarea :note, value: value, submit: 'send'" => "textarea accepts distinct value:, placeholder:, rows: options",
+      "textarea :note, value: value, rows: 0" => "textarea rows: expects an integer from 1 through 65535",
+      "textarea :note, value: value, rows: 65536" => "textarea rows: expects an integer from 1 through 65535",
+      "input :name, value: value\n  textarea :name, value: value" => "duplicate input ID"
     }
     cases.each do |declaration, reason|
       source = File.join(dir, "invalid_input.rb")
@@ -289,12 +294,19 @@ module RatcnChecks
         input :name, value: value
       end.run!
     RUBY
+    invalid_multiline = <<~'RUBY'
+      value = "first\e[31msecond"
+      ratcn_panel do
+        textarea :unsafe, value: value
+      end.run!
+    RUBY
     [
       ["picker-collision", collision, 'duplicate control ID: "release.review"'],
       ["invalid-choice", invalid_label, 'invalid searchable choice in "review": "release"'],
       ["mounted-outcome", mounted_outcome, 'duplicate control ID: "release.confirm"'],
       ["picker-outcome", picker_outcome, 'duplicate control ID: "release.cancel"'],
-      ["input-collision", input_collision, 'reserved, empty or duplicate control ID: "name"']
+      ["input-collision", input_collision, 'reserved, empty or duplicate control ID: "name"'],
+      ["textarea-controls", invalid_multiline, 'textarea "unsafe" needs a positive row count and text without control characters']
     ].each do |name, body, expected|
       source = File.join(dir, "#{name}.rb")
       File.write(source, body)

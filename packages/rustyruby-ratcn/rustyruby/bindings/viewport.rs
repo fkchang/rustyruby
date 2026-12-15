@@ -126,11 +126,16 @@ mod ratcn_viewport {
         Button(String, String),
         Checkbox(String, String, bool),
         Input(String, String, String, String),
+        TextArea(String, String, String, i64),
         Search(String, Vec<(String, String)>, String),
     }
 
     fn list_height(choices: usize, screen_height: u16) -> u16 {
         (choices.clamp(1, 6) as u16).min(screen_height.max(1))
+    }
+
+    fn textarea_height(requested: i64, screen_height: u16) -> u16 {
+        requested.clamp(1, i64::from(screen_height.max(1))) as u16
     }
 
     impl Panel {
@@ -143,6 +148,9 @@ mod ratcn_viewport {
                 .map(|row| match row {
                     Row::Search(_, choices, _) => {
                         2 + usize::from(list_height(choices.len(), area.height))
+                    }
+                    Row::TextArea(_, _, _, rows) => {
+                        usize::from(textarea_height(*rows, area.height))
                     }
                     _ => 1,
                 })
@@ -174,10 +182,28 @@ mod ratcn_viewport {
                         {
                             return Err(format!("input {id:?} needs a single-line value and a permitted submit action"));
                         }
-                        state.sync_field(id, value);
+                        if spans.insert(id.clone(), y..y + 1).is_some() {
+                            return Err(format!("reserved, empty or duplicate control ID: {id:?}"));
+                        }
+                        state.sync_field(id, value, false);
                         first.get_or_insert_with(|| id.clone());
-                        spans.insert(id.clone(), y..y + 1);
                         y += 1;
+                    }
+                    Row::TextArea(id, value, _, rows) => {
+                        if !(1..=i64::from(u16::MAX)).contains(rows)
+                            || value
+                                .chars()
+                                .any(|ch| ch.is_control() && !matches!(ch, '\n' | '\t'))
+                        {
+                            return Err(format!("textarea {id:?} needs a positive row count and text without control characters other than newline and tab"));
+                        }
+                        let end = y + textarea_height(*rows, area.height);
+                        if spans.insert(id.clone(), y..end).is_some() {
+                            return Err(format!("reserved, empty or duplicate control ID: {id:?}"));
+                        }
+                        state.sync_field(id, value, true);
+                        first.get_or_insert_with(|| id.clone());
+                        y = end;
                     }
                     Row::Search(id, choices, disabled) => {
                         if !modal {
@@ -256,7 +282,7 @@ mod ratcn_viewport {
                                 );
                             }
                         }
-                        Row::Input(id, _, placeholder, submit) => {
+                        Row::Input(id, _, _, _) | Row::TextArea(id, _, _, _) => {
                             if id.is_empty()
                                 || id == "quit"
                                 || !ids.insert(id.clone())
@@ -267,8 +293,32 @@ mod ratcn_viewport {
                                 ));
                                 continue;
                             }
-                            if let Some(area) = areas.next() {
-                                super::ratcn_field::render(ctx, area, id, placeholder, submit);
+                            if let Some(mut area) = areas.next() {
+                                match row {
+                                    Row::Input(_, _, placeholder, submit) => {
+                                        super::ratcn_field::render(
+                                            ctx,
+                                            area,
+                                            id,
+                                            placeholder,
+                                            submit,
+                                        )
+                                    }
+                                    Row::TextArea(_, _, placeholder, rows) => {
+                                        for _ in 1..textarea_height(*rows, screen_height) {
+                                            if let Some(row) = areas.next() {
+                                                area.height += row.height;
+                                            }
+                                        }
+                                        super::ratcn_field::render_multiline(
+                                            ctx,
+                                            area,
+                                            id,
+                                            placeholder,
+                                        );
+                                    }
+                                    _ => unreachable!(),
+                                }
                             }
                         }
                         Row::Search(id, choices, disabled) => {

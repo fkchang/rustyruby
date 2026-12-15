@@ -48,6 +48,15 @@ can also be used by a mounted button. An assignment in a Ruby handler updates
 the field. Cursor movement, redraws, and resize preserve your editing position.
 See the standalone form for validation and confirmed clearing.
 
+For a multiline field, use
+`textarea :note, value: note, rows: 4, placeholder: 'Review note'`. It binds
+the same kind of Ruby local. Enter inserts a newline. Use a mounted button
+for submission so pressing Enter works consistently across terminals.
+Tab and Shift-Tab move between controls. The field wraps long lines and
+keeps its cursor visible while editing. Its height defaults to four rows
+and shrinks to fit a short terminal. Programmatic text accepts newlines
+and tabs. Other control characters raise a diagnostic.
+
 Use `confirm_dialog` to intercept a button or choice action. Bind the
 dialog outcomes with `on_action`.
 

@@ -1,5 +1,6 @@
 mod ratcn_panel {
     use super::ratcn_confirmation::Confirmation;
+    use super::ratcn_field::Editor;
     use ratatui::{layout::Rect, widgets::Paragraph};
     use ratcn::{
         runtime::{DeclareCtx, FocusState, ModalState},
@@ -16,7 +17,7 @@ mod ratcn_panel {
         confirmations: HashMap<String, Confirmation>,
         pending_choice: Option<(String, String)>,
         pickers: HashMap<String, Picker>,
-        fields: HashMap<String, InputState>,
+        fields: HashMap<String, Editor>,
         frames: HashMap<String, SearchFrame>,
         empty_query: InputState,
     }
@@ -41,7 +42,7 @@ mod ratcn_panel {
         Move(String, String),
         Select(String, String),
         ClearSearch(String),
-        FieldEdit(String, InputState),
+        FieldEdit(String, Editor),
         FieldSubmit(String, String),
         DialogAnswer(String, bool),
     }
@@ -145,17 +146,20 @@ mod ratcn_panel {
             }
         }
 
-        pub fn sync_field(&mut self, id: &str, value: &str) {
-            // Editing and cursor movement use the native InputState. Only an
-            // actual assignment from Ruby should replace that retained editor.
-            let field = self.fields.entry(id.to_owned()).or_default();
-            if field.value() != value {
-                *field = InputState::new(value);
+        pub fn sync_field(&mut self, id: &str, value: &str, multiline: bool) {
+            // Only a change from Ruby replaces the retained editor and caret.
+            if !self
+                .fields
+                .get(id)
+                .is_some_and(|field| field.matches(value, multiline))
+            {
+                self.fields
+                    .insert(id.to_owned(), Editor::new(value, multiline));
             }
         }
 
-        pub fn field(&self, id: &str) -> &InputState {
-            self.fields.get(id).unwrap_or(&self.empty_query)
+        pub fn field(&self, id: &str) -> &Editor {
+            self.fields.get(id).expect("initialized field")
         }
 
         pub fn valid_field_submit(&self, submit: &str) -> bool {
@@ -244,7 +248,7 @@ mod ratcn_panel {
                 Message::Activate(id) => return self.activate(id.clone(), id, None, mouse),
                 Message::FieldEdit(id, value) => {
                     if let Some(field) = self.fields.get_mut(&id) {
-                        let changed = field.value() != value.value();
+                        let changed = !field.same_text(&value);
                         *field = value;
                         self.focus = FocusState::intent([id.clone()]);
                         if !self.pointer_pressed {
