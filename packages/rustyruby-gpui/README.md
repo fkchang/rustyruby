@@ -124,6 +124,11 @@ when validation passes. Confirmation uses the reviewed snapshot and rechecks
 database constraints inside the write transaction. Both modes use the packaged
 Progress and Spinner unless the app names other activity adapters.
 
+With a DataTable focused, Alt-1 through Alt-9 (Option on macOS) cycles the
+corresponding displayed column through descending, ascending, and ID order.
+Arrow keys select a row, and Enter opens it. Closing the active editor returns
+focus to the selected table row when it remains visible.
+
 ### Menus and commands
 
 Declare an action once and refer to its ID in menus and table context menus.

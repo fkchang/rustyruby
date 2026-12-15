@@ -25,7 +25,8 @@ impl Render for EditorApp {
                 })));
         }
         let listing = if let Some(table) = self.tables.get(definition.model) {
-            div().id("record-browser").key_context("RecordBrowser").flex_1().min_h_0().flex().flex_col().gap_2()
+            div().id("record-browser").key_context("RecordBrowser EditableRecordTable").flex_1().min_h_0().flex().flex_col().gap_2()
+                .on_action(cx.listener(|app, action: &SortRecordColumn, window, cx| app.sort_record_column(action.0, window, cx)))
                 .child(div().flex_1().min_h_0().child(DataTable::new(table).accessibility_label(definition.plural)))
                 .child(Button::new("open-selected").label("Open selected").disabled(!self.can_run_action("open_selected", cx))
                     .on_click(cx.listener(|app, _, window, cx| app.dispatch_action("open_selected", None, window, cx)))).into_any_element()

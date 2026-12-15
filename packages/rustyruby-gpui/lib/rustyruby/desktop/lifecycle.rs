@@ -32,7 +32,7 @@ impl EditorApp {
         }
         let keys = self.intent_keys(intent);
         let dirty: Vec<_> = self.editors.iter().filter(|e| keys.contains(&e.key) && e.dirty(cx)).collect();
-        if dirty.is_empty() { self.finish_intent(intent, cx); return; }
+        if dirty.is_empty() { self.finish_intent(intent, window, cx); return; }
         let detail = dirty.iter().map(|editor| editor.title(cx)).collect::<Vec<_>>().join("\n");
         let title = if intent == Intent::Quit { "Save changes before quitting?" } else { "Save changes before closing this tab?" };
         self.pending = Some(intent); self.sync_editing(cx); cx.notify();
@@ -48,13 +48,13 @@ impl EditorApp {
         let Some(intent) = self.pending.take() else { return; };
         match choice {
             0 => self.save_keys(self.intent_keys(intent), Some(intent), window, cx),
-            1 => self.finish_intent(intent, cx),
+            1 => self.finish_intent(intent, window, cx),
             _ => { self.status = "Continue editing.".into(); self.error = false; }
         }
         self.sync_editing(cx); cx.notify();
     }
 
-    fn finish_intent(&mut self, intent: Intent, cx: &mut Context<Self>) {
+    fn finish_intent(&mut self, intent: Intent, window: &mut Window, cx: &mut Context<Self>) {
         match intent {
             Intent::Quit => { self.exit_ready = true; cx.quit(); }
             Intent::Close(key) => {
@@ -62,6 +62,7 @@ impl EditorApp {
                     self.editors.remove(index);
                     if self.active == Some(key) {
                         self.active = self.editors.get(index).or_else(|| self.editors.last()).map(|editor| editor.key);
+                        self.focus_selected_table_record(window, cx);
                     }
                     self.status.clear(); self.error = false;
                 }

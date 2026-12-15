@@ -151,7 +151,7 @@ impl EditorApp {
             changed_keys.push(key);
         }
         if changes.is_empty() {
-            if let Some(intent) = after { self.finish_intent(intent, cx); }
+            if let Some(intent) = after { self.finish_intent(intent, window, cx); }
             return;
         }
         self.status = "Saving...".into();
@@ -205,7 +205,7 @@ impl EditorApp {
                 }
                 for editor in &self.editors { editor.view.update(cx, |view, cx| view.update_choices(&self.records, window, cx)); }
                 self.refresh_tables(cx);
-                if let Some(intent) = after { self.finish_intent(intent, cx); }
+                if let Some(intent) = after { self.finish_intent(intent, window, cx); }
                 if self.quit_requested && !self.exit_ready {
                     self.quit_requested = false;
                     self.request_intent(Intent::Quit, window, cx);

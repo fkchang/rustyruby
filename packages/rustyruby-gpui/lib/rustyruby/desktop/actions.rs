@@ -38,6 +38,9 @@ fn configure_editor(cx: &mut App) {
         keys.push(desktop_binding(palette.shortcut, OPEN_PALETTE_ACTION, cx));
     }
     cx.bind_keys(keys);
+    let table_sort_keys = ["alt-1", "alt-2", "alt-3", "alt-4", "alt-5", "alt-6", "alt-7", "alt-8", "alt-9"];
+    cx.bind_keys(table_sort_keys.into_iter().enumerate().map(|(column, key)|
+        KeyBinding::new(key, SortRecordColumn(column), Some("EditableRecordTable"))));
     if !VIRTUAL_LISTS.is_empty() {
         cx.bind_keys([
             KeyBinding::new("up", PreviousVirtualRecord, Some("VirtualRecordList")),

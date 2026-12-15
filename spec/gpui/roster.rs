@@ -1,0 +1,230 @@
+#[cfg(test)]
+mod roster_tests {
+    use super::{support::*, EditorApp};
+    use gpui_kit::component::WindowExt;
+    use gpui_kit::test::TestWindowExt;
+    use gpui_kit::{Entity, Focusable, TestAppContext, VisualTestContext};
+
+    const SEED: &str = "INSERT INTO crew_members(id, name, role, hours) VALUES
+        (1, 'Ada', 'Engineer', 12), (2, 'Grace', 'Captain', 2), (3, 'Matz', 'Designer', 7);";
+
+    fn focus_table(app: &Entity<EditorApp>, cx: &mut VisualTestContext) {
+        cx.update(|window, cx| {
+            let focus = app.read(cx).tables["CrewMember"].focus_handle(cx);
+            focus.focus(window, cx);
+            window.render_frame(cx);
+        });
+    }
+
+    fn press(cx: &mut VisualTestContext, key: &str) {
+        cx.update(|window, cx| window.press(key, cx));
+        cx.run_until_parked();
+    }
+
+    fn ids(app: &Entity<EditorApp>, cx: &mut VisualTestContext) -> Vec<i64> {
+        cx.update(|_, cx| {
+            app.read(cx).tables["CrewMember"]
+                .read(cx)
+                .delegate()
+                .rows
+                .iter()
+                .map(|row| row.id)
+                .collect()
+        })
+    }
+
+    fn edit_hours(app: &Entity<EditorApp>, cx: &mut VisualTestContext, value: &str) {
+        cx.update(|window, cx| {
+            let view = app.read(cx).active_editor().unwrap().view.clone();
+            let input = view.read(cx).inputs["hours"].clone();
+            input.focus_handle(cx).focus(window, cx);
+            window.render_frame(cx);
+            window.press(
+                if cfg!(target_os = "macos") {
+                    "cmd-a"
+                } else {
+                    "ctrl-a"
+                },
+                cx,
+            );
+            window.input(value, cx);
+        });
+        cx.run_until_parked();
+    }
+
+    fn selected(
+        app: &Entity<EditorApp>,
+        cx: &mut VisualTestContext,
+    ) -> Option<(&'static str, i64)> {
+        cx.update(|_, cx| app.read(cx).selected_record)
+    }
+
+    #[gpui_kit::test]
+    fn table_keyboard_sort_and_edit_keep_the_selected_identity(cx: &mut TestAppContext) {
+        let fixture = Fixture::new(SEED);
+        let (app, cx) = start(cx, &fixture);
+        focus_table(&app, cx);
+        press(cx, "down");
+        press(cx, "down");
+        cx.update(|_, cx| assert_eq!(app.read(cx).selected_record, Some(("CrewMember", 2))));
+        press(cx, "alt-3");
+        assert_eq!(ids(&app, cx), [1, 3, 2]);
+        press(cx, "alt-3");
+        assert_eq!(ids(&app, cx), [2, 3, 1]);
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert_eq!(app.read(cx).selected_record, Some(("CrewMember", 2)));
+            assert_eq!(
+                app.read(cx).tables["CrewMember"].read(cx).selected_row(),
+                Some(0)
+            );
+        });
+        press(cx, "enter");
+        cx.update(|_, cx| {
+            assert_eq!(
+                app.read(cx)
+                    .active_editor()
+                    .unwrap()
+                    .baseline
+                    .as_ref()
+                    .unwrap()
+                    .id,
+                2
+            )
+        });
+    }
+
+    #[gpui_kit::test]
+    fn sorting_and_reload_keep_identity_when_a_numeric_save_ties_another_row(
+        cx: &mut TestAppContext,
+    ) {
+        let fixture = Fixture::new(SEED);
+        let (app, cx) = start(cx, &fixture);
+        focus_table(&app, cx);
+        press(cx, "down");
+        press(cx, "down");
+        press(cx, "alt-3");
+        press(cx, "alt-3");
+        press(cx, "enter");
+        edit_hours(&app, cx, "12");
+        press(cx, "alt-3");
+        assert_eq!(ids(&app, cx), [2, 3, 1], "sort leaked into Hours input");
+        click(cx, "save-record");
+        settle(&app, cx);
+        assert_eq!(fixture.read("crew_members"), "[[1, \"Ada\", \"Engineer\", 12], [2, \"Grace\", \"Captain\", 12], [3, \"Matz\", \"Designer\", 7]]");
+        assert_eq!(ids(&app, cx), [3, 1, 2]);
+        assert_eq!(selected(&app, cx), Some(("CrewMember", 2)));
+        click(cx, "close-editor");
+        cx.update(|window, cx| {
+            let table = &app.read(cx).tables["CrewMember"];
+            assert!(table.focus_handle(cx).is_focused(window));
+            assert_eq!(table.read(cx).selected_row(), Some(2));
+        });
+        press(cx, "enter");
+        cx.update(|_, cx| {
+            assert_eq!(
+                app.read(cx)
+                    .active_editor()
+                    .unwrap()
+                    .baseline
+                    .as_ref()
+                    .unwrap()
+                    .id,
+                2
+            )
+        });
+        click(cx, "close-editor");
+        click(cx, "refresh-list");
+        settle(&app, cx);
+        assert_eq!(ids(&app, cx), [3, 1, 2]);
+        assert_eq!(selected(&app, cx), Some(("CrewMember", 2)));
+        focus_table(&app, cx);
+        press(cx, "alt-3");
+        assert_eq!(ids(&app, cx), [1, 2, 3]);
+    }
+
+    #[gpui_kit::test]
+    fn roster_protects_dirty_edits_and_never_opens_a_filtered_out_selection(
+        cx: &mut TestAppContext,
+    ) {
+        let fixture = Fixture::new(SEED);
+        let (app, cx) = start(cx, &fixture);
+        let stored = fixture.read("crew_members");
+        focus_table(&app, cx);
+        press(cx, "down");
+        press(cx, "enter");
+        edit_hours(&app, cx, "-1");
+        click(cx, "save-record");
+        cx.update(|_, cx| assert!(app.read(cx).error));
+        assert_eq!(fixture.read("crew_members"), stored);
+
+        click(cx, "close-editor");
+        answer(&app, cx, "Cancel");
+        cx.update(|_, cx| {
+            let app = app.read(cx);
+            assert_eq!(
+                app.active_editor()
+                    .unwrap()
+                    .view
+                    .read(cx)
+                    .values()
+                    .text("hours"),
+                "-1"
+            );
+        });
+        click(cx, "revert-record");
+        cx.update(|_, cx| {
+            assert_eq!(
+                app.read(cx)
+                    .active_editor()
+                    .unwrap()
+                    .view
+                    .read(cx)
+                    .values()
+                    .text("hours"),
+                "12"
+            )
+        });
+        click(cx, "close-editor");
+        edit(cx, "search", "Matz");
+        focus_table(&app, cx);
+        press(cx, "enter");
+        cx.update(|_, cx| assert!(app.read(cx).active_editor().is_none()));
+        edit(cx, "search", "no visible member");
+        click(cx, "clear-search");
+        assert_eq!(selected(&app, cx), Some(("CrewMember", 1)));
+        focus_table(&app, cx);
+        press(cx, "enter");
+        cx.update(|_, cx| {
+            assert_eq!(
+                app.read(cx)
+                    .active_editor()
+                    .unwrap()
+                    .baseline
+                    .as_ref()
+                    .unwrap()
+                    .id,
+                1
+            )
+        });
+        assert_eq!(fixture.read("crew_members"), stored);
+    }
+
+    #[gpui_kit::test]
+    fn sample_csv_imports_the_three_roster_members_after_review(cx: &mut TestAppContext) {
+        let fixture = Fixture::new("");
+        let path = fixture.0.join("sample_crew.csv");
+        std::fs::write(&path, super::SAMPLE_CSV).unwrap();
+        let (app, cx) = start(cx, &fixture);
+
+        click(cx, "import-csv");
+        cx.simulate_path_prompt_response(|_| Some(vec![path]));
+        settle(&app, cx);
+        cx.update(|window, cx| assert!(window.has_active_dialog(cx)));
+        assert_eq!(fixture.read("crew_members"), "[]");
+        click(cx, "dialog-confirm");
+        settle(&app, cx);
+        assert_eq!(fixture.read("crew_members"),
+            "[[1, \"Ada\", \"Engineer\", 12], [2, \"Grace\", \"Captain\", 2], [3, \"Matz\", \"Designer\", 7]]");
+    }
+}

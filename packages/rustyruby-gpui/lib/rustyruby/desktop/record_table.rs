@@ -1,5 +1,9 @@
 use gpui_kit::component::table::{DataTable, TableState, TableDelegate, Column, ColumnSort, TableEvent};
 
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = editors, no_json)]
+struct SortRecordColumn(usize);
+
 struct RecordTable {
     definition: &'static EditorSpec,
     rows: Vec<Record>,
@@ -44,7 +48,8 @@ impl TableDelegate for RecordTable {
         let text_columns = self.definition.columns.len() - numeric;
         let width = if matches!(field.kind, FieldKind::Integer | FieldKind::Boolean) { 100. }
             else { ((484. - numeric as f32 * 100.) / text_columns.max(1) as f32).max(120.) };
-        Column::new(key, field.label).width(width).sortable()
+        let sort = self.sort.filter(|(column, _)| *column == index).map_or(ColumnSort::Default, |(_, direction)| direction);
+        Column::new(key, field.label).width(width).sort(sort)
     }
     fn render_td(&mut self, row: usize, column: usize, window: &mut Window, cx: &mut Context<TableState<Self>>) -> impl IntoElement {
         let key = self.definition.columns[column];
@@ -90,6 +95,35 @@ impl TableDelegate for RecordTable {
 }
 
 impl EditorApp {
+    fn sort_record_column(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.locked() || window.has_active_dialog(cx) { return; }
+        let model = EDITORS[self.selected_model].model;
+        let Some(table) = self.tables.get(model) else { return; };
+        if !table.focus_handle(cx).contains_focused(window, cx) { return; }
+        table.update(cx, |table, cx| {
+            if index >= table.delegate().definition.columns.len() { return; }
+            let direction = match table.delegate().sort {
+                Some((column, ColumnSort::Descending)) if column == index => ColumnSort::Ascending,
+                Some((column, ColumnSort::Ascending)) if column == index => ColumnSort::Default,
+                _ => ColumnSort::Descending,
+            };
+            table.delegate_mut().perform_sort(index, direction, window, cx);
+            table.refresh(cx);
+            table.scroll_to_col(index, cx);
+        });
+    }
+
+    fn focus_selected_table_record(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((model, id)) = self.action_target(None, cx) else { return; };
+        let Some(table) = self.tables.get(model) else { return; };
+        let Some(position) = table.read(cx).delegate().rows.iter().position(|row| row.id == id) else { return; };
+        table.update(cx, |table, cx| {
+            if table.selected_row() != Some(position) { table.set_selected_row(position, cx); }
+            table.scroll_to_row(position, cx);
+        });
+        table.focus_handle(cx).focus(window, cx);
+    }
+
     fn switch_model(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.locked() || index >= EDITORS.len() { return; }
         self.selected_model = index;
