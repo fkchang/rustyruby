@@ -142,17 +142,21 @@ module RustyRuby
         return unless receiver.nil? || (receiver.is_a?(Prism::ConstantReadNode) && receiver.name == :STDIN)
         reject(node, 'gets accepts no arguments or block; bare gets reads STDIN only, not ARGF files') unless values.empty? && !node.block
         [[:option, :string], '{ use std::io::Write as _; std::io::stdout().flush().expect("stdout flush failed"); let mut line = String::new(); (std::io::stdin().read_line(&mut line).expect("stdin read failed") > 0).then_some(line) }']
-      when :map
+      when :compact, :compact!
+        return array_compact(node, env) if receiver
+      when :map, :filter_map
         return unless receiver && values.empty? && node.block
         return array_symbol_map(node, env) if symbol_block?(node)
         names, body = block_parts(node, 1)
-        reject(node, "expected one expression in map block") unless body.one?
+        reject(node, "expected one expression in #{node.name} block") unless body.one?
         type, list = borrowing(receiver, env)
-        reject(node, "map expects a typed Array") unless type.is_a?(Array) && type.first == :vec && type.last
+        reject(node, "#{node.name} expects a typed Array") unless type.is_a?(Array) && type.first == :vec && type.last
         inner = env.merge(names.first => [:ref, type.last])
-        result, code = result_iteration(node, env, inner, callback: true) { owned(body.first, inner) }
+        result, code = result_iteration(node, env, inner, callback: true) do
+          node.name == :filter_map ? filter_map_block(body.first, inner) : owned(body.first, inner)
+        end
         reject(node, "Results and native errors cannot be collected into arrays yet") if affine_type?(result)
-        [[:vec, result], "(#{list}).iter().map(|#{var(names.first)}| #{code}).collect::<Vec<_>>()"]
+        array_map_result(node, list, var(names.first), result, code)
       when :chomp
         return nil unless receiver && values.empty? && !node.block
         type, code = borrowing(receiver, env)
@@ -184,7 +188,7 @@ module RustyRuby
         index_type, index = owned(values.first, env)
         reject(node, 'array index requires an Integer') unless index_type == :int
         if node.name == :[]
-          return [[:option, type[1]], "{ let r2r_values = #{code}; let r2r_index = #{index}; let r2r_position = if r2r_index >= 0 { usize::try_from(r2r_index).ok() } else { usize::try_from(r2r_index.unsigned_abs()).ok().and_then(|n| r2r_values.len().checked_sub(n)) }; r2r_position.and_then(|n| r2r_values.get(n)).cloned() }"]
+          return array_lookup(type.last, "{ let r2r_values = #{code}; let r2r_index = #{index}; let r2r_position = if r2r_index >= 0 { usize::try_from(r2r_index).ok() } else { usize::try_from(r2r_index.unsigned_abs()).ok().and_then(|n| r2r_values.len().checked_sub(n)) }; r2r_position.and_then(|n| r2r_values.get(n)).cloned() }")
         end
         position = checked_runtime_value(node, "usize::try_from(#{index}).ok()", "negative array index")
         [[:ref, type[1]], checked_runtime_value(node, "(#{code}).get(#{position})", "array index outside checked bounds")]
@@ -223,7 +227,7 @@ module RustyRuby
         reject(node, "Results and native errors cannot be collected into arrays yet") if affine_type?(result)
         if %i[find detect].include?(node.name)
           reject(node, "find expects a boolean predicate") unless result == :bool
-          return [[:option, type.last], "(#{source}).iter().find(|&#{item}| #{code}).cloned()"]
+          return array_lookup(type.last, "(#{source}).iter().find(|&#{item}| #{code}).cloned()")
         end
         reject(node, "expected String, Symbol, or Integer group key") unless [:string,:symbol,:int].include?(result)
         @runtime[:hash] = AppHashes::HASH_RUNTIME
@@ -388,7 +392,7 @@ module RustyRuby
         [type, "{ let mut r2r_sorted = (#{source}).to_vec(); r2r_sorted.sort(); r2r_sorted }"]
       when :take then array_take_expr(call, env, type, source)
       when :first, :last
-        [[:option, item], "(#{source}).#{call.name}().cloned()"]
+        array_lookup(type.last, "(#{source}).#{call.name}().cloned()")
       when :min, :max
         reject(call.receiver, "#{call.name} supports Array<Integer> or Array<String>") unless %i[int string].include?(item)
         [[:option, item], "(#{source}).iter().#{call.name}().cloned()"]
@@ -430,12 +434,98 @@ module RustyRuby
       result_iteration(call, env, inner, callback: true) { owned(method_call, inner) }
     end
 
+    # A missing index and a stored nil have the same Ruby value.
+    def array_lookup(item, code)
+      return [item, "(#{code}).flatten()"] if optional_value?(item)
+      return [:nil, "{ let _ = #{code}; () }"] if item == :nil
+      [[:option, item], code]
+    end
+
+    def array_element_type(elements)
+      types = elements.map(&:first)
+      item = types.find { |type| type != :nil }
+      return :nil unless item
+      return item if optional_value?(item)
+      types.any? { |type| type == :nil || optional_value?(type) } ? [:option, item] : item
+    end
+
+    def array_element(node, expected, type, value)
+      return value if type == expected
+      if optional_value?(expected)
+        return "Some(#{value})" if type == expected.last
+        return "{ let _ = #{value}; None::<#{rust_type(expected.last)}> }" if type == :nil
+      end
+      type_mismatch(node, expected, type, context: "array element")
+    end
+
+    # A guard without an else skips the item when the predicate fails.
+    def filter_map_block(node, env)
+      return owned(node, env) unless (node.is_a?(Prism::IfNode) || node.is_a?(Prism::UnlessNode)) && !node.consequent
+      reject(node, "expected one expression in filter_map guard") unless node.statements&.body&.one?
+      branch = env.dup
+      condition, prefix = app_condition(node, env, branch, env.dup)
+      type, value = owned(node.statements.body.first, branch)
+      merge_owned_moves(env, branch)
+      reject(node, "cannot collect Results in filter_map") if affine_type?(type)
+      return [:nil, "{ if #{condition} { #{prefix} #{value}; } }"] if type == :nil
+      unless optional_value?(type)
+        type = [:option, type]
+        value = "Some(#{value})"
+      end
+      [type, "(if #{condition} { #{prefix} #{value} } else { None })"]
+    end
+
+    def array_map_result(call, source, parameter, result, code)
+      if call.name == :filter_map
+        case result
+        when :nil then code = "{ let _ = #{code}; None::<()> }"
+        when :bool then code = "(#{code}).then_some(true)"
+        else
+          if optional_value?(result)
+            result = result.last
+            code = "(#{code}).filter(|value| *value)" if result == :bool
+          else
+            code = "Some(#{code})"
+          end
+        end
+      end
+      [[:vec, result], "(#{source}).iter().#{call.name}(|#{parameter}| #{code}).collect::<Vec<_>>()"]
+    end
+
+    def array_compact(call, env)
+      reject(call, "#{call.name} takes no arguments or block") unless args(call).empty? && !call.block
+      type, source = borrowing(call.receiver, env)
+      reject(call, "#{call.name} requires a typed Array") unless type.is_a?(Array) && type.first == :vec && type.last
+      item = type.last
+      return array_compact_bang(call, env, type) if call.name == :compact!
+      if optional_value?(item)
+        [[:vec, item.last], "(#{source}).iter().flatten().cloned().collect::<Vec<_>>()"]
+      elsif item == :nil
+        [type, "{ let _ = #{source}; Vec::<()>::new() }"]
+      else
+        [type, "(#{source}).to_vec()"]
+      end
+    end
+
+    def array_compact_bang(call, env, type)
+      local = call.receiver
+      reject(call, "compact! requires a mutable local Array") unless local.is_a?(Prism::LocalVariableReadNode) &&
+        %i[vec shared].include?(env.fetch(local.name).first)
+      target = var(local.name)
+      target = env[local.name].first == :shared ? "#{target}.borrow_mut()" : "&mut #{target}"
+      item = type.last
+      return [[:option, type], "None::<#{rust_type(type)}>"] unless optional_value?(item) || item == :nil
+      action = item == :nil ? "items.clear()" : "items.retain(Option::is_some)"
+      result = call.equal?(@discarded_expression) ? "()" : "(items.len() != before).then(|| items.to_vec())"
+      [[:option, type], "{ let mut items = #{target}; let before = items.len(); #{action}; #{result} }"]
+    end
+
     def array_symbol_map(call, env)
       type, source = borrowing(call.receiver, env)
-      reject(call.receiver, 'map expects a typed Array') unless type.is_a?(Array) && type.first == :vec && type.last
+      reject(call.receiver, "#{call.name} expects a typed Array") unless type.is_a?(Array) && type.first == :vec && type.last
       result, value = symbol_block_value(call, env, type.last)
       reject(call.block, 'Results and native errors cannot be collected into arrays') if affine_type?(result)
-      [[:vec, result], "(#{source}).iter().map(|v_r2r_symbol_item| #{value}).collect::<Vec<_>>()"]
+      array_map_result(call, source, "v_r2r_symbol_item", result, value)
     end
 
     def array_symbol_operation(call, env, type, source)

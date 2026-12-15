@@ -138,7 +138,7 @@ module RustyRuby
       if node.is_a?(Prism::CallNode) && node.name == :new && node.receiver.is_a?(Prism::ConstantReadNode) && node.receiver.name == :Random
         raise Unsupported, "session:#{node.location.start_line}: random operations require Cargo dependencies and are unavailable in the REPL"
       end
-      if node.is_a?(Prism::CallNode) && node.block.is_a?(Prism::BlockArgumentNode) && !%i[map sort_by select filter reject find detect count any? all? none? partition].include?(node.name)
+      if node.is_a?(Prism::CallNode) && node.block.is_a?(Prism::BlockArgumentNode) && !%i[map filter_map sort_by select filter reject find detect count any? all? none? partition].include?(node.name)
         raise Unsupported, "session:#{node.location.start_line}: &:predicate is supported only for Array select/filter/find/detect or Integer Range predicates"
       end
       if node.is_a?(Prism::StringNode) || node.is_a?(Prism::SymbolNode)

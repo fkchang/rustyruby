@@ -238,7 +238,7 @@ module RustyRuby
     end
 
     # Return the local whose presence is proven and the branch where it is present.
-    def presence_guard(node, env)
+    def presence_guard(node, env, borrowed: false)
       test = node.predicate
       return unless test.is_a?(Prism::CallNode) && !test.safe_navigation? && !test.block
       local = test.receiver
@@ -249,15 +249,18 @@ module RustyRuby
       elsif test.name != :nil? || !args(test).empty?
         return
       end
-      return unless local.is_a?(Prism::LocalVariableReadNode) && env[local.name].is_a?(Array) && env[local.name].first == :option
+      return unless local.is_a?(Prism::LocalVariableReadNode)
+      type = env[local.name]
+      return unless optional_value?(type) && (borrowed || type.first == :option)
       [local.name, (test.name == :!=) != node.is_a?(Prism::UnlessNode)]
     end
 
     def app_condition(node, env, yes_env, no_env)
       condition = node.predicate
-      if (guard = presence_guard(node, env))
+      if (guard = presence_guard(node, env, borrowed: true))
         name, present_when_true = guard
         type = env.fetch(name)
+        type = type.last if type.first == :ref
         value = var(name)
         prefix = "let #{value} = #{value}.as_ref().unwrap();"
         if present_when_true

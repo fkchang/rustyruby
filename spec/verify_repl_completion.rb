@@ -61,7 +61,7 @@ Dir.mktmpdir("rustyruby-completion-") do |directory|
     span = (0..2)
     names
   SOURCE
-  check.call("names.", %w[each each_with_index empty? fetch key? keys length sort_by values].map { |name| "names.#{name}" })
+  check.call("names.", %w[dig each each_with_index empty? fetch key? keys length sort_by values].map { |name| "names.#{name}" })
   check.call("names.fe", ["names.fetch"])
   check.call("fe", ["fetch"], "puts names.")
   check.call("counter.", ["counter.bump", "counter.value"])
@@ -71,6 +71,8 @@ Dir.mktmpdir("rustyruby-completion-") do |directory|
   check.call("text.up", ["text.upcase"])
   check.call("score.to", ["score.to_f", "score.to_s"])
   check.call("numbers.in", ["numbers.include?", "numbers.inject"])
+  check.call("numbers.comp", ["numbers.compact", "numbers.compact!"])
+  check.call("numbers.fil", ["numbers.filter", "numbers.filter_map"])
   check.call("flags.al", ["flags.all?"])
   check.call("floats.in", ["floats.inject"])
   check.call("optional.", ["optional.nil?", "optional.to_s"])

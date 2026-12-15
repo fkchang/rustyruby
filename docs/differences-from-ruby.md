@@ -93,6 +93,33 @@ the length of the local day. Calendar operations and `Time.utc` use the
 Chrono crate and require Cargo. `Time.now` and `Time.at` work in the REPL
 without importing a crate.
 
+## Removing missing array entries
+
+Array literals can combine one underlying type with nil and optional values
+of that type. A missing index and a stored nil both read back as nil.
+
+```ruby
+doors = [true, nil, false]
+p doors.compact                        # [true, false]
+p doors.filter_map { |open| open }     # [true]
+p doors.compact!                       # [true, false]
+p doors.compact!                       # nil
+
+p [0, 1, 2].filter_map { |n| n * 2 if n.even? }  # [0, 4]
+```
+
+- `compact` builds a new Array without nil entries. Its element type no longer
+  needs an optional wrapper, so `[1, nil, 2].compact.sum` works.
+- `compact!` mutates a local Array and its direct aliases. It returns nil if
+  nothing changed. The changed result is a snapshot, so use the original
+  local for later mutations. The local retains its original element type.
+- `filter_map` evaluates the block once per entry in order, skipping nil
+  and false results. Zero and empty strings survive. Use one expression,
+  optionally guarded with `if` or `unless`, or supported `&:method` shorthand.
+
+Try [Crew roll call](../examples/programs/crew_roll_call.rb) for a nested
+lookup that skips records without a profile.
+
 ## Ranking and selecting array elements
 
 The [top scores example](../examples/programs/top_scores.rb) keeps only

@@ -124,7 +124,7 @@ module RustyRuby
         (node.is_a?(Prism::CallNode) && (node.safe_navigation? || node.name == :nil?)) ||
         (node.is_a?(Prism::OrNode) && node.left.is_a?(Prism::NilNode)) ||
         (node.is_a?(Prism::ConstantReadNode) && %i[File Dir Time Date ENV JSON Set].include?(node.name)) ||
-        (node.is_a?(Prism::CallNode) && %i[p pp print gets rand sample shuffle to_set + % << to_f to_i to_s rjust upcase downcase strip sub gsub center ljust include? join each_with_index times upto sum count any? all? none? even? odd? zero? positive? abs clamp between? floor ceil filter detect uniq reverse sort take first last min max reduce inject tally partition each_with_object flatten zip].include?(node.name)) ||
+        (node.is_a?(Prism::CallNode) && %i[p pp print gets rand sample shuffle to_set + % << to_f to_i to_s rjust upcase downcase strip sub gsub center ljust include? join each_with_index times upto sum count any? all? none? even? odd? zero? positive? abs clamp between? floor ceil filter filter_map compact compact! detect uniq reverse sort take first last min max reduce inject tally partition each_with_object flatten zip].include?(node.name)) ||
         (node.is_a?(Prism::CallNode) && node.name == :map && node.block.is_a?(Prism::BlockArgumentNode)) ||
         (node.is_a?(Prism::ConstantReadNode) && %i[Hash Result Random].include?(node.name)) ||
         node.compact_child_nodes.any? { |child| requires_application_types?(child) }

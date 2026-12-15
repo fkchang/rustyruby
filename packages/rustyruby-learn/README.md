@@ -47,6 +47,9 @@ ruby bin/rustyrb examples --workspace "$PWD/learner copies"
 Under **Ruby idioms**, run **Look up the crew** to try `Hash#dig`, `&.` and
 `||` together. **Missing or false?** shows how to preserve false and zero.
 
+**Crew roll call** combines `filter_map` with nested lookups and compares
+`compact` with in-place `compact!`.
+
 Both shells share `$XDG_DATA_HOME/rustyruby/examples` when `XDG_DATA_HOME` is an
 absolute path. Otherwise they use `~/.local/share/rustyruby/examples`. Use
 `--workspace PATH` to choose your own directory. Relative paths resolve from
