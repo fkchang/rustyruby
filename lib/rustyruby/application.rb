@@ -2,6 +2,7 @@ require "set"
 require_relative "app_rules"
 require_relative "app_objects"
 require_relative "app_libraries"
+require_relative "app_calendar"
 require_relative "app_hashes"
 require_relative "test_program"
 require_relative "packages"
@@ -19,6 +20,7 @@ require_relative "app_inspection"
 require_relative "app_strings"
 require_relative "app_iteration"
 require_relative "app_aggregation"
+require_relative "app_numeric"
 require_relative "app_ranges"
 require_relative "app_accumulators"
 
@@ -28,6 +30,7 @@ module RustyRuby
   class Application
     include TestProgram
     include AppLibraries
+    include AppCalendar
     include AppObjects
     include AppOwnedValues
     include AppResults
@@ -35,6 +38,7 @@ module RustyRuby
     include AppStrings
     include AppIteration
     include AppAggregation
+    include AppNumeric
     include AppRanges
     include AppAccumulators
     include AppRuntimeDiagnostics
@@ -273,6 +277,8 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
             file = arg.unescaped
             file += ".rb" if File.extname(file).empty?
             load_file(File.expand_path(file, File.dirname(real)), node, &consume)
+          elsif arg.unescaped == "date"
+            @features << "date"
           elsif %w[json net/http].include?(arg.unescaped)
             crate = arg.unescaped == "json" ? "serde_json" : "http"
             @dependencies[crate] ||= "1"
@@ -464,6 +470,8 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       when :json then "serde_json::Value"
       when :request then "http::Request<()>"
       when :string then "String"
+      when :time then "std::time::SystemTime"
+      when :date then "chrono::NaiveDate"
       when :symbol then "R2rSymbol"
       when :float then "f64"
       when :int then "i64"
@@ -621,7 +629,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         reject(node, "unsupported safe navigation") if node.safe_navigation?
         return loop_call(node, env, value: true) if loop_call?(node)
         reject_callback_break(node)
-        output_expr(node, env) || inspection_expr(node, env) || result_expr(node, env) || hash_assignment_expr(node, env) || library_expr(node, env) || object_expr(node, env) || hash_expr(node, env) || parallel_map(node, env) || native_expr(node,env) || view_expr(node,env) || app_reader_expr(node,env) || record_expr(node,env) || data_expr(node,env) ||
+        output_expr(node, env) || inspection_expr(node, env) || result_expr(node, env) || hash_assignment_expr(node, env) || calendar_expr(node, env) || library_expr(node, env) || object_expr(node, env) || hash_expr(node, env) || parallel_map(node, env) || native_expr(node,env) || view_expr(node,env) || app_reader_expr(node,env) || record_expr(node,env) || data_expr(node,env) ||
           operator_expr(node,env) || helper_call(node,env) || conversion_expr(node,env) || unsupported_call(node,env)
       when Prism::BeginNode then rescued_fetch(node, env)
       when Prism::IndexOperatorWriteNode then hash_assignment_expr(node, env) || reject(node, "unsupported indexed assignment")

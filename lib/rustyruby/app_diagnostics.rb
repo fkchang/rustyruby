@@ -1,6 +1,6 @@
 module RustyRuby
   module AppDiagnostics
-    TYPE_NAMES = {int: "Integer", u64: "UnsignedInteger", float: "Float", string: "String", symbol: "Symbol", bool: "Boolean", nil: "Nil", unit: "Unit", json: "JSON value", io_error: "IOError"}.freeze
+    TYPE_NAMES = {int: "Integer", u64: "UnsignedInteger", float: "Float", string: "String", symbol: "Symbol", bool: "Boolean", nil: "Nil", unit: "Unit", json: "JSON value", io_error: "IOError", time: "Time", date: "Date"}.freeze
 
     def type_name(type)
       type = value_type(type)
