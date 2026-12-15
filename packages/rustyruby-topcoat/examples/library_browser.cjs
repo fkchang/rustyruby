@@ -5,6 +5,18 @@ async function verifyPagination(page, books, search, editBook) {
   const pager = page.getByRole("navigation", { name: "books pages" })
   const previous = pager.getByRole("button", { name: "Previous" })
   const next = pager.getByRole("button", { name: "Next" })
+  const sort = page.getByRole("combobox", {name: "Sort by"})
+  assert.equal(await sort.inputValue(), "year_desc")
+  assert.deepEqual(await sort.locator("option").allTextContents(),
+    ["Year descending", "Year ascending", "Title ascending", "Title descending"])
+  await search.fill("The ")
+  await books.first().getByText("The Dispossessed").waitFor()
+  await sort.selectOption("year_asc")
+  await books.first().getByText("The Left Hand of Darkness").waitFor()
+  assert.deepEqual(await books.locator("em").allTextContents(), ["1969", "1974"])
+  await sort.selectOption("year_desc")
+  await books.first().getByText("The Dispossessed").waitFor()
+  assert.deepEqual(await books.locator("em").allTextContents(), ["1974", "1969"])
   const prefix = "Series " + Date.now()
   const titles = ["C", "A", "B"].map(suffix => prefix + " " + suffix)
   const expectPage = async (current, pages, expected) => {
@@ -40,11 +52,33 @@ async function verifyPagination(page, books, search, editBook) {
   await next.click()
   await expectPage(2, 2, titles.slice(2))
 
-  // Edit the sole result on the last page so it stops matching.
+  // The equal-year books started in ID order. Change sort on page two.
+  await sort.selectOption("title_asc")
+  await expectPage(1, 2, [titles[1], titles[2]])
+  await next.click()
+  await expectPage(2, 2, [titles[0]])
+  assert.equal(await sort.inputValue(), "title_asc")
+  await sort.selectOption("title_desc")
+  await expectPage(1, 2, [titles[0], titles[2]])
+
+  // Rename B so it sorts onto page two while the active page stays put.
+  const moved = prefix + " 0"
   await editBook(titles[2])
+  await page.getByRole("textbox", { name: "Book title" }).fill(moved)
+  await page.getByRole("button", { name: "Save" }).click()
+  await books.getByText(titles[1], {exact: true}).waitFor()
+  await expectPage(1, 2, titles.slice(0, 2))
+  assert.equal(await sort.inputValue(), "title_desc")
+  await next.click()
+  await expectPage(2, 2, [moved])
+
+  // Edit the sole result on the last page so it stops matching.
+  await editBook(moved)
   await page.getByRole("textbox", {name: "Book title"}).fill("Renamed " + Date.now())
   await page.getByRole("button", {name: "Save"}).click()
   await expectPage(1, 1, titles.slice(0, 2))
+  assert.equal(await sort.inputValue(), "title_desc")
+  await sort.selectOption("year_desc")
   await search.fill("")
   await books.getByText(titles[0], {exact: true}).waitFor()
   await next.click()
@@ -122,7 +156,7 @@ async function verify() {
     assert.equal(await catalogBook(renamed).count(), 0)
     assert.equal(await books.getByText(readRenamed).count(), 0)
     assert.deepEqual(errors, [])
-    console.log("Library pagination, search, create, edit, validation and mark read passed")
+    console.log("Library sorting, pagination, search, create, edit, validation and mark read passed")
   } finally {
     await browser.close()
   }

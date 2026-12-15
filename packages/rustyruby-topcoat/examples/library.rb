@@ -49,11 +49,12 @@ fragment :unread, query: String do
     Book.search(query)
         .where(read: false)
         .includes(:author)
-        .order(year: :desc)
+        .sortable(year: :desc, title: :asc)
         .paginate(per_page: 2).each do |book|
       row key: book.id do
         strong { book.title }
         span { book.author.name }
+        em { book.year }
         button("Mark read") { finish_book(book.id) }
       end
     end

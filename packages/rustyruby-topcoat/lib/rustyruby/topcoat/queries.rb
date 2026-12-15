@@ -12,6 +12,7 @@ module RustyRuby::Topcoat::Queries
     fail_at(node || methods.first, "expected a declared model") unless model
     includes = []
     per_page = pagination_size(methods)
+    sort = selectable_order(model, methods)
     query = "#{model.name}::all()"
     modifiers = +""
     methods.each_with_index do |step, index|
@@ -39,6 +40,8 @@ module RustyRuby::Topcoat::Queries
         end
         includes << key
         modifiers << ".include(#{model.name}::fields().#{key}())"
+      when :sortable
+        modifiers << ".order_by(_order)"
       when :order
         modifiers << order_clause(model, value, step)
       when :limit
@@ -56,7 +59,60 @@ module RustyRuby::Topcoat::Queries
     else
       "let matches = #{query}#{modifiers}.exec(&mut db(cx)).await?;"
     end
+    if sort
+      fetch = sort_declaration(sort) + fetch + sort_control(sort, per_page)
+    end
     [model, fetch, includes, per_page]
+  end
+
+  # Only declared columns reach the generated match arms. The browser sends
+  # an opaque choice, never a database identifier or an ordering expression.
+  def selectable_order(model, methods)
+    step = methods.find { |method| method.name == :sortable }
+    return unless step
+    unless @parameter && args(step).one? && methods.count { |m| %i[order sortable].include?(m.name) } == 1
+      fail_at(step, "sortable requires a fragment query with no other ordering")
+    end
+    choices = {}
+    keywords(args(step).first, step).each do |key, value|
+      direction = identifier(value)
+      unless %i[string integer].include?(model.fields[key]&.type) && %i[asc desc].include?(direction)
+        fail_at(value, "expected a string or integer field with :asc or :desc")
+      end
+      column = model.search == key ? "search_#{key}" : key
+      [direction, direction == :asc ? :desc : :asc].each do |order|
+        token = "#{key}_#{order}"
+        label = "#{key.to_s.tr('_', ' ').capitalize} #{order == :asc ? 'ascending' : 'descending'}"
+        choices[token] = [label, "#{model.name}::fields().#{column}().#{order}()"]
+      end
+    end
+    choices
+  end
+
+  def sort_declaration(choices)
+    default, (_, fallback) = choices.first
+    arms = choices.map { |token, (_, expr)| %Q("#{token}" => #{expr},) }
+    <<~RUST
+      let _sort = signal(cx, || "#{default}".to_owned());
+      let _order = match _sort.get().as_str() {
+          #{arms.join("\n    ")}
+          _ => #{fallback},
+      };
+    RUST
+  end
+
+  def sort_control(choices, per_page)
+    options = choices.map { |token, (label, _)| %Q(<option value="#{token}">"#{label}"</option>) }
+    <<~RUST
+      <label class="sort-control">"Sort by"
+          <select :value=$(_sort.get()) @change=$(|event: Event| {
+              _sort.set(event.target.value);
+              #{"_requested.set(1usize);" if per_page}
+          })>
+              #{options.join("\n        ")}
+          </select>
+      </label>
+    RUST
   end
 
   def pagination_size(methods)

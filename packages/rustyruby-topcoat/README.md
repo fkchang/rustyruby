@@ -103,7 +103,7 @@ fields. Use `includes` before reading an association.
 Book.search(query)
     .where(read: false)
     .includes(:author)
-    .order(year: :desc)
+    .sortable(year: :desc, title: :asc)
     .paginate(per_page: 2).each do |book|
   row key: book.id do
     strong { book.title }
@@ -118,6 +118,25 @@ argument can drive a string filter or a case-insensitive substring search.
 The library also uses `Author.includes(:books)` and `author.books.each`
 for the reverse traversal. The compiler checks fields, types and association
 pairs before Cargo runs. Query chains execute on the server.
+
+## Let the reader choose the order
+
+In a fragment, `.sortable(year: :desc, title: :asc)` displays a **Sort by**
+menu. The first field and its direction select the default. Each declared
+field offers both directions, with the preferred direction listed first.
+The library starts with newest books first. Sorting by title uses the
+lowercased search column so capitalization does not split otherwise equal
+titles. Ascending ID breaks ties in both directions.
+
+Declare only string or integer fields on the model. Use one `sortable`
+clause in place of `order`. The compiler generates a Rust match on the
+menu choices with a typed Toasty expression for each. Unknown choices use
+the default order. The browser supplies no SQL.
+
+A sort change returns to the first page with the search text intact.
+Paging, filtering, saving a title and marking a book read keep the selected
+order. If an edit moves a book to a different page, the catalog still
+shows it. Reloading the whole page restores the default selection.
 
 ## Page through an ordered query
 

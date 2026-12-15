@@ -168,13 +168,28 @@ class TopcoatModelsTest < Minitest::Test
     assert_includes rust, "#[belongs_to] author: toasty::Deferred<Author>"
     assert_includes rust, "#[has_many] books: toasty::Deferred<Vec<Book>>"
     assert_includes rust, ".filter(Book::fields().read().eq(false)), |rows| rows.include(Book::fields().author())"
-    assert_includes rust, ".order_by(Book::fields().year().desc()).order_by(Book::fields().id().asc())"
+    assert_includes rust, ".order_by(_order).order_by(Book::fields().id().asc())"
     assert_includes rust, "_requested.get(), 2"
     assert_includes rust, "cx.keyed(query.as_str())"
     assert_includes rust, "book.author.get().name"
     assert_includes rust, "author.books.get()"
     assert_includes rust, "store_finish_book"
     refute_includes rust, "Task::"
+  end
+
+  def test_sort_choices_are_static_and_scoped_to_the_declared_fields
+    rust = compile(@source)
+    assert_includes rust, '"title_asc" => Book::fields().search_title().asc()'
+    assert_includes rust, '"title_desc" => Book::fields().search_title().desc()'
+    assert_includes rust, '"year_asc" => Book::fields().year().asc()'
+    assert_includes rust, '_ => Book::fields().year().desc()'
+    assert_includes rust, "_requested.set(1usize)"
+    refute_includes rust, 'value="author_id_asc"'
+    tasks = File.read(File.join(__dir__, "../examples/app.rb"))
+    filtered = compile(tasks.sub("Task.search(query)", "Task.search(query).sortable(status: :asc)"))
+    assert_includes filtered, '"status_desc" => Task::fields().status().desc()'
+    refute_includes filtered, "_requested.set("
+    refute_includes filtered, 'value="title_asc"'
   end
 
   def test_pagination_is_optional_and_works_with_other_models
@@ -249,7 +264,13 @@ class TopcoatModelsTest < Minitest::Test
       [".includes(:author)", ""],
       ["author.books.each", "author.unknown.each"],
       ["book.author.name", "book.author.password"],
-      ["order(year: :desc)", "order(year: :down)"],
+      ["order(:name)", "order(name: :down)"],
+      ["sortable(year: :desc, title: :asc)", "sortable(private: :asc)"],
+      ["sortable(year: :desc, title: :asc)", "sortable(year: :down)"],
+      ["sortable(year: :desc, title: :asc)", "sortable(year: query)"],
+      ["sortable(year: :desc, title: :asc)", "sortable(read: :asc)"],
+      ["sortable(year: :desc, title: :asc)", "sortable(year: :asc).order(:title)"],
+      ["sortable(year: :desc, title: :asc)", "sortable(year: :asc).sortable(title: :asc)"],
       ["paginate(per_page: 2)", "limit(0)"],
       ["paginate(per_page: 2)", "paginate(per_page: 0)"],
       ["paginate(per_page: 2)", "paginate(per_page: query)"],
