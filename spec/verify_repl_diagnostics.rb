@@ -23,7 +23,7 @@ Dir.mktmpdir("rustyruby-diagnostics-") do |directory|
   reject.call('names[1] = "Alice"', "Expected Symbol for hash key, received Integer")
   reject.call('names = 1', "Expected Hash.of(Symbol, String) for local names, received Integer")
   reject.call("puts 'héllo'\nvalue = )\n", "session:2 (submission 2)", "Syntax error", "2 | value = )")
-  reject.call("case 1\nwhen 1\n  2\nend", "Unsupported feature", "case syntax", "1 | case 1")
+  reject.call("case 1\nwhen 1\n  2\nend", "Unsupported feature", "case expression requires else", "1 | case 1")
   reject.call("empty = {}", "Type mismatch", "Cannot infer collection empty", "Hash.of(KeyType, ValueType).new", "1 | empty = {}")
   commit.call("count = 12\n")
   reject.call("if count\n  puts 'yes'\nend\n", "session:1 (submission 3)", "Condition must be Boolean; received Integer", "count != 0", "1 | if count")
@@ -46,7 +46,7 @@ Dir.mktmpdir("rustyruby-diagnostics-") do |directory|
   commit.call("nested = {a: {x: 1}}\n")
   reject.call("nested[:a][:x] = 2", "Missing-value check", "Optional<Hash.of(Symbol, Integer)>")
   commit.call('text = "hello"')
-  reject.call("text.upcase", "Unsupported feature", "unsupported call upcase for String")
+  reject.call("text.capitalize", "Unsupported feature", "unsupported call capitalize for String")
 
   reject.call("names[:missing].length", "Missing-value check", "Optional<String> may be nil")
   commit.call("def increment(amount)\n  amount + 1\nend\nincrement(1)\n")

@@ -135,8 +135,9 @@ module RustyRuby
         return [:string, "(#{text}).0.to_owned()"] if type == :symbol
         return [:string, "(#{text}).to_string()"] if %i[int string bool].include?(type)
         return [:string, inspect_value(:float, text)] if type == :float
-        return unless type == [:option, :string]
-        [:string, "(#{text}).as_deref().unwrap_or_default().to_owned()"]
+        return [:string, interpolation_value(type, text)] if type == :nil
+        return unless optional_value?(type) && %i[string int u64 bool float symbol].include?(type.last)
+        [:string, interpolation_value(type, text)]
       when :gets
         return unless receiver.nil? || (receiver.is_a?(Prism::ConstantReadNode) && receiver.name == :STDIN)
         reject(node, 'gets accepts no arguments or block; bare gets reads STDIN only, not ARGF files') unless values.empty? && !node.block
@@ -204,6 +205,7 @@ module RustyRuby
         return nil unless receiver && values.empty? && !node.block
         type, code = borrowing(receiver, env)
         return [:bool, "(#{code}).is_null()"] if type == :json
+        return [:bool, "{ let _ = #{code}; true }"] if type == :nil
         reject(node, 'nil? requires an optional value') unless type.is_a?(Array) && type[0] == :option
         [:bool, "(#{code}).is_none()"]
       when :Integer

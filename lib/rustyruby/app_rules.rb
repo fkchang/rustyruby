@@ -222,15 +222,45 @@ module RustyRuby
       "while #{condition} {\n#{app_indent(body)}\n}"
     end
 
+    def optional_fallback(node, env, type, left)
+      branch = env.dup
+      result, fallback = with_result_control { owned(node.right, branch) }
+      merge_owned_moves(env, branch)
+      return [result, "{ let _ = #{left}; #{fallback} }"] if type == :nil
+
+      inner = type.last
+      unless result == inner || result == type
+        type_mismatch(node.right, inner, result, context: "optional fallback")
+      end
+      pattern = inner == :bool ? "Some(r2r_present @ true)" : "Some(r2r_present)"
+      present = result == type ? "Some(r2r_present)" : "r2r_present"
+      [result, "match #{left} { #{pattern} => #{present}, _ => #{fallback} }"]
+    end
+
+    # Return the local whose presence is proven and the branch where it is present.
+    def presence_guard(node, env)
+      test = node.predicate
+      return unless test.is_a?(Prism::CallNode) && !test.safe_navigation? && !test.block
+      local = test.receiver
+      if %i[== !=].include?(test.name) && args(test).one?
+        other = args(test).first
+        local, other = other, local if local.is_a?(Prism::NilNode)
+        return unless other.is_a?(Prism::NilNode)
+      elsif test.name != :nil? || !args(test).empty?
+        return
+      end
+      return unless local.is_a?(Prism::LocalVariableReadNode) && env[local.name].is_a?(Array) && env[local.name].first == :option
+      [local.name, (test.name == :!=) != node.is_a?(Prism::UnlessNode)]
+    end
+
     def app_condition(node, env, yes_env, no_env)
       condition = node.predicate
-      if condition.is_a?(Prism::CallNode) && condition.name == :nil? &&
-          condition.receiver.is_a?(Prism::LocalVariableReadNode) && args(condition).empty? && !condition.block &&
-          (type = env[condition.receiver.name]).is_a?(Array) && type.first == :option
-        name = condition.receiver.name
+      if (guard = presence_guard(node, env))
+        name, present_when_true = guard
+        type = env.fetch(name)
         value = var(name)
         prefix = "let #{value} = #{value}.as_ref().unwrap();"
-        if node.is_a?(Prism::UnlessNode)
+        if present_when_true
           yes_env[name] = [:ref, type.last]
           return ["!(#{value}.is_none())", prefix, nil]
         end
@@ -445,18 +475,11 @@ module RustyRuby
 
       # A nil guard makes the following path non-nil only if its nil branch
       # unconditionally exits the current iteration or helper invocation.
-      guarded = node.is_a?(Prism::IfNode) && node.consequent.nil? &&
-        node.predicate.is_a?(Prism::CallNode) && node.predicate.name == :nil? &&
-        args(node.predicate).empty? &&
-        node.predicate.receiver.is_a?(Prism::LocalVariableReadNode) &&
-        app_terminates?(node.statements)
-      if guarded
-        name = node.predicate.receiver.name
-        type = env[name]
-        if type.is_a?(Array) && type.first == :option
-          env[name] = type.last
-          code += "\nlet #{var(name)} = #{var(name)}.unwrap();"
-        end
+      guard = presence_guard(node, env)
+      if guard && !guard.last && node.consequent.nil? && app_terminates?(node.statements)
+        name = guard.first
+        env[name] = env.fetch(name).last
+        code += "\nlet #{var(name)} = #{var(name)}.unwrap();"
       end
       code
     end

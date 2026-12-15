@@ -121,6 +121,8 @@ module RustyRuby
       node.is_a?(Prism::CaseNode) || node.is_a?(Prism::CaseMatchNode) || node.is_a?(Prism::BreakNode) || node.is_a?(Prism::InterpolatedStringNode) || node.is_a?(Prism::RangeNode) || node.is_a?(Prism::FloatNode) || node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::HashNode) || node.is_a?(Prism::KeywordHashNode) || node.is_a?(Prism::ModuleNode) ||
         node.is_a?(Prism::OptionalParameterNode) || node.is_a?(Prism::RequiredKeywordParameterNode) || node.is_a?(Prism::OptionalKeywordParameterNode) ||
         node.is_a?(Prism::LocalVariableOperatorWriteNode) ||
+        (node.is_a?(Prism::CallNode) && (node.safe_navigation? || node.name == :nil?)) ||
+        (node.is_a?(Prism::OrNode) && node.left.is_a?(Prism::NilNode)) ||
         (node.is_a?(Prism::ConstantReadNode) && %i[File Dir Time Date ENV JSON Set].include?(node.name)) ||
         (node.is_a?(Prism::CallNode) && %i[p pp print gets rand sample shuffle to_set + % << to_f to_i to_s rjust upcase downcase strip sub gsub center ljust include? join each_with_index times upto sum count any? all? none? even? odd? zero? positive? abs clamp between? floor ceil filter detect uniq reverse sort take first last min max reduce inject tally partition each_with_object flatten zip].include?(node.name)) ||
         (node.is_a?(Prism::CallNode) && node.name == :map && node.block.is_a?(Prism::BlockArgumentNode)) ||

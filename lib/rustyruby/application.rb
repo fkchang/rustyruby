@@ -624,6 +624,9 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         [[:vec,type], "vec![#{elements.map(&:last).join(', ')}]"]
       when Prism::OrNode, Prism::AndNode
         l, left = owned(node.left, env)
+        if node.is_a?(Prism::OrNode) && node.operator_loc.slice == "||" && (optional_value?(l) || l == :nil)
+          return optional_fallback(node, env, l, left)
+        end
         r, right = owned(node.right, env)
         type_mismatch(node.left, :bool, l, context: "boolean operand") unless l == :bool
         type_mismatch(node.right, :bool, r, context: "boolean operand") unless r == :bool
@@ -730,6 +733,11 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         return [:int, "r2r_integer_modulo(#{left}, #{right}, #{runtime_site(node)})"]
       end
       if %i[== !=].include?(operator)
+        if (optional_value?(a) && b == :nil) || (a == :nil && optional_value?(b))
+          check = operator == :== ? "is_none" : "is_some"
+          target = a == :nil ? "r2r_right" : "r2r_left"
+          return [:bool, "{ let r2r_left = #{left}; let r2r_right = #{right}; #{target}.#{check}() }"]
+        end
         (a, left), (b, right) = equality_terms([[a, left], [b, right]])
         return [:bool, "(#{left} #{operator} #{right})"] if a == b && (a == :json || (a.is_a?(Array) && a.first == :option))
       end
