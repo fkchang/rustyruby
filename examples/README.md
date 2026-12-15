@@ -19,6 +19,7 @@ starting point within that subset.
 | [Struct records](programs/struct_records.rb) | `rustyrb run examples/programs/struct_records.rb` | Declare a record and read its fields on two instances. |
 | [Vault labels](programs/vault_labels.rb) | `rustyrb run examples/programs/vault_labels.rb` | Replace text, parse a number and line up labels using custom padding. |
 | [Crew manifest](programs/crew_manifest.rb) | `rustyrb run examples/programs/crew_manifest.rb` | Flatten routes, join vault numbers, pair each vault with a lookout and number the checkpoints. |
+| [Vault log](programs/vault_log.rb) | `echo Rusty \| rustyrb run examples/programs/vault_log.rb` | Find and read a log, then read a name from stdin. Pass `-- PATH` instead to write a log, replacing that file. |
 | [Text processing](programs/text_processing.rb) | `rustyrb run examples/programs/text_processing.rb` | String transformations, filtering, join, and String +=. |
 | [Iteration helpers](programs/iteration.rb) | `rustyrb run examples/programs/iteration.rb` | Array indices, integer repetition, inclusive iteration, and receiver returns. |
 | [Aggregation](programs/aggregation.rb) | `rustyrb run examples/programs/aggregation.rb` | Sum, count, short-circuit predicates, and Integer predicates. |

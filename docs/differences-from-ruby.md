@@ -390,6 +390,44 @@ so `[[7, 12], [21]].join("-")` returns `"7-12-21"`. An empty array literal
 can infer its element type from join. See the
 [text-processing example](../examples/programs/text_processing.rb).
 
+## Text files and terminal input
+
+The [vault log](../examples/programs/vault_log.rb) finds its own source
+with `Dir.glob`, reads the first line and asks for a lookout's name.
+
+```ruby
+print "Lookout: "
+name = gets.to_s.chomp
+puts name.empty? ? "unassigned" : name
+```
+
+`print` writes one or more arguments without separators or an added newline
+and returns `nil`. The argument-free form that uses Ruby's `$_` is unsupported.
+Bare `gets` reads one line from standard input, including its
+line ending, or returns an optional String with no value at EOF. Unlike
+CRuby's ARGF, it does not open files named in `ARGV`. The interactive
+REPL reserves stdin for commands, so run programs using `gets` as scripts.
+
+```ruby
+path = "shift.txt"
+bytes = File.write(path, "North\nRoof\n")
+puts bytes                                  # 11
+puts File.exist?(path)                      # true
+p File.readlines(path, chomp: true)          # ["North", "Roof"]
+```
+
+`File.write(path, text)` creates or replaces a file and returns the UTF-8
+byte count. `File.readlines(path)` keeps line endings by default. Supply
+`chomp: true` to remove them. Paths are relative to the current working
+directory unless you provide an absolute path. Use `File.join(__dir__, name)`
+to resolve a file beside the Ruby source.
+
+`Dir.glob("logs/*.txt")` returns sorted matching paths. Use `*` for any
+number of characters and `?` for one character within a path segment.
+To include a hidden name, start its segment with a literal dot. Recursive
+`**`, brace expansion, character classes, escapes and patterns ending in
+a slash are unsupported.
+
 ## Current hashes: familiar syntax, narrower types
 
 This works and preserves insertion order:

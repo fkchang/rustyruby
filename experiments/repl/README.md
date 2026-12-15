@@ -353,6 +353,17 @@ no argument for `""`. `[].join` works through contextual String-element inferenc
 The [differences guide](../../docs/differences-from-ruby.md#string-operations)
 records Unicode, whitespace, borrowed-binding, and compound-assignment limits.
 
+## Terminal and file I/O
+
+`print("Vault ", 7)` writes `Vault 7` without a newline, so the REPL's
+`=> nil` can appear on the same line. Run scripts that call `gets` from
+the command line. The REPL reserves stdin for your next submission.
+
+Try `Dir.glob("*.rb")` to list Ruby files in the current directory.
+`File.exist?(path)` tests a path and `File.readlines(path, chomp: true)`
+returns the lines without their endings. `File.write(path, text)` replaces
+the file and returns the byte count. See the [vault log example](../../examples/programs/vault_log.rb).
+
 ## Result values
 
 ```ruby

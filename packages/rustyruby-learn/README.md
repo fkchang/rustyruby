@@ -97,6 +97,12 @@ In **Ruby idioms**, open [Crew manifest](examples/crew_manifest.rb).
 Run it, then add a third name to `crew` and run it again. Watch how the
 last pair changes from `[21, nil]` to a staffed vault.
 
+Try [Read and write a log](examples/vault_log.rb) to see how a program
+handles end of input. The browser runs the example with closed stdin, so
+it prints `Lookout: unassigned`. From the checkout, try
+`echo Rusty | bin/rustyrb run examples/programs/vault_log.rb` to supply a name.
+The example only writes a file if you pass a destination on the command line.
+
 For a second experiment, open [the Rust function spec](examples/raw_spec.rb)
 and change the expected value from 42 to 43. **Run specs** shows which
 assertion failed. The [bundled binding](examples/lessons_plugin.rb) contains
