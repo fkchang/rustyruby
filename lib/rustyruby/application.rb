@@ -3,6 +3,7 @@ require_relative "app_rules"
 require_relative "app_objects"
 require_relative "app_libraries"
 require_relative "app_calendar"
+require_relative "app_safe_navigation"
 require_relative "app_hashes"
 require_relative "app_sets"
 require_relative "test_program"
@@ -33,6 +34,7 @@ module RustyRuby
     include TestProgram
     include AppLibraries
     include AppCalendar
+    include AppSafeNavigation
     include AppObjects
     include AppOwnedValues
     include AppResults
@@ -637,7 +639,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         type, value = expr(body.first, env)
         [type, "(#{value})"]
       when Prism::CallNode
-        reject(node, "unsupported safe navigation") if node.safe_navigation?
+        return safe_navigation_expr(node, env) if node.safe_navigation?
         return loop_call(node, env, value: true) if loop_call?(node)
         reject_callback_break(node)
         output_expr(node, env) || inspection_expr(node, env) || result_expr(node, env) || hash_assignment_expr(node, env) || calendar_expr(node, env) || library_expr(node, env) || object_expr(node, env) || hash_expr(node, env) || set_expr(node, env) || parallel_map(node, env) || native_expr(node,env) || view_expr(node,env) || app_reader_expr(node,env) || record_expr(node,env) || data_expr(node,env) ||
@@ -807,6 +809,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     end
 
     def statement(node, env)
+      return mark(node, "#{discarded_expr(node, env)};") if node.is_a?(Prism::CallNode) && node.safe_navigation?
       return mark(node, loop_call(node, env, value: false).last) if loop_call?(node)
       reject_callback_break(node) if node.is_a?(Prism::CallNode)
       hash_write = header_assignment(node, env) || hash_statement(node, env)
