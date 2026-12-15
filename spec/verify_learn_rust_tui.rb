@@ -60,11 +60,21 @@ def session(binary, core, workspace, mode: "", size: [26, 110], env: {})
     begin
       yield(input, reader, trace)
       seen(reader, trace, "\e[?1049l")
-      Timeout.timeout(5) { Process.wait(pid) }
-      reaped = true
+      # macOS may block the child's exit until the PTY drains its final writes.
+      Timeout.timeout(5) do
+        until (reaped = Process.waitpid(pid, Process::WNOHANG))
+          begin
+            reader.read_nonblock(16_384, exception: false) if IO.select([reader], nil, nil, 0.05)
+          rescue Errno::EIO
+            next
+          end
+        end
+      end
       check($?.success?, "TUI session failed")
     ensure
       unless reaped
+        reader.close
+        input.close
         Process.kill("KILL", pid) rescue Errno::ESRCH
         Process.wait(pid) rescue Errno::ECHILD
       end
