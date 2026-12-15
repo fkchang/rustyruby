@@ -88,6 +88,63 @@ async function verifyPagination(page, books, search, editBook) {
   await expectPage(1, 1, titles.slice(0, 2))
 }
 
+async function verifyFiltering(page, books, search, editBook) {
+  const filter = page.getByRole("combobox", { name: "Filter" })
+  const sort = page.getByRole("combobox", { name: "Sort by" })
+  const pager = page.getByRole("navigation", {name: "books pages"})
+  const next = pager.getByRole("button", { name: "Next" })
+  const prefix = "Shelf " + Date.now()
+  const titles = ["D", "C", "B", "A"].map(letter => prefix + " " + letter)
+  const expectRows = async (choice, current, pages, expected) => {
+    await pager.getByText(`Page ${current} of ${pages}`, {exact: true}).waitFor()
+    if (expected.length) await books.first().getByText(expected[0], {exact: true}).waitFor()
+    else await page.getByText("No matching books.").waitFor()
+    assert.deepEqual(await books.locator("strong").allTextContents(), expected)
+    assert.equal(await filter.inputValue(), choice)
+    assert.equal(await sort.inputValue(), "title_desc")
+    assert.equal(await search.inputValue(), prefix)
+  }
+  assert.equal(await filter.inputValue(), "unread")
+  assert.deepEqual(await filter.locator("option").allTextContents(), ["Unread", "Read", "All"])
+  await search.fill(prefix)
+  await page.getByText("No matching books.").waitFor()
+  await sort.selectOption("title_desc")
+  for (const title of titles) {
+    await page.getByRole("textbox", { name: "Add a Le Guin title" }).fill(title)
+    await page.getByRole("button", { name: "Add book" }).click()
+    await page.locator("#catalog").getByText(title, { exact: true }).waitFor()
+  }
+  await books.first().getByRole("button", { name: "Mark read" }).click()
+  await expectRows("unread", 1, 2, titles.slice(1, 3))
+  await next.click()
+  await expectRows("unread", 2, 2, titles.slice(3))
+  await filter.selectOption("all")
+  await expectRows("all", 1, 2, titles.slice(0, 2))
+  await books.first().getByText("Read", {exact: true}).waitFor()
+  await next.click()
+  await expectRows("all", 2, 2, titles.slice(2))
+  await filter.selectOption("read")
+  await expectRows("read", 1, 1, titles.slice(0, 1))
+  assert.equal(await books.getByRole("button", {name: "Mark read"}).count(), 0)
+  const renamed = prefix + " revised"
+  await editBook(titles[0])
+  await page.getByRole("textbox", { name: "Book title" }).fill(renamed)
+  await page.getByRole("button", { name: "Save" }).click()
+  await expectRows("read", 1, 1, [renamed])
+  await editBook(renamed)
+  await page.getByRole("textbox", { name: "Book title" }).fill("Moved " + Date.now())
+  await page.getByRole("button", { name: "Save" }).click()
+  await expectRows("read", 1, 1, [])
+  await search.fill("Moved ")
+  await books.first().getByText("Read", {exact: true}).waitFor()
+  assert.equal(await filter.inputValue(), "read")
+  await search.fill(prefix + " A")
+  await page.getByText("No matching books.").waitFor()
+  await filter.selectOption("unread")
+  await books.getByText(titles[3], {exact: true}).waitFor()
+  assert.equal(await sort.inputValue(), "title_desc")
+}
+
 async function verify() {
   const browser = await chromium.launch({ channel: "chrome" })
   try {
@@ -107,6 +164,7 @@ async function verify() {
       assert.equal(await bookTitle.inputValue(), name)
     }
     await verifyPagination(page, books, search, editBook)
+    await verifyFiltering(page, books, search, editBook)
     await search.fill("kind")
     await books.getByText("Ursula K. Le Guin").first().waitFor({state: "hidden"})
     assert.equal(await books.count(), 1)
@@ -156,7 +214,7 @@ async function verify() {
     assert.equal(await catalogBook(renamed).count(), 0)
     assert.equal(await books.getByText(readRenamed).count(), 0)
     assert.deepEqual(errors, [])
-    console.log("Library sorting, pagination, search, create, edit, validation and mark read passed")
+    console.log("Library filtering, sorting, pagination, search, create, edit, validation and mark read passed")
   } finally {
     await browser.close()
   }

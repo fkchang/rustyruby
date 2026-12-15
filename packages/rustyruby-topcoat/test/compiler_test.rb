@@ -167,7 +167,7 @@ class TopcoatModelsTest < Minitest::Test
     rust = compile(@source)
     assert_includes rust, "#[belongs_to] author: toasty::Deferred<Author>"
     assert_includes rust, "#[has_many] books: toasty::Deferred<Vec<Book>>"
-    assert_includes rust, ".filter(Book::fields().read().eq(false)), |rows| rows.include(Book::fields().author())"
+    assert_includes rust, "_filtered, |rows| rows.include(Book::fields().author())"
     assert_includes rust, ".order_by(_order).order_by(Book::fields().id().asc())"
     assert_includes rust, "_requested.get(), 2"
     assert_includes rust, "cx.keyed(query.as_str())"
@@ -175,6 +175,24 @@ class TopcoatModelsTest < Minitest::Test
     assert_includes rust, "author.books.get()"
     assert_includes rust, "store_finish_book"
     refute_includes rust, "Task::"
+  end
+
+  def test_filter_choices_compile_to_typed_queries_before_paging
+    rust = compile(@source)
+    assert_includes rust, 'let _filter = signal(cx, || "unread".to_owned())'
+    assert_includes rust, '"read" => _base.filter(Book::fields().read().eq(true))'
+    assert_includes rust, '"all" => _base,'
+    assert_includes rust, '_ => _base.filter(Book::fields().read().eq(false))'
+    assert_equal 2, rust.scan("_requested.set(1usize)").size
+    tasks = File.read(File.join(__dir__, "../examples/app.rb"))
+    query = 'Task.search(query).where(status: "Done").filterable(title: "ignored")'
+    assert_raises(ArgumentError) { compile(tasks.sub("Task.search(query)", query)) }
+    query = 'Task.search(query).where(status: "Done").filterable(:title, first: "Example", all: nil)'
+    other = compile(tasks.sub("Task.search(query)", query))
+    assert_includes other, 'Task::fields().status().eq("Done")'
+    assert_includes other, '_base.filter(Task::fields().title().eq("Example"))'
+    refute_includes other, "_requested.set("
+    refute_includes other, "_sort.get()"
   end
 
   def test_sort_choices_are_static_and_scoped_to_the_declared_fields
@@ -276,8 +294,15 @@ class TopcoatModelsTest < Minitest::Test
       ["paginate(per_page: 2)", "paginate(per_page: query)"],
       ["paginate(per_page: 2)", "limit(2).paginate(per_page: 2)"],
       ["paginate(per_page: 2)", "paginate(per_page: 2).order(:id)"],
-      ["where(read: false)", "where(read: 1)"],
-      ["where(read: false)", "where(unknown: false)"],
+      ["filterable(:read, unread: false, read: true, all: nil)", "where(read: 1)"],
+      ["filterable(:read, unread: false, read: true, all: nil)", "where(unknown: false)"],
+      ["filterable(:read", "filterable(:unknown"],
+      ["unread: false", "unread: 1"],
+      ["unread: false", "unread: query"],
+      ["unread: false", "read: false"],
+      ["unread: false, read: true, all: nil", "all: nil"],
+      ["unread: false", '"bad name": false'],
+      ["includes(:author)", "filterable(:year, recent: 2026, all: nil).includes(:author)"],
       ["default: false, since: 2", "since: 2"],
       ["default: false, since: 2", "default: false, since: 0"],
       ["author_id: 1)", "author_id: false)"],

@@ -1,18 +1,21 @@
 mod tests {
     use super::*;
 
-    async fn unread_page(
+    async fn filtered_page(
         db: &mut Db,
+        read: Option<bool>,
         number: usize,
         order: toasty::stmt::OrderByExpr,
     ) -> toasty::Result<(Vec<Book>, usize, usize)> {
-        let filtered = Book::all()
-            .filter(
-                Book::fields()
-                    .search_title()
-                    .like_with_escape(search_pattern("serial"), '!'),
-            )
-            .filter(Book::fields().read().eq(false));
+        let base = Book::all().filter(
+            Book::fields()
+                .search_title()
+                .like_with_escape(search_pattern("serial"), '!'),
+        );
+        let filtered = match read {
+            Some(value) => base.filter(Book::fields().read().eq(value)),
+            None => base,
+        };
         Ok(fetch_page!(
             db,
             filtered,
@@ -24,6 +27,39 @@ mod tests {
             number,
             2,
         ))
+    }
+
+    async fn unread_page(
+        db: &mut Db,
+        number: usize,
+        order: toasty::stmt::OrderByExpr,
+    ) -> toasty::Result<(Vec<Book>, usize, usize)> {
+        filtered_page(db, Some(false), number, order).await
+    }
+
+    #[tokio::test]
+    async fn apply_read_filter_before_counting_and_slicing_search_results() -> toasty::Result<()> {
+        let mut db = open_board(":memory:").await?;
+        for title in ["Serial C", "Serial B", "Serial A"] {
+            store_add_book(&mut db, title.into()).await?;
+        }
+        let order = || Book::fields().search_title().asc();
+        let (all, _, pages) = filtered_page(&mut db, None, 1, order()).await?;
+        assert_eq!(pages, 2);
+        assert_eq!(all[0].title, "Serial A");
+        store_finish_book(&mut db, all[0].id).await?;
+        let (unread, page, pages) = unread_page(&mut db, 2, order()).await?;
+        assert_eq!((page, pages, unread.len()), (1, 1, 2));
+        assert_eq!(unread[0].title, "Serial B");
+        let (read, _, _) = filtered_page(&mut db, Some(true), 1, order()).await?;
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0].id, all[0].id);
+        store_rename_book(&mut db, read[0].id, "Another title".into()).await?;
+        let (read, _, _) = filtered_page(&mut db, Some(true), 1, order()).await?;
+        assert!(read.is_empty());
+        let (all, _, pages) = filtered_page(&mut db, None, 1, order()).await?;
+        assert_eq!((pages, all.len()), (1, 2));
+        Ok(())
     }
 
     #[tokio::test]

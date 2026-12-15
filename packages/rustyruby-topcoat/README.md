@@ -101,7 +101,7 @@ fields. Use `includes` before reading an association.
 
 ```ruby
 Book.search(query)
-    .where(read: false)
+    .filterable(:read, unread: false, read: true, all: nil)
     .includes(:author)
     .sortable(year: :desc, title: :asc)
     .paginate(per_page: 2).each do |book|
@@ -118,6 +118,23 @@ argument can drive a string filter or a case-insensitive substring search.
 The library also uses `Author.includes(:books)` and `author.books.each`
 for the reverse traversal. The compiler checks fields, types and association
 pairs before Cargo runs. Query chains execute on the server.
+
+## Filter a list by a declared field
+
+The library starts on **Unread**. Use **Filter** to show **Read** or **All**.
+Marking a book read removes it from Unread. In All, it stays in the list
+with a Read label. The author catalog always includes every book.
+
+A fragment query can have one `filterable` clause. The first argument names
+a model field. Each keyword supplies a menu label and a typed equality value.
+The first choice is the default and the fallback for unknown choices.
+Use `nil` to omit this predicate while keeping search and fixed `where`
+conditions. For example, a task list can use
+`Task.search(query).filterable(:status, all: nil, open: "To do", done: "Done")`.
+
+Changing the filter returns to page one and preserves search and sort.
+The selected filter stays active during paging and edits. The server applies
+the selected condition before it counts or fetches records.
 
 ## Let the reader choose the order
 

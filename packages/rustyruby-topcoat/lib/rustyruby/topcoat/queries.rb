@@ -13,9 +13,11 @@ module RustyRuby::Topcoat::Queries
     includes = []
     per_page = pagination_size(methods)
     sort = selectable_order(model, methods)
+    filter = selectable_filter(model, methods)
     query = "#{model.name}::all()"
     modifiers = +""
     methods.each_with_index do |step, index|
+      next if step.name == :filterable
       next if step.name == :all && index.zero? && args(step).empty?
       fail_at(step, "expected one query argument") unless args(step).one?
       value = args(step).first
@@ -54,15 +56,47 @@ module RustyRuby::Topcoat::Queries
       end
     end
     modifiers << ".order_by(#{model.name}::fields().id().asc())"
+    declarations = +""
+    controls = +""
+    if filter
+      declarations << "let _base = #{query};\n"
+      declarations << choice_declaration("_filter", "_filtered", filter)
+      controls << choice_control("_filter", "Filter", filter, per_page)
+      query = "_filtered"
+    end
+    if sort
+      declarations << choice_declaration("_sort", "_order", sort)
+      controls << choice_control("_sort", "Sort by", sort, per_page)
+    end
     fetch = if per_page
       paged_query(query, modifiers, per_page)
     else
       "let matches = #{query}#{modifiers}.exec(&mut db(cx)).await?;"
     end
-    if sort
-      fetch = sort_declaration(sort) + fetch + sort_control(sort, per_page)
+    controls = %Q(<div class="query-controls">#{controls}</div>) unless controls.empty?
+    [model, declarations + fetch + controls, includes, per_page]
+  end
+
+  def selectable_filter(model, methods)
+    filters = methods.select { |step| step.name == :filterable }
+    return if filters.empty?
+    step = filters.first
+    unless @parameter && filters.one? && args(step).size == 2
+      fail_at(step, "expected one filterable field in a fragment query")
     end
-    [model, fetch, includes, per_page]
+    key = identifier(args(step).first)
+    field = model.fields[key] || fail_at(step, "unknown filter field #{key}")
+    options = keywords(args(step).last, step)
+    fail_at(step, "expected at least two filter choices") if options.size < 2
+    options.to_h do |token, value|
+      fail_at(value, "invalid filter choice name") unless token.match?(/\A[a-z][a-z0-9_]*\z/)
+      expression = if value.is_a?(Prism::NilNode)
+        "_base"
+      else
+        "_base.filter(#{model.name}::fields().#{key}().eq(#{typed_literal(value, field.type)}))"
+      end
+      [token, [token.to_s.tr("_", " ").capitalize, expression]]
+    end
   end
 
   # Only declared columns reach the generated match arms. The browser sends
@@ -89,24 +123,24 @@ module RustyRuby::Topcoat::Queries
     choices
   end
 
-  def sort_declaration(choices)
+  def choice_declaration(signal, target, choices)
     default, (_, fallback) = choices.first
     arms = choices.map { |token, (_, expr)| %Q("#{token}" => #{expr},) }
     <<~RUST
-      let _sort = signal(cx, || "#{default}".to_owned());
-      let _order = match _sort.get().as_str() {
+      let #{signal} = signal(cx, || "#{default}".to_owned());
+      let #{target} = match #{signal}.get().as_str() {
           #{arms.join("\n    ")}
           _ => #{fallback},
       };
     RUST
   end
 
-  def sort_control(choices, per_page)
+  def choice_control(signal, caption, choices, per_page)
     options = choices.map { |token, (label, _)| %Q(<option value="#{token}">"#{label}"</option>) }
     <<~RUST
-      <label class="sort-control">"Sort by"
-          <select :value=$(_sort.get()) @change=$(|event: Event| {
-              _sort.set(event.target.value);
+      <label>"#{caption}"
+          <select :value=$(#{signal}.get()) @change=$(|event: Event| {
+              #{signal}.set(event.target.value);
               #{"_requested.set(1usize);" if per_page}
           })>
               #{options.join("\n        ")}

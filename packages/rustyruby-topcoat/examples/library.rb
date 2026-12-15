@@ -36,18 +36,18 @@ component :library do
   section(id: "library") do
     h2 { "Reading list" }
     text_input "Find a book", bind: query
-    unread(query:)
+    reading_list(query:)
   end
 end
 
-fragment :unread, query: String do
+fragment :reading_list, query: String do
   form_for :add_book do
     text_field :title, "Add a Le Guin title"
     submit "Add book"
   end
   div(id: "books") do
     Book.search(query)
-        .where(read: false)
+        .filterable(:read, unread: false, read: true, all: nil)
         .includes(:author)
         .sortable(year: :desc, title: :asc)
         .paginate(per_page: 2).each do |book|
@@ -55,7 +55,12 @@ fragment :unread, query: String do
         strong { book.title }
         span { book.author.name }
         em { book.year }
-        button("Mark read") { finish_book(book.id) }
+        unless book.read == true
+          button("Mark read") { finish_book(book.id) }
+        end
+        unless book.read == false
+          span { "Read" }
+        end
       end
     end
   end

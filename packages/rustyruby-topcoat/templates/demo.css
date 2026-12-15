@@ -43,6 +43,7 @@ button:active { transform: translateY(1px); }
 .pagination span { font-size: .9rem; font-variant-numeric: tabular-nums; }
 .pagination button { margin: 0; }
 #library .pagination button:disabled { background: #eee; color: #54605e; cursor: default; opacity: 1; }
-.sort-control { display: flex; align-items: center; justify-content: end; gap: .6rem; margin-bottom: .75rem; }
-.sort-control select { padding: .5rem; font: inherit; color: #164538; background: white; border: 1px solid #889a96; border-radius: .5rem; }
+.query-controls { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .6rem; margin-bottom: .75rem; }
+.query-controls label { display: flex; align-items: center; gap: .5rem; }
+.query-controls select { padding: .5rem; font: inherit; color: #164538; background: white; border: 1px solid #889a96; border-radius: .5rem; }
 .record-row em { font-style: normal; color: #465a60; font-variant-numeric: tabular-nums; }
