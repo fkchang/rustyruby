@@ -1,3 +1,5 @@
+require_relative "app_file_runtime"
+
 module RustyRuby
   module AppLibraries
     def string_value(node, env)
@@ -28,6 +30,31 @@ module RustyRuby
       end
       if call.receiver.is_a?(Prism::ConstantReadNode) && call.receiver.name == :File
         case call.name
+        when :write
+          reject(call, "expected File.write(path, text)") unless values.size == 2
+          path, text = values.map { |value| string_value(value, env) }
+          written = checked_runtime_value(call, "std::fs::write(&r2r_path, r2r_text.as_bytes()).ok()", "File.write failed")
+          count = checked_runtime_value(call, "i64::try_from(r2r_text.as_bytes().len()).ok()", "File.write byte count outside i64 range")
+          return [:int, "{ let r2r_path = #{path}; let r2r_text = #{text}; #{written}; #{count} }"]
+        when :exist?
+          reject(call, "expected File.exist?(path)") unless values.one?
+          path = string_value(values.first, env)
+          return [:bool, "std::path::Path::new(&#{path}).exists()"]
+        when :readlines
+          reject(call, "expected File.readlines(path, chomp: true or false)") unless (1..2).cover?(values.size)
+          chomp = false
+          if values.size == 2
+            keyword = values.last
+            reject(keyword, "File.readlines supports only chomp: true or false") unless keyword.is_a?(Prism::KeywordHashNode) && keyword.elements.one? &&
+              keyword.elements.first.is_a?(Prism::AssocNode) && keyword.elements.first.key.is_a?(Prism::SymbolNode) &&
+              keyword.elements.first.key.unescaped == "chomp" &&
+              (keyword.elements.first.value.is_a?(Prism::TrueNode) || keyword.elements.first.value.is_a?(Prism::FalseNode))
+            chomp = keyword.elements.first.value.is_a?(Prism::TrueNode)
+          end
+          path = string_value(values.first, env)
+          suffix = chomp ? ".map(|line| line.strip_suffix(\"\\n\").map(|s| s.strip_suffix(\"\\r\").unwrap_or(s)).unwrap_or(line).to_owned())" : ".map(str::to_owned)"
+          read = checked_runtime_value(call, "std::fs::read_to_string(&r2r_path).ok()", "File.readlines failed")
+          return [[:vec, :string], "{ let r2r_path = #{path}; let r2r_text = #{read}; r2r_text.split_inclusive('\\n')#{suffix}.collect::<Vec<String>>() }"]
         when :read
           reject(call, "expected File.read(path)") unless values.one?
           path = string_value(values.first, env)
@@ -51,6 +78,15 @@ module RustyRuby
           RUST
           return [:string, "r2r_join(&[#{parts.join(', ')}])"]
         end
+      end
+      if call.receiver.is_a?(Prism::ConstantReadNode) && call.receiver.name == :Dir && call.name == :glob
+        reject(call, "expected Dir.glob(pattern)") unless values.one?
+        if values.first.is_a?(Prism::StringNode) && (values.first.unescaped.include?("**") || values.first.unescaped.end_with?("/") || values.first.unescaped.match?(/[\[\]{}\\]/))
+          reject(values.first, "Dir.glob supports only literal path segments, *, and ?")
+        end
+        pattern = string_value(values.first, env)
+        @runtime[:glob] = AppFileRuntime::GLOB_SOURCE
+        return [[:vec, :string], "r2r_glob(&#{pattern})"]
       end
       if library_call?(call, :JSON, :parse, "json")
         reject(call, "expected JSON.parse(text)") unless values.one?

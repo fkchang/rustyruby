@@ -34,7 +34,7 @@ Dir.mktmpdir("rustyruby-completion-") do |directory|
   check.call("Wid", ["Widget"])
   check.call("hid", [])
   check.call("val", [])
-  check.call("pri", [])
+  check.call("pri", ["print"])
   check.call("__r2r", [])
   check.call("tri", [], "object.")
   check.call("object.tri", [])
