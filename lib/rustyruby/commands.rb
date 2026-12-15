@@ -29,7 +29,7 @@ module RustyRuby
       "build" => "Usage: rustyrb build [--plugin PATH_OR_FEATURE ...] [--release] [--force] FILE.rb [--out BINARY]\nWrite a native executable (default: ./<source-stem>); --force replaces an existing regular file.",
       "examples" => "Usage: rustyrb examples [--ui tui|desktop] [--workspace PATH] [--build-only] [--rebuild]\nBuild and open the native examples browser. --workspace selects the learner copy directory.\n--build-only prints artifact and workspace paths without opening a UI.",
       "university" => "Usage: rustyrb university [--ui tui|desktop] [--workspace PATH] [--build-only] [--rebuild]\nStart or resume RustyRuby University. Both interfaces share lesson copies and progress in the selected workspace.\nAlias: rustyrb tutorial.",
-      "emit" => "Usage: rustyrb emit [--plugin PATH_OR_FEATURE ...] FILE.rb\nPrint the standalone Rust program.",
+      "emit" => "Usage: rustyrb emit [--pretty] [--test] [--plugin PATH_OR_FEATURE ...] FILE.rb\nPrint generated Rust without running it. --pretty uses rustfmt when available.",
       "explain" => "Usage: rustyrb explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE\nShow the Rust generated for a Ruby source line."
     }.freeze
 
@@ -71,20 +71,37 @@ module RustyRuby
       when "examples", "university"
         require_relative "learning"
         Learning.call(arguments, university: command == "university")
-      when "emit"
-        plugins = parse_plugins(arguments)
-        raise ArgumentError, HELP.fetch("emit") unless arguments.size == 1
-        print program(arguments.first, plugins: plugins).source
+      when "emit" then emit(arguments)
       when "explain" then explain(arguments)
       end
     rescue RustyRuby::Unsupported, Toolchain::Error, OptionParser::ParseError, ArgumentError, LoadError, SystemCallError, JSON::ParserError => error
       abort "rustyrb: #{error.message}"
     end
 
-    def self.program(path, plugins: [])
+    def self.emit(arguments)
+      flags = []
+      plugins = parse_plugins(arguments, emit_flags: flags)
+      raise ArgumentError, HELP.fetch("emit") unless arguments.size == 1
+      source = program(arguments.first, plugins: plugins, tests: flags.include?("--test")).source
+      print(flags.include?("--pretty") ? formatted_rust(source) : source)
+    end
+
+    def self.formatted_rust(source)
+      formatted, _, status = Open3.capture3("rustfmt", "--edition", "2021", "--emit", "stdout",
+        "--config", "max_width=80", stdin_data: source)
+      status.success? && !formatted.empty? ? formatted : source
+    rescue SystemCallError
+      source
+    end
+
+    def self.program(path, plugins: [], tests: false)
       raise ArgumentError, "source file does not exist: #{path}" unless File.file?(path)
       registry = RustyRuby::Conversions.new
       plugins.each { |spec| registry.load(spec) }
+      if tests
+        require_relative "application"
+        return Application.new(path, tests: true, conversions: registry).compile
+      end
       RustyRuby::Program.new(path, conversions: registry).compile
     end
 
@@ -135,9 +152,7 @@ module RustyRuby
       reporter = TestReporter.new(name: name) if format == "documentation" || name
       failed = false
       files.each do |path|
-        registry = Conversions.new
-        plugins.each { |plugin| registry.load(plugin) }
-        compiled = Application.new(path, tests: true, conversions: registry).compile
+        compiled = program(path, plugins: plugins, tests: true)
         Dir.mktmpdir("rustyruby-test-") do |directory|
           binary = File.join(directory, "tests")
           compile_native(compiled, path, binary, test: true)
@@ -152,9 +167,13 @@ module RustyRuby
       exit 1 if failed
     end
 
-    def self.parse_plugins(arguments)
+    def self.parse_plugins(arguments, emit_flags: nil)
       plugins = []
       parser = OptionParser.new do |options|
+        if emit_flags
+          options.on("--pretty") { emit_flags << "--pretty" }
+          options.on("--test") { emit_flags << "--test" }
+        end
         options.on("--plugin PATH_OR_FEATURE") do |spec|
           raise OptionParser::MissingArgument, "--plugin" if spec.empty?
           plugins << spec
@@ -164,6 +183,7 @@ module RustyRuby
       arguments.each do |argument|
         next unless argument.start_with?("--")
         name = argument.split("=", 2).first
+        next if emit_flags && %w[--pretty --test].include?(name)
         raise OptionParser::InvalidOption, name unless name == "--plugin"
       end
       parser.parse!(arguments)

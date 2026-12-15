@@ -103,6 +103,34 @@ Dir.mktmpdir("learn-edit-core-") do |directory|
   expect(revision && Base64.strict_decode64(source64) == original, "open changed fixture bytes")
   copy = File.join(workspace, "hello.rb")
   expect(File.binread(copy) == original, "copy differs from original")
+
+  preview = lambda do |id, source, record = "rust64"|
+    draft = File.join(directory, "unsaved draft.rb")
+    File.write(draft, source)
+    output, error, status = Open3.capture3(binary, "rust", PACKAGE, id, CLI, workspace, "", draft, "")
+    version, result, extra = output.lines(chomp: true)
+    key, encoded = result.to_s.split("\t", 2)
+    expect(status.success? && error.empty? && version == "version\t2" && !extra && key == record,
+      "preview failed: #{output[0, 200]} #{error}")
+    Base64.strict_decode64(encoded).force_encoding("UTF-8")
+  end
+  marker = File.join(directory, "should-not-run")
+  rust = preview.call("hello", "File.write(#{marker.inspect}, \"draft-only\")\n")
+  expect(rust.include?("fn main()") && rust.include?("draft-only") && !File.exist?(marker),
+    "preview must lower the current draft without running it")
+  problem = preview.call("hello", "puts 1\nvalue = )\n", "diagnostic64")
+  expect(problem.include?("hello.rb:2") && !problem.include?("unsaved draft.rb"), "wrong preview location: #{problem}")
+  expect(preview.call("uni-hello", "puts \"Unverified\"").include?("Unverified"), "course preview failed")
+  raw_spec = File.read(File.join(PACKAGE, "examples/raw_spec.rb"))
+  test_source = preview.call("raw-spec", raw_spec)
+  expect(test_source.include?("#[test]") && test_source.include?("r2r_vault_double"), "missing native test or plugin")
+  expect(File.binread(copy) == original && !File.exist?(File.join(workspace, ".rustyruby-university-progress")),
+    "preview changed a learner copy or course progress")
+  too_big = File.join(directory, "too_big.rb")
+  File.write(too_big, "x" * 65_537)
+  output, _, status = invoke.call("rust", "hello", CLI, "", too_big)
+  expect(status.exitstatus == 2 && output.include?("source exceeds"), "oversized preview input accepted")
+
   unrelated = File.join(workspace, "personal-notes.txt")
   File.write(unrelated, "keep me")
 

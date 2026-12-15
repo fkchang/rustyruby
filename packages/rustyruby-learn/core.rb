@@ -170,6 +170,61 @@ if action == "open"
   exit 0
 end
 
+if action == "rust"
+  if compiler == ""
+    puts "error\tcompiler path required"
+    exit 2
+  end
+  problem = LearnWorkspace.preview_input(payload)
+  if problem != ""
+    puts problem
+    exit 2
+  end
+  preview = ProcessStream.command(compiler).arg("emit").arg("--pretty")
+  preview = preview.arg("--test") if kind == "spec"
+  if plugin != ""
+    preview = preview.arg("--plugin").arg(root + "/examples/" + plugin)
+  end
+  child = preview.arg(payload).start
+  LearnWorkspace.begin_job
+  generated = ""
+  emitted = false
+  done = false
+  until done
+    message = child.poll
+    if message.kind == "exit"
+      emitted = message.exit_code == 0
+      done = true
+    elsif LearnWorkspace.preview_expired
+      problem = "error\tRust preview timed out"
+      done = true
+    elsif message.kind == "line"
+      generated += message.text + "\n"
+      if LearnWorkspace.byte_count(generated) > 65536
+        problem = "error\tGenerated Rust exceeds the 65536-byte preview limit"
+        done = true
+      end
+    elsif message.kind == "pending"
+      LearnWorkspace.job_tick
+    else
+      problem = "error\tRust preview compiler unavailable or interrupted"
+      done = true
+    end
+  end
+  child.close
+  if problem != ""
+    puts problem
+    exit 2
+  end
+  if emitted && generated != ""
+    puts "rust64\t" + LearnWorkspace.encode(generated)
+  else
+    generated = "No Rust was generated" if generated == ""
+    puts "diagnostic64\t" + LearnWorkspace.encode(LearnWorkspace.preview_diagnostic(generated, payload, file))
+  end
+  exit 0
+end
+
 if action == "save" || action == "reset"
   outcome = if action == "save"
     LearnWorkspace.save(workspace, file, revision, payload)

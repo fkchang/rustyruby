@@ -37,6 +37,7 @@ and mutation actions exit 0.
 | `catalog` | For each example, `item\tID\tTITLE\tKIND`, `action\tID\tCODE\tLABEL`, then `category\tID\tLABEL` | None |
 | `select` | `selected\tID` | None |
 | `open` | `revision\tSHA256`; `source64\tBASE64`; exercise also `instruction\tTEXT`, `expected64\tBASE64` | Initializes only a missing learner copy |
+| `rust` | `rust64\tBASE64` or `diagnostic64\tBASE64` | Emits Rust from the staged draft without saving or running it |
 | `save` | `saved\tSHA256` | Replaces that owned copy from `PAYLOAD_PATH` if `REVISION` matches |
 | `reset` | `saved\tSHA256` | Restores that owned copy from the fixture if `REVISION` matches |
 | `run`, `run-specs`, `verify` | `started\tACTION\tID`, bounded `output\tLINE`, optional `truncated\t4096`, then `result\tSTATUS\tEXIT_CODE` | Runs a stable snapshot of the saved revision |
@@ -53,6 +54,15 @@ is a completed job response (core exit 0); it is not a protocol error.
 Output retention is capped at 4096 characters as in v1. The ProcessStream
 child stdin is null. Output records can arrive while the child is still
 running; adapters keep polling until the core process exits and drains.
+
+For `rust`, the adapter stages the current editor text as `PAYLOAD_PATH`
+and removes it when the query finishes. The core ignores the revision and
+stop token. It invokes `emit --pretty`, adding `--test` for specs and the
+catalog's plugin for interop lessons. Compiler diagnostics are a completed
+preview (exit 0). An invalid payload, timeout (at most 10 seconds), or result
+over 65,536 UTF-8 bytes returns an error (exit 2). The preview does not
+update the Run output, save a revision, or grant University credit. Adapters
+must discard or mark stale any result for a draft that has since changed.
 
 The literal catalog rows in compiled `core.rb` are the single source for ID,
 safe fixture basename, title, category, kind, optional exercise instruction

@@ -128,6 +128,32 @@ assertion failed. The [bundled binding](examples/lessons_plugin.rb) contains
 the Rust function and exposes the [itoa example](examples/interop.rb) to the
 crate. The first run may need Cargo to download the crate.
 
+## Compare Ruby with generated Rust
+
+In Examples or University, open **Show Rust** to compare the editable
+Ruby draft with a read-only Rust preview. You can experiment without
+saving the draft, running the program or changing your course progress.
+After an edit, refresh the preview to see the new translation. If the
+compiler rejects the draft, the pane shows the Ruby diagnostic instead.
+
+Try [Look up the crew](examples/crew_directory.rb). Find `fn main()`, then
+look for the Rust `.map(` calls that implement Ruby's `&.`. Remove
+`&.upcase` from the driver's lookup and refresh. Compare the two lookups.
+Run the example when you want to see the difference in its output.
+
+On desktop, choose **Show Rust** beside the Ruby editor. Use **Refresh**
+after an edit or **Hide** to return to one editor. On narrow windows the
+Rust pane appears below Ruby.
+
+In the terminal browser, **g** shows or hides Rust and **G** refreshes it.
+Use **j/k** to scroll, **J/K** to page and **←/→** to pan. Press **Esc**
+to leave the editor before using these keys.
+
+The preview uses `rustyrb emit --pretty`, which formats the generated code
+with `rustfmt` when available. Use `rustyrb emit --test --pretty FILE.rb`
+for a spec. The browser limits previews to 64 KiB. Use the CLI for larger
+files or omit `--pretty` to see the compiler's original formatting.
+
 ## Desktop shortcuts
 
 Use **⌘S** to save, **⌘R** to run the selected action and **⌘F** to search.

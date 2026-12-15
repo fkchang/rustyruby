@@ -332,6 +332,15 @@ pub mod r2r_learn_workspace {
         let _ = fs::remove_dir(directory);
     }
     pub fn begin_job() { let _ = STARTED.set(Instant::now()); }
+    pub fn preview_input(path: &str) -> String {
+        match read_limited(Path::new(path)) {
+            Ok(_) => String::new(),
+            Err(message) => error(&message),
+        }
+    }
+    pub fn preview_expired() -> bool {
+        job_expired() || STARTED.get().is_some_and(|start| start.elapsed() >= Duration::from_secs(10))
+    }
     pub fn job_expired() -> bool {
         let limit = std::env::var("R2R_LEARN_JOB_TIMEOUT_MS").ok()
             .and_then(|value| value.parse::<u64>().ok())

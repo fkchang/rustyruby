@@ -3,6 +3,19 @@ native_surface 'base64::LearnWorkspace', version: '=0.22.1' do
   dependency 'rustix', version: '=1.1.6', features: %w[fs process]
   rust_items File.read(File.join(__dir__, '_learn_workspace.rs'))
 
+  operation :preview_input, on: :class, args: [:string], returns: :string do |_receiver, args|
+    "r2r_learn_workspace::preview_input(&#{args[0]})"
+  end
+  operation :preview_expired, on: :class, args: [], returns: :bool do |_receiver, _args|
+    "r2r_learn_workspace::preview_expired()"
+  end
+  operation :byte_count, on: :class, args: [:string], returns: :int do |_receiver, args|
+    "(#{args[0]}).len() as i64"
+  end
+  operation :preview_diagnostic, on: :class, args: [:string, :string, :string], returns: :string do |_receiver, args|
+    "(#{args[0]}).replace(&(#{args[1]}), &(#{args[2]}))"
+  end
+
   operation :open, on: :class, args: [:string, :string, :string], returns: :string do |_receiver, args|
     "r2r_learn_workspace::open(&#{args[0]}, &#{args[1]}, &#{args[2]})"
   end
