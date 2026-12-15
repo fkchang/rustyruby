@@ -3,7 +3,7 @@ require "tmpdir"
 require "rbconfig"
 require_relative "../lib/rustyruby/commands"
 
-ruby = "/Users/fkchang/.rvm/wrappers/ruby-3.4.10/ruby"
+ruby = RbConfig.ruby
 cli = [ruby, File.expand_path("../bin/rustyrb", __dir__)]
 source = <<~'SOURCE'
   require "set"
