@@ -45,3 +45,17 @@ You can also click **Approved**, **Review approval**, either search input,
 or a visible result. Click **Cancel** or **Confirm** in a dialog. Try Page
 Down in a short terminal and click an exposed Build result to review that
 specific row.
+
+
+## Draft form
+
+```sh
+bundle exec rustyrb run form.rb
+```
+
+Type a name and an optional review note. Enter in either field and the
+**Submit** button run the same local validation. A blank name leaves the
+draft in place. A valid submission displays the two values in the terminal.
+**Clear draft** asks before resetting both fields. Escape keeps the draft
+and returns focus to **Clear draft**. Tab, Shift-Tab, and mouse clicks
+move between the fields and buttons.

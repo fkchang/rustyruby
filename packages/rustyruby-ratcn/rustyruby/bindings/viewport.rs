@@ -125,6 +125,7 @@ mod ratcn_viewport {
         Text(String),
         Button(String, String),
         Checkbox(String, String, bool),
+        Input(String, String, String, String),
         Search(String, Vec<(String, String)>, String),
     }
 
@@ -164,6 +165,16 @@ mod ratcn_viewport {
                 match row {
                     Row::Text(_) => y += 1,
                     Row::Button(id, _) | Row::Checkbox(id, _, _) => {
+                        first.get_or_insert_with(|| id.clone());
+                        spans.insert(id.clone(), y..y + 1);
+                        y += 1;
+                    }
+                    Row::Input(id, value, _, submit) => {
+                        if value.chars().any(char::is_control) || !state.valid_field_submit(submit)
+                        {
+                            return Err(format!("input {id:?} needs a single-line value and a permitted submit action"));
+                        }
+                        state.sync_field(id, value);
                         first.get_or_insert_with(|| id.clone());
                         spans.insert(id.clone(), y..y + 1);
                         y += 1;
@@ -243,6 +254,21 @@ mod ratcn_viewport {
                                         .on_press(move || Message::Activate(action.clone())),
                                     area,
                                 );
+                            }
+                        }
+                        Row::Input(id, _, placeholder, submit) => {
+                            if id.is_empty()
+                                || id == "quit"
+                                || !ids.insert(id.clone())
+                                || !ids.insert(super::ratcn_field::edit_event(id))
+                            {
+                                *invalid = Some(format!(
+                                    "reserved, empty or duplicate control ID: {id:?}"
+                                ));
+                                continue;
+                            }
+                            if let Some(area) = areas.next() {
+                                super::ratcn_field::render(ctx, area, id, placeholder, submit);
                             }
                         }
                         Row::Search(id, choices, disabled) => {

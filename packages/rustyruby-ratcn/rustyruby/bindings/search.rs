@@ -16,6 +16,7 @@ mod ratcn_panel {
         confirmations: HashMap<String, Confirmation>,
         pending_choice: Option<(String, String)>,
         pickers: HashMap<String, Picker>,
+        fields: HashMap<String, InputState>,
         frames: HashMap<String, SearchFrame>,
         empty_query: InputState,
     }
@@ -40,6 +41,8 @@ mod ratcn_panel {
         Move(String, String),
         Select(String, String),
         ClearSearch(String),
+        FieldEdit(String, InputState),
+        FieldSubmit(String, String),
         DialogAnswer(String, bool),
     }
 
@@ -142,6 +145,28 @@ mod ratcn_panel {
             }
         }
 
+        pub fn sync_field(&mut self, id: &str, value: &str) {
+            // Editing and cursor movement use the native InputState. Only an
+            // actual assignment from Ruby should replace that retained editor.
+            let field = self.fields.entry(id.to_owned()).or_default();
+            if field.value() != value {
+                *field = InputState::new(value);
+            }
+        }
+
+        pub fn field(&self, id: &str) -> &InputState {
+            self.fields.get(id).unwrap_or(&self.empty_query)
+        }
+
+        pub fn valid_field_submit(&self, submit: &str) -> bool {
+            submit != "quit"
+                && !super::ratcn_field::private_event(submit)
+                && !self
+                    .confirmations
+                    .values()
+                    .any(|dialog| submit == dialog.confirm_action || submit == dialog.cancel_action)
+        }
+
         fn query(&self, id: &str) -> &InputState {
             self.pickers
                 .get(id)
@@ -217,6 +242,24 @@ mod ratcn_panel {
                 Message::DialogAnswer(id, confirmed) => return self.answer(id, confirmed),
                 _ if self.modals.top().is_some() => {}
                 Message::Activate(id) => return self.activate(id.clone(), id, None, mouse),
+                Message::FieldEdit(id, value) => {
+                    if let Some(field) = self.fields.get_mut(&id) {
+                        let changed = field.value() != value.value();
+                        *field = value;
+                        self.focus = FocusState::intent([id.clone()]);
+                        if !self.pointer_pressed {
+                            self.viewport.reveal(&id);
+                        }
+                        if changed {
+                            return super::ratcn_field::edit_event(&id);
+                        }
+                    }
+                }
+                Message::FieldSubmit(id, action)
+                    if self.fields.contains_key(&id) && self.valid_field_submit(&action) =>
+                {
+                    return self.activate(action, id, None, mouse);
+                }
                 Message::Query(id, query) if self.frames.contains_key(&id) => {
                     self.focus = FocusState::intent([format!("{id}.$query")]);
                     if !self.pointer_pressed {

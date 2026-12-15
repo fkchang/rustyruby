@@ -1,7 +1,7 @@
 # Ratcn's 0.30 backend is independent of the 0.29 tutorial adapter.
 native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
   dependency 'ratatui', version: '=0.30.2'
-  rust_items %w[search.rs dialog.rs viewport.rs mouse.rs].map { |name| File.read(File.join(__dir__, name)) }.join("\n")
+  rust_items %w[search.rs dialog.rs viewport.rs mouse.rs input.rs].map { |name| File.read(File.join(__dir__, name)) }.join("\n")
 
   operation :run, on: :class, args: [], yields: :session do |_, _, session, body|
     <<~RUST
@@ -56,6 +56,14 @@ native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
       #{session}.2.register_confirmation(&(#{id}), #{trigger}, #{title}, #{description})
         .map_err(|reason| std::io::Error::new(std::io::ErrorKind::InvalidInput, reason))?;
     RUST
+  end
+
+  operation :input, on: :rows, args: [:string, :string, :string, :string], returns: :unit do |rows, (id, value, placeholder, submit)|
+    "#{rows}.rows.push(ratcn_viewport::Row::Input(#{id}, #{value}, #{placeholder}, #{submit}));"
+  end
+
+  operation :input_value, on: :session, args: [:string], returns: :string do |session, (id)|
+    "#{session}.2.field(&(#{id})).value().to_owned()"
   end
 
   operation :checkbox, on: :rows, args: [:string, :string, :bool], returns: :unit do |rows, (id, label, checked)|

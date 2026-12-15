@@ -29,6 +29,25 @@ own queries and selections. Escape clears the focused picker's search. Tab
 and Shift-Tab move between controls, and Ctrl-C restores the terminal and
 quits.
 
+Add a single-line input with a bound Ruby local.
+
+```ruby
+name = ''
+message = 'Ready'
+
+ratcn_panel do
+  input :name, value: name, placeholder: 'Your name', submit: 'send'
+  on_action('send') { message = "Reviewed #{name}" }
+  text message
+end.run!
+```
+
+Initialize the local as a String before declaring the panel. `value:` reads
+and writes that local. Enter invokes the optional `submit:` action, which
+can also be used by a mounted button. An assignment in a Ruby handler updates
+the field. Cursor movement, redraws, and resize preserve your editing position.
+See the standalone form for validation and confirmed clearing.
+
 Use `confirm_dialog` to intercept a button or choice action. Bind the
 dialog outcomes with `on_action`.
 

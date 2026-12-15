@@ -41,21 +41,21 @@ module RatcnPackageChecks
     [app, environment, File.join(gems, "bin")]
   end
 
-  def self.generate_project(root, app, environment)
-    project = File.join(root, "cargo-project")
+  def self.generate_project(root, app, environment, source: "app.rb")
+    project = File.join(root, "#{File.basename(source, ".rb")}-cargo-project")
     code = <<~'RUBY'
       require "digest"
       require "rustyruby/commands"
       abort "legacy Ratatui gem installed" unless Gem::Specification.find_all_by_name("rustyruby-ratatui").empty?
-      compiled = RustyRuby::Commands.program("app.rb")
+      compiled = RustyRuby::Commands.program(ARGV.fetch(0))
       unless compiled.dependencies["ratatui"] == "=0.30.2" &&
           compiled.dependencies.dig("ratcn", :version) == "=0.1.1"
         abort "unexpected Rust dependency graph: #{compiled.dependencies.inspect}"
       end
-      RustyRuby::Commands.write_cargo_project(compiled, ARGV.fetch(0))
+      RustyRuby::Commands.write_cargo_project(compiled, ARGV.fetch(1))
       puts Digest::SHA256.hexdigest(JSON.generate(compiled.dependencies.sort))[0, 20]
     RUBY
-    graph = run(environment, app, RUBY, "-e", code, project).strip
+    graph = run(environment, app, RUBY, "-e", code, source, project).strip
     [project, graph]
   end
 
@@ -67,23 +67,86 @@ module RatcnPackageChecks
       unless cli_source.include?("mod ratcn_panel") && !cli_source.include?(ROOT)
         raise "installed CLI did not resolve the packaged panel binding"
       end
+      run(environment, app, RUBY, File.join(bin, "rustyrb"), "emit", "form.rb")
       puts "Installed CLI resolved require 'rustyruby/ratcn' outside the checkout."
 
-      project, graph = generate_project(root, app, environment)
-      FileUtils.cp(File.join(app, "rustyruby-locks", "#{graph}.lock"), File.join(project, "Cargo.lock"))
-      target = File.expand_path(ENV.fetch("R2R_RATCN_TARGET_DIR", File.join(root, "cargo-target")))
-      run(environment.merge("CARGO_INCREMENTAL" => "0", "CARGO_PROFILE_DEV_DEBUG" => "0"),
-        project, "cargo", "build", "--locked", "--target-dir", target)
-      native = File.join(target, "debug", "rustyruby_program")
+      native = build_native(root, app, environment, "app.rb")
       verify_pty(native)
       verify_scroll_pty(native)
       verify_mouse_pty(native)
-      if (destination = ENV["R2R_RATCN_DEMO_BINARY"])
-        FileUtils.mkdir_p(File.dirname(destination))
-        FileUtils.cp(native, destination)
-        puts "Verified demo: #{File.expand_path(destination)}"
-      end
+      retain_binary(native, ENV["R2R_RATCN_DEMO_BINARY"])
+      form = build_native(root, app, environment, "form.rb")
+      verify_form_pty(form)
+      retain_binary(form, ENV["R2R_RATCN_FORM_BINARY"])
     end
+  end
+
+  def self.build_native(root, app, environment, source)
+    project, graph = generate_project(root, app, environment, source: source)
+    FileUtils.cp(File.join(app, "rustyruby-locks", "#{graph}.lock"), File.join(project, "Cargo.lock"))
+    target = File.expand_path(ENV.fetch("R2R_RATCN_TARGET_DIR", File.join(root, "cargo-target")))
+    run(environment.merge("CARGO_INCREMENTAL" => "0", "CARGO_PROFILE_DEV_DEBUG" => "0"),
+      project, "cargo", "build", "--locked", "--target-dir", target)
+    native = File.join(root, "#{File.basename(source, ".rb")}-native")
+    FileUtils.cp(File.join(target, "debug", "rustyruby_program"), native)
+    native
+  end
+
+  def self.retain_binary(native, destination)
+    return unless destination
+    FileUtils.mkdir_p(File.dirname(destination))
+    FileUtils.cp(native, destination)
+    puts "Verified demo: #{File.expand_path(destination)}"
+  end
+
+  def self.verify_form_pty(native)
+    RatatuiTutorialChecks.with_session(native) do |app|
+      app.await("empty form") { |screen, _| screen.include?("Name") && screen.include?("Note") }
+      app.key("  \r")
+      app.await("whitespace rejected and retained") { |screen, _| screen.include?("Name cannot be blank (2 characters)") }
+      app.key("\e[H\e[3~\e[3~Caféq " + "\e[D" * 3 + "X")
+      app.await("middle-of-Unicode editing") { |screen, _| screen.include?("CafXéq") }
+
+      click(app, "Review note")
+      app.key("draft.confirm")
+      app.await("clicked note holds action-like text as data") do |screen, _|
+        screen.include?("draft.confirm") && screen.include?("Name cannot be blank")
+      end
+      click(app, "Submit")
+      app.await("button submits the same Ruby values") { |screen, _| screen.include?("Submitted [CafXéq ] / [draft.confirm]") }
+      click(app, "Clear draft")
+      app.await("clear confirmation opens") { |screen, _| screen.include?("Clear both fields?") }
+      previous = app.output.bytesize
+      app.resize(9, 64)
+      app.await("modal redraws on resize") { |screen, raw| raw.bytesize > previous && screen.include?("Clear both fields?") }
+      app.key("q\e")
+      app.await("Escape keeps both drafts") do |screen, _|
+        !screen.include?("Clear both fields?") && screen.include?("Draft kept") &&
+          screen.include?("CafXéq") && screen.include?("draft.confirm")
+      end
+
+      app.key("\e[Z\e[Z\e[ZY\r")
+      app.await("retained caret and Enter submit") { |screen, _| screen.include?("Submitted [CafXYéq ] / [draft.confirm]") }
+      app.key("\t\t\t\r")
+      app.await("clear reopens by keyboard") { |screen, _| screen.include?("Clear both fields?") }
+      app.key("\t\r")
+      app.await("confirmed clear resets Ruby variables and input widgets") do |screen, _|
+        screen.include?("Draft cleared") && screen.include?("Name") && screen.include?("Note") &&
+          !screen.include?("CafXYéq") && !screen.include?("draft.confirm")
+      end
+      finish_mouse_pty(app)
+    end
+    RatatuiTutorialChecks.with_session(native, rows: 4, columns: 70) do |app|
+      app.await("short form starts at Name") { |screen, _| screen.include?("Your name") }
+      app.key("\e[6~")
+      app.await("paged form hides the focused input") { |screen, _| screen.include?("Ready") && !screen.include?("Your name") }
+      app.key("\r")
+      app.await("first Enter reveals the input") { |screen, _| screen.include?("Your name") }
+      app.key("\e[6~")
+      app.await("hidden Enter did not submit") { |screen, _| screen.include?("Ready") && !screen.include?("Name cannot be blank") }
+      finish_mouse_pty(app)
+    end
+    puts "Installed Ratcn passed bound inputs, Unicode/caret retention, scoped validation, confirmed clear, and mouse/keyboard focus."
   end
 
   def self.mouse_point(app, label, after: nil)
