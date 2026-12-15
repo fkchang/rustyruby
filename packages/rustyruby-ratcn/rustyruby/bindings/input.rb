@@ -32,7 +32,7 @@ module RatcnPanelInputs
     emit.reject(node, "#{kind} requires value: bound to a local String") unless values.key?('value')
     submit = values['submit']
     if submit
-      reserved = submit == 'quit' || submit.start_with?(EDIT_PREFIX) ||
+      reserved = submit == 'quit' || submit.start_with?(EDIT_PREFIX, RatcnPanelTables::PICK_PREFIX) ||
         dialogs.keys.any? { |scope| submit == "#{scope}.confirm" || submit == "#{scope}.cancel" }
       emit.reject(node, 'input submit: requires a nonempty action outside reserved outcomes') if reserved || submit.strip.empty?
     end

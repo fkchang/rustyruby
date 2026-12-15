@@ -1,10 +1,11 @@
 mod ratcn_panel {
     use super::ratcn_confirmation::Confirmation;
     use super::ratcn_field::Editor;
+    use super::ratcn_table::View as TableView;
     use ratatui::{layout::Rect, widgets::Paragraph};
     use ratcn::{
         runtime::{DeclareCtx, FocusState, ModalState},
-        Button, Input, InputState, List, ListItem,
+        Button, Input, InputState, List, ListItem, TableCursor, TableSort,
     };
     use std::collections::{HashMap, HashSet};
 
@@ -17,6 +18,7 @@ mod ratcn_panel {
         confirmations: HashMap<String, Confirmation>,
         pending_choice: Option<(String, String)>,
         pickers: HashMap<String, Picker>,
+        pub tables: HashMap<String, TableView>,
         fields: HashMap<String, Editor>,
         frames: HashMap<String, SearchFrame>,
         empty_query: InputState,
@@ -42,6 +44,10 @@ mod ratcn_panel {
         Move(String, String),
         Select(String, String),
         ClearSearch(String),
+        TableMove(String, TableCursor<String>),
+        TablePick(String, String),
+        TableColumn(String, usize),
+        TableSort(String, TableSort),
         FieldEdit(String, Editor),
         FieldSubmit(String, String),
         DialogAnswer(String, bool),
@@ -165,10 +171,23 @@ mod ratcn_panel {
         pub fn valid_field_submit(&self, submit: &str) -> bool {
             submit != "quit"
                 && !super::ratcn_field::private_event(submit)
+                && !super::ratcn_table::private_event(submit)
                 && !self
                     .confirmations
                     .values()
                     .any(|dialog| submit == dialog.confirm_action || submit == dialog.cancel_action)
+        }
+
+        pub fn table(&self, id: &str) -> Option<&TableView> {
+            self.tables.get(id)
+        }
+
+        pub fn sort_focused_table(&mut self, column: usize) {
+            if let Some(id) = self.focus.path().last() {
+                if let Some(table) = self.tables.get_mut(id.as_str()) {
+                    table.sort_column(column);
+                }
+            }
         }
 
         fn query(&self, id: &str) -> &InputState {
@@ -246,6 +265,39 @@ mod ratcn_panel {
                 Message::DialogAnswer(id, confirmed) => return self.answer(id, confirmed),
                 _ if self.modals.top().is_some() => {}
                 Message::Activate(id) => return self.activate(id.clone(), id, None, mouse),
+                Message::TableMove(id, cursor) => {
+                    if let Some(table) = self.tables.get_mut(&id) {
+                        table.cursor = Some(cursor);
+                        if !self.pointer_pressed {
+                            self.viewport.reveal(&id);
+                        }
+                    }
+                }
+                Message::TableColumn(id, column) => {
+                    if let Some(table) = self.tables.get_mut(&id) {
+                        table.column = Some(column);
+                    }
+                }
+                Message::TableSort(id, sort) => {
+                    if let Some(table) = self.tables.get_mut(&id) {
+                        table.column = Some(sort.column);
+                        table.sort = Some(sort);
+                    }
+                }
+                Message::TablePick(id, row) => {
+                    if !mouse && self.viewport.reveal_before_activation(&id) {
+                        return String::new();
+                    }
+                    if let Some(table) = self
+                        .tables
+                        .get_mut(&id)
+                        .filter(|table| table.ids.contains(&row))
+                    {
+                        table.cursor = Some(TableCursor::Row(row.clone()));
+                        table.candidate = row;
+                        return super::ratcn_table::pick_event(&id);
+                    }
+                }
                 Message::FieldEdit(id, value) => {
                     if let Some(field) = self.fields.get_mut(&id) {
                         let changed = !field.same_text(&value);

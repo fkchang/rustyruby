@@ -1,5 +1,6 @@
 use_plugin './ratcn.rb'
 use_plugin './input.rb'
+use_plugin './table.rb'
 
 module RatcnPanelConfirmations
   def self.parse(nodes, emit, literal_symbol)
@@ -24,7 +25,7 @@ module RatcnPanelConfirmations
       trigger = values['on']
       title = values['title']
       emit.reject(node, 'confirm_dialog requires a nonempty on: action and title:') if
-        trigger.nil? || trigger.strip.empty? || trigger == 'quit' || trigger.start_with?(RatcnPanelInputs::EDIT_PREFIX) || title.nil? || title.strip.empty?
+        trigger.nil? || trigger.strip.empty? || trigger == 'quit' || trigger.start_with?(RatcnPanelInputs::EDIT_PREFIX, RatcnPanelTables::PICK_PREFIX) || title.nil? || title.strip.empty?
       emit.reject(node, "duplicate confirmation trigger: #{trigger}") if triggers.key?(trigger)
       triggers[trigger] = node
       dialogs[id] = [node, trigger, title, values.fetch('description', '')]
@@ -55,6 +56,7 @@ rewrite_statement(:run!, receiver_call: :ratcn_panel) do |call, emit|
   actions = {}
   picker_ids = {}
   inputs = {}
+  tables = {}
   literal_symbol = ->(value) { value.is_a?(Prism::SymbolNode) && value.unescaped.match?(/\A[a-z][a-z0-9_]*\z/) }
 
   declarations, body = block.body.body.partition do |node|
@@ -72,14 +74,30 @@ rewrite_statement(:run!, receiver_call: :ratcn_panel) do |call, emit|
   emit.call(panel, "until #{done}")
   emit.call(panel, "#{session}.draw do |#{rows}|")
   body.each do |node|
-    emit.reject(node, 'expected mount, text, input, textarea, searchable, confirm_dialog or on_action') unless node.is_a?(Prism::CallNode) &&
-      node.receiver.nil? && %i[mount text input textarea searchable on_action].include?(node.name)
+    emit.reject(node, 'expected mount, text, input, textarea, searchable, table, confirm_dialog or on_action') unless node.is_a?(Prism::CallNode) &&
+      node.receiver.nil? && %i[mount text input textarea searchable table on_action].include?(node.name)
     args = node.arguments&.arguments || []
     if %i[input textarea].include?(node.name)
       id, name, placeholder, option = RatcnPanelInputs.parse(node, emit, literal_symbol, dialogs)
       emit.reject(node, "duplicate input ID: #{id}") if inputs.key?(id)
       inputs[id] = [node, name]
       emit.call(node, "#{rows}.#{node.name}(#{id.dump}, #{name}, #{placeholder.dump}, #{option})")
+      next
+    end
+    if node.name == :table
+      id, records, selected, columns, numeric, parameter = RatcnPanelTables.parse(node, emit, literal_symbol)
+      emit.reject(node, "duplicate table ID: #{id}") if tables.key?(id)
+      tables[id] = [node, parameter]
+      list = emit.fresh_name('table_rows')
+      record = emit.fresh_name('record')
+      headings = columns.map { |column| column.tr('_', ' ').capitalize }.join("\t").dump
+      flags = columns.map { |column| numeric.include?(column) ? '1' : '0' }.join.dump
+      emit.call(node, "#{rows}.table(#{id.dump}, #{headings}, #{flags}, #{selected}) do |#{list}|")
+      emit.call(node, "#{records}.each do |#{record}|")
+      emit.call(node, "#{list}.start(\"\#{#{record}.id}\")")
+      columns.each { |column| emit.call(node, "#{list}.cell(\"\#{#{record}.#{column}}\")") }
+      emit.call(node, 'end')
+      emit.call(node, 'end')
       next
     end
     if node.name == :searchable
@@ -133,7 +151,7 @@ rewrite_statement(:run!, receiver_call: :ratcn_panel) do |call, emit|
     arg = args.first
     if node.name == :on_action
       emit.reject(node, 'on_action requires a nonempty literal ID and a parameterless block') unless
-        arg.is_a?(Prism::StringNode) && !arg.unescaped.empty? && arg.unescaped != 'quit' && !arg.unescaped.start_with?(RatcnPanelInputs::EDIT_PREFIX) &&
+        arg.is_a?(Prism::StringNode) && !arg.unescaped.empty? && arg.unescaped != 'quit' && !arg.unescaped.start_with?(RatcnPanelInputs::EDIT_PREFIX, RatcnPanelTables::PICK_PREFIX) &&
         node.block.is_a?(Prism::BlockNode) && !node.block.parameters && node.block.body
       emit.reject(node, 'duplicate action ID') if actions.key?(arg.unescaped)
       actions[arg.unescaped] = node
@@ -165,6 +183,12 @@ rewrite_statement(:run!, receiver_call: :ratcn_panel) do |call, emit|
     edit_event = "#{RatcnPanelInputs::EDIT_PREFIX}#{id}"
     emit.call(node, "elsif #{event} == #{edit_event.dump}")
     emit.call(node, "#{name} = #{session}.input_value(#{id.dump})")
+  end
+  tables.each do |id, (node, parameter)|
+    pick_event = "#{RatcnPanelTables::PICK_PREFIX}#{id}"
+    emit.call(node, "elsif #{event} == #{pick_event.dump}")
+    emit.call(node, "#{parameter} = #{session}.table_choice(#{id.dump})")
+    node.block.body.body.each { |stmt| stmt.slice.each_line { |line| emit.call(stmt, line.chomp) unless line.strip.empty? } }
   end
   actions.each_value do |node|
     emit.call(node, "elsif #{event} == #{node.arguments.arguments.first.slice}")

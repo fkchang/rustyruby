@@ -89,6 +89,23 @@ In a terminal with mouse reporting, primary clicks activate buttons, toggle
 checkboxes, focus search inputs, and choose visible, enabled results. Click
 **Cancel** or **Confirm** to answer a dialog. Keyboard controls still work.
 
+A table uses records supplied by the Ruby app. Each record exposes a unique
+`id` and an accessor for each declared column. The selected ID is a String.
+The block receives a candidate row ID on Enter or click. Assign that ID to
+the bound local when the application accepts the selection. Arrow keys move
+the table cursor independently of that accepted ID.
+
+```ruby
+table :name, :role, :hours, id: :crew, records: crew, selected: active, numeric: [:hours] do |row_id|
+  active = row_id
+end
+```
+
+Use Left and Right to choose a column and lowercase `s` to sort it. Alt-1
+through Alt-9 also sort the corresponding column when the terminal sends
+those keys. Numeric columns compare signed integers. The [Crew Roster example](../../examples/ratcn_roster)
+uses the accepted member ID for an edit form with validation, Save, and Revert.
+
 See the [standalone review example](../../examples/ratcn_review) for local
 installation and a panel with mounted controls and two searches. This package
 uses Ratcn 0.1.1 and Ratatui 0.30.2. Use it in its own compiled entry point and

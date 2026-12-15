@@ -127,6 +127,7 @@ mod ratcn_viewport {
         Checkbox(String, String, bool),
         Input(String, String, String, String),
         TextArea(String, String, String, i64),
+        Table(super::ratcn_table::Model),
         Search(String, Vec<(String, String)>, String),
     }
 
@@ -152,6 +153,7 @@ mod ratcn_viewport {
                     Row::TextArea(_, _, _, rows) => {
                         usize::from(textarea_height(*rows, area.height))
                     }
+                    Row::Table(table) => usize::from(table.height(area.height)),
                     _ => 1,
                 })
                 .sum();
@@ -203,6 +205,13 @@ mod ratcn_viewport {
                         }
                         state.sync_field(id, value, true);
                         first.get_or_insert_with(|| id.clone());
+                        y = end;
+                    }
+                    Row::Table(table) => {
+                        table.prepare(state)?;
+                        first.get_or_insert_with(|| table.id.clone());
+                        let end = y + table.height(area.height);
+                        spans.insert(table.id.clone(), y..end);
                         y = end;
                     }
                     Row::Search(id, choices, disabled) => {
@@ -319,6 +328,27 @@ mod ratcn_viewport {
                                     }
                                     _ => unreachable!(),
                                 }
+                            }
+                        }
+                        Row::Table(table) => {
+                            if table.id.is_empty()
+                                || table.id == "quit"
+                                || !ids.insert(table.id.clone())
+                                || !ids.insert(super::ratcn_table::pick_event(&table.id))
+                            {
+                                *invalid = Some(format!(
+                                    "reserved, empty or duplicate control ID: {:?}",
+                                    table.id
+                                ));
+                                continue;
+                            }
+                            if let Some(mut area) = areas.next() {
+                                for _ in 1..table.height(screen_height) {
+                                    if let Some(row) = areas.next() {
+                                        area.height += row.height;
+                                    }
+                                }
+                                table.render(ctx, area);
                             }
                         }
                         Row::Search(id, choices, disabled) => {

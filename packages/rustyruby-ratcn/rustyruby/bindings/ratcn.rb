@@ -1,7 +1,7 @@
 # Ratcn's 0.30 backend is independent of the 0.29 tutorial adapter.
 native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
   dependency 'ratatui', version: '=0.30.2'
-  rust_items %w[search.rs dialog.rs viewport.rs mouse.rs input.rs].map { |name| File.read(File.join(__dir__, name)) }.join("\n")
+  rust_items %w[search.rs dialog.rs viewport.rs mouse.rs input.rs table.rs].map { |name| File.read(File.join(__dir__, name)) }.join("\n")
 
   operation :run, on: :class, args: [], yields: :session do |_, _, session, body|
     <<~RUST
@@ -49,6 +49,28 @@ native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
         if let Some(reason) = invalid { return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, reason)); }
       }
     RUST
+  end
+
+  operation :table, on: :rows, args: [:string, :string, :string, :string], yields: :table_records do |rows, (id, headings, numeric, selected), records, body|
+    <<~RUST
+      {
+        let mut #{records} = ratcn_table::Records::default();
+        #{body}
+        #{rows}.rows.push(ratcn_viewport::Row::Table(ratcn_table::Model::new(#{id}, #{headings}, #{numeric}, #{selected}, #{records})));
+      }
+    RUST
+  end
+
+  operation :start, on: :table_records, args: [:string], returns: :unit do |records, (id)|
+    "#{records}.start(#{id});"
+  end
+
+  operation :cell, on: :table_records, args: [:string], returns: :unit do |records, (value)|
+    "#{records}.cell(#{value});"
+  end
+
+  operation :table_choice, on: :session, args: [:string], returns: :string do |session, (id)|
+    %(#{session}.2.table(&(#{id})).expect("active table").candidate.clone())
   end
 
   operation :register_confirmation, on: :session, args: [:string, :string, :string, :string], returns: :unit do |session, (id, trigger, title, description)|
@@ -129,6 +151,12 @@ native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
                 _ if #{session}.2.modals.top().is_some() => String::new(),
                 EventResult::Ignored if matches!(k.code, KeyCode::PageUp | KeyCode::PageDown) && k.modifiers.is_empty() => {
                   #{session}.2.viewport.page(k.code == KeyCode::PageDown);
+                  String::new()
+                }
+                EventResult::Ignored if k.modifiers == KeyModifiers::ALT => {
+                  if let KeyCode::Char(digit @ '1'..='9') = k.code {
+                    #{session}.2.sort_focused_table((digit as usize) - ('1' as usize));
+                  }
                   String::new()
                 }
                 EventResult::Ignored if k.code == KeyCode::Esc && k.modifiers.is_empty() => #{session}.2.clear_focused_search(),

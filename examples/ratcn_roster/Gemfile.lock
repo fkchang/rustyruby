@@ -1,0 +1,30 @@
+GEM
+  remote: https://rubygems.org/
+  specs:
+    io-console (0.9.5)
+    prism (1.9.0)
+    reline (0.7.0)
+      io-console (~> 0.5)
+    rustyruby (0.0.1)
+      reline (>= 0.6, < 1.0)
+    rustyruby-ratcn (0.1.0)
+      prism (= 1.9.0)
+      rustyruby (= 0.0.1)
+
+PLATFORMS
+  arm64-darwin-23
+  ruby
+
+DEPENDENCIES
+  rustyruby-ratcn (= 0.1.0)
+
+CHECKSUMS
+  bundler (4.1.0) sha256=d7b7a797b988e544a0677a9c6ed78146f2f63d05ae1af8bc7d9426cf88b46377
+  io-console (0.9.5)
+  prism (1.9.0)
+  reline (0.7.0)
+  rustyruby (0.0.1)
+  rustyruby-ratcn (0.1.0)
+
+BUNDLED WITH
+  4.1.0
