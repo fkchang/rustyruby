@@ -39,3 +39,7 @@ button:active { transform: translateY(1px); }
 #library .record-edit button[type="button"] { background: #e5eee9; color: #164538; }
 .record-edit [role="alert"] { color: #942e20; }
 .record-edit [role="alert"]:empty { display: none; }
+.pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; border-top: 1px solid #d9ddd9; padding-top: .7rem; }
+.pagination span { font-size: .9rem; font-variant-numeric: tabular-nums; }
+.pagination button { margin: 0; }
+#library .pagination button:disabled { background: #eee; color: #54605e; cursor: default; opacity: 1; }

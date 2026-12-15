@@ -167,12 +167,25 @@ class TopcoatModelsTest < Minitest::Test
     rust = compile(@source)
     assert_includes rust, "#[belongs_to] author: toasty::Deferred<Author>"
     assert_includes rust, "#[has_many] books: toasty::Deferred<Vec<Book>>"
-    assert_includes rust, ".filter(Book::fields().read().eq(false)).include(Book::fields().author())"
-    assert_includes rust, ".order_by(Book::fields().year().desc()).limit(10)"
+    assert_includes rust, ".filter(Book::fields().read().eq(false)), |rows| rows.include(Book::fields().author())"
+    assert_includes rust, ".order_by(Book::fields().year().desc()).order_by(Book::fields().id().asc())"
+    assert_includes rust, "_requested.get(), 2"
+    assert_includes rust, "cx.keyed(query.as_str())"
     assert_includes rust, "book.author.get().name"
     assert_includes rust, "author.books.get()"
     assert_includes rust, "store_finish_book"
     refute_includes rust, "Task::"
+  end
+
+  def test_pagination_is_optional_and_works_with_other_models
+    limited = compile(@source.sub("paginate(per_page: 2)", "limit(10)"))
+    assert_includes limited, ".limit(10)"
+    refute_includes limited, "fetch_page!"
+    task_board = File.read(File.join(__dir__, "../examples/app.rb"))
+    rust = compile(task_board.sub("Task.search(query)", "Task.search(query).paginate(per_page: 5)"))
+    assert_includes rust, "rows.order_by(Task::fields().id().asc())"
+    assert_includes rust, "_requested.get(), 5"
+    assert_includes rust, 'aria-label="tasks pages"'
   end
 
   def test_additive_migrations_preserve_earlier_versions
@@ -237,7 +250,11 @@ class TopcoatModelsTest < Minitest::Test
       ["author.books.each", "author.unknown.each"],
       ["book.author.name", "book.author.password"],
       ["order(year: :desc)", "order(year: :down)"],
-      ["limit(10)", "limit(0)"],
+      ["paginate(per_page: 2)", "limit(0)"],
+      ["paginate(per_page: 2)", "paginate(per_page: 0)"],
+      ["paginate(per_page: 2)", "paginate(per_page: query)"],
+      ["paginate(per_page: 2)", "limit(2).paginate(per_page: 2)"],
+      ["paginate(per_page: 2)", "paginate(per_page: 2).order(:id)"],
       ["where(read: false)", "where(read: 1)"],
       ["where(read: false)", "where(unknown: false)"],
       ["default: false, since: 2", "since: 2"],

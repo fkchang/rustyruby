@@ -1,6 +1,56 @@
 mod tests {
     use super::*;
 
+    async fn unread_page(db: &mut Db, number: usize) -> toasty::Result<(Vec<Book>, usize, usize)> {
+        let filtered = Book::all()
+            .filter(
+                Book::fields()
+                    .search_title()
+                    .like_with_escape(search_pattern("serial"), '!'),
+            )
+            .filter(Book::fields().read().eq(false));
+        Ok(fetch_page!(
+            db,
+            filtered,
+            |rows| {
+                rows.include(Book::fields().author())
+                    .order_by(Book::fields().year().desc())
+                    .order_by(Book::fields().id().asc())
+            },
+            number,
+            2,
+        ))
+    }
+
+    #[tokio::test]
+    async fn clamp_filtered_pages_after_edits_and_break_ties_by_id() -> toasty::Result<()> {
+        let mut db = open_board(":memory:").await?;
+        let (empty, current, pages) = unread_page(&mut db, usize::MAX).await?;
+        assert!(empty.is_empty());
+        assert_eq!((current, pages), (1, 1));
+        for title in ["Serial C", "Serial A", "Serial B"] {
+            store_add_book(&mut db, title.into()).await?;
+        }
+        let (first, current, pages) = unread_page(&mut db, 0).await?;
+        assert_eq!((current, pages), (1, 2));
+        assert_eq!(
+            first.iter().map(|b| b.title.as_str()).collect::<Vec<_>>(),
+            ["Serial C", "Serial A"]
+        );
+        let (last, current, pages) = unread_page(&mut db, usize::MAX).await?;
+        assert_eq!((current, pages), (2, 2));
+        assert_eq!(last.len(), 1);
+        assert_eq!(last[0].title, "Serial B");
+        assert_eq!(last[0].author.get().name, "Ursula K. Le Guin");
+        store_rename_book(&mut db, last[0].id, "Different".into()).await?;
+        let (remaining, current, pages) = unread_page(&mut db, 2).await?;
+        assert_eq!((current, pages), (1, 1));
+        assert_eq!(remaining.len(), 2);
+        assert_eq!(remaining[0].id, first[0].id);
+        assert_eq!(remaining[1].id, first[1].id);
+        Ok(())
+    }
+
     #[tokio::test]
     async fn rename_only_the_selected_book_and_refresh_search() -> toasty::Result<()> {
         let mut db = open_board(":memory:").await?;

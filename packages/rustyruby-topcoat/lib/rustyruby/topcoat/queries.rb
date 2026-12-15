@@ -11,7 +11,9 @@ module RustyRuby::Topcoat::Queries
     model = @models[node.name] if node.is_a?(Prism::ConstantReadNode)
     fail_at(node || methods.first, "expected a declared model") unless model
     includes = []
+    per_page = pagination_size(methods)
     query = "#{model.name}::all()"
+    modifiers = +""
     methods.each_with_index do |step, index|
       next if step.name == :all && index.zero? && args(step).empty?
       fail_at(step, "expected one query argument") unless args(step).one?
@@ -36,20 +38,61 @@ module RustyRuby::Topcoat::Queries
           fail_at(step, "unknown association #{key}")
         end
         includes << key
-        query << ".include(#{model.name}::fields().#{key}())"
+        modifiers << ".include(#{model.name}::fields().#{key}())"
       when :order
-        query << order_clause(model, value, step)
+        modifiers << order_clause(model, value, step)
       when :limit
         unless value.is_a?(Prism::IntegerNode) && (1..1_000_000).cover?(value.value)
           fail_at(step, "expected a positive limit")
         end
-        query << ".limit(#{value.value})"
+        modifiers << ".limit(#{value.value})"
       else
         fail_at(step, "unknown query method #{step.name}")
       end
     end
-    query << ".order_by(#{model.name}::fields().id().asc()).exec(&mut db(cx)).await?"
-    [model, query, includes]
+    modifiers << ".order_by(#{model.name}::fields().id().asc())"
+    fetch = if per_page
+      paged_query(query, modifiers, per_page)
+    else
+      "let matches = #{query}#{modifiers}.exec(&mut db(cx)).await?;"
+    end
+    [model, fetch, includes, per_page]
+  end
+
+  def pagination_size(methods)
+    step = methods.find { |method| method.name == :paginate }
+    return unless step
+    unless @parameter && step == methods.last && args(step).one? && methods.none? { |m| m.name == :limit }
+      fail_at(step, "paginate must end a fragment query without limit")
+    end
+    options = keywords(args(step).first, step)
+    size = options[:per_page]
+    unless options.keys == [:per_page] && size.is_a?(Prism::IntegerNode) && (1..1_000_000).cover?(size.value)
+      fail_at(step, "expected paginate(per_page: 1..1000000)")
+    end
+    methods.pop
+    size.value
+  end
+
+  def paged_query(query, modifiers, size)
+    <<~RUST
+      let _requested = signal(&cx.keyed(#{@parameter}.as_str()), || 1usize);
+      let (matches, _current, _pages) = fetch_page!(
+          &mut db(cx), #{query}, |rows| rows#{modifiers}, _requested.get(), #{size}
+      );
+    RUST
+  end
+
+  def page_controls(model)
+    <<~RUST
+      <nav class="pagination" aria-label="#{model.table} pages">
+          <button type="button" disabled=(_current == 1)
+              @click=$(|_e: Event| _requested.set(_current - 1usize))>"Previous"</button>
+          <span aria-live="polite">"Page " (_current) " of " (_pages)</span>
+          <button type="button" disabled=(_current == _pages)
+              @click=$(|_e: Event| _requested.set(_current + 1usize))>"Next"</button>
+      </nav>
+    RUST
   end
 
   def order_clause(model, value, step)
@@ -87,16 +130,17 @@ module RustyRuby::Topcoat::Queries
       content = with_record(child, variable, []) { render(node.block.body.body) }
       return "#[key(#{variable}.id)] for #{variable} in #{collection} { let _#{variable}_id = #{variable}.id; #{content} }"
     end
-    model, query, includes = relation(node.receiver)
+    model, fetch, includes, per_page = relation(node.receiver)
     content = with_record(model, variable, includes) { keyed_row(node) }
     <<~RUST
-      let matches = #{query};
+      #{fetch}
       if matches.is_empty() { <p>"No matching #{model.table}."</p> }
       #[key(#{variable}.id)]
       for #{variable} in &matches {
           let _#{variable}_id = #{variable}.id;
           #{content}
       }
+      #{page_controls(model) if per_page}
     RUST
   end
 

@@ -1,6 +1,59 @@
 const { chromium } = require("playwright-core")
 const assert = require("node:assert/strict")
 
+async function verifyPagination(page, books, search, editBook) {
+  const pager = page.getByRole("navigation", { name: "books pages" })
+  const previous = pager.getByRole("button", { name: "Previous" })
+  const next = pager.getByRole("button", { name: "Next" })
+  const prefix = "Series " + Date.now()
+  const titles = ["C", "A", "B"].map(suffix => prefix + " " + suffix)
+  const expectPage = async (current, pages, expected) => {
+    await pager.getByText(`Page ${current} of ${pages}`, { exact: true }).waitFor()
+    assert.equal(await previous.isDisabled(), current === 1)
+    assert.equal(await next.isDisabled(), current === pages)
+    assert.deepEqual(await books.locator("strong").allTextContents(), expected)
+    assert.equal(await search.inputValue(), prefix)
+  }
+
+  await search.fill(prefix)
+  await page.getByText("No matching books.").waitFor()
+  await expectPage(1, 1, [])
+  for (const title of titles) {
+    await page.getByRole("textbox", {name: "Add a Le Guin title"}).fill(title)
+    await page.getByRole("button", {name: "Add book"}).click()
+    await page.locator("#catalog").getByText(title, {exact: true}).waitFor()
+  }
+  await expectPage(1, 2, titles.slice(0, 2))
+  await next.click()
+  await expectPage(2, 2, titles.slice(2))
+  await previous.click()
+  await expectPage(1, 2, titles.slice(0, 2))
+  await next.click()
+  await expectPage(2, 2, titles.slice(2))
+
+  // A new query starts on the first page even when it has multiple pages.
+  await search.fill(prefix.toLowerCase())
+  await books.getByText(titles[0], {exact: true}).waitFor()
+  await pager.getByText("Page 1 of 2").waitFor()
+  await search.fill(prefix)
+  await expectPage(1, 2, titles.slice(0, 2))
+  await next.click()
+  await expectPage(2, 2, titles.slice(2))
+
+  // Edit the sole result on the last page so it stops matching.
+  await editBook(titles[2])
+  await page.getByRole("textbox", {name: "Book title"}).fill("Renamed " + Date.now())
+  await page.getByRole("button", {name: "Save"}).click()
+  await expectPage(1, 1, titles.slice(0, 2))
+  await search.fill("")
+  await books.getByText(titles[0], {exact: true}).waitFor()
+  await next.click()
+  await pager.getByText("Page 2 of", {exact: false}).waitFor()
+  await search.fill(prefix)
+  await books.getByText(titles[0], {exact: true}).waitFor()
+  await expectPage(1, 1, titles.slice(0, 2))
+}
+
 async function verify() {
   const browser = await chromium.launch({ channel: "chrome" })
   try {
@@ -19,6 +72,7 @@ async function verify() {
       await bookTitle.waitFor()
       assert.equal(await bookTitle.inputValue(), name)
     }
+    await verifyPagination(page, books, search, editBook)
     await search.fill("kind")
     await books.getByText("Ursula K. Le Guin").first().waitFor({state: "hidden"})
     assert.equal(await books.count(), 1)
@@ -68,7 +122,7 @@ async function verify() {
     assert.equal(await catalogBook(renamed).count(), 0)
     assert.equal(await books.getByText(readRenamed).count(), 0)
     assert.deepEqual(errors, [])
-    console.log("Library search, create, edit, validation and mark read passed")
+    console.log("Library pagination, search, create, edit, validation and mark read passed")
   } finally {
     await browser.close()
   }

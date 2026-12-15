@@ -104,7 +104,7 @@ Book.search(query)
     .where(read: false)
     .includes(:author)
     .order(year: :desc)
-    .limit(10).each do |book|
+    .paginate(per_page: 2).each do |book|
   row key: book.id do
     strong { book.title }
     span { book.author.name }
@@ -118,6 +118,22 @@ argument can drive a string filter or a case-insensitive substring search.
 The library also uses `Author.includes(:books)` and `author.books.each`
 for the reverse traversal. The compiler checks fields, types and association
 pairs before Cargo runs. Query chains execute on the server.
+
+## Page through an ordered query
+
+Use `.paginate(per_page: 2)` immediately before `.each` in a fragment.
+The library shows two unread books per page so the three seed books
+exercise both **Next** and **Previous**. The author catalog stays complete.
+Choose `.limit(10)` instead if you only need a fixed number of results.
+Combining the two is a compile error.
+
+Page navigation preserves the search text. Changing the search starts on
+page one. The compiler adds ascending ID as a final sort key, including
+when no explicit order is given. The server counts matching rows and
+fetches the page with SQL limit and offset in one SQLite transaction.
+If a rename or **Mark read** empties the last page, the list moves back to
+the last valid page. Empty results show the no-match message and disable
+both controls.
 
 ## SQLite storage and migrations
 

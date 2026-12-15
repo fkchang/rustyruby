@@ -59,3 +59,24 @@ fn search_pattern(query: &str) -> String {
         .replace('_', "!_");
     format!("%{needle}%")
 }
+
+// Count and fetch against the same SQLite snapshot. Only the page needs relations
+// and ordering. The requested number can come from a stale or edited browser signal.
+// Keep Toasty's model-specific query type until its association paths are bound.
+macro_rules! fetch_page {
+    ($db:expr, $filter:expr, |$rows:ident| $ordered:expr, $requested:expr, $size:expr $(,)?) => {{
+        let store = $db;
+        let mut tx = store.transaction().await?;
+        let $rows = $filter;
+        let total = $rows.clone().count().exec(&mut tx).await?;
+        let pages = (total as usize).div_ceil($size).max(1);
+        let current = ($requested).clamp(1, pages);
+        let records = ($ordered)
+            .limit($size)
+            .offset((current - 1) * $size)
+            .exec(&mut tx)
+            .await?;
+        tx.commit().await?;
+        (records, current, pages)
+    }};
+}

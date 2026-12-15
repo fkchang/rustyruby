@@ -50,7 +50,7 @@ fragment :unread, query: String do
         .where(read: false)
         .includes(:author)
         .order(year: :desc)
-        .limit(10).each do |book|
+        .paginate(per_page: 2).each do |book|
       row key: book.id do
         strong { book.title }
         span { book.author.name }
