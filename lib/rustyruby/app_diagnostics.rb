@@ -1,6 +1,6 @@
 module RustyRuby
   module AppDiagnostics
-    TYPE_NAMES = {int: "Integer", u64: "UnsignedInteger", float: "Float", string: "String", symbol: "Symbol", bool: "Boolean", nil: "Nil", unit: "Unit", json: "JSON value", io_error: "IOError", time: "Time", date: "Date"}.freeze
+    TYPE_NAMES = {int: "Integer", u64: "UnsignedInteger", float: "Float", string: "String", symbol: "Symbol", bool: "Boolean", nil: "Nil", unit: "Unit", json: "JSON value", io_error: "IOError", time: "Time", date: "Date", random: "Random"}.freeze
 
     def type_name(type)
       type = value_type(type)
@@ -10,6 +10,7 @@ module RustyRuby
       when :ref, :shared then type_name(type.last)
       when :vec then "Array<#{type_name(type.last)}>"
       when :hash then "Hash.of(#{type_name(type[1])}, #{type_name(type[2])})#{type[3] ? ' (with default)' : ''}"
+      when :set then "Set<#{type_name(type[1])}>"
       when :option then "Optional<#{type_name(type.last)}>"
       when :object, :native then type.last.to_s
       when :range then "Integer range"

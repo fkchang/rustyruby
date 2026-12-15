@@ -4,6 +4,7 @@ require_relative "app_objects"
 require_relative "app_libraries"
 require_relative "app_calendar"
 require_relative "app_hashes"
+require_relative "app_sets"
 require_relative "test_program"
 require_relative "packages"
 require_relative "app_native"
@@ -21,6 +22,7 @@ require_relative "app_strings"
 require_relative "app_iteration"
 require_relative "app_aggregation"
 require_relative "app_numeric"
+require_relative "app_random"
 require_relative "app_ranges"
 require_relative "app_accumulators"
 
@@ -39,11 +41,13 @@ module RustyRuby
     include AppIteration
     include AppAggregation
     include AppNumeric
+    include AppRandom
     include AppRanges
     include AppAccumulators
     include AppRuntimeDiagnostics
     include AppDiagnostics
     include AppHashes
+    include AppSets
     include AppRules
     include AppNative
     include AppProcesses
@@ -277,6 +281,8 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
             file = arg.unescaped
             file += ".rb" if File.extname(file).empty?
             load_file(File.expand_path(file, File.dirname(real)), node, &consume)
+          elsif arg.unescaped == "set"
+            @features << "set"
           elsif arg.unescaped == "date"
             @features << "date"
           elsif %w[json net/http].include?(arg.unescaped)
@@ -474,6 +480,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       when :date then "chrono::NaiveDate"
       when :symbol then "R2rSymbol"
       when :float then "f64"
+      when :random then "R2rRandom"
       when :int then "i64"
       when :u64 then "u64"
       when :bool then "bool"
@@ -487,6 +494,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         when :pair then "(#{rust_type(t[1])}, #{rust_type(t[2])})"
         when :object then "O_#{t.last}"
         when :hash then "R2rHash<#{rust_type(t[1])}, #{rust_type(t[2])}>"
+        when :set then "R2rSet<#{rust_type(t[1])}>"
         when :range then t.last == :inclusive ? "std::ops::RangeInclusive<i64>" : "std::ops::Range<i64>"
         when :vec then "Vec<#{rust_type(t.last)}>"
         when :option then "Option<#{rust_type(t.last)}>"
@@ -629,7 +637,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         reject(node, "unsupported safe navigation") if node.safe_navigation?
         return loop_call(node, env, value: true) if loop_call?(node)
         reject_callback_break(node)
-        output_expr(node, env) || inspection_expr(node, env) || result_expr(node, env) || hash_assignment_expr(node, env) || calendar_expr(node, env) || library_expr(node, env) || object_expr(node, env) || hash_expr(node, env) || parallel_map(node, env) || native_expr(node,env) || view_expr(node,env) || app_reader_expr(node,env) || record_expr(node,env) || data_expr(node,env) ||
+        output_expr(node, env) || inspection_expr(node, env) || result_expr(node, env) || hash_assignment_expr(node, env) || calendar_expr(node, env) || library_expr(node, env) || object_expr(node, env) || hash_expr(node, env) || set_expr(node, env) || parallel_map(node, env) || native_expr(node,env) || view_expr(node,env) || app_reader_expr(node,env) || record_expr(node,env) || data_expr(node,env) ||
           operator_expr(node,env) || helper_call(node,env) || conversion_expr(node,env) || unsupported_call(node,env)
       when Prism::BeginNode then rescued_fetch(node, env)
       when Prism::IndexOperatorWriteNode then hash_assignment_expr(node, env) || reject(node, "unsupported indexed assignment")
@@ -858,7 +866,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
             reject(node, "exit expects an integer") unless type == :int
             "std::process::exit((#{value}) as i32);"
           end
-        elsif node.name == :<< && node.receiver.is_a?(Prism::LocalVariableReadNode)
+        elsif node.name == :<< && node.receiver.is_a?(Prism::LocalVariableReadNode) && !(env[node.receiver.name].is_a?(Array) && env[node.receiver.name].first == :set)
           t = env[node.receiver.name]
           shared = t.is_a?(Array) && t.first == :shared
           t = t.last if shared

@@ -10,6 +10,7 @@ module RustyRuby
     }.freeze
     ARRAYS = %w[count any? all? none? detect each each_with_index each_with_object empty? fetch filter find first flatten group_by inject last length map partition reduce reject reverse select sort_by take zip].freeze
     HASHES = %w[each each_with_index empty? fetch key? keys length sort_by values].freeze
+    SETS = %w[add delete difference empty? include? intersection length size to_a union].freeze
 
     def self.for(type, classes)
       return [] if type.is_a?(Array) && type.first == :moved
@@ -20,12 +21,14 @@ module RustyRuby
       case type.first
       when :result then %w[ok? err? value! expect]
       when :hash then HASHES
+      when :set then SETS
       when :range then %w[count detect each each_with_index filter find map reject select step sum]
       when :object then classes.fetch(type.last, [])
       when :option then type.last == :string ? %w[nil? to_s] : %w[nil?]
       when :vec
         names = ARRAYS.dup
         names << "join" if AppStrings.join_element_supported?(type.last)
+        names << "to_set" if %i[int string symbol bool].include?(type.last)
         names << "include?" if %i[string int bool u64].include?(type.last)
         names << "sum" if %i[int float].include?(type.last)
         names << "tally" if %i[int string symbol].include?(type.last)

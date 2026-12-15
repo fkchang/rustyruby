@@ -54,6 +54,7 @@ module RustyRuby
       validate(parsed.value, classes: classes)
       File.write(@path, source)
       compiled = Application.new(@path, persistent_locals: true, inspect_local: result_name).compile
+      raise Unsupported, "random operations require Cargo dependencies and are unavailable in the REPL" if compiled.dependencies.key?('rand')
       raise Unsupported, "REPL imports and native dependencies are not supported yet" unless compiled.dependencies.empty?
       _, body = compiled.source.split(MAIN, 2)
       raise Unsupported, "unexpected compiler output; refusing to replay the session" unless body&.end_with?("\n}\n")
@@ -112,7 +113,7 @@ module RustyRuby
         if names.include?(name.name)
           raise Unsupported, "session:#{node.location.start_line}: class reopening/redefinition is not supported for #{name.name}; use \\reset"
         end
-        raise Unsupported, "redefining built-in #{name.name} is not supported" if ([:Hash, :File, :Dir] + AppResults::RESULT_CONSTANTS + AppHashTypes::HASH_SCALARS.keys).include?(name.name)
+        raise Unsupported, "redefining built-in #{name.name} is not supported" if ([:Hash, :Set, :File, :Dir] + AppResults::RESULT_CONSTANTS + AppHashTypes::HASH_SCALARS.keys).include?(name.name)
         names << name.name
       end
       names
@@ -125,7 +126,7 @@ module RustyRuby
       if node.is_a?(Prism::ClassNode) && node.superclass
         raise Unsupported, "session:#{node.location.start_line}: class inheritance is not supported in the REPL"
       end
-      if node.is_a?(Prism::ConstantReadNode) && !([:Hash, :File, :Dir, :Time, :Struct, :Data] + AppResults::RESULT_CONSTANTS + AppHashTypes::HASH_SCALARS.keys).include?(node.name) && !classes.include?(node.name)
+      if node.is_a?(Prism::ConstantReadNode) && !([:Hash, :Set, :File, :Dir, :Time, :ENV, :Struct, :Data, :Random] + AppResults::RESULT_CONSTANTS + AppHashTypes::HASH_SCALARS.keys).include?(node.name) && !classes.include?(node.name)
         raise Unsupported, "session:#{node.location.start_line}: constant #{node.name} is not a class defined in this REPL"
       end
       if node.is_a?(Prism::CallNode) && %i[require require_relative rust_import exit abort].include?(node.name)
@@ -133,6 +134,9 @@ module RustyRuby
       end
       if node.is_a?(Prism::CallNode) && node.receiver.nil? && node.name == :gets
         raise Unsupported, "session:#{node.location.start_line}: bare gets is unavailable in the REPL because stdin carries the Evcxr protocol"
+      end
+      if node.is_a?(Prism::CallNode) && node.name == :new && node.receiver.is_a?(Prism::ConstantReadNode) && node.receiver.name == :Random
+        raise Unsupported, "session:#{node.location.start_line}: random operations require Cargo dependencies and are unavailable in the REPL"
       end
       if node.is_a?(Prism::CallNode) && node.block.is_a?(Prism::BlockArgumentNode) && !%i[map sort_by select filter reject find detect count any? all? none? partition].include?(node.name)
         raise Unsupported, "session:#{node.location.start_line}: &:predicate is supported only for Array select/filter/find/detect or Integer Range predicates"
