@@ -180,7 +180,7 @@ if action == "rust"
     puts problem
     exit 2
   end
-  preview = ProcessStream.command(compiler).arg("emit").arg("--pretty")
+  preview = ProcessStream.command(compiler).arg("emit").arg("--pretty").arg("--line-map")
   preview = preview.arg("--test") if kind == "spec"
   if plugin != ""
     preview = preview.arg("--plugin").arg(root + "/examples/" + plugin)
@@ -188,6 +188,7 @@ if action == "rust"
   child = preview.arg(payload).start
   LearnWorkspace.begin_job
   generated = ""
+  line_map = ""
   emitted = false
   done = false
   until done
@@ -199,7 +200,11 @@ if action == "rust"
       problem = "error\tRust preview timed out"
       done = true
     elsif message.kind == "line"
-      generated += message.text + "\n"
+      if generated == "" && line_map == "" && message.text.start_with?("linemap\t")
+        line_map = message.text.delete_prefix("linemap\t")
+      else
+        generated += message.text + "\n"
+      end
       if LearnWorkspace.byte_count(generated) > 65536
         problem = "error\tGenerated Rust exceeds the 65536-byte preview limit"
         done = true
@@ -218,6 +223,7 @@ if action == "rust"
   end
   if emitted && generated != ""
     puts "rust64\t" + LearnWorkspace.encode(generated)
+    puts "linemap\t" + line_map if line_map != "" && LearnWorkspace.byte_count(line_map) <= 65536
   else
     generated = "No Rust was generated" if generated == ""
     puts "diagnostic64\t" + LearnWorkspace.encode(LearnWorkspace.preview_diagnostic(generated, payload, file))

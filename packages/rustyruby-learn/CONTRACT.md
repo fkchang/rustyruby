@@ -37,7 +37,7 @@ and mutation actions exit 0.
 | `catalog` | For each example, `item\tID\tTITLE\tKIND`, `action\tID\tCODE\tLABEL`, then `category\tID\tLABEL` | None |
 | `select` | `selected\tID` | None |
 | `open` | `revision\tSHA256`; `source64\tBASE64`; exercise also `instruction\tTEXT`, `expected64\tBASE64` | Initializes only a missing learner copy |
-| `rust` | `rust64\tBASE64` or `diagnostic64\tBASE64` | Emits Rust from the staged draft without saving or running it |
+| `rust` | `rust64\tBASE64` with an optional following `linemap\tRANGES`, or `diagnostic64\tBASE64` alone | Emits Rust from the staged draft without saving or running it |
 | `save` | `saved\tSHA256` | Replaces that owned copy from `PAYLOAD_PATH` if `REVISION` matches |
 | `reset` | `saved\tSHA256` | Restores that owned copy from the fixture if `REVISION` matches |
 | `run`, `run-specs`, `verify` | `started\tACTION\tID`, bounded `output\tLINE`, optional `truncated\t4096`, then `result\tSTATUS\tEXIT_CODE` | Runs a stable snapshot of the saved revision |
@@ -57,12 +57,23 @@ running; adapters keep polling until the core process exits and drains.
 
 For `rust`, the adapter stages the current editor text as `PAYLOAD_PATH`
 and removes it when the query finishes. The core ignores the revision and
-stop token. It invokes `emit --pretty`, adding `--test` for specs and the
+stop token. It invokes `emit --pretty --line-map`, adding `--test` for specs and the
 catalog's plugin for interop lessons. Compiler diagnostics are a completed
 preview (exit 0). An invalid payload, timeout (at most 10 seconds), or result
 over 65,536 UTF-8 bytes returns an error (exit 2). The preview does not
 update the Run output, save a revision, or grant University credit. Adapters
 must discard or mark stale any result for a draft that has since changed.
+
+The CLI outputs the map header before the Rust source. The core moves it
+after the encoded Rust so an adapter can validate against the rendered
+source. The optional payload is at most 65,536 ASCII bytes. It contains
+comma-separated `ruby_line:first_rust_line:last_rust_line` runs. All rows
+are one-based and endpoints are inclusive. Runs are ordered by Rust row
+and cannot overlap. One Ruby statement can have several runs, for example
+around the body of a loop. Only the open draft contributes Ruby origins.
+The shared `LineMap` converts to zero-based editor rows and validates
+both bounds. Missing or invalid mappings leave the code readable without
+linked highlights. A stale preview must never drive navigation.
 
 The literal catalog rows in compiled `core.rb` are the single source for ID,
 safe fixture basename, title, category, kind, optional exercise instruction

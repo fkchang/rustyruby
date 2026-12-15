@@ -133,21 +133,30 @@ crate. The first run may need Cargo to download the crate.
 In Examples or University, open **Show Rust** to compare the editable
 Ruby draft with a read-only Rust preview. You can experiment without
 saving the draft, running the program or changing your course progress.
-After an edit, refresh the preview to see the new translation. If the
+Move the Ruby cursor onto a statement to highlight the Rust it generated.
+One statement can span several Rust lines. Move through the Rust pane to
+see which Ruby statement produced a line. Navigation uses the current
+preview and does not call the compiler again.
+
+The mapping follows statement origins. A blank line, a comment, a
+continuation line or a generated runtime helper may have no match.
+After an edit, refresh the preview to restore the links. If the
 compiler rejects the draft, the pane shows the Ruby diagnostic instead.
 
-Try [Look up the crew](examples/crew_directory.rb). Find `fn main()`, then
-look for the Rust `.map(` calls that implement Ruby's `&.`. Remove
+Try [Look up the crew](examples/crew_directory.rb). Move to the `driver`
+assignment on Ruby line 3 and look for the highlighted Rust `.map(`
+calls that implement Ruby's `&.`. Remove
 `&.upcase` from the driver's lookup and refresh. Compare the two lookups.
 Run the example when you want to see the difference in its output.
 
-On desktop, choose **Show Rust** beside the Ruby editor. Use **Refresh**
+On desktop, choose **Show Rust** beside the Ruby editor. Click a generated
+Rust line to highlight its Ruby origin. Use **Refresh**
 after an edit or **Hide** to return to one editor. On narrow windows the
 Rust pane appears below Ruby.
 
 In the terminal browser, **g** shows or hides Rust and **G** refreshes it.
-Use **j/k** to scroll, **J/K** to page and **←/→** to pan. Press **Esc**
-to leave the editor before using these keys.
+Press **Tab** to move the Ruby cursor. Press **Esc** to return to browser
+mode, then use **j/k** to move through Rust, **J/K** to page and **←/→** to pan.
 
 The preview uses `rustyrb emit --pretty`, which formats the generated code
 with `rustfmt` when available. Use `rustyrb emit --test --pretty FILE.rb`

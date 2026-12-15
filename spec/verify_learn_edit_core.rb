@@ -108,11 +108,24 @@ Dir.mktmpdir("learn-edit-core-") do |directory|
     draft = File.join(directory, "unsaved draft.rb")
     File.write(draft, source)
     output, error, status = Open3.capture3(binary, "rust", PACKAGE, id, CLI, workspace, "", draft, "")
-    version, result, extra = output.lines(chomp: true)
+    version, result, line_map, extra = output.lines(chomp: true)
     key, encoded = result.to_s.split("\t", 2)
     expect(status.success? && error.empty? && version == "version\t2" && !extra && key == record,
       "preview failed: #{output[0, 200]} #{error}")
-    Base64.strict_decode64(encoded).force_encoding("UTF-8")
+    text = Base64.strict_decode64(encoded).force_encoding("UTF-8")
+    if record == "rust64"
+      expect(line_map&.match?(/\Alinemap\t\d+:\d+:\d+(,\d+:\d+:\d+)*\z/), "missing source map")
+      last = 0
+      line_map.delete_prefix("linemap\t").split(",").each do |range|
+        ruby, first, finish = range.split(":").map(&:to_i)
+        expect(ruby.between?(1, source.lines.size) && first > last && finish.between?(first, text.lines.size),
+          "invalid mapping #{range}")
+        last = finish
+      end
+    else
+      expect(!line_map, "diagnostics must not have a source map")
+    end
+    text
   end
   marker = File.join(directory, "should-not-run")
   rust = preview.call("hello", "File.write(#{marker.inspect}, \"draft-only\")\n")

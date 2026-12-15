@@ -10,6 +10,51 @@ pub mod r2r_learn_workspace {
     use std::time::{Duration, Instant};
 
     const LIMIT: usize = 65_536;
+
+    // Both editors use zero-based rows. Only the wire format is one-based.
+    #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    pub struct LineMap {
+        origins: Vec<Option<usize>>,
+        ranges: std::collections::BTreeMap<usize, Vec<(usize, usize)>>,
+    }
+
+    impl LineMap {
+        pub fn parse(payload: &str, rust: &str, ruby: &str) -> Option<Self> {
+            if payload.is_empty() || payload.len() > LIMIT || rust.len() > LIMIT || ruby.len() > LIMIT {
+                return None;
+            }
+            let row = |value: &str| {
+                if !value.bytes().all(|b| b.is_ascii_digit()) { return None; }
+                value.parse::<usize>().ok()?.checked_sub(1)
+            };
+            let mut map = Self::default();
+            let ruby_lines = ruby.lines().count();
+            map.origins.resize(rust.lines().count(), None);
+            let mut next = 0;
+            for run in payload.split(',') {
+                let mut fields = run.split(':');
+                let source = row(fields.next()?)?;
+                let first = row(fields.next()?)?;
+                let last = row(fields.next()?)?;
+                if fields.next().is_some() || source >= ruby_lines || first < next ||
+                    last < first || last >= map.origins.len() {
+                    return None;
+                }
+                map.origins[first..=last].fill(Some(source));
+                map.ranges.entry(source).or_default().push((first, last));
+                next = last + 1;
+            }
+            Some(map)
+        }
+
+        pub fn ruby_line(&self, rust: usize) -> Option<usize> {
+            self.origins.get(rust).copied().flatten()
+        }
+
+        pub fn rust_ranges(&self, ruby: usize) -> &[(usize, usize)] {
+            self.ranges.get(&ruby).map(Vec::as_slice).unwrap_or_default()
+        }
+    }
     const MARKER: &[u8] = b"rustyruby-learn-copy-v2\n";
     const ACTIVE: &[u8] = b"rustyruby-learn-active-v2\n";
     const FINISHED: &[u8] = b"rustyruby-learn-finished-v2\n";

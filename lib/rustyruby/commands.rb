@@ -29,7 +29,7 @@ module RustyRuby
       "build" => "Usage: rustyrb build [--plugin PATH_OR_FEATURE ...] [--release] [--force] FILE.rb [--out BINARY]\nWrite a native executable (default: ./<source-stem>); --force replaces an existing regular file.",
       "examples" => "Usage: rustyrb examples [--ui tui|desktop] [--workspace PATH] [--build-only] [--rebuild]\nBuild and open the native examples browser. --workspace selects the learner copy directory.\n--build-only prints artifact and workspace paths without opening a UI.",
       "university" => "Usage: rustyrb university [--ui tui|desktop] [--workspace PATH] [--build-only] [--rebuild]\nStart or resume RustyRuby University. Both interfaces share lesson copies and progress in the selected workspace.\nAlias: rustyrb tutorial.",
-      "emit" => "Usage: rustyrb emit [--pretty] [--test] [--plugin PATH_OR_FEATURE ...] FILE.rb\nPrint generated Rust without running it. --pretty uses rustfmt when available.",
+      "emit" => "Usage: rustyrb emit [--pretty] [--test] [--line-map] [--plugin PATH_OR_FEATURE ...] FILE.rb\nPrint generated Rust without running it. --pretty uses rustfmt when available. --line-map prefixes a tab-separated source map record.",
       "explain" => "Usage: rustyrb explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE\nShow the Rust generated for a Ruby source line."
     }.freeze
 
@@ -82,14 +82,24 @@ module RustyRuby
       flags = []
       plugins = parse_plugins(arguments, emit_flags: flags)
       raise ArgumentError, HELP.fetch("emit") unless arguments.size == 1
-      source = program(arguments.first, plugins: plugins, tests: flags.include?("--test")).source
-      print(flags.include?("--pretty") ? formatted_rust(source) : source)
+      compiled = program(arguments.first, plugins: plugins, tests: flags.include?("--test"))
+      pretty = flags.include?("--pretty")
+      if flags.include?("--line-map")
+        require_relative "preview_map"
+        preview = PreviewMap.new(compiled)
+        source, ranges = pretty ? preview.render { |code| formatted_rust(code) } : preview.render
+        puts "linemap\t#{ranges}"
+        print source
+      else
+        print(pretty ? formatted_rust(compiled.source) : compiled.source)
+      end
     end
 
     def self.formatted_rust(source)
       formatted, _, status = Open3.capture3("rustfmt", "--edition", "2021", "--emit", "stdout",
         "--config", "max_width=80", stdin_data: source)
-      status.success? && !formatted.empty? ? formatted : source
+      formatted.force_encoding(Encoding::UTF_8)
+      status.success? && formatted.valid_encoding? && !formatted.empty? ? formatted : source
     rescue SystemCallError
       source
     end
@@ -173,6 +183,7 @@ module RustyRuby
         if emit_flags
           options.on("--pretty") { emit_flags << "--pretty" }
           options.on("--test") { emit_flags << "--test" }
+          options.on("--line-map") { emit_flags << "--line-map" }
         end
         options.on("--plugin PATH_OR_FEATURE") do |spec|
           raise OptionParser::MissingArgument, "--plugin" if spec.empty?
@@ -183,7 +194,7 @@ module RustyRuby
       arguments.each do |argument|
         next unless argument.start_with?("--")
         name = argument.split("=", 2).first
-        next if emit_flags && %w[--pretty --test].include?(name)
+        next if emit_flags && %w[--pretty --test --line-map].include?(name)
         raise OptionParser::InvalidOption, name unless name == "--plugin"
       end
       parser.parse!(arguments)
