@@ -110,7 +110,8 @@ module RustyRuby
         return [:string, '"{}".to_owned()'] if values.first.is_a?(Prism::HashNode) && values.first.elements.empty?
         type, value = borrowing(values.first, env)
         encoded = json_value(type, "r2r_json_input", values.first)
-        return [:string, "{ let r2r_json_input = #{value}; let r2r_json_value = #{encoded}; serde_json::to_string(&r2r_json_value).expect(\"JSON.generate failed\") }"]
+        # Keep an indexed receiver's temporary borrow alive through serialization.
+        return [:string, "{ let r2r_json_value = match #{value} { r2r_json_input => #{encoded} }; serde_json::to_string(&r2r_json_value).expect(\"JSON.generate failed\") }"]
       end
       if call.receiver && @features.include?("json") && !call.block &&
           %i[is_a? to_s to_i length key?].include?(call.name) &&

@@ -24,6 +24,10 @@ module JsonEnvVerification
         puts ENV.fetch("R2R_MISSING", fallback)
         puts JSON.generate({z: "line\n\"quote\"", a: "hé"})
         puts JSON.generate({"second" => 2, "first" => 1})
+        names = ["Rusty", "Linus"]
+        aliases = names
+        puts JSON.generate(aliases.fetch(0))
+        puts JSON.generate(names)
         puts JSON.generate([1, 2, 3])
         puts JSON.generate([true, false])
         puts JSON.generate([nil, nil])
