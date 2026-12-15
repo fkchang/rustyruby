@@ -34,8 +34,11 @@ module SafeNavigationVerification
         numbers = {value: 7}
         puts numbers[:value]&.to_s
         puts nil&.upcase
+        puts("nil receiver")&.upcase
         puts false&.to_s
         routes = {night: {door: 4}}
+        puts routes[:night]&.dig(:door)&.abs || 99
+        puts routes.dig(:day, :door)&.abs || 99
         puts routes[:night]&.fetch(:door, 0)
         puts routes[:other]&.fetch(:door, 0)
         class Person

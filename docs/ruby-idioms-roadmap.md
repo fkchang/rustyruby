@@ -13,7 +13,8 @@ Range method, and a native binding's API is not necessarily part of the core.
 | Iteration | Array/Hash `each`, Array, Hash and Range `each_with_index`, Integer `times`/`upto`, bounded Integer Range `each` and `step`. Compiled scripts also have a specialized `STDIN.each_line.with_index`. | Blockless Enumerators, wider Range operations. |
 | Transform | Array and bounded Integer Range `map`, `select`/`filter`, `reject`, `find`/`detect`, `sum` and `count`. Arrays also support `flatten`, `sort_by` and [ranking and selection](differences-from-ruby.md#ranking-and-selecting-array-elements). Hash `sort_by` returns ordered pairs. | Broader element types and argument forms, Range `sort_by`. |
 | Accumulate | Array `group_by`, `zip`, [`reduce`/`inject`, `each_with_object`, `tally` and `partition`](differences-from-ruby.md#counting-grouping-and-accumulating) with bounded types and block forms. | Multi-array and block forms of `zip`. |
-| Predicates | `empty?` on strings/arrays/hashes; Hash `key?`; Array `include?` for supported scalar types; Boolean-block `any?`/`all?`/`none?`, their Boolean-array no-block forms, Integer `even?`/`odd?`/`zero?`/`positive?`, and optional-value `nil?`. | Wider receiver types and pattern-argument forms. Bare `nil.nil?` is not implied by optional-value nil checks. |
+| Predicates | `empty?` on strings/arrays/hashes; Hash `key?`; Array `include?` for supported scalar types; Boolean-block `any?`/`all?`/`none?`, their Boolean-array no-block forms, Integer `even?`/`odd?`/`zero?`/`positive?`, and `nil?` on optional values and nil. | Wider receiver types and pattern-argument forms. |
+| Missing values | [Typed Hash paths, safe calls, lazy defaults, nil comparisons and scalar display](differences-from-ruby.md#what-nil-does-and-does-not-imply). | Mixed Hash/Array paths and safe calls with blocks. |
 | Strings | Interpolation, String `+`/local `+=`, `upcase`/`downcase`/`strip`, String `include?`, Array `join`, `length`, `empty?`, `chars`, `lines`, `chomp`, `to_f`, `rjust`, prefix/suffix tests and removal. `split` has literal-separator/limit restrictions. [String operations](differences-from-ruby.md#string-operations) include literal `sub`/`gsub`, `center`, `ljust`, `to_i` and scalar `to_s`. | Regular expressions, replacement blocks and broader split behavior. |
 | Control flow | Boolean conditions, if/elsif/else/unless, modifiers, while/until, no-value `next`, helper returns, [subject `case/when`, `loop` and `break`](differences-from-ruby.md#choosing-a-branch-and-leaving-a-loop). Result-only exhaustive `case/in`. | Subjectless case, wider pattern matching and breaks in iterator callbacks. Value-producing conditionals have extra limits. |
 | Definitions | [Positional defaults and keyword arguments](differences-from-ruby.md#method-arguments-and-records), constructor-initialized classes, readers, static module includes, Data and read-only Struct records. | Computed defaults, splats, general module namespaces and mutable Struct fields. |
@@ -80,8 +81,7 @@ The submitted Tier 1 is several compiler/stdlib increments, not one small patch.
 - Keep Boolean-only conditions as the intended direction. The existing legacy
   optional-local truthiness exception is documented migration work, not approval
   to add assignment-based truthiness or `or`-based unwrapping.
-- `&.` and `dig` should be designed around typed optional values and missing paths.
-  Do not assume they are just textual aliases for `fetch` or implicit propagation.
+- Preserve the distinction between `&.` (skips nil) and `||` (falls back on nil or false).
 - `Hash.of(...)` already parses as Ruby method-call syntax. Running it under CRuby
   requires a compatibility implementation. Moving a type hint into a comment does
   not, by itself, make runtime semantics compatible.

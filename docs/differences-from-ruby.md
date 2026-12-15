@@ -589,9 +589,26 @@ It is still optional when passed to subsequent expressions. Use supported nil
 checks where appropriate, or `fetch` for a definite value; a failed `fetch` is an
 error, not a way to eliminate missing-data risk.
 
+```ruby
+crew = {driver: {name: " Rusty "}}
+puts crew.dig(:driver, :name)&.strip&.upcase || "Unassigned"  # RUSTY
+puts crew.dig(:scout, :name)&.strip&.upcase || "Unassigned"   # Unassigned
+```
+
+- `Hash#dig` evaluates the keys in order. Each step requires a Hash with a
+  matching key type. A missing path returns nil. A leaf Hash can supply a
+  scalar default. Array indices and intermediate defaults are unsupported.
+- `&.` skips the call and its arguments only for nil. A present `false`
+  still receives the call. Use supported methods without blocks or setters.
+- For an optional value, `||` evaluates the fallback only for nil or false.
+  Zero and empty strings survive. The fallback must have the same underlying
+  type and can itself be optional.
+- Test a local with `nil?`, `== nil` or `!= nil` to narrow it in the branch
+  where it is present. Bare `nil.nil?` also works. Optional scalars support
+  `to_s`, which returns an empty string for a missing value.
+
 An Integer local cannot later become nil. Arbitrary nil/value unions, general
-Ruby truthiness, and the full NilClass API are not implemented. Even `nil.nil?`
-is not implied by the existing optional-value `nil?` operation.
+Ruby truthiness, and the full NilClass API are not implemented.
 
 ### Legacy optional condition exception
 

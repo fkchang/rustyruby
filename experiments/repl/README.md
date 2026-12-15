@@ -128,7 +128,7 @@ Pressing Tab directly after `names.` offers the supported hash methods. Built-in
 candidates come from a bounded [catalog](../../lib/rustyruby/receiver_methods.rb),
 not CRuby introspection. The catalog respects element types: `all?` is offered
 only for Boolean arrays; an optional String offers `nil?` and `to_s`, not all
-String methods. Arguments and block restrictions still apply to suggested methods.
+String methods. Type `name&.up` to complete `upcase` on an optional String. Arguments and block restrictions still apply to suggested methods.
 Declared instance methods and readers are offered before their first call;
 `initialize` is excluded. Suggesting a user-defined method does not validate its
 deferred body or supply its required arguments.
@@ -483,6 +483,14 @@ Standalone `nil`, and the return value of `puts`, have a distinct compiler type
 that lowers to Rust `()`: the unit value, with no payload. A potentially missing
 lookup instead lowers to `Option<T>`: `Some(value)` or `None`. Inspection displays
 `None` as `nil` and a present value normally, so the prompt hides that type wrapper.
+
+Try a nested lookup and a lazy fallback at the prompt.
+
+```ruby
+crew = {driver: {name: " Rusty "}}
+crew.dig(:driver, :name)&.strip&.upcase || "Unassigned"  # => "RUSTY"
+crew.dig(:scout, :name)&.strip&.upcase || "Unassigned"   # => "Unassigned"
+```
 
 This does not introduce nullable pointers or make every value optional. Ordinary
 locals retain one static type: assigning `nil` to a previously inferred Integer

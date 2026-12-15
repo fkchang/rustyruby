@@ -25,6 +25,8 @@ starting point within that subset.
 | [Draw a crew](programs/crew_draw.rb) | `rustyrb run examples/programs/crew_draw.rb` | Sample two lookouts, shuffle the roster and choose a door with a seeded generator. |
 | [Guest list](programs/guest_list.rb) | `rustyrb run examples/programs/guest_list.rb` | Remove duplicates, update a Set and check membership. |
 | [Dispatch note](programs/dispatch_note.rb) | `RUSTYRB_CREW_CITY=Reno rustyrb run examples/programs/dispatch_note.rb` | Read a setting with a fallback and produce a JSON object. |
+| [Crew directory](programs/crew_directory.rb) | `rustyrb run examples/programs/crew_directory.rb` | Follow a nested hash path, normalize a name with `&.` and supply a fallback. |
+| [Optional readings](programs/optional_readings.rb) | `rustyrb run examples/programs/optional_readings.rb` | Distinguish missing, zero and false readings. |
 | [Text processing](programs/text_processing.rb) | `rustyrb run examples/programs/text_processing.rb` | String transformations, filtering, join, and String +=. |
 | [Iteration helpers](programs/iteration.rb) | `rustyrb run examples/programs/iteration.rb` | Array indices, integer repetition, inclusive iteration, and receiver returns. |
 | [Aggregation](programs/aggregation.rb) | `rustyrb run examples/programs/aggregation.rb` | Sum, count, short-circuit predicates, and Integer predicates. |
