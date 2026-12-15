@@ -112,7 +112,7 @@ module RustyRuby
         if names.include?(name.name)
           raise Unsupported, "session:#{node.location.start_line}: class reopening/redefinition is not supported for #{name.name}; use \\reset"
         end
-        raise Unsupported, "redefining built-in #{name.name} is not supported" if ([:Hash, :File, :Dir] + AppResults::RESULT_CONSTANTS + AppHashTypes::HASH_SCALARS.keys).include?(name.name)
+        raise Unsupported, "redefining built-in #{name.name} is not supported" if ([:Hash, :Set, :File, :Dir] + AppResults::RESULT_CONSTANTS + AppHashTypes::HASH_SCALARS.keys).include?(name.name)
         names << name.name
       end
       names
@@ -125,7 +125,7 @@ module RustyRuby
       if node.is_a?(Prism::ClassNode) && node.superclass
         raise Unsupported, "session:#{node.location.start_line}: class inheritance is not supported in the REPL"
       end
-      if node.is_a?(Prism::ConstantReadNode) && !([:Hash, :File, :Dir, :Time, :Struct, :Data] + AppResults::RESULT_CONSTANTS + AppHashTypes::HASH_SCALARS.keys).include?(node.name) && !classes.include?(node.name)
+      if node.is_a?(Prism::ConstantReadNode) && !([:Hash, :Set, :File, :Dir, :Time, :Struct, :Data] + AppResults::RESULT_CONSTANTS + AppHashTypes::HASH_SCALARS.keys).include?(node.name) && !classes.include?(node.name)
         raise Unsupported, "session:#{node.location.start_line}: constant #{node.name} is not a class defined in this REPL"
       end
       if node.is_a?(Prism::CallNode) && %i[require require_relative rust_import exit abort].include?(node.name)

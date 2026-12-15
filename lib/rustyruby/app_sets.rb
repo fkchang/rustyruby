@@ -54,7 +54,6 @@ module RustyRuby
 
     def set_expr(call, env)
       if call.name == :new && call.receiver.is_a?(Prism::ConstantReadNode) && call.receiver.name == :Set
-        reject(call, "Set requires require 'set'") unless @features.include?("set")
         reject(call, 'Set.new expects one typed Array and no block') unless args(call).one? && !call.block
         type, values = owned(args(call).first, env)
         reject(call, 'Set.new expects an Array of Integer, String, Symbol, or Boolean') unless type.is_a?(Array) && type.first == :vec && set_element?(type.last)
@@ -63,7 +62,6 @@ module RustyRuby
       end
       return unless call.receiver
       if call.name == :to_set
-        reject(call, "to_set requires require 'set'") unless @features.include?("set")
         type, values = owned(call.receiver, env)
         return unless type.is_a?(Array) && type.first == :vec
         reject(call, 'Array#to_set expects no arguments or block') unless args(call).empty? && !call.block
