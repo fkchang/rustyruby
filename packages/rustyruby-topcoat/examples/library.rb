@@ -23,6 +23,10 @@ procedure :add_book, title: String do
   Book.create(title:, author_id: 1)
 end
 
+procedure :rename_book, id: Integer, title: String do
+  Book.find(id).update(title:)
+end
+
 procedure :finish_book, id: Integer do
   Book.find(id).update(read: true)
 end
@@ -61,7 +65,12 @@ fragment :unread, query: String do
         strong { author.name }
         ul do
           author.books.each do |book|
-            li { book.title }
+            li do
+              form_for :rename_book, record: book do
+                text_field :title, "Book title"
+                submit "Save"
+              end
+            end
           end
         end
       end

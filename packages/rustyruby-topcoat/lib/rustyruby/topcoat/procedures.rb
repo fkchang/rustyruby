@@ -1,5 +1,8 @@
 module RustyRuby::Topcoat::Procedures
-  Write = Data.define(:model, :operation, :key, :values, :input)
+  Write = Data.define(:model, :operation, :key, :values, :input) do
+    def edit? = operation == :update && !input.nil?
+  end
+
   private
 
   def register_procedure(name, node)
@@ -7,30 +10,40 @@ module RustyRuby::Topcoat::Procedures
     key, type = params.first
     statements = body(node)
     call = statements.first
-    unless params.one? && statements.one? && call.is_a?(Prism::CallNode) && !call.block &&
+    unless (1..2).cover?(params.size) && statements.one? && call.is_a?(Prism::CallNode) && !call.block &&
         args(call).one? && key.match?(/\A[a-z][a-z_0-9]*\z/) && !%i[cx db].include?(key)
       fail_at(node, "expected one typed record procedure")
     end
     options = keywords(args(call).first, call)
     receiver = call.receiver
-    if call.name == :create
+    if call.name == :create && params.one?
       input = options.find { |_, v| argument?(v, key) }&.first
       expected = :String
     elsif call.name == :update && receiver.is_a?(Prism::CallNode) &&
         receiver.name == :find && args(receiver).one? && argument?(args(receiver).first, key) && !receiver.block
       receiver = receiver.receiver
       expected = :Integer
+      input = edit_field(params, options, call) if params.size == 2
     else
       fail_at(call, "expected Model.create or Model.find(id).update")
     end
     model = @models[receiver.name] if receiver.is_a?(Prism::ConstantReadNode)
     fail_at(call, "unknown model") unless model
     fail_at(node, "expected #{expected} parameter") unless type.is_a?(Prism::ConstantReadNode) && type.name == expected
-    if call.name == :create
+    if call.name == :create || input
       fail_at(call, "bind the argument to a string field") unless model.fields[input]&.type == :string
     end
     values = write_values(model, options, input, call)
     @procedures[name] = Write.new(model, call.name, key, values, input)
+  end
+
+  def edit_field(params, options, call)
+    input, type = params.to_a.last
+    unless type.is_a?(Prism::ConstantReadNode) && type.name == :String &&
+        options.keys == [input] && argument?(options[input], input) && !%i[cx db].include?(input)
+      fail_at(call, "bind the String argument to its matching update field")
+    end
+    input
   end
 
   def argument?(node, key)
@@ -81,14 +94,18 @@ module RustyRuby::Topcoat::Procedures
   def procedure(name)
     write = @procedures.fetch(name)
     model = write.model.name
-    type = write.input ? "String" : "u32"
+    create = write.operation == :create
+    type = create ? "String" : "u32"
+    field_param = ", #{write.input}: String" if write.edit?
+    store_param = ", _edit_text: String" if write.edit?
+    field_arg = ", #{write.input}" if write.edit?
     values = write.values.map { |key, value| "#{key}: #{value}" }.join(", ")
     checks = write.model.parents.filter_map do |key, parent|
       id = write.values[:"#{key}_id"]
       next unless id
       "if #{parent.name}::filter_by_id(#{id}).first().exec(store).await?.is_none() { return Ok(\"#{parent.name} not found.\".into()); }"
     end
-    operation = if write.input
+    operation = if create
       <<~RUST
         let submitted = arg.trim();
         #{validation(write)}
@@ -99,16 +116,18 @@ module RustyRuby::Topcoat::Procedures
         let Some(mut record) = #{model}::filter_by_id(arg).first().exec(store).await? else {
             return Ok("#{model} not found.".into());
         };
+        #{"let submitted = _edit_text.trim();" if write.edit?}
+        #{validation(write) if write.edit?}
         toasty::update!(record { #{values} }).exec(store).await?;
       RUST
     end
     <<~RUST
       #[procedure]
-      async fn #{name}(cx: &Cx, #{write.key}: #{type}) -> Result<String> {
-          Ok(store_#{name}(&mut db(cx), #{write.key}).await?)
+      async fn #{name}(cx: &Cx, #{write.key}: #{type}#{field_param}) -> Result<String> {
+          Ok(store_#{name}(&mut db(cx), #{write.key}#{field_arg}).await?)
       }
 
-      async fn store_#{name}(store: &mut Db, arg: #{type}) -> toasty::Result<String> {
+      async fn store_#{name}(store: &mut Db, arg: #{type}#{store_param}) -> toasty::Result<String> {
           #{checks.join("\n")}
           #{operation}
           Ok(String::new())
@@ -130,10 +149,29 @@ module RustyRuby::Topcoat::Procedures
     target = args(node).first
     name = target.unescaped.to_sym if target.is_a?(Prism::SymbolNode)
     write = @procedures[name]
-    key = write&.key
+    if write&.edit?
+      check_edit_record(node, write)
+      label, submit = form_labels(node, write.input)
+      @mutating = true
+      return edit_form(name, write.input, label, submit)
+    end
     unless @parameter && !@item && !@form && args(node).one? && write&.operation == :create
       fail_at(node, "expected one create form per fragment")
     end
+    @form = @mutating = true
+    create_form(name, write, *form_labels(node, write.key))
+  end
+
+  def check_edit_record(node, write)
+    options = keywords(args(node)[1], node) if args(node).size == 2
+    record = options && options[:record]
+    unless @parameter && @item && @record.name == write.model.name && options&.keys == [:record] &&
+        record.is_a?(Prism::LocalVariableReadNode) && record.name == @item
+      fail_at(node, "edit form requires a matching record in a keyed fragment loop")
+    end
+  end
+
+  def form_labels(node, key)
     fields = body(node)
     field, submit = fields
     unless fields.size == 2 && call?(field) && field.name == :text_field && !field.block &&
@@ -143,7 +181,10 @@ module RustyRuby::Topcoat::Procedures
         args(submit).first.is_a?(Prism::StringNode)
       fail_at(node, "expected text_field :#{key}, label followed by submit label")
     end
-    @form = @mutating = true
+    [literal(args(field).last), literal(args(submit).first)]
+  end
+
+  def create_form(name, write, label, submit)
     <<~RUST
       <form @submit=$(async |event: Event| {
           event.prevent_default();
@@ -161,18 +202,65 @@ module RustyRuby::Topcoat::Procedures
               }
           }
       })>
-          <label>#{literal(args(field).last)}
+          <label>#{label}
               <input type="text" :value=$(draft.get())
                   @input=$(|e: Event| draft.set(e.target.value))>
           </label>
-          <button type="submit" :disabled=$(saving.get())>#{literal(args(submit).first)}</button>
+          <button type="submit" :disabled=$(saving.get())>#{submit}</button>
       </form>
+    RUST
+  end
+
+  def edit_form(name, key, label, submit)
+    <<~RUST
+      let original = #{@item}.#{key}.clone();
+      let editing = signal(cx, || false);
+      let edit_value = signal(cx, String::new);
+      let edit_error = signal(cx, String::new);
+      let pending = signal(cx, || false);
+      <div class="record-display" :hidden=$(editing.get())>
+          <span>(&#{@item}.#{key})</span>
+          <button type="button" @click=$(|_e: Event| {
+              feedback.set("".to_owned());
+              edit_value.set(original.clone());
+              edit_error.set("".to_owned());
+              editing.set(true);
+          })>"Edit"</button>
+      </div>
+      <div class="record-edit" :hidden=$(!editing.get())>
+          <form @submit=$(async |event: Event| {
+              event.prevent_default();
+              if !pending.get() {
+                  pending.set(true);
+                  let error = #{name}(_#{@item}_id, edit_value.get()).await;
+                  pending.set(false);
+                  if error.is_empty() {
+                      editing.set(false);
+                      feedback.set("Changes saved.".to_owned());
+                      revision.increment();
+                  } else {
+                      edit_error.set(error);
+                  }
+              }
+          })>
+              <label>#{label}
+                  <input type="text" :value=$(edit_value.get()) :disabled=$(pending.get())
+                      @input=$(|e: Event| edit_value.set(e.target.value))>
+              </label>
+              <button type="submit" :disabled=$(pending.get())>#{submit}</button>
+              <button type="button" :disabled=$(pending.get()) @click=$(|_e: Event| {
+                  editing.set(false);
+                  edit_error.set("".to_owned());
+              })>"Cancel"</button>
+          </form>
+          <p role="alert">$(edit_error.get())</p>
+      </div>
     RUST
   end
 
   def procedure_handler(call, event)
     write = @procedures.fetch(call.name)
-    unless @parameter && @item && @record.name == write.model.name && event == :click && write.operation == :update &&
+    unless @parameter && @item && @record.name == write.model.name && event == :click && write.operation == :update && !write.edit? &&
         !call.block && args(call).one? && field?(args(call).first, :id)
       fail_at(call, "expected a row click with a matching update procedure and record.id")
     end

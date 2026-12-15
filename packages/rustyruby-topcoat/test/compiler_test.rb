@@ -193,8 +193,43 @@ class TopcoatModelsTest < Minitest::Test
     assert_match(/new\(4, .*CREATE TABLE.*notes.*It''s a note/, next_history[3])
   end
 
+  def test_editing_a_different_model_uses_its_field_and_record_id
+    source = <<~RUBY
+      class Note < ApplicationRecord
+        attribute :body, :string
+        validates :body, presence: true, max_length: 36
+      end
+      procedure :revise, id: Integer, body: String do
+        Note.find(id).update(body:)
+      end
+      fragment :notes, query: String do
+        Note.all.each do |note|
+          row key: note.id do
+            form_for :revise, record: note do
+              text_field :body, "Note body"
+              submit "Apply"
+            end
+          end
+        end
+      end
+      page("/") { h1 { "Notes" } }
+    RUBY
+    rust = compile(source)
+    assert_includes rust, "Note::filter_by_id(arg)"
+    assert_includes rust, "original = note.body.clone()"
+    assert_includes rust, "revise(_note_id, edit_value.get()).await"
+    assert_includes rust, "submitted.chars().count() > 36"
+    assert_includes rust, "toasty::update!(record { body: submitted })"
+  end
+
   def test_bad_associations_queries_and_writes_are_diagnosed
     [
+      ["record: book", "record: author"],
+      ["text_field :title, \"Book title\"", "text_field :year, \"Book title\""],
+      ["id: Integer, title: String", "id: Integer, title: Integer"],
+      ["update(title:)", "update(title:, read: true)"],
+      ["finish_book(book.id)", "rename_book(book.id)"],
+      ["Book.find(id).update(title:)", "Author.find(id).update(title:)"],
       ["has_many :books", "has_many :reviews"],
       ["belongs_to :author", ""],
       ["includes(:author)", "includes(:publisher)"],

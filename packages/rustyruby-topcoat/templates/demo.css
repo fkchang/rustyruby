@@ -30,3 +30,12 @@ button:active { transform: translateY(1px); }
 #catalog { margin-top: 1.5rem; }
 #catalog .author-row { display: block; }
 #catalog ul { margin: .4rem 0 0; padding-left: 1.2rem; color: #465a60; }
+#catalog ul { padding: 0; list-style: none; }
+#catalog li { margin-top: .4rem; }
+.record-display:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.record-display span { white-space: normal; overflow-wrap: anywhere; }
+#library .record-edit form { flex-wrap: wrap; margin-bottom: .4rem; }
+#library .record-edit label { min-width: min(100%, 12rem); }
+#library .record-edit button[type="button"] { background: #e5eee9; color: #164538; }
+.record-edit [role="alert"] { color: #942e20; }
+.record-edit [role="alert"]:empty { display: none; }

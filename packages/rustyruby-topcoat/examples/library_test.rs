@@ -2,6 +2,47 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn rename_only_the_selected_book_and_refresh_search() -> toasty::Result<()> {
+        let mut db = open_board(":memory:").await?;
+        for _ in 0..2 {
+            store_add_book(&mut db, "Same".into()).await?;
+        }
+        let pair = Book::all()
+            .filter(Book::fields().title().eq("Same"))
+            .exec(&mut db)
+            .await?;
+        assert_eq!(pair.len(), 2);
+        let id = pair[1].id;
+        store_finish_book(&mut db, id).await?;
+        for invalid in ["  ".into(), "é".repeat(121)] {
+            assert!(!store_rename_book(&mut db, id, invalid).await?.is_empty());
+            let saved = Book::get_by_id(&mut db, id).await?;
+            assert_eq!(
+                (saved.title.as_str(), saved.search_title.as_str()),
+                ("Same", "same")
+            );
+        }
+        assert!(
+            !store_rename_book(&mut db, 0, "Missing".into())
+                .await?
+                .is_empty()
+        );
+        let title = "É".repeat(120);
+        assert!(
+            store_rename_book(&mut db, id, format!("  {title} "))
+                .await?
+                .is_empty()
+        );
+        let saved = Book::get_by_id(&mut db, id).await?;
+        assert_eq!(saved.title, title);
+        assert_eq!(saved.search_title, title.to_lowercase());
+        assert!(saved.read);
+        assert_eq!(saved.author_id, pair[1].author_id);
+        assert_eq!(Book::get_by_id(&mut db, pair[0].id).await?.title, "Same");
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn upgrade_existing_catalog_and_load_both_directions() -> toasty::Result<()> {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("library.sqlite3");

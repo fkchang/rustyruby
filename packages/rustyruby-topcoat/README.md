@@ -46,7 +46,8 @@ PORT=38727 rustyrb-topcoat run
 ```
 
 Open http://127.0.0.1:38727. Add a Le Guin title, then mark it read. It
-leaves the unread list and stays in the author's catalog.
+leaves the unread list and stays in the author's catalog. Choose **Edit**
+beside any catalog title to rename it, even after marking it read.
 
 ## Commands and Ruby API
 
@@ -186,7 +187,7 @@ write increments a fragment-local signal, which requests fresh results using
 the active search. A new task outside that filter appears when you clear it.
 Repeated completion is safe. An unknown ID returns an error.
 
-Procedures currently accept one typed input. A create binds a String field
+A create procedure binds one String field
 and supplies remaining fields through defaults or typed literals. A keyed
 row can update a record of the same model by ID using literal values. Each
 fragment supports one creation form. ApplicationRecord is DSL syntax.
@@ -196,6 +197,39 @@ share one board. Other tabs see changes on their next search or reload.
 Keep the demo on localhost because
 it has no accounts or authorization. Reload after a network failure during a
 save to check the board before retrying.
+
+## Edit a record in place
+
+Declare a procedure with an Integer ID followed by a String named after
+the editable field. The library uses this procedure for read and unread books.
+
+```ruby
+procedure :rename_book, id: Integer, title: String do
+  Book.find(id).update(title:)
+end
+```
+
+Inside a fragment's keyed loop, bind the form to the current record.
+This works in a keyed row or an included association such as
+`author.books.each`.
+
+```ruby
+form_for :rename_book, record: book do
+  text_field :title, "Book title"
+  submit "Save"
+end
+```
+
+**Edit** opens the saved value. **Cancel** discards the draft locally.
+**Save** applies the model's validation on the server. An invalid title
+stays in the field with a message next to it. A successful edit updates
+the search column in the same write and refreshes the fragment. The
+active search stays in place, so a renamed book may leave the filtered
+reading list. The catalog still shows its new title.
+
+The compiler accepts one editable String field per form and checks the
+procedure, model and field against the loop variable. A record ID keeps
+the edit attached to the selected book even if titles are identical.
 
 ## Live search
 
