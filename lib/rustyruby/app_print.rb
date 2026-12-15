@@ -87,8 +87,9 @@ module RustyRuby
     end
 
     def output_expr(node, env)
-      return unless !node.receiver && %i[puts warn].include?(node.name)
+      return unless !node.receiver && %i[puts warn print].include?(node.name)
       reject(node, "output does not take a block") if node.block
+      reject(node, 'print without arguments depends on $_ and is not supported') if node.name == :print && args(node).empty?
       stream = node.name == :warn ? "eprint" : "print"
       terms = args(node).map do |argument|
         actual_type, actual_code = expr(argument, env)
@@ -102,8 +103,15 @@ module RustyRuby
         end
       end
       bindings = terms.each_with_index.map { |(_, value), i| "let r2r_output_#{i} = #{value};" }
-      prints = terms.each_with_index.map { |(type, _), i| puts_value(type, "&r2r_output_#{i}", stream) }
+      prints = terms.each_with_index.map do |(type, _), i|
+        if node.name == :print
+          "print!(\"{}\", #{interpolation_value(type, "&r2r_output_#{i}")});"
+        else
+          puts_value(type, "&r2r_output_#{i}", stream)
+        end
+      end
       prints << "#{stream}ln!();" if terms.empty?
+      prints << 'use std::io::Write as _; std::io::stdout().flush().expect("stdout flush failed");' if node.name == :print
       [:nil, "{ #{bindings.join(' ')} #{prints.join(' ')} () }"]
     end
   end
