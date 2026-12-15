@@ -131,6 +131,9 @@ module RustyRuby
       if node.is_a?(Prism::CallNode) && %i[require require_relative rust_import exit abort].include?(node.name)
         raise Unsupported, "session:#{node.location.start_line}: #{node.name} is not supported in the REPL prototype"
       end
+      if node.is_a?(Prism::CallNode) && node.receiver.nil? && node.name == :gets
+        raise Unsupported, "session:#{node.location.start_line}: bare gets is unavailable in the REPL because stdin carries the Evcxr protocol"
+      end
       if node.is_a?(Prism::CallNode) && node.block.is_a?(Prism::BlockArgumentNode) && !%i[map sort_by select filter reject find detect count any? all? none? partition].include?(node.name)
         raise Unsupported, "session:#{node.location.start_line}: &:predicate is supported only for Array select/filter/find/detect or Integer Range predicates"
       end

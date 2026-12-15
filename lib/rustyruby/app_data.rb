@@ -138,8 +138,9 @@ module RustyRuby
         return unless type == [:option, :string]
         [:string, "(#{text}).as_deref().unwrap_or_default().to_owned()"]
       when :gets
-        return unless receiver.is_a?(Prism::ConstantReadNode) && receiver.name == :STDIN && values.empty? && !node.block
-        [[:option, :string], '{ let mut line = String::new(); (std::io::stdin().read_line(&mut line).expect("stdin read failed") > 0).then_some(line) }']
+        return unless receiver.nil? || (receiver.is_a?(Prism::ConstantReadNode) && receiver.name == :STDIN)
+        reject(node, 'gets accepts no arguments or block; bare gets reads STDIN only, not ARGF files') unless values.empty? && !node.block
+        [[:option, :string], '{ use std::io::Write as _; std::io::stdout().flush().expect("stdout flush failed"); let mut line = String::new(); (std::io::stdin().read_line(&mut line).expect("stdin read failed") > 0).then_some(line) }']
       when :map
         return unless receiver && values.empty? && node.block
         return array_symbol_map(node, env) if symbol_block?(node)

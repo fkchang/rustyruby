@@ -839,7 +839,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       when Prism::CallNode
         if inspection_call(node)
           inspection_statement(node, env)
-        elsif node.receiver.nil? && %i[puts warn].include?(node.name)
+        elsif node.receiver.nil? && %i[puts warn print].include?(node.name)
           "#{output_expr(node, env).last};"
         elsif !node.receiver && %i[abort exit].include?(node.name) && args(node).one? && !node.block
           type, value = owned(args(node).first, env)
