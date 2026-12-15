@@ -177,6 +177,39 @@ class TopcoatModelsTest < Minitest::Test
     refute_includes rust, "Task::"
   end
 
+  def test_bulk_toggle_is_page_scoped_and_model_independent
+    source = <<~RUBY
+      class Note < ApplicationRecord
+        attribute :name, :string
+        attribute :pinned, :boolean, default: false
+      end
+      fragment :notes, query: String do
+        Note.order(:name).bulk_toggle(:pinned, label: :name, on: "Pin", off: "Unpin").paginate(per_page: 8).each do |note|
+          row(key: note.id) { strong { note.name } }
+        end
+      end
+      page("/") { h1 { "Notes" } }
+    RUBY
+    rust = compile(source)
+    assert_includes rust, "store_bulk_notes"
+    assert_includes rust, "toasty::update!(row { pinned: _value })"
+    assert_includes rust, "let _rows = Note::all().order_by(Note::fields().name().asc())"
+    assert_includes rust, 'aria-label=(format!("Select {}", note.name))'
+    assert_includes rust, "Confirm selection"
+    refute_includes rust, "Book::"
+    [
+      ["bulk_toggle(:pinned", "bulk_toggle(:name"],
+      ["label: :name", "label: :missing"],
+      ["label: :name", "label: :pinned"],
+      ['off: "Unpin"', "off: query"],
+      ["per_page: 8", "per_page: 65"],
+      [".paginate(per_page: 8)", ""]
+    ].each do |from, to|
+      error = assert_raises(ArgumentError) { compile(source.sub(from, to)) }
+      assert_match(/line 6:/, error.message)
+    end
+  end
+
   def test_filter_choices_compile_to_typed_queries_before_paging
     rust = compile(@source)
     assert_includes rust, 'let _filter = signal(cx, || "unread".to_owned())'
@@ -211,7 +244,7 @@ class TopcoatModelsTest < Minitest::Test
   end
 
   def test_pagination_is_optional_and_works_with_other_models
-    limited = compile(@source.sub("paginate(per_page: 2)", "limit(10)"))
+    limited = compile(@source.sub(/ +\.bulk_toggle.*\n/, "").sub("paginate(per_page: 2)", "limit(10)"))
     assert_includes limited, ".limit(10)"
     refute_includes limited, "fetch_page!"
     task_board = File.read(File.join(__dir__, "../examples/app.rb"))

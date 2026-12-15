@@ -50,6 +50,7 @@ fragment :reading_list, query: String do
         .filterable(:read, unread: false, read: true, all: nil)
         .includes(:author)
         .sortable(year: :desc, title: :asc)
+        .bulk_toggle(:read, label: :title, on: "Mark read", off: "Mark unread")
         .paginate(per_page: 2).each do |book|
       row key: book.id do
         strong { book.title }

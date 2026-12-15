@@ -1,4 +1,7 @@
+require_relative "bulk"
+
 module RustyRuby::Topcoat::Queries
+  include RustyRuby::Topcoat::Bulk
   private
 
   def relation(node)
@@ -12,12 +15,13 @@ module RustyRuby::Topcoat::Queries
     fail_at(node || methods.first, "expected a declared model") unless model
     includes = []
     per_page = pagination_size(methods)
+    bulk = bulk_options(model, methods, per_page)
     sort = selectable_order(model, methods)
     filter = selectable_filter(model, methods)
     query = "#{model.name}::all()"
     modifiers = +""
     methods.each_with_index do |step, index|
-      next if step.name == :filterable
+      next if %i[filterable bulk_toggle].include?(step.name)
       next if step.name == :all && index.zero? && args(step).empty?
       fail_at(step, "expected one query argument") unless args(step).one?
       value = args(step).first
@@ -56,6 +60,10 @@ module RustyRuby::Topcoat::Queries
       end
     end
     modifiers << ".order_by(#{model.name}::fields().id().asc())"
+    if bulk
+      @mutating = true
+      @bulk_procedure = bulk_procedure(bulk, query, modifiers, filter, sort, per_page)
+    end
     declarations = +""
     controls = +""
     if filter
@@ -74,7 +82,8 @@ module RustyRuby::Topcoat::Queries
       "let matches = #{query}#{modifiers}.exec(&mut db(cx)).await?;"
     end
     controls = %Q(<div class="query-controls">#{controls}</div>) unless controls.empty?
-    [model, declarations + fetch + controls, includes, per_page]
+    toolbar = bulk ? bulk_toolbar(bulk, filter, sort) : ""
+    [model, declarations + fetch + controls + toolbar, includes, per_page, bulk]
   end
 
   def selectable_filter(model, methods)
@@ -123,15 +132,21 @@ module RustyRuby::Topcoat::Queries
     choices
   end
 
-  def choice_declaration(signal, target, choices)
-    default, (_, fallback) = choices.first
+  def choice_match(expression, choices)
+    _, (_, fallback) = choices.first
     arms = choices.map { |token, (_, expr)| %Q("#{token}" => #{expr},) }
     <<~RUST
-      let #{signal} = signal(cx, || "#{default}".to_owned());
-      let #{target} = match #{signal}.get().as_str() {
+      match #{expression}.as_str() {
           #{arms.join("\n    ")}
           _ => #{fallback},
       };
+    RUST
+  end
+
+  def choice_declaration(signal, target, choices)
+    <<~RUST
+      let #{signal} = signal(cx, || "#{choices.keys.first}".to_owned());
+      let #{target} = #{choice_match("#{signal}.get()", choices)}
     RUST
   end
 
@@ -220,13 +235,14 @@ module RustyRuby::Topcoat::Queries
       content = with_record(child, variable, []) { render(node.block.body.body) }
       return "#[key(#{variable}.id)] for #{variable} in #{collection} { let _#{variable}_id = #{variable}.id; #{content} }"
     end
-    model, fetch, includes, per_page = relation(node.receiver)
-    content = with_record(model, variable, includes) { keyed_row(node) }
+    model, fetch, includes, per_page, bulk = relation(node.receiver)
+    iteration = bulk ? "(_bulk_index, #{variable}) in matches.iter().enumerate()" : "#{variable} in &matches"
+    content = with_record(model, variable, includes) { keyed_row(node, bulk) }
     <<~RUST
       #{fetch}
       if matches.is_empty() { <p>"No matching #{model.table}."</p> }
       #[key(#{variable}.id)]
-      for #{variable} in &matches {
+      for #{iteration} {
           let _#{variable}_id = #{variable}.id;
           #{content}
       }
@@ -242,7 +258,7 @@ module RustyRuby::Topcoat::Queries
     @record, @item, @includes = previous
   end
 
-  def keyed_row(node)
+  def keyed_row(node, bulk)
     rows = node.block.body.body
     row = rows.first
     unless rows.one? && call?(row) && row.name == :row && args(row).one?
@@ -253,7 +269,7 @@ module RustyRuby::Topcoat::Queries
       fail_at(row, "row key must be #{@item}.id")
     end
     stem = @record.stem
-    %Q(<div class="record-row #{stem}-row" id=(format!("#{stem}-{}", #{@item}.id)) data-#{stem}-id=(#{@item}.id)>#{render(body(row))}</div>)
+    %Q(<div class="record-row #{stem}-row" id=(format!("#{stem}-{}", #{@item}.id)) data-#{stem}-id=(#{@item}.id)>#{bulk_checkbox(bulk) if bulk}#{render(body(row))}</div>)
   end
 
   def record_read(node)

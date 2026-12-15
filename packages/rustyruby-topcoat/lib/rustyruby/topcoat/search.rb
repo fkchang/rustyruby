@@ -27,10 +27,13 @@ module RustyRuby::Topcoat::Search
   end
 
   def fragment(name, node)
+    @fragment_name = name
+    @bulk_procedure = nil
     @parameter = @fragments.fetch(name)
     @mutating = @form = false
     view = render(body(node))
     <<~RUST
+      #{@bulk_procedure}
       #[shard]
       async fn #{name}(cx: &Cx, #{@parameter}: String) -> Result<impl View> {
           #{mutation_signals}

@@ -145,6 +145,95 @@ async function verifyFiltering(page, books, search, editBook) {
   assert.equal(await sort.inputValue(), "title_desc")
 }
 
+async function verifyBulk(page, books, search) {
+  const prefix = "Batch " + Date.now()
+  const titles = ["A", "B", "C"].map(letter => prefix + " " + letter)
+  const filter = page.getByRole("combobox", {name: "Filter"})
+  const sort = page.getByRole("combobox", {name: "Sort by"})
+  const actions = page.locator(".bulk-actions")
+  const selectPage = actions.getByLabel("Select page")
+  const markRead = actions.getByText("Mark read", {exact: true})
+  const markUnread = actions.getByText("Mark unread")
+  const review = page.getByRole("group", {name: "Confirm selection"})
+  const cleared = async () => {
+    await actions.getByText("0 selected").waitFor()
+    assert.equal(await books.locator("input:checked").count(), 0)
+    assert.ok(await markRead.isDisabled())
+    assert.ok(await markUnread.isDisabled())
+    assert.equal(await review.count(), 0)
+  }
+
+  await search.fill(prefix)
+  await page.getByText("No matching books.").waitFor()
+  for (const title of titles) {
+    await page.getByRole("textbox", {name: "Add a Le Guin title"}).fill(title)
+    await page.getByRole("button", {name: "Add book"}).click()
+    await page.locator("#catalog").getByText(title, {exact: true}).waitFor()
+  }
+  await cleared()
+  const writes = []
+  const track = request => {
+    if (request.url().includes("/procedures/")) writes.push(request.url())
+  }
+  page.on("request", track)
+  await selectPage.check()
+  await books.last().getByRole("checkbox").uncheck()
+  await actions.getByText("1 selected").waitFor()
+  await markRead.click()
+  assert.deepEqual(await review.locator("li:visible").allTextContents(), [titles[0]])
+  await review.getByText("Cancel").click()
+  assert.equal(writes.length, 0)
+  assert.ok(await books.first().getByRole("checkbox").isChecked())
+  await page.getByText("Next", {exact: true}).click()
+  await books.getByText(titles[2]).waitFor()
+  await cleared()
+  await selectPage.check()
+  await sort.selectOption("title_desc")
+  await books.getByText(titles[1]).waitFor()
+  await cleared()
+  await selectPage.check()
+  await filter.selectOption("all")
+  await cleared()
+  await selectPage.check()
+  await markRead.click()
+  await search.fill(titles[0])
+  await books.getByText(titles[0]).waitFor()
+  await cleared()
+  await search.fill(prefix)
+  await books.getByText(titles[2]).waitFor()
+  await cleared()
+  assert.equal(writes.length, 0)
+
+  await selectPage.check()
+  await markRead.click()
+  assert.deepEqual(await review.locator("li:visible").allTextContents(), [titles[2], titles[1]])
+  await review.getByText("Confirm").click()
+  await books.last().getByText("Read", {exact: true}).waitFor()
+  await cleared()
+  assert.equal(writes.length, 1)
+  assert.equal(await filter.inputValue(), "all")
+  assert.equal(await sort.inputValue(), "title_desc")
+  assert.equal(await search.inputValue(), prefix)
+  await filter.selectOption("unread")
+  await books.getByText(titles[0]).waitFor()
+  assert.equal(await books.count(), 1)
+  await filter.selectOption("read")
+  await books.getByText(titles[1]).waitFor()
+  await selectPage.check()
+  await markUnread.click()
+  await review.getByText("Mark unread").waitFor()
+  await review.getByText("Confirm").click()
+  await page.getByText("No matching books.").waitFor()
+  assert.equal(writes.length, 2)
+  page.off("request", track)
+  await page.reload()
+  await search.fill(prefix)
+  await books.getByText(titles[0]).waitFor()
+  await page.getByText("Page 1 of 2").waitFor()
+  await cleared()
+  await page.reload()
+}
+
 async function verify() {
   const browser = await chromium.launch({ channel: "chrome" })
   try {
@@ -163,6 +252,7 @@ async function verify() {
       await bookTitle.waitFor()
       assert.equal(await bookTitle.inputValue(), name)
     }
+    await verifyBulk(page, books, search)
     await verifyPagination(page, books, search, editBook)
     await verifyFiltering(page, books, search, editBook)
     await search.fill("kind")
@@ -214,7 +304,7 @@ async function verify() {
     assert.equal(await catalogBook(renamed).count(), 0)
     assert.equal(await books.getByText(readRenamed).count(), 0)
     assert.deepEqual(errors, [])
-    console.log("Library filtering, sorting, pagination, search, create, edit, validation and mark read passed")
+    console.log("Library bulk actions, filtering, sorting, pagination, search, create, edit, validation and mark read passed")
   } finally {
     await browser.close()
   }

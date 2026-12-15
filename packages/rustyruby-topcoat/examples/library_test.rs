@@ -38,6 +38,64 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn bulk_changes_only_confirmed_rows_and_rejects_stale_pages() -> toasty::Result<()> {
+        let mut db = open_board(":memory:").await?;
+        for title in ["Serial C", "Serial A", "Serial B"] {
+            store_add_book(&mut db, title.into()).await?;
+        }
+        let order = || Book::fields().search_title().asc();
+        let (rows, _, _) = unread_page(&mut db, 1, order()).await?;
+        let ids: Vec<_> = rows.iter().map(|row| row.id).collect();
+        async fn apply(
+            db: &mut Db,
+            ids: Vec<u32>,
+            mask: u64,
+            page: usize,
+        ) -> toasty::Result<String> {
+            store_bulk_reading_list(
+                db,
+                ids,
+                mask,
+                true,
+                "serial".into(),
+                "unread".into(),
+                "title_asc".into(),
+                page,
+            )
+            .await
+        }
+        for (snapshot, mask, page) in [
+            (ids.clone(), 0, 1),
+            (ids.clone(), 4, 1),
+            (ids.clone(), 1, 0),
+            (ids.clone(), 1, 2),
+            (vec![ids[0], ids[0]], 3, 1),
+            (vec![ids[0], 999], 3, 1),
+        ] {
+            assert!(!apply(&mut db, snapshot, mask, page).await?.is_empty());
+        }
+        assert!(
+            unread_page(&mut db, 1, order())
+                .await?
+                .0
+                .iter()
+                .all(|row| !row.read)
+        );
+        // A second tab changes the order between selection and confirmation.
+        store_rename_book(&mut db, ids[1], "Serial Z".into()).await?;
+        assert!(!apply(&mut db, ids.clone(), 3, 1).await?.is_empty());
+        assert!(!Book::get_by_id(&mut db, ids[0]).await?.read);
+        assert!(!Book::get_by_id(&mut db, ids[1]).await?.read);
+        let (current, _, _) = unread_page(&mut db, 1, order()).await?;
+        let snapshot = current.iter().map(|book| book.id).collect();
+        assert!(apply(&mut db, snapshot, 2, 1).await?.is_empty());
+        assert!(!Book::get_by_id(&mut db, current[0].id).await?.read);
+        assert!(Book::get_by_id(&mut db, current[1].id).await?.read);
+        assert!(!Book::get_by_id(&mut db, ids[1]).await?.read);
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn apply_read_filter_before_counting_and_slicing_search_results() -> toasty::Result<()> {
         let mut db = open_board(":memory:").await?;
         for title in ["Serial C", "Serial B", "Serial A"] {

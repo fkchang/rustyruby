@@ -104,6 +104,7 @@ Book.search(query)
     .filterable(:read, unread: false, read: true, all: nil)
     .includes(:author)
     .sortable(year: :desc, title: :asc)
+    .bulk_toggle(:read, label: :title, on: "Mark read", off: "Mark unread")
     .paginate(per_page: 2).each do |book|
   row key: book.id do
     strong { book.title }
@@ -154,6 +155,32 @@ A sort change returns to the first page with the search text intact.
 Paging, filtering, saving a title and marking a book read keep the selected
 order. If an edit moves a book to a different page, the catalog still
 shows it. Reloading the whole page restores the default selection.
+
+## Confirm a change to selected records
+
+Use the checkbox next to a title or **Select page**. The toolbar shows the
+selected count. Choose **Mark read** or **Mark unread** there to review the
+selected titles. **Cancel** keeps your selection without sending a write.
+**Confirm** applies the change in one transaction. The existing row-level
+**Mark read** button still acts immediately on that one book.
+
+Declare one `bulk_toggle` per fragment, before `paginate`. It takes a
+boolean field, a string field for the review labels and two button captions.
+For example, a notes app could use
+
+```ruby
+Note.order(:name)
+    .bulk_toggle(:pinned, label: :name, on: "Pin", off: "Unpin")
+    .paginate(per_page: 10)
+```
+
+Selection is local to one displayed page. Changing the search, filter, sort
+or page clears it and closes any pending review. The server runs the same
+ordered query again and compares its IDs with the reviewed page before
+writing. If the list has shifted, it refreshes the results and asks you to
+select again. The browser represents the selection with one bit per row,
+so bulk-enabled pages can contain up to 64 records. Other queries keep
+their existing page limits.
 
 ## Page through an ordered query
 
