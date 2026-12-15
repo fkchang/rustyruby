@@ -27,10 +27,14 @@ module RustyRuby
       end
       token = Prism.lex(preceding + target).value.reverse.find { |entry| entry.first.type != :EOF }&.first
       return [] unless token && %i[IDENTIFIER CONSTANT DOT].include?(token.type)
-      if (match = target.match(/\A([[:alpha:]_][[:alnum:]_]*)\.([[:alnum:]_]*[?!]?)\z/))
+      if (match = target.match(/\A([[:alpha:]_][[:alnum:]_]*)(\.|&\.)([[:alnum:]_]*[?!]?)\z/))
         return [] if preceding.match?(/[.:]\s*\z/)
-        receiver, prefix = match.captures
-        return receiver_candidates(receiver, prefix).map { |name| "#{receiver}.#{name}" }
+        receiver, operator, prefix = match.captures
+        methods = operator == '&.' ? safe_receiver_candidates(receiver, prefix) : receiver_candidates(receiver, prefix)
+        return methods.map { |name| "#{receiver}#{operator}#{name}" }
+      end
+      if (match = preceding.match(/(?:\A|[^[:alnum:]_.:])([[:alpha:]_][[:alnum:]_]*)&\.\z/))
+        return safe_receiver_candidates(match[1], target) if target.match?(/\A[[:alnum:]_]*[?!]?\z/)
       end
       if (match = preceding.match(/(?:\A|[^[:alnum:]_.:])([[:alpha:]_][[:alnum:]_]*)\.\z/))
         return receiver_candidates(match[1], target) if target.match?(/\A[[:alnum:]_]*[?!]?\z/)
@@ -42,6 +46,15 @@ module RustyRuby
     end
 
     private
+
+    def safe_receiver_candidates(receiver, prefix)
+      type = @types[receiver]
+      return [] unless type
+      type = type[1] if type.is_a?(Array) && type.first == :owned
+      type = type.last while type.is_a?(Array) && %i[ref shared].include?(type.first)
+      return [] unless type.is_a?(Array) && type.first == :option
+      ReceiverMethods.for(type.last, @classes).select { |name| name.start_with?(prefix) }.uniq.sort
+    end
 
     def receiver_candidates(receiver, prefix)
       return [] if receiver.start_with?(ReplSubmission::PREFIX)

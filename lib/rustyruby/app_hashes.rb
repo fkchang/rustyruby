@@ -41,10 +41,11 @@ module RustyRuby
         reject(call, "expected scalar hash default") unless [:string, :symbol, :bool, :int, :float].include?(t)
         return [[:hash,nil,t,true], "R2rHash::new(Some(#{v}))"]
       end
-      return unless %i[[] fetch keys values key? length empty? sort_by].include?(call.name) && call.receiver
+      return unless %i[[] fetch dig keys values key? length empty? sort_by].include?(call.name) && call.receiver
       type, receiver = borrowing(call.receiver, env)
       require_present(call.receiver, type, call.name) if type.is_a?(Array) && type.first == :option && type.last.is_a?(Array) && type.last.first == :hash
       return unless type.is_a?(Array) && type.first == :hash
+      return hash_dig(call, env, type) if call.name == :dig
       if call.name == :sort_by
         reject(call, "hash sort_by takes only a block") unless args(call).empty?
         names, body = block_parts(call, 2)
@@ -81,6 +82,34 @@ module RustyRuby
         return [[:option,type[2]], "{ let h = #{receiver}; #{lookup} }"]
       end
       [type[2], "{ let h = #{receiver}; #{lookup} }"]
+    end
+
+    def hash_dig(call, env, type)
+      reject(call, 'dig requires one or more keys and no block') if args(call).empty? || call.block
+      _, source = owned(call.receiver, env)
+      current = type
+      bindings = ["let r2r_hash_0 = #{source};"]
+      keys = args(call).each_with_index.map do |argument, index|
+        reject(argument, "dig cannot continue through #{type_name(current)}") unless current.is_a?(Array) && current.first == :hash && current[1] && current[2]
+        key_type, key = owned(argument, env)
+        type_mismatch(argument, current[1], key_type, context: "dig key #{index + 1}") unless key_type == current[1]
+        bindings << "let r2r_key_#{index} = #{key};"
+        layer = current
+        current = current[2]
+        layer
+      end
+      reject(call, 'dig through an intermediate hash default is not supported') if keys[0...-1].any? { |layer| layer[3] }
+      lookup = 'r2r_hash_0.get(&r2r_key_0)'
+      lookup += '.or_else(|| r2r_hash_0.default_value())' if keys.one? && keys.first[3]
+      keys[1..].each_with_index do |layer, offset|
+        index = offset + 1
+        lookup += ".and_then(|r2r_hash_#{index}| r2r_hash_#{index}.get(&r2r_key_#{index})#{layer[3] ? ".or_else(|| r2r_hash_#{index}.default_value())" : ''})"
+      end
+      if keys.one? && keys.first[3]
+        [current, "{ #{bindings.join(' ')} #{lookup}.expect(\"hash default missing\") }"]
+      else
+        [[:option, current], "{ #{bindings.join(' ')} #{lookup} }"]
+      end
     end
 
     # A missing key selects the handler lazily. Errors raised while evaluating

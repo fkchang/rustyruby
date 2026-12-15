@@ -9,7 +9,7 @@ module RustyRuby
       time: %w[to_i], date: %w[to_s]
     }.freeze
     ARRAYS = %w[count any? all? none? detect each each_with_index each_with_object empty? fetch filter find first flatten group_by inject last length map partition reduce reject reverse select sort_by take zip].freeze
-    HASHES = %w[each each_with_index empty? fetch key? keys length sort_by values].freeze
+    HASHES = %w[dig each each_with_index empty? fetch key? keys length sort_by values].freeze
     SETS = %w[add delete difference empty? include? intersection length size to_a union].freeze
 
     def self.for(type, classes)
@@ -24,7 +24,7 @@ module RustyRuby
       when :set then SETS
       when :range then %w[count detect each each_with_index filter find map reject select step sum]
       when :object then classes.fetch(type.last, [])
-      when :option then type.last == :string ? %w[nil? to_s] : %w[nil?]
+      when :option then %i[string symbol int u64 bool float].include?(type.last) ? %w[nil? to_s] : %w[nil?]
       when :vec
         names = ARRAYS.dup
         names << "join" if AppStrings.join_element_supported?(type.last)
