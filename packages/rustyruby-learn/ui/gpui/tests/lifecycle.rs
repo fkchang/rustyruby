@@ -1,9 +1,9 @@
 #[cfg(test)]
 mod lifecycle_tests {
     use crate::{
-        browser::{Browser, Choice, Intent},
+        browser::{Browser, Choice, Intent, RustPreview},
         process::Launch,
-        protocol::{self, Action},
+        protocol::{self, Action, RustOutput},
     };
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -46,6 +46,7 @@ mod lifecycle_tests {
         fn drop(&mut self) {
             let _ = fs::write(self.0.join("exit-core"), "");
             let _ = fs::write(self.0.join("release-pipes"), "");
+            let _ = fs::write(self.0.join("release-rust"), "");
         }
     }
 
@@ -68,6 +69,83 @@ mod lifecycle_tests {
         settle(&mut browser);
         assert!(browser.error.is_none(), "{:?}", browser.error);
         browser
+    }
+
+    #[test]
+    fn rust_preview_wire_requires_one_bounded_utf8_terminal_record() {
+        let source = "🦀".repeat(16384);
+        for kind in ["rust64", "diagnostic64"] {
+            let wire = format!("version\t2\n{kind}\t{}\n", STANDARD.encode(&source));
+            let records =
+                protocol::read_records(Cursor::new(wire), Action::Rust, "program").unwrap();
+            assert_eq!(records.rust.unwrap().text(), source);
+        }
+        for wire in [
+            "version\t2\n".into(),
+            "version\t2\nrust64\t!\n".into(),
+            "version\t2\ndiagnostic64\t/w==\n".into(),
+            "version\t2\nrust64\tYQ==\ndiagnostic64\tYg==\n".into(),
+            "version\t2\nconflict\ta\n".into(),
+            format!(
+                "version\t2\nrust64\t{}\n",
+                STANDARD.encode(format!("{source}a"))
+            ),
+        ] {
+            let records =
+                protocol::read_records(Cursor::new(wire), Action::Rust, "program").unwrap();
+            assert!(records.error.is_some() && records.rust.is_none());
+        }
+    }
+
+    #[test]
+    fn rust_preview_stages_only_the_draft_and_discards_an_outdated_result() {
+        let root = Scratch::new();
+        let mut browser = opened(root.launch(), "program");
+        assert!(browser.run());
+        settle(&mut browser);
+        let saved = fs::read_to_string(root.0.join("snapshot")).unwrap();
+        let revision = browser.document.as_ref().unwrap().revision.clone();
+        let output = browser.output.clone();
+
+        root.mark("delayed-rust");
+        browser.edit("puts 'preview only'\n".into());
+        browser.preview_rust();
+        assert!(browser.busy() && browser.can_edit() && !browser.can_stop());
+        assert!(matches!(browser.rust_preview, Some(RustPreview::Loading)));
+        until(&mut browser, |_| {
+            fs::read_to_string(root.0.join("rust-snapshot"))
+                .is_ok_and(|draft| draft == "puts 'preview only'\n")
+        });
+        let path = fs::read_to_string(root.0.join("rust-stage")).unwrap();
+        assert!(Path::new(&path).exists());
+        assert_eq!(
+            fs::read_to_string(root.0.join("rust-snapshot")).unwrap(),
+            "puts 'preview only'\n"
+        );
+        browser.edit("puts 'updated draft'\n".into());
+        root.mark("release-rust");
+        settle(&mut browser);
+        assert!(!Path::new(&path).exists());
+        assert!(matches!(browser.rust_preview, Some(RustPreview::Stale)));
+
+        root.mark("rust-diagnostic");
+        browser.preview_rust();
+        settle(&mut browser);
+        assert!(matches!(
+            browser.rust_preview,
+            Some(RustPreview::Ready(RustOutput::Diagnostic(_)))
+        ));
+        assert!(browser.error.is_none());
+        assert_eq!(browser.output, output);
+        assert_eq!(browser.result.as_ref().unwrap().status, "passed");
+        let document = browser.document.as_ref().unwrap();
+        assert_eq!(document.revision, revision);
+        assert!(document.dirty());
+        assert_eq!(fs::read_to_string(root.0.join("snapshot")).unwrap(), saved);
+        browser.request(Intent::Select("exercise".into()));
+        browser.answer(Choice::Discard);
+        settle(&mut browser);
+        assert!(browser.rust_preview.is_none());
     }
 
     #[test]

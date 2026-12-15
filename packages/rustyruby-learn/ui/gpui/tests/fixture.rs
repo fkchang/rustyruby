@@ -201,6 +201,20 @@ fn main() {
             fs::write(root.join("current"), &saved).unwrap();
             println!("saved\t{saved}");
         }
+        "rust" => {
+            assert_eq!(rev, current);
+            assert!(token.is_empty());
+            fs::write(root.join("rust-stage"), stage).unwrap();
+            fs::write(root.join("rust-snapshot"), fs::read(stage).unwrap()).unwrap();
+            if root.join("delayed-rust").exists() {
+                wait_for(&root.join("release-rust"));
+            }
+            if root.join("rust-diagnostic").exists() {
+                println!("diagnostic64\tdW5zdXBwb3J0ZWQgY2FsbCBpbiBSdWJ5Cg==");
+            } else {
+                println!("rust64\t{}Zm4gbWFpbigpIHt9Cg==", "Ly8gYQoK".repeat(32));
+            }
+        }
         "reset" => {
             assert_eq!(rev, current);
             assert!(stage.is_empty() && token.is_empty());

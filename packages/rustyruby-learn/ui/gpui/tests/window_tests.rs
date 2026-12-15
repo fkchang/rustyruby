@@ -6,7 +6,8 @@ mod window_tests {
     use gpui_kit::component::highlighter::{HighlightTheme, SyntaxHighlighter};
     use gpui_kit::test::{TestQueryExt, TestWindowExt};
     use gpui_kit::{
-        point, AppContext, Entity, Focusable, ScrollDelta, TestAppContext, VisualTestContext,
+        point, px, size, AppContext, Entity, Focusable, ScrollDelta, TestAppContext,
+        VisualTestContext,
     };
     use std::{
         fs, thread,
@@ -23,6 +24,106 @@ mod window_tests {
             }
             assert!(Instant::now() < deadline, "learning window did not settle");
             thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[gpui_kit::test]
+    fn examples_and_university_show_rust_beside_the_editable_draft(cx: &mut TestAppContext) {
+        cx.update(configure);
+        for university in [false, true] {
+            let path = std::env::temp_dir().join(format!(
+                "learn rust gpui window {} {university}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&path).unwrap();
+            let launch = Launch {
+                core: std::env::var_os("LEARN_GPUI_FIXTURE").unwrap().into(),
+                root: path.clone(),
+                workspace: path.clone(),
+                rustyrb: path.join("compiler path with spaces"),
+            };
+            let mut view = None;
+            let (_, cx) = cx.add_window_view(|window, cx| {
+                let app = cx.new(|cx| LearnWindow::with_mode(launch, university, window, cx));
+                view = Some(app.clone());
+                gpui_kit::base::Root::new(app, window, cx)
+            });
+            let view = view.unwrap();
+            settle(&view, cx);
+            if !university {
+                cx.update(|window, cx| {
+                    window.render_frame(cx);
+                    window.click(("example", 0usize), cx);
+                });
+                settle(&view, cx);
+            }
+            cx.simulate_resize(size(px(1120.), px(760.)));
+            cx.update(|window, cx| {
+                window.render_frame(cx);
+                assert!(view.read(cx).browser.rust_preview.is_none());
+                window.click("show-rust", cx);
+            });
+            settle(&view, cx);
+            let generated = format!("{}fn main() {{}}\n", "// a\n\n".repeat(32));
+            cx.update(|window, cx| {
+                window.render_frame(cx);
+                let code = window.find_by_label("Generated Rust");
+                let source = window.find_by_label("Example source");
+                assert_eq!(code.value(), Some(generated.as_str()));
+                assert!(
+                    code.bounds().origin.x >= source.bounds().origin.x + source.bounds().size.width
+                );
+                let rust = view.read(cx).rust.clone();
+                let source = view.read(cx).source.clone();
+                assert!(!rust.read(cx).is_editable());
+                assert!(source.read(cx).is_editable());
+                assert_eq!(rust.read(cx).language_name().as_ref(), "rust");
+                assert!(rust.read(cx).visible_row_range().unwrap().contains(&64));
+            });
+            cx.simulate_resize(size(px(900.), px(650.)));
+            cx.update(|window, cx| {
+                window.render_frame(cx);
+                let ruby_bounds = window.find_by_label("Example source").bounds();
+                let rust_bounds = window.find_by_label("Generated Rust").bounds();
+                assert!(rust_bounds.origin.y >= ruby_bounds.origin.y + ruby_bounds.size.height);
+                assert!(window.find_by_label("Example output").bounds().size.height > px(0.));
+                let rust = view.read(cx).rust.clone();
+                let source = view.read(cx).source.clone();
+                rust.focus_handle(cx).focus(window, cx);
+                window.input("cannot edit Rust", cx);
+                assert_eq!(rust.read(cx).value().as_ref(), generated);
+                source.focus_handle(cx).focus(window, cx);
+                window.input("new Ruby draft", cx);
+            });
+            cx.run_until_parked();
+            cx.update(|window, cx| {
+                window.render_frame(cx);
+                assert!(texts(window)
+                    .iter()
+                    .any(|text| text.text().contains("Ruby source changed.")));
+            });
+            fs::write(path.join("rust-diagnostic"), "").unwrap();
+            cx.update(|window, cx| window.click("refresh-rust", cx));
+            settle(&view, cx);
+            cx.update(|window, cx| {
+                window.render_frame(cx);
+                assert_eq!(
+                    window.find_by_label("Rust preview diagnostic").value(),
+                    Some("unsupported call in Ruby\n")
+                );
+                assert!(view.read(cx).browser.document.as_ref().unwrap().dirty());
+                if university {
+                    assert!(texts(window)
+                        .iter()
+                        .any(|text| text.text() == "0 of 5 steps complete"));
+                }
+                window.click("hide-rust", cx);
+                window.render_frame(cx);
+                assert!(view.read(cx).browser.rust_preview.is_none());
+                assert!(window.try_find("show-rust").is_some());
+            });
+            assert!(!path.join("snapshot").exists());
+            fs::remove_dir_all(path).unwrap();
         }
     }
 

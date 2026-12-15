@@ -5,7 +5,7 @@ gpui_root = Gem::Specification.find_by_name('rustyruby-gpui').full_gem_path unle
 keymap = File.join(gpui_root, 'lib/rustyruby/desktop/text_keymap.rs')
 workspace_helper = File.join(__dir__, '_learn_workspace.rs')
 dependencies = {
-  'gpui-kit' => {version: '=0.13.0', features: %w[tree-sitter-ruby]},
+  'gpui-kit' => {version: '=0.13.0', features: %w[tree-sitter-ruby tree-sitter-rust]},
   'base64' => '=0.22.1',
   'sha2' => '=0.10.9',
   'rustix' => {version: '=1.1.6', features: %w[fs process]}

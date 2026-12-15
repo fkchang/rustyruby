@@ -1,6 +1,6 @@
 use crate::{
     process::{Launch, Pending, Request},
-    protocol::{Action, Item, Job, JobResult, Progress, Records},
+    protocol::{Action, Item, Job, JobResult, Progress, Records, RustOutput},
 };
 
 #[derive(Clone, PartialEq, Eq)]
@@ -44,10 +44,17 @@ struct Operation {
     next: Next,
 }
 
+pub enum RustPreview {
+    Loading,
+    Stale,
+    Ready(RustOutput),
+}
+
 pub struct Browser {
     launch: Launch,
     pub university: bool,
     operation: Option<Operation>,
+    rust_pending: Option<Pending>,
     closing: bool,
     pub prompt: Option<Intent>,
     pub items: Vec<Item>,
@@ -61,6 +68,7 @@ pub struct Browser {
     pub error: Option<String>,
     pub conflict: Option<String>,
     pub document_epoch: u64,
+    pub rust_preview: Option<RustPreview>,
 }
 
 impl Browser {
@@ -73,6 +81,7 @@ impl Browser {
             launch,
             university,
             operation: None,
+            rust_pending: None,
             closing: false,
             prompt: None,
             items: Vec::new(),
@@ -86,6 +95,7 @@ impl Browser {
             error: None,
             conflict: None,
             document_epoch: 0,
+            rust_preview: None,
         }
     }
 
@@ -94,7 +104,7 @@ impl Browser {
     }
 
     pub fn busy(&self) -> bool {
-        self.operation.is_some()
+        self.operation.is_some() || self.rust_pending.is_some()
     }
     pub fn finishing(&self) -> bool {
         self.closing && self.busy()
@@ -106,7 +116,7 @@ impl Browser {
         self.operation.as_ref().map(|op| op.pending.action)
     }
     pub fn can_act(&self) -> bool {
-        !self.busy() && !self.closing && self.prompt.is_none()
+        self.operation.is_none() && !self.closing && self.prompt.is_none()
     }
     pub fn can_edit(&self) -> bool {
         self.can_act() && self.document.is_some()
@@ -128,7 +138,41 @@ impl Browser {
     }
     pub fn edit(&mut self, draft: String) {
         if self.can_edit() {
-            self.document.as_mut().expect("document is open").draft = draft;
+            let document = self.document.as_mut().expect("document is open");
+            if document.draft != draft {
+                document.draft = draft;
+                if self.rust_preview.is_some() {
+                    self.rust_preview = Some(RustPreview::Stale);
+                }
+            }
+        }
+    }
+
+    pub fn can_preview_rust(&self) -> bool {
+        self.can_edit() && self.rust_pending.is_none()
+    }
+
+    pub fn preview_rust(&mut self) {
+        if !self.can_preview_rust() {
+            return;
+        }
+        let document = self.document.as_ref().expect("document is open");
+        let request = Request {
+            action: Action::Rust,
+            id: document.id.clone(),
+            revision: document.revision.clone(),
+            draft: Some(document.draft.clone()),
+        };
+        match Pending::start(self.launch.clone(), request) {
+            Ok(pending) => {
+                self.rust_pending = Some(pending);
+                self.rust_preview = Some(RustPreview::Loading);
+            }
+            Err(error) => {
+                self.rust_preview = Some(RustPreview::Ready(RustOutput::Diagnostic(format!(
+                    "Cannot start Rust preview worker: {error}"
+                ))));
+            }
         }
     }
 
@@ -150,7 +194,7 @@ impl Browser {
     }
 
     pub fn request(&mut self, intent: Intent) {
-        if self.closing {
+        if self.closing || self.prompt.is_some() {
             return;
         }
         if self.busy() && intent == Intent::Quit {
@@ -270,6 +314,42 @@ impl Browser {
 
     // Completion is a worker join after child exit and both pipe EOFs.
     pub fn poll(&mut self) -> bool {
+        let operation_finished = self.poll_operation();
+        let preview_finished = self.poll_rust();
+        let changed = operation_finished || preview_finished;
+        if changed && self.ready_to_quit() && self.document.as_ref().is_some_and(Document::dirty) {
+            self.closing = false;
+            self.prompt = Some(Intent::Quit);
+        }
+        changed
+    }
+
+    fn poll_rust(&mut self) -> bool {
+        if self
+            .rust_pending
+            .as_ref()
+            .is_none_or(|pending| !pending.finished())
+        {
+            return false;
+        }
+        let result = self
+            .rust_pending
+            .take()
+            .expect("finished Rust preview")
+            .finish();
+        if matches!(self.rust_preview, Some(RustPreview::Loading)) {
+            let output = match result {
+                Ok(records) => records.rust.unwrap_or_else(|| {
+                    RustOutput::Diagnostic(records.error.expect("validated Rust preview error"))
+                }),
+                Err(error) => RustOutput::Diagnostic(error),
+            };
+            self.rust_preview = Some(RustPreview::Ready(output));
+        }
+        true
+    }
+
+    fn poll_operation(&mut self) -> bool {
         let Some(op) = self.operation.as_ref() else {
             return false;
         };
@@ -290,10 +370,6 @@ impl Browser {
         }
         if self.error.is_none() {
             self.error = stop_error;
-        }
-        if self.ready_to_quit() && self.document.as_ref().is_some_and(Document::dirty) {
-            self.closing = false;
-            self.prompt = Some(Intent::Quit);
         }
         true
     }
@@ -339,6 +415,7 @@ impl Browser {
                     expected: records.expected,
                 });
                 self.document_epoch += 1;
+                self.rust_preview = None;
                 self.clear_outcome();
             }
             Action::Save => {
@@ -375,6 +452,7 @@ impl Browser {
                     }
                 }
             }
+            Action::Rust => unreachable!("Rust uses a separate preview operation"),
         }
     }
 

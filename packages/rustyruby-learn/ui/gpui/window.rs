@@ -1,17 +1,17 @@
 extern crate gpui_kit as gpui;
 
-use browser::{Browser, Choice, Intent};
+use browser::{Browser, Choice, Intent, RustPreview};
 use gpui_kit::component::{
     alert::Alert,
     button::{Button, ButtonVariants},
     input::{Editor, EditorState, InputEvent, Textarea, TextareaState},
     label::Label,
-    ActiveTheme, Disableable, Selectable,
+    ActiveTheme, Disableable, Selectable, Sizable,
 };
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use process::Launch;
-use protocol::Action;
+use protocol::{Action, RustOutput};
 use std::{path::PathBuf, time::Duration};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(35);
@@ -22,6 +22,7 @@ struct LearnWindow {
     source: Entity<EditorState>,
     _keymap: Subscription,
     output: Entity<TextareaState>,
+    rust: Entity<EditorState>,
     editor_epoch: u64,
     poller: Option<Task<()>>,
     prompt_task: Option<Task<()>>,
@@ -42,6 +43,11 @@ impl LearnWindow {
     ) -> Self {
         let source = cx.new(|cx| EditorState::new(window, cx).language("ruby"));
         let output = cx.new(|cx| TextareaState::new(window, cx));
+        let rust = cx.new(|cx| {
+            let mut state = EditorState::new(window, cx).language("rust");
+            state.set_readonly(true, cx);
+            state
+        });
         let edits = cx.subscribe(&source, |view, source, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 view.browser.edit(source.read(cx).value().to_string());
@@ -71,6 +77,7 @@ impl LearnWindow {
             .install(source.clone().into(), cx),
             source,
             output,
+            rust,
             editor_epoch: 0,
             poller: None,
             prompt_task: None,
@@ -100,6 +107,12 @@ impl LearnWindow {
         self.refresh(window, cx);
     }
 
+    fn preview_rust(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.capture_draft(cx);
+        self.browser.preview_rust();
+        self.refresh(window, cx);
+    }
+
     fn request(&mut self, intent: Intent, window: &mut Window, cx: &mut Context<Self>) {
         self.capture_draft(cx);
         self.browser.request(intent);
@@ -125,6 +138,26 @@ impl LearnWindow {
         if self.output.read(cx).value().as_ref() != self.browser.output {
             self.output.update(cx, |state, cx| {
                 state.set_value(self.browser.output.clone(), window, cx)
+            });
+        }
+        let preview = match &self.browser.rust_preview {
+            Some(RustPreview::Ready(output)) => output.text(),
+            _ => "",
+        };
+        if self.rust.read(cx).value().as_ref() != preview {
+            self.rust.update(cx, |state, cx| {
+                state.set_value(preview.to_owned(), window, cx);
+                if matches!(
+                    self.browser.rust_preview,
+                    Some(RustPreview::Ready(RustOutput::Generated(_)))
+                ) {
+                    let offset = ["\nfn main(", "\n#[test]"]
+                        .iter()
+                        .filter_map(|marker| preview.find(marker).map(|index| index + 1))
+                        .min()
+                        .unwrap_or(0);
+                    state.set_selected_range(offset..offset, cx);
+                }
             });
         }
     }
@@ -228,7 +261,14 @@ impl LearnWindow {
 
     fn status(&self) -> Option<String> {
         if self.browser.finishing() {
-            return Some("Finishing current example...".into());
+            return Some(
+                if self.browser.action().is_some() {
+                    "Finishing current example..."
+                } else {
+                    "Finishing Rust preview..."
+                }
+                .into(),
+            );
         }
         if self.browser.stopping() {
             return Some("Stopping example...".into());
@@ -244,6 +284,7 @@ impl LearnWindow {
                     Action::Run => "Running example...",
                     Action::RunSpecs => "Running specs...",
                     Action::Verify => "Verifying exercise...",
+                    Action::Rust => unreachable!("Rust status is shown in its own pane"),
                 }
                 .into(),
             );
@@ -389,6 +430,7 @@ impl LearnWindow {
             .is_some_and(|doc| doc.dirty());
         let mut controls = div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap_2()
             .child(
@@ -470,6 +512,122 @@ impl LearnWindow {
             );
         }
         controls
+    }
+
+    fn source_pane(&self, dirty: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .h(px(28.))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child("Ruby source")
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .children(dirty.then(|| Label::new("Unsaved changes")))
+                            .children(
+                                (self.browser.document.is_some()
+                                    && self.browser.rust_preview.is_none())
+                                .then(|| {
+                                    Button::new("show-rust")
+                                        .label("Show Rust")
+                                        .small()
+                                        .disabled(!self.browser.can_preview_rust())
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.preview_rust(window, cx)
+                                        }))
+                                }),
+                            ),
+                    ),
+            )
+            .child(
+                div().flex_1().min_h_0().child(
+                    Editor::new(&self.source)
+                        .aria_label("Example source")
+                        .readonly(!self.browser.can_edit())
+                        .h(relative(1.)),
+                ),
+            )
+    }
+
+    fn rust_pane(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let preview = self.browser.rust_preview.as_ref()?;
+        let (title, content) = match preview {
+            RustPreview::Loading => (
+                "Generated Rust",
+                Label::new("Generating Rust...").into_any_element(),
+            ),
+            RustPreview::Stale => (
+                "Generated Rust",
+                Label::new("Ruby source changed. Refresh to update.").into_any_element(),
+            ),
+            RustPreview::Ready(output) => {
+                let title = match output {
+                    RustOutput::Generated(_) => "Generated Rust",
+                    RustOutput::Diagnostic(_) => "Rust preview diagnostic",
+                };
+                (
+                    title,
+                    Editor::new(&self.rust)
+                        .aria_label(title)
+                        .readonly(true)
+                        .h(relative(1.))
+                        .into_any_element(),
+                )
+            }
+        };
+        Some(
+            div()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(
+                    div()
+                        .h(px(28.))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(title)
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    Button::new("refresh-rust")
+                                        .label("Refresh")
+                                        .small()
+                                        .disabled(!self.browser.can_preview_rust())
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.preview_rust(window, cx)
+                                        })),
+                                )
+                                .child(Button::new("hide-rust").label("Hide").small().on_click(
+                                    cx.listener(|view, _, window, cx| {
+                                        view.browser.rust_preview = None;
+                                        view.source.focus_handle(cx).focus(window, cx);
+                                        view.refresh(window, cx);
+                                    }),
+                                )),
+                        ),
+                )
+                .child(div().flex_1().min_h_0().child(content)),
+        )
     }
 
     fn exercise(&self, cx: &App) -> Option<AnyElement> {
@@ -567,7 +725,7 @@ fn short_text(text: &str) -> String {
 }
 
 impl Render for LearnWindow {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let doc = self.browser.document.as_ref();
         let heading = doc
             .map_or(
@@ -666,34 +824,24 @@ impl Render for LearnWindow {
             };
             details = details.child(div().text_sm().child(Label::new(message)));
         }
+        let stacked =
+            self.browser.rust_preview.is_some() && window.viewport_size().width < px(960.);
+        let compact_output = self.browser.university || stacked;
         details = details
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
                     .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(
-                        div()
-                            .flex()
-                            .justify_between()
-                            .child("Source")
-                            .children(dirty.then(|| Label::new("Unsaved changes"))),
-                    )
-                    .child(
-                        div().flex_1().min_h_0().child(
-                            Editor::new(&self.source)
-                                .aria_label("Example source")
-                                .readonly(!self.browser.can_edit())
-                                .h(relative(1.)),
-                        ),
-                    ),
+                    .when(stacked, |div| div.flex_col())
+                    .gap_3()
+                    .child(self.source_pane(dirty, cx))
+                    .children(self.rust_pane(cx)),
             )
             .child(
                 div()
-                    .when(!self.browser.university, |div| div.flex_1())
-                    .when(self.browser.university, |div| div.h(px(112.)))
+                    .when(!compact_output, |div| div.flex_1())
+                    .when(compact_output, |div| div.h(px(112.)))
                     .min_h_0()
                     .flex()
                     .flex_col()

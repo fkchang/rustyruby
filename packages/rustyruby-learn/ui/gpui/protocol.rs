@@ -13,6 +13,7 @@ pub enum Action {
     Select,
     Open,
     Save,
+    Rust,
     Reset,
     Run,
     RunSpecs,
@@ -26,6 +27,7 @@ impl Action {
             Self::Select => "select",
             Self::Open => "open",
             Self::Save => "save",
+            Self::Rust => "rust",
             Self::Reset => "reset",
             Self::Run => "run",
             Self::RunSpecs => "run-specs",
@@ -73,6 +75,19 @@ pub struct JobResult {
     pub exit_code: i32,
 }
 
+pub enum RustOutput {
+    Generated(String),
+    Diagnostic(String),
+}
+
+impl RustOutput {
+    pub fn text(&self) -> &str {
+        match self {
+            Self::Generated(text) | Self::Diagnostic(text) => text,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Records {
     pub items: Vec<Item>,
@@ -89,6 +104,7 @@ pub struct Records {
     pub result: Option<JobResult>,
     pub error: Option<String>,
     pub conflict: Option<String>,
+    pub rust: Option<RustOutput>,
 }
 
 struct Decoder<'a> {
@@ -116,6 +132,7 @@ impl Decoder<'_> {
         if self.records.result.is_some()
             || self.records.error.is_some()
             || self.records.conflict.is_some()
+            || self.records.rust.is_some()
         {
             return Err("extra record after a terminal record");
         }
@@ -255,6 +272,12 @@ impl Decoder<'_> {
                 put(&mut records.expected, decode(payload, OUTPUT_BYTES)?)?
             }
             (Action::Save | Action::Reset, "saved") => put(&mut records.saved, revision(payload)?)?,
+            (Action::Rust, "rust64") => {
+                records.rust = Some(RustOutput::Generated(decode(payload, SOURCE_BYTES)?));
+            }
+            (Action::Rust, "diagnostic64") => {
+                records.rust = Some(RustOutput::Diagnostic(decode(payload, SOURCE_BYTES)?));
+            }
             (action, "started") if action.is_job() && !self.started => {
                 let [code, id] = fields::<2>(payload)?;
                 if code != action.name() || id != self.id {
@@ -343,6 +366,7 @@ impl Decoder<'_> {
                 Some("incomplete exercise details")
             }
             Action::Save | Action::Reset if r.saved.is_none() => Some("missing saved revision"),
+            Action::Rust if r.rust.is_none() => Some("missing Rust preview record"),
             action if action.is_job() && r.result.is_none() => Some("missing result record"),
             _ => None,
         }

@@ -1,9 +1,9 @@
 #[cfg(test)]
 mod shared_core_tests {
     use crate::{
-        browser::{Browser, Choice, Intent},
+        browser::{Browser, Choice, Intent, RustPreview},
         process::Launch,
-        protocol::Action,
+        protocol::{Action, RustOutput},
     };
     use std::{
         env, fs,
@@ -61,6 +61,58 @@ mod shared_core_tests {
 
     #[test]
     #[ignore = "requires the coordinator’s authoritative v2 core"]
+    fn authoritative_rust_preview_in_examples_and_university() {
+        for university in [false, true] {
+            let config = launch();
+            let workspace = config.workspace.clone();
+            let mut browser = Browser::with_mode(config, university);
+            assert!(browser.catalog());
+            settle(&mut browser);
+            if !university {
+                select(&mut browser, "hello");
+            }
+            let original_progress = browser.progress.clone();
+            browser.edit("puts 'Rust preview scratch'\n".into());
+            browser.preview_rust();
+            settle(&mut browser);
+            let Some(RustPreview::Ready(RustOutput::Generated(rust))) = &browser.rust_preview
+            else {
+                panic!("expected Rust code from the real core");
+            };
+            assert!(rust.contains("fn main()") && rust.contains("Rust preview scratch"));
+            assert_eq!(browser.progress, original_progress);
+            assert!(browser.document.as_ref().unwrap().dirty());
+            let working_copy = if university {
+                "uni_hello.rb"
+            } else {
+                "hello.rb"
+            };
+            assert!(!fs::read_to_string(workspace.join(working_copy))
+                .unwrap()
+                .contains("Rust preview scratch"));
+
+            browser.edit("puts\n".into());
+            browser.preview_rust();
+            settle(&mut browser);
+            let Some(RustPreview::Ready(RustOutput::Diagnostic(diagnostic))) =
+                &browser.rust_preview
+            else {
+                panic!("expected diagnostic from the real core");
+            };
+            assert!(
+                diagnostic.contains(&format!("{working_copy}:1")),
+                "{diagnostic}"
+            );
+            assert!(
+                diagnostic.contains("expected puts with one argument"),
+                "{diagnostic}"
+            );
+            fs::remove_dir_all(workspace).unwrap();
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the coordinator’s authoritative v2 core"]
     fn authoritative_exercise_spec_and_conflict() {
         let config = launch();
         let original = config.root.join("examples/hello_exercise.rb");
@@ -68,8 +120,11 @@ mod shared_core_tests {
         let mut browser = Browser::new(config.clone());
         assert!(browser.catalog());
         settle(&mut browser);
-        assert!(browser.items.iter().any(|item|
-            item.id == "struct-records" && item.category.as_deref() == Some("Ruby idioms")));
+        assert!(browser
+            .items
+            .iter()
+            .any(|item| item.id == "struct-records"
+                && item.category.as_deref() == Some("Ruby idioms")));
         select(&mut browser, "method-arguments");
         assert!(browser.run());
         settle(&mut browser);

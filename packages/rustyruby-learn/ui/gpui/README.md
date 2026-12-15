@@ -63,6 +63,12 @@ Hello exercise offers **Verify exercise**. Expected and actual output show
 line endings as `\n`. A conflict preserves the draft and offers recovery
 through **Reload**. **Reset** asks before replacing the working copy.
 
+In Examples and University, **Show Rust** opens the generated Rust beside the
+Ruby source. You can scroll, select, and copy it. **Refresh** generates Rust from
+the current draft, including unsaved edits. Edits clear the previous result,
+and opening another example or lesson closes the pane. **Hide** restores the
+full-width Ruby editor. Compiler diagnostics appear in the Rust pane.
+
 Command-S saves and Command-R runs the selected action. Command-Q or normal
 window close prompts about unsaved edits. During a job, **Stop** asks the core
 to stop it. Quitting during a job waits for the core and both output streams.
