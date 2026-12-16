@@ -28,7 +28,7 @@ offers Save, Discard, or Cancel.
 
 The desktop app, [Ratcn terminal app](../ratcn_roster), and
 [Topcoat web starter](../../packages/rustyruby-topcoat/README.md#crew-roster)
-can use one SQLite file when each launcher supports the shared roster schema.
+can use one SQLite file with the same `CrewMember` model.
 Use a fresh absolute path for a trial. From the repository root, after
 installing the local gems and running Bundler in each native example, run
 these commands in one shell.
@@ -45,11 +45,18 @@ Quit each app before the next command, or export the same absolute
 once. Skip initialization for an existing roster. Skip the desktop CSV
 import when the file already contains the sample crew.
 
-For the third interface, use the Topcoat roster starter that supports
-`--database`. From its generated project directory, with the same `DB`
-value, run `rustyrb-topcoat run --database "$DB"`. Older starters with
-a private schema are incompatible. Check the linked web guide before
-using a shared file.
+For the third interface, use the current Topcoat gem to generate a fresh
+starter in a temporary directory. Run this in the same shell so `DB`
+still points to the native roster.
+
+```sh
+WEB="$(mktemp -d)/crew"
+rustyrb-topcoat new "$WEB" --example roster
+(cd "$WEB" && rustyrb-topcoat run app.rb --database "$DB")
+```
+
+Shared mode skips migrations and seeds. Without `--database`, the web
+starter uses its own database. Reload the page to see native edits.
 
 To check the connection, change Grace's hours in one interface, save,
 and reopen the same database in another. Ratcn reads at launch. In GPUI,
@@ -70,5 +77,14 @@ ruby examples/gpui_roster/sync_ratcn.rb
 ruby examples/gpui_roster/sync_ratcn.rb --check
 ```
 
-The sync command updates example source files only. Existing databases
+To refresh the portable Topcoat model and verify both copies, run these
+from the repository root.
+
+```sh
+ruby packages/rustyruby-topcoat/script/roster_contract.rb --write
+ruby packages/rustyruby-topcoat/script/roster_contract.rb
+ruby examples/gpui_roster/sync_ratcn.rb --check
+```
+
+The sync commands update example source files only. Existing databases
 need a separate migration if the schema changes.
