@@ -1,4 +1,5 @@
 require "delegate"
+require_relative "../../../examples/crew_roster/resource"
 require_relative "../script/roster_contract"
 
 # Change only the screen. Storage, actions, computations and rules stay canonical.
@@ -14,4 +15,4 @@ class AlternateScreen < SimpleDelegator
   end
 end
 
-puts RosterContract.source(AlternateScreen.new(RosterContract::RESOURCE)) if $PROGRAM_NAME == __FILE__
+puts RosterContract.source(AlternateScreen.new(CrewRoster::RESOURCE)) if $PROGRAM_NAME == __FILE__

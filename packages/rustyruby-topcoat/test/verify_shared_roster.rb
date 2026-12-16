@@ -3,6 +3,7 @@ require "tmpdir"
 require "socket"
 require "net/http"
 require "open3"
+require_relative "../../../examples/crew_roster/resource"
 require_relative "../script/roster_contract"
 require_relative "../../rustyruby-seaorm/lib/rustyruby/seaorm/runtime"
 require_relative "../../rustyruby-seaorm/lib/rustyruby/seaorm/ruby_schema"
@@ -41,7 +42,7 @@ def with_server(path, log)
 end
 
 abort "Run inside a generated roster directory" unless File.read("app.rb") == RosterContract.source
-resource = RosterContract::RESOURCE
+resource = CrewRoster::RESOURCE
 Dir.mktmpdir("topcoat-native-") do |tmp|
   log = File.join(tmp, "server.log")
   schema_file = File.join(tmp, "schema.rb")

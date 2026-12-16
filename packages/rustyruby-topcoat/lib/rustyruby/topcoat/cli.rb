@@ -14,7 +14,7 @@ module RustyRuby::Topcoat
              rustyrb-topcoat test [FILE.rb]
              rustyrb-topcoat emit [FILE.rb]
 
-      --database opens an existing native Crew Roster without migrations or seeds.
+      --database opens an existing shared resource database without migrations or seeds.
       The default file is app.rb. Set PORT and TOPCOAT_DB to override the server
       port and SQLite path. Build prints the executable path. Emit prints main.rs.
     TEXT
@@ -29,7 +29,7 @@ module RustyRuby::Topcoat
           options.on("--database PATH") do |path|
             raise ArgumentError, "specify --database only once" if database
             raise ArgumentError, "--database requires an absolute path" unless Pathname.new(path).absolute?
-            raise ArgumentError, "missing roster database: #{path}" unless File.file?(path)
+            raise ArgumentError, "missing resource database: #{path}" unless File.file?(path)
             database = path
           end
         end.parse!(arguments)

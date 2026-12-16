@@ -95,7 +95,7 @@ module RustyRuby::Topcoat::Queries
   def roster_report(model, methods)
     step = methods.find { |method| method.name == :roster_report }
     return "" unless step
-    if !@parameter || model.name != :CrewMember || args(step).size != 1 ||
+    if !@parameter || !resource_model?(model) || args(step).size != 1 ||
         methods.last != step || methods.any? { |m| %i[limit paginate].include?(m.name) } ||
         methods.count { |m| m.name == :roster_report } != 1
       fail_at(step, "roster_report must end an unpaged crew fragment query")

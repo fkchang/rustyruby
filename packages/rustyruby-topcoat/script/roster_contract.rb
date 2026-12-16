@@ -1,9 +1,7 @@
-# The checkout generates complete portable files. Installed apps need only Topcoat.
+# Portable resource renderer. Only the checkout sync command loads the crew declaration.
 require "erb"
-require_relative "../../../examples/crew_roster/resource"
 
 module RosterContract
-  RESOURCE = CrewRoster::RESOURCE
   SOURCE = File.expand_path("../examples/roster.rb", __dir__)
   HELPERS = File.expand_path("../examples/roster_computed.rs", __dir__)
   TEST = File.expand_path("../examples/roster_test.rs", __dir__)
@@ -30,10 +28,15 @@ module RosterContract
       "input: #{predicate.inputs.first.inspect})"
   end
 
-  def source(resource = RESOURCE)
-    unless resource.model == "CrewMember" && resource.table == "crew_members"
-      raise "Expected the shared CrewMember resource"
+  def record_name(resource)
+    unless resource.model.match?(/\A[A-Z][A-Za-z0-9]*\z/) && resource.table.match?(/\A[a-z][a-z0-9_]*\z/)
+      raise "Invalid resource model or table name"
     end
+    resource.model.gsub(/([a-z0-9])([A-Z])/, '\1_\2').downcase.split("_").last
+  end
+
+  def source(resource = CrewRoster::RESOURCE)
+    record = record_name(resource)
     fields = resource.fields
     keys = fields.map(&:name)
     search = fields.select(&:searchable)
@@ -41,8 +44,9 @@ module RosterContract
     by_key = fields.to_h { |field| [field.name, field] }
     columns = screen ? screen.columns : fields.select(&:sortable).map(&:name)
     sort = columns.map { |key| by_key.fetch(key) }
-    title = screen&.title || "Crew Roster"
-    screen_name = screen&.name || :crew
+    title = screen&.title || (resource.model == "CrewMember" ? "Crew Roster" : resource.model)
+    screen_name = screen&.name || resource.table
+    label = fields.find { |field| field.type == :string }&.name
     raise "Search requires text fields" unless search.any? && search.all? { |f| f.type == :string }
     names = search.map { |field| field.label.downcase }
     caption = "Search by " + (names.one? ? names.first : "#{names[0...-1].join(', ')} or #{names.last}")
@@ -86,31 +90,40 @@ module RosterContract
       details = screen.details.map { |key| by_name.fetch(key) }
     end
     computed = details.map do |field|
-      args = field.inputs.map { |key| "member.#{key}" }
+      args = field.inputs.map { |key| "#{record}.#{key}" }
       args << "warning: #{warnings[field.name].dump}" if warnings.key?(field.name)
       "      computed_value :#{field.name}, :#{field.type}, #{field.label.dump}, #{args.join(', ')}"
     end
     params = keys.map { |key| "#{key}: String" }.join(", ")
     attributes = keys.map { |key| "#{key}:" }.join(", ")
     template = ERB.new(File.read(File.join(__dir__, "roster.rb.erb")), trim_mode: "-")
-    template.result_with_hash(resource:, fields:, declarations:, seeds:, params:, attributes:,
+    template.result_with_hash(resource:, record:, label:, declarations:, seeds:, params:, attributes:,
                               caption:, query:, inputs:, computed:, title:, screen_name:, columns: screen ? columns : keys)
   end
 
-  def native_test(resource = RESOURCE)
+  def native_test(resource = CrewRoster::RESOURCE)
     template = ERB.new(File.read(File.join(__dir__, "roster_test.rs.erb")), trim_mode: "-")
-    template.result_with_hash(fields: resource.fields, model: resource.model, rows: resource.rows, actions: resource.actions)
+    template.result_with_hash(record: record_name(resource), fields: resource.fields, model: resource.model, rows: resource.rows, actions: resource.actions)
+  end
+
+  def files(resource)
+    rules = resource.respond_to?(:validations) ? resource.validations : []
+    functions = [*resource.computed_fields, *rules, screen_report(resource)].compact
+    files = {"app.rb" => source(resource), "app_test.rs" => native_test(resource)}
+    if functions.any?
+      files["app_computed.rs"] = functions.map { |field| field.rust_source.rstrip }.join("\n\n") + "\n"
+    end
+    files
   end
 
   def outputs
-    rules = RESOURCE.respond_to?(:validations) ? RESOURCE.validations : []
-    functions = [*RESOURCE.computed_fields, *rules, screen_report(RESOURCE)].compact
-    helpers = functions.map { |field| field.rust_source.rstrip }.join("\n\n")
-    {SOURCE => source, TEST => native_test, HELPERS => helpers.empty? ? "" : helpers + "\n"}
+    starter = files(CrewRoster::RESOURCE)
+    {SOURCE => starter.fetch("app.rb"), TEST => starter.fetch("app_test.rs"), HELPERS => starter.fetch("app_computed.rs", "")}
   end
 end
 
 if $PROGRAM_NAME == __FILE__
+  require_relative "../../../examples/crew_roster/resource"
   abort "Usage: ruby script/roster_contract.rb [--write]" unless ARGV.empty? || ARGV == ["--write"]
   RosterContract.outputs.each do |path, content|
     next if File.file?(path) && File.binread(path) == content.b

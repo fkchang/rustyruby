@@ -5,7 +5,7 @@ async fn open_board(path: &str) -> toasty::Result<Db> {
     let path = std::path::Path::new(path);
     if !path.is_absolute() || !path.is_file() {
         return Err(toasty::Error::invalid_schema(
-            "Expected an existing absolute roster path",
+            "Expected an existing absolute resource database path",
         ));
     }
     let mut db = Db::builder()

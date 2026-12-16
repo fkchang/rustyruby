@@ -103,3 +103,9 @@ button:active { transform: translateY(1px); }
 .report-lines p { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; font-size: .9rem; color: #36524b; }
 .report-lines p:first-child { border-top: 1px solid #bfd3c7; padding-top: .65rem; font-weight: 650; color: #173e31; }
 .report-lines p:last-child { margin-bottom: 0; }
+#roster .record-display [data-label]::before { content: attr(data-label); display: block; margin-bottom: .25rem; font-size: .75rem; font-weight: 500; color: #566860; }
+#roster .record-display [data-label]:first-child { font-weight: 650; color: #202f34; }
+@media (min-width: 33rem) {
+  main:has(#roster) { width: min(55rem, 92%); }
+  #roster .record-display:not([hidden]) { grid-template-columns: minmax(0, 1.8fr); }
+}

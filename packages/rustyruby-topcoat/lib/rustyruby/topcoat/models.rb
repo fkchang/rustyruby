@@ -2,7 +2,10 @@
 module RustyRuby::Topcoat::Models
   Field = Data.define(:type, :default, :since)
   Model = Struct.new(:name, :stem, :fields, :parents, :children, :limits, :seeds, :search, :node, :since) do
-    def table = "#{stem}s"
+    attr_writer :table
+    def table = @table || "#{stem}s"
+    def noun = stem.split("_").last
+    def display_name = stem.tr("_", " ").capitalize
   end
   TYPES = {string: "String", integer: "i32", nonnegative_integer: "i64", boolean: "bool", id: "u32"}.freeze
   RESERVED = %w[as async await break const continue crate dyn else enum extern false fn for if impl in
@@ -21,6 +24,7 @@ module RustyRuby::Topcoat::Models
 
   def parse_models(nodes)
     @models = {}
+    @resource_model = nil
     @roster_sql = {}
     @roster_rules = {}
     nodes.each do |node|
@@ -63,11 +67,15 @@ module RustyRuby::Topcoat::Models
       fail_at(entry, "missing field") if values.empty?
       key = identifier(values.first)
       case entry.name
+      when :resource_table
+        fail_at(entry, "expected a single resource table") unless values.one? && !@resource_model && @models.one?
+        model.table = key.to_s
+        @resource_model = model
       when :roster_validation
         register_roster_rule(model, entry, key)
       when :roster_sql
         sql = values.last
-        unless model.name == :CrewMember && %i[create read update delete].include?(key) &&
+        unless resource_model?(model) && %i[create read update delete].include?(key) &&
             !@roster_sql.key?(key) && values.size == 2 && sql.is_a?(Prism::StringNode)
           fail_at(entry, "expected one literal statement per roster action")
         end
@@ -142,11 +150,16 @@ module RustyRuby::Topcoat::Models
     type == :id ? "#{node.value}u32" : literal(node)
   end
 
+  # Previously generated crew starters predate resource_table.
+  def resource_model?(model)
+    model && model.equal?(@resource_model || @models[:CrewMember])
+  end
+
   def validate_shared_roster
-    model = @models[:CrewMember]
+    model = @resource_model || @models[:CrewMember]
     unless @models.one? && model && model.parents.empty? && model.children.empty? &&
         model.fields.size > 1 && model.fields.values.drop(1).all? { |f| %i[string nonnegative_integer].include?(f.type) }
-      raise ArgumentError, "--database requires the native CrewMember roster model"
+      raise ArgumentError, "--database requires a single shared resource model"
     end
   end
 

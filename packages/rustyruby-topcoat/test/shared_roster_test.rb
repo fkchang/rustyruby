@@ -11,7 +11,7 @@ class SharedRosterTest < Minitest::Test
   end
 
   def test_layout_changes_only_presentation
-    resource = RosterContract::RESOURCE
+    resource = CrewRoster::RESOURCE
     source = RosterContract.source(AlternateScreen.new(resource))
     assert_includes source, 'h2 { "Watch List" }'
     assert_includes source, 'text_input "Find a watch member"'
@@ -29,7 +29,7 @@ class SharedRosterTest < Minitest::Test
   end
 
   def test_legacy_roster_without_screen
-    resource = SimpleDelegator.new(RosterContract::RESOURCE)
+    resource = SimpleDelegator.new(CrewRoster::RESOURCE)
     def resource.screen = nil
     source = RosterContract.source(resource)
     refute_includes source, "fieldset"
@@ -38,7 +38,7 @@ class SharedRosterTest < Minitest::Test
 
   def test_optional_report_uses_shared_helpers_without_changing_storage
     source = RosterContract.source
-    legacy = RosterContract.source(AlternateScreen.new(RosterContract::RESOURCE))
+    legacy = RosterContract.source(AlternateScreen.new(CrewRoster::RESOURCE))
     refute_includes legacy, ".roster_report("
     refute_includes RustyRuby::Topcoat.compile(legacy), "roster_includes"
     [false, true].each do |shared|
@@ -71,7 +71,7 @@ class SharedRosterTest < Minitest::Test
       compiler = RustyRuby::Topcoat::Compiler.new
       rust = compiler.compile(source, shared_roster: shared)
       assert compiler.uses_computed
-      RosterContract::RESOURCE.computed_fields.each do |field|
+      CrewRoster::RESOURCE.computed_fields.each do |field|
         assert_includes rust, "computed::#{field.name}(member.hours)"
         assert_includes File.read(RosterContract::HELPERS, encoding: "UTF-8"), field.rust_source.rstrip
       end
@@ -87,7 +87,7 @@ class SharedRosterTest < Minitest::Test
 
   def test_rules_use_compiled_helpers_and_only_stored_arguments
     source = RosterContract.source
-    resource = RosterContract::RESOURCE
+    resource = CrewRoster::RESOURCE
     functions = resource.computed_fields + resource.validations + [resource.screen.report].compact
     assert_equal functions.map { |f| f.rust_source.rstrip }.join("\n\n") + "\n",
                  File.read(RosterContract::HELPERS, encoding: "UTF-8")
@@ -110,7 +110,7 @@ class SharedRosterTest < Minitest::Test
   end
 
   def test_new_required_text_field_flows_from_resource_to_both_backends
-    original = RosterContract::RESOURCE
+    original = CrewRoster::RESOURCE
     resource = CrewRoster::Resource.new(original.model, table: original.table) do
       original.fields.each do |column|
         field column.name, column.type, **column.to_h.except(:name, :type)
@@ -152,7 +152,7 @@ class SharedRosterTest < Minitest::Test
     end
     source = RosterContract.source
     %i[create update delete].each do |action|
-      assert_includes source, RosterContract::RESOURCE.sql_for(action).dump
+      assert_includes source, CrewRoster::RESOURCE.sql_for(action).dump
     end
     assert_raises(ArgumentError) { RustyRuby::Topcoat.compile(source.sub("confirm: true", "confirm: false")) }
   end

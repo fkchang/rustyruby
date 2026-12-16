@@ -20,7 +20,7 @@ module RustyRuby::Topcoat::Procedures
     end
     options = keywords(args(call).first, call)
     receiver = call.receiver
-    if call.name == :create && @roster_sql[:create] && receiver.is_a?(Prism::ConstantReadNode) && receiver.name == :CrewMember
+    if call.name == :create && @roster_sql[:create] && receiver.is_a?(Prism::ConstantReadNode) && resource_model?(@models[receiver.name])
       input = edit_fields(params, options, call)
       expected = :String
     elsif call.name == :create && params.one?
@@ -47,10 +47,10 @@ module RustyRuby::Topcoat::Procedures
         end
       end
     end
-    if model.name == :CrewMember && (@shared_roster || @roster_sql.any?)
+    if resource_model?(model) && (@shared_roster || @roster_sql.any?)
       allowed = @roster_sql.empty? ? [:update] : @roster_sql.keys
       unless allowed.include?(call.name) && input == model.fields.keys.drop(1)
-        fail_at(call, "roster writes require a declared action and all fields in order")
+        fail_at(call, "resource writes require a declared action and all fields in order")
       end
     end
     values = write_values(model, options, input, call)
@@ -282,7 +282,7 @@ module RustyRuby::Topcoat::Procedures
       numeric = write.model.fields[key].type == :nonnegative_integer
       [
         "let #{original} = #{@item}.#{key}.#{numeric ? 'to_string' : 'clone'}(); let #{draft} = signal(cx, String::new);",
-        %Q(<span class="value-#{key}">(&#{@item}.#{key})</span>),
+        %Q(<span class="value-#{key}" data-label=#{layout.labels.fetch(key)}>(&#{@item}.#{key})</span>),
         "#{draft}.set(#{original}.clone());",
         %Q(<label>#{layout.labels.fetch(key)}<input type="text" #{'inputmode="numeric"' if numeric} #{invalid_attribute(key, "edit_error") if roster_write?(write)} :value=$(#{draft}.get()) :disabled=$(pending.get()) @input=$(|e: Event| #{draft}.set(e.target.value))></label>),
         "#{draft}.get()"

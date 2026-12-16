@@ -50,6 +50,47 @@ Open http://127.0.0.1:38727. Add a Le Guin title, then mark it read. It
 leaves the unread list and stays in the author's catalog. Choose **Edit**
 beside any catalog title to rename it, even after marking it read.
 
+## Render a shared resource
+
+The [Project Manager declaration](../../examples/project_manager/resource.rb)
+and [Crew Roster declaration](../../examples/crew_roster/resource.rb) use
+the same Topcoat renderer. It takes one resource and returns portable file
+contents. The renderer needs only `script/roster_contract.rb` and its two
+adjacent templates, `roster.rb.erb` and `roster_test.rs.erb`. Requiring it
+does not load a checkout or either example.
+
+From the repository root with Ruby 3.4+, generate a standalone Project
+Manager directory and run the installed Topcoat command.
+
+```sh
+ruby -r./examples/project_manager/resource -r./packages/rustyruby-topcoat/script/roster_contract -e '
+  files = RosterContract.files(ProjectManager::RESOURCE)
+  Dir.mkdir("my-projects")
+  files.each { |name, content| File.binwrite(File.join("my-projects", name), content) }
+'
+cd my-projects
+rustyrb-topcoat test
+rustyrb-topcoat run app.rb
+```
+
+The generated files are `app.rb`, `app_test.rs`, and, only for resources
+that need compiled helpers, `app_computed.rs`. Topcoat supplies the default
+stylesheet and runtime. This single-resource interface currently accepts
+searchable text fields and required nonnegative integers. Project and
+assignee are text in this first Task screen.
+
+For a database already initialized by a native interface, run
+`rustyrb-topcoat run app.rb --database "/absolute/path/to/tasks.sqlite"`.
+The adapter checks the declared table and columns without migrating or
+seeding them. Project Manager expects the five Task fields plus ID. The
+simpler task board starter has a different schema and uses a separate
+database.
+
+The [browser check](test/project_manager_browser.cjs) takes the URL of
+a disposable Project Manager seeded from the shared declaration. It tests
+numeric priority order, search, validation, create, edit, reload, delete
+confirmation and cancel at a 360-pixel viewport.
+
 ## Crew Roster
 
 ```sh

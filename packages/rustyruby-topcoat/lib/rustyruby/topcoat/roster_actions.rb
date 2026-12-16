@@ -7,7 +7,7 @@ module RustyRuby::Topcoat::RosterActions
     options = keywords(args(entry).last, entry)
     inputs = options[:inputs]
     message = options[:message]
-    unless model.name == :CrewMember && !@roster_rules.key?(name) && args(entry).size == 2 &&
+    unless resource_model?(model) && !@roster_rules.key?(name) && args(entry).size == 2 &&
         options.keys.sort == %i[field inputs message] && inputs.is_a?(Prism::ArrayNode) &&
         inputs.elements.any? && message.is_a?(Prism::StringNode) && !message.unescaped.strip.empty?
       fail_at(entry, "expected a unique roster validation with field, inputs and message")
@@ -38,7 +38,7 @@ module RustyRuby::Topcoat::RosterActions
   end
 
   def roster_write?(write)
-    write.model.name == :CrewMember && @roster_sql.key?(write.operation)
+    resource_model?(write.model) && @roster_sql.key?(write.operation)
   end
 
   # The native database stores only resource fields. The standalone database
@@ -84,7 +84,7 @@ module RustyRuby::Topcoat::RosterActions
           let changed = toasty::sql::statement(#{rust_string(sql)})
               #{binds.map { |value| ".bind(#{value})" }.join("\n        ")}
               .exec(store).await?;
-          if changed != 1 { return Ok("Crew member changed or was removed. Reload before saving.".into()); }
+          if changed != 1 { return Ok("#{write.model.display_name} changed or was removed. Reload before saving.".into()); }
           Ok(String::new())
       }
     RUST
@@ -109,7 +109,7 @@ module RustyRuby::Topcoat::RosterActions
       <button type="button" :hidden=$(_new_open.get()) @click=$(|_e: Event| {
           feedback.set("".to_owned());
           _new_open.set(true);
-      })>"New member"</button>
+      })>"New #{write.model.noun}"</button>
       <div class="member-create" :hidden=$(!_new_open.get())>
           <form @submit=$(async |event: Event| {
               event.prevent_default();
@@ -121,7 +121,7 @@ module RustyRuby::Topcoat::RosterActions
                   if error.is_empty() {
                       #{reset}
                       _new_open.set(false);
-                      feedback.set("Crew member added.".to_owned());
+                      feedback.set("#{write.model.display_name} added.".to_owned());
                       revision.increment();
                   }
               }
@@ -143,7 +143,7 @@ module RustyRuby::Topcoat::RosterActions
     record, hash = args(node)
     options = keywords(hash, node)
     label = identifier(options[:label]) if options[:label]
-    unless @parameter && @item && @record.name == :CrewMember && @roster_sql[:delete] &&
+    unless @parameter && @item && resource_model?(@record) && @roster_sql[:delete] &&
         !@delete_procedure && args(node).size == 2 && !node.block && options.size == 2 &&
         record.is_a?(Prism::LocalVariableReadNode) && record.name == @item &&
         options[:confirm].is_a?(Prism::TrueNode) && @record.fields[label]&.type == :string
@@ -155,16 +155,16 @@ module RustyRuby::Topcoat::RosterActions
     params = keys.map { |field| "before_#{field}: String" }.join(", ")
     @delete_procedure = <<~RUST
       #[procedure]
-      async fn delete_member(cx: &Cx, id: #{type}, #{params}) -> Result<String> {
-          Ok(store_delete_member(&mut db(cx), id, #{keys.map { |k| "before_#{k}" }.join(", ")}).await?)
+      async fn delete_#{@record.noun}(cx: &Cx, id: #{type}, #{params}) -> Result<String> {
+          Ok(store_delete_#{@record.noun}(&mut db(cx), id, #{keys.map { |k| "before_#{k}" }.join(", ")}).await?)
       }
 
-      async fn store_delete_member(store: &mut Db, id: #{type}, #{params}) -> toasty::Result<String> {
+      async fn store_delete_#{@record.noun}(store: &mut Db, id: #{type}, #{params}) -> toasty::Result<String> {
           let changed = toasty::sql::statement(#{rust_string(@roster_sql.fetch(:delete))})
               .bind(i64::from(id))
               #{keys.map { |k| ".bind(before_#{k})" }.join("\n        ")}
               .exec(store).await?;
-          if changed != 1 { return Ok("Crew member changed or was removed. Reload before deleting.".into()); }
+          if changed != 1 { return Ok("#{@record.display_name} changed or was removed. Reload before deleting.".into()); }
           Ok(String::new())
       }
     RUST
@@ -182,11 +182,11 @@ module RustyRuby::Topcoat::RosterActions
           <button type="button" :disabled=$(_deleting.get()) @click=$(async |_e: Event| {
               if !_deleting.get() {
                   _deleting.set(true);
-                  let error = delete_member(_#{@item}_id, #{snapshots.map { |k| "#{k}.clone()" }.join(", ")}).await;
+                  let error = delete_#{@record.noun}(_#{@item}_id, #{snapshots.map { |k| "#{k}.clone()" }.join(", ")}).await;
                   _deleting.set(false);
                   _review.set(false);
                   if error.is_empty() {
-                      feedback.set("Crew member deleted.".to_owned());
+                      feedback.set("#{@record.display_name} deleted.".to_owned());
                       revision.increment();
                   } else { feedback.set(error); }
               }
