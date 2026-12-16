@@ -118,6 +118,7 @@ module RustyRuby
     end
 
     def requires_application_types?(node)
+      return true if node.is_a?(Prism::CallNode) && %i[tap then yield_self].include?(node.name)
       return true if node.is_a?(Prism::RegularExpressionNode) || node.is_a?(Prism::InterpolatedRegularExpressionNode)
       return true if node.is_a?(Prism::CallNode) && %i[match? scan =~ !~].include?(node.name)
       # A dynamic method name is not a Symbol value for type inference.

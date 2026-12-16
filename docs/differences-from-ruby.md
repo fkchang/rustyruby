@@ -27,7 +27,7 @@ records interactive limits. Bindings may support features absent from the REPL.
 | Missing values | `nil` is an ordinary Ruby object accepted in many contexts. | Bare nil lowers to Rust unit; potentially missing lookups use `Option<T>`. | No general nil/value union or full NilClass API; see below. |
 | Aliasing and mutation | Assigning a collection usually creates another reference to the same object. | Hashes share storage through assignments, nested fetches, helpers, and class fields. Direct local array aliases share storage, but array/helper/field identity has separate limits. | Hash identity is preserved; this does not imply general Ruby object identity or cyclic/heterogeneous graphs. |
 | Methods | A method can accept many unrelated argument types at different calls. | One inferred argument signature per method. | Current limitation; dynamic dispatch and overloading are not implied. |
-| Ordinary classes | Reopening, inheritance, and field setters are normal. | Constructor-initialized fields, readers, and ordinary methods work; general reopening, inheritance, and later field mutation do not. | Current limitation. REPL class changes require a reset. |
+| Ordinary classes | Reopening, inheritance, and field setters are normal. | Ordinary classes support typed fields, readers, writers and [memoization](#mutable-objects-and-memoization). Reopening and general inheritance remain unsupported. | Current limitation. REPL class changes require a reset. |
 | Symbols | Full Symbol API, interning, dynamic creation, and object identity. | A distinct Rust wrapper over static text. Literals, supported hash keys, `to_s`, `==` and `!=` between Symbols work. | Conversion from String with `to_sym` and ordering comparisons remain unsupported. |
 | Result values | Failures commonly raise exceptions; assignment leaves both names usable. | Results are ordinary Ok/Err values. Assignment/matching/value! consume them; predicates and display borrow. | Major departure: see the [Result guide](result-model.md). General rescue is deferred. |
 | Exceptions | Many failures can be rescued dynamically. | General Ruby exception handling is incomplete; native panics are possible. | Do not assume `rescue` catches every native failure. A native REPL failure resets the session. |
@@ -411,6 +411,59 @@ the field types for subsequent instances. Fields are read-only here.
 Ruby's implicit `nil` for omitted fields, setters, custom Struct blocks
 and `keyword_init:` are unsupported.
 
+## Mutable objects and memoization
+
+```ruby
+class Shift
+  attr_accessor :hours
+
+  def initialize(name, hours)
+    @name = name
+    @hours = hours
+  end
+
+  def badge
+    @badge ||= @name.upcase
+  end
+end
+
+shift = Shift.new("Grace", 39)
+other = shift.tap { |member| member.hours = 45 }
+puts shift.hours                         # 45
+puts other.badge                         # GRACE
+puts shift.hours.then { |n| n - 40 }     # 5
+```
+
+Use `attr_reader` for reads, `attr_writer` for writes and `attr_accessor`
+for both. Aliases of a mutable instance see each other's writes. A setter
+expression returns its assigned value. Within a method, use `self.hours = n`
+or `@hours = n`. Bare `hours = n` assigns a local.
+
+Fields keep one inferred type. An instance variable first assigned by a
+memoizing method can start unset. Give the compiler a typed assignment
+before reading that field. As in Ruby, `||=` evaluates again for nil and
+false, while zero and empty strings are cached. Updating another field
+does not invalidate a cached value. Calculate a value on each read if it
+must reflect edits, as the [Crew Roster](../examples/crew_roster/) does.
+
+## Passing a value through a block
+
+`tap` evaluates the block and returns the original receiver. `then` and
+`yield_self` return the block's last value. The receiver is evaluated
+once. Reassigning the block parameter leaves the original binding intact.
+
+```ruby
+names = ["Grace"].tap { |crew| crew << "Ada" }
+label = names.then { |crew| crew.sort.join(", ") }
+puts label   # Ada, Grace
+```
+
+Use one explicit, simple block parameter. Enumerator forms, symbol
+shorthand, destructuring and nonlocal control transfers in these blocks
+are outside this subset. Use local arrays for mutations that need to
+preserve array identity across a chain. Borrowed array parameters and
+owned Results have additional restrictions.
+
 ## String operations
 
 The [vault labels example](../examples/programs/vault_labels.rb) uses
@@ -700,8 +753,8 @@ puts backup.upcase
   fallback or an explicit conditional for that case.
 
 Initialize a local separately before using conditional assignment inside
-a larger expression. Conditional writes to object attributes, instance
-variables, and Array indices are outside this subset. Ordinary conditions
+a larger expression. Conditional writes also work on instance variables and generated
+read/write accessors. Array indices remain outside this subset. Ordinary conditions
 still require Booleans apart from the optional-local behavior below.
 
 ### Legacy optional condition exception

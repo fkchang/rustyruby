@@ -35,6 +35,8 @@ their fields, validation rules, sorting and sample records.
 | [Build a crew badge](programs/crew_badge_settings.rb) | `rustyrb run examples/programs/crew_badge_settings.rb` | Merge overrides, normalize fields, drop missing values and select badge fields in display order. |
 | [Choose a standby](programs/crew_standby.rb) | `rustyrb run examples/programs/crew_standby.rb` | Fill missing assignments, clean up a present name and preserve zero hours. |
 | [Scan crew badges](programs/crew_badge_scan.rb) | `rustyrb run examples/programs/crew_badge_scan.rb` | Find department codes with regex literals and mask the badge numbers. |
+| [Check in the crew](programs/crew_pipeline.rb) | `rustyrb run examples/programs/crew_pipeline.rb` | Keep the original Array with `tap` and build a display string with `then`. |
+| [Update a shift](programs/crew_shift.rb) | `rustyrb run examples/programs/crew_shift.rb` | Edit a shared object through its writers and print a memoized badge. |
 | [Text processing](programs/text_processing.rb) | `rustyrb run examples/programs/text_processing.rb` | String transformations, filtering, join, and String +=. |
 | [Iteration helpers](programs/iteration.rb) | `rustyrb run examples/programs/iteration.rb` | Array indices, integer repetition, inclusive iteration, and receiver returns. |
 | [Aggregation](programs/aggregation.rb) | `rustyrb run examples/programs/aggregation.rb` | Sum, count, short-circuit predicates, and Integer predicates. |

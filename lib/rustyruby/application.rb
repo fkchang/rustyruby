@@ -185,11 +185,6 @@ module RustyRuby
         raise Unsupported, "#{@path}: native tests require declarations at top level" if main.any? { |code| !code.empty? }
         test_items = compile_tests
       end
-      object_items = @objects.filter_map do |name, klass|
-        next unless klass[:fields]
-        fields = klass[:fields].map { |field, type| "f_#{field}: #{rust_type(type)}" }
-        "#[derive(Clone)]\nstruct O_#{name} { #{fields.join(', ')} }"
-      end
       records = @records.filter_map do |name, record|
         next if @persistent_locals && !record[:types]
         reject(record[:node], "cannot infer fields for #{name} without a constructor call") unless record[:types]
@@ -220,7 +215,10 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       definitions = [*Array(items), *Array(test_items), *object_items, *records, *@runtime.values, *@functions.values, *@views.values]
       sources = ["#![forbid(unsafe_code)]", "#![allow(non_snake_case, non_camel_case_types, unused_variables, unused_parens, unused_mut)]",
                  *definitions, "fn main() {\n#{main.join("\n")}\n}"]
-      class_members = @objects.transform_values { |klass| (klass[:methods].keys + klass[:readers]).map(&:to_s).uniq - ["initialize"] }
+      class_members = @objects.transform_values do |klass|
+        writers = klass[:writers].map { |field| "#{field}=" }
+        (klass[:methods].keys.map(&:to_s) + klass[:readers] + writers).uniq - ["initialize"]
+      end
       @records.each { |name, record| class_members[name] = record[:fields].map(&:to_s) }
       result(sources.join("\n\n"), definitions: definitions, inspection: inspection,
              local_types: env.dup, class_members: class_members, live_owned: live_owned)
@@ -361,17 +359,30 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       [@locations.fetch(node, @path), site.start_line]
     end
 
-    # Only locals involved in a direct alias assignment need shared storage.
+    # Array aliases may be direct or flow through a tap/then block.
     # Each method gets its own set, including assignments inside its blocks.
     def collect_aliases(node, names)
       names = Set.new if node.is_a?(Prism::DefNode)
       if node.is_a?(Prism::LocalVariableWriteNode) || logical_local?(node)
         @shared_candidates[node] = names
         names.add(node.name) if @persistent_locals && names.equal?(@top_level_aliases)
-        names.add(node.name) if iteration_call(node.value)&.name == :each_with_index
+        names.add(node.name) if iteration_call(node.value)&.name == :each_with_index || block_chain_call(node.value)
         if (reference = direct_local_reference(node.value) || (inspection_call(node.value) && direct_local_reference(args(inspection_call(node.value)).first)))
           names.add(node.name)
           names.add(reference.name)
+        end
+      end
+      if (chain = block_chain_call(node)) && chain.block.is_a?(Prism::BlockNode)
+        names.add(reference.name) if (reference = direct_local_reference(chain.receiver))
+        params = chain.block.parameters
+        if params.is_a?(Prism::BlockParametersNode)
+          params.parameters&.requireds&.each { |param| names.add(param.name) if param.respond_to?(:name) }
+        end
+        if chain.name != :tap && chain.block.body.is_a?(Prism::StatementsNode)
+          tail = chain.block.body.body.last
+          tail = tail.body.body.first while tail.is_a?(Prism::ParenthesesNode) && tail.body&.body&.one?
+          tail = tail.receiver if tail.is_a?(Prism::CallNode) && tail.name == :<<
+          names.add(reference.name) if (reference = direct_local_reference(tail))
         end
       end
       if node.is_a?(Prism::CallNode) && node.name == :join && (receiver = direct_local_reference(node.receiver))
@@ -499,7 +510,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         case t.first
         when :result then "Result<#{rust_type(t[1])}, #{rust_type(t[2])}>"
         when :pair then "(#{rust_type(t[1])}, #{rust_type(t[2])})"
-        when :object then "O_#{t.last}"
+        when :object then mutable_object?(t.last) ? "std::rc::Rc<O_#{t.last}>" : "O_#{t.last}"
         when :hash then "R2rHash<#{rust_type(t[1])}, #{rust_type(t[2])}>"
         when :set then "R2rSet<#{rust_type(t[1])}>"
         when :range then t.last == :inclusive ? "std::ops::RangeInclusive<i64>" : "std::ops::Range<i64>"
@@ -563,6 +574,14 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     end
 
     def expr(node, env)
+      type, code = raw_expr(node, env)
+      if type.is_a?(Array) && type.first == :shared && block_chain_call(node)
+        return [type.last, "(*(#{code}).borrow()).clone()"]
+      end
+      [type, code]
+    end
+
+    def raw_expr(node, env)
       return local_value(node.name, env, node) if node.is_a?(Prism::LocalVariableReadNode)
       cache = @expr_cache[env] ||= {}.compare_by_identity
       return cache[node] if cache.key?(node)
@@ -580,7 +599,14 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     def expr_uncached(node, env)
       case node
       when Prism::LocalVariableOperatorWriteNode then compound_local(node, env)
-      when Prism::InstanceVariableReadNode then env.dig(OBJECT_FIELDS, node.name.to_s.delete_prefix("@").to_sym) || app_reader_expr(node,env) || reject(node, "unknown instance variable")
+      when Prism::InstanceVariableReadNode then instance_field_read(node, env) || app_reader_expr(node,env) || reject(node, "unknown instance variable")
+      when Prism::SelfNode
+        type = env[OBJECT_TYPE]
+        reject(node, "self requires an instance method") unless type
+        [[:ref, type], "this"]
+      when Prism::InstanceVariableWriteNode, Prism::InstanceVariableOrWriteNode, Prism::InstanceVariableAndWriteNode, Prism::InstanceVariableOperatorWriteNode,
+           Prism::CallOrWriteNode, Prism::CallAndWriteNode, Prism::CallOperatorWriteNode
+        object_field_write(node, env)
       when Prism::TrueNode then [:bool, "true"]
       when Prism::FalseNode then [:bool, "false"]
       when Prism::RangeNode
@@ -640,7 +666,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       when Prism::ParenthesesNode
         body = node.body&.body
         reject(node, "expected one parenthesized expression") unless body&.one?
-        type, value = expr(body.first, env)
+        type, value = raw_expr(body.first, env)
         [type, "(#{value})"]
       when Prism::CallNode
         return safe_navigation_expr(node, env) if node.safe_navigation?
@@ -821,7 +847,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       previous_iteration_target = @iteration_return_target
       begin
         @iteration_return_target = iteration_call(node.value)
-        type, value = owned(node.value, env)
+        type, value = shared_block_chain(node.value, env) || owned(node.value, env)
       ensure
         @iteration_return_target = previous_iteration_target
       end
@@ -870,6 +896,9 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       when Prism::LocalVariableOperatorWriteNode
         "#{compound_local(node, env, discard: true).last};"
       when Prism::LocalVariableWriteNode then local_assignment(node, env)
+      when Prism::InstanceVariableWriteNode, Prism::InstanceVariableOrWriteNode, Prism::InstanceVariableAndWriteNode, Prism::InstanceVariableOperatorWriteNode,
+           Prism::CallOrWriteNode, Prism::CallAndWriteNode, Prism::CallOperatorWriteNode
+        "#{discarded_expr(node, env)};"
       when Prism::MatchWriteNode then reject(node, "regular expression named captures are not supported")
       when Prism::NextNode
         reject(node, "expected next without a value") if node.arguments

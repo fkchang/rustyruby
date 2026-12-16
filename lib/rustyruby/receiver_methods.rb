@@ -12,10 +12,19 @@ module RustyRuby
     HASHES = %w[compact dig each each_with_index empty? fetch key? keys length merge slice sort_by transform_keys transform_values values].freeze
     SETS = %w[add delete difference empty? include? intersection length size to_a union].freeze
 
+    BLOCK_CHAINS = %w[tap then yield_self].freeze
+
     def self.for(type, classes)
       return [] if type.is_a?(Array) && type.first == :moved
       type = type[1] if type.is_a?(Array) && type.first == :owned
       type = type.last while type.is_a?(Array) && %i[ref shared].include?(type.first)
+      methods = specific_methods(type, classes)
+      return methods if type.is_a?(Array) && %i[result surface native].include?(type.first)
+      return methods if type == :io_error || type.nil?
+      methods + BLOCK_CHAINS
+    end
+
+    def self.specific_methods(type, classes)
       return SCALARS.fetch(type) { classes.fetch(type, []) } unless type.is_a?(Array)
 
       case type.first

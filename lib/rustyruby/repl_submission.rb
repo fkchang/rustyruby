@@ -48,8 +48,18 @@ module RustyRuby
         member = last.body&.body&.last
         value = if member.is_a?(Prism::DefNode)
           member.name.inspect
-        elsif member.is_a?(Prism::CallNode) && member.name == :attr_reader
-          "[#{(member.arguments&.arguments || []).map(&:slice).join(', ')}]"
+        elsif member.is_a?(Prism::CallNode) && %i[attr_reader attr_writer attr_accessor].include?(member.name)
+          names = (member.arguments&.arguments || []).flat_map do |arg|
+            next [] unless arg.is_a?(Prism::SymbolNode)
+            reader = arg.unescaped.to_sym.inspect
+            writer = "#{arg.unescaped}=".to_sym.inspect
+            case member.name
+            when :attr_reader then [reader]
+            when :attr_writer then [writer]
+            else [reader, writer]
+            end
+          end
+          "[#{names.join(', ')}]"
         else
           "nil"
         end

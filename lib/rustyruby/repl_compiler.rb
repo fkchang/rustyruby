@@ -14,7 +14,9 @@ module RustyRuby
       optional_parameter_node required_keyword_parameter_node optional_keyword_parameter_node keyword_hash_node
       call_node arguments_node parentheses_node if_node unless_node else_node return_node while_node constant_write_node
       until_node next_node break_node case_node when_node and_node or_node class_node constant_read_node instance_variable_write_node
-      instance_variable_read_node symbol_node self_node nil_node array_node hash_node assoc_node
+      instance_variable_read_node instance_variable_operator_write_node instance_variable_or_write_node
+      instance_variable_and_write_node call_and_write_node call_or_write_node call_operator_write_node
+      symbol_node self_node nil_node array_node hash_node assoc_node
       block_node block_argument_node block_parameters_node multi_target_node index_operator_write_node range_node case_match_node in_node array_pattern_node local_variable_target_node].freeze
     MAIN = "\nfn main() {\n"
 

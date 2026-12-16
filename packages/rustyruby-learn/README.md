@@ -62,6 +62,12 @@ In [Scan crew badges](examples/crew_badge_scan.rb), change `OPS-002` to
 `OPS-ABC` and run again. Compare which badges `scan` finds and which numbers
 `gsub` masks. The first run may need Cargo to download the regex crate.
 
+In [Check in the crew](examples/crew_pipeline.rb), compare the order of the
+names in the array returned by `tap` with the sorted string returned by `then`.
+In [Update a shift](examples/crew_shift.rb), change the hours inside `tap`.
+Both references see the edit. Look for how often “Printing badge” appears
+when the program asks for the badge twice.
+
 Both shells share `$XDG_DATA_HOME/rustyruby/examples` when `XDG_DATA_HOME` is an
 absolute path. Otherwise they use `~/.local/share/rustyruby/examples`. Use
 `--workspace PATH` to choose your own directory. Relative paths resolve from
