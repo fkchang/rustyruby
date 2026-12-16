@@ -18,6 +18,44 @@ module CrewResourceChecks
     raise "#{output}#{error}" unless status.success? == success
   end
 
+  def self.verify_actions(resource)
+    raise "missing actions" unless resource.actions == %i[create read update delete]
+    raise "missing confirmation" unless resource.confirm?(:delete) && !resource.confirm?(:update)
+    limited = CrewRoster::Resource.new("Member", table: "members") do
+      actions :read, :update
+      field :name, :string
+    end
+    begin
+      limited.sql_for(:delete)
+      raise "generated a disabled delete"
+    rescue ArgumentError => error
+      raise unless error.message.include?("undeclared")
+    end
+
+    # Use SQLite's parameter binding to test the same placeholders as the apps.
+    run = lambda do |action, *values|
+      binds = values.each_with_index.map { |value, index| ".parameter set ?#{index + 1} #{value}" }
+      [".parameter clear", *binds, resource.sql_for(action) + ";", ("SELECT changes();" unless action == :read)].compact
+    end
+    original = %w[Nora Scout Operations 42]
+    updated = %w[Nora Scout Dispatch 37]
+    commands = [
+      "CREATE TABLE crew_members(id INTEGER PRIMARY KEY, name TEXT COLLATE NOCASE NOT NULL, role TEXT NOT NULL, department TEXT NOT NULL, hours INTEGER NOT NULL);",
+      *run.call(:create, *original),
+      *run.call(:read),
+      *run.call(:update, *updated, 1, *original),
+      *run.call(:update, *original, 1, *original),
+      *run.call(:delete, 1, *original),
+      *run.call(:delete, 1, "nora", *updated.drop(1)),
+      *run.call(:read),
+      *run.call(:delete, 1, *updated),
+      *run.call(:read)
+    ]
+    output, error, status = Open3.capture3("sqlite3", "-batch", "-bail", ":memory:", stdin_data: commands.join("\n"))
+    expected = ["1", "1|Nora|Scout|Operations|42", "1", "0", "0", "0", "1|Nora|Scout|Dispatch|37", "1"]
+    raise "CRUD or stale-write check failed: #{output}#{error}" unless status.success? && output.lines(chomp: true) == expected
+  end
+
   # Change only the resource in an isolated checkout. Generated files must
   # drift, regenerate with the extra field and pass a subsequent read-only check.
   def self.extra_field
@@ -47,7 +85,23 @@ module CrewResourceChecks
         raise "#{app} missed the new field" unless code.include?("station") && code.include?("Station")
       end
       verify_threshold(dir, declaration, sync)
+      verify_restricted_actions(dir, declaration, sync)
     end
+  end
+
+  def self.verify_restricted_actions(dir, declaration, sync)
+    source = File.read(declaration).sub(/^    actions :create,.*$/, "    actions :read, :update")
+    File.write(declaration, source)
+    output, error, status = Open3.capture3(*sync)
+    raise "#{output}#{error}" unless status.success?
+    desktop = File.read(File.join(dir, "examples/gpui_roster/app.rb"))
+    terminal = File.read(File.join(dir, "examples/ratcn_roster/app.rb"))
+    web = File.read(File.join(dir, "packages/rustyruby-topcoat/examples/roster.rb"))
+    raise "desktop action restriction lost" unless desktop.include?("crud: [:read, :update]") && !desktop.include?("import_csv")
+    raise "terminal action restriction lost" unless terminal.include?("on_action('save')") &&
+      !terminal.match?(/New member|Delete member|on_action\('new'\)|database\.delete/)
+    raise "web action restriction lost" unless web.include?("procedure :save_member") &&
+      !web.match?(/:create_member|delete_record|roster_sql :delete/)
   end
 
   def self.verify_threshold(dir, declaration, sync)
@@ -112,6 +166,7 @@ module CrewResourceChecks
       raise "unexpected schema altered" if sqlite(other, ".schema").include?("department")
     end
     unless ARGV.include?("--migration-only")
+      verify_actions(resource)
       verify_computed(resource)
       system(RbConfig.ruby, File.join(ROOT, "sync.rb"), "--check", exception: true)
       extra_field

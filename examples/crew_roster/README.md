@@ -15,6 +15,30 @@ The checkout runs this declaration with Ruby to generate portable source
 files. Each UI keeps its own controls and storage adapter. Users of a
 generated example can build it outside the monorepo.
 
+## Share actions
+
+The same resource declares which actions the three apps offer.
+
+```ruby
+actions :create, :read, :update, :delete, confirm: [:delete]
+```
+
+Create a member, save, then refresh or reopen the roster in another app.
+SQLite assigns the ID. Editing a member keeps that ID, even after sorting
+or filtering changes the row order. Deletion requires confirmation. Cancel
+leaves the row intact. Use a disposable roster to try deleting the last
+member and creating a new one from the empty list.
+
+To allow edits but prevent creation and deletion, change the declaration
+to `actions :read, :update` and regenerate. That is also the default when
+the declaration is omitted. The action list controls the generated apps.
+Anyone with direct write access to the database can still modify it.
+
+The [action definitions](actions.rb) generate parameterized SQLite
+statements from stored fields. The original values and ID identify the
+record for updates and deletes, so a stale draft cannot silently replace a
+newer edit. The adapters handle forms, prompts and refreshing their views.
+
 ## Share computed fields
 
 [The resource](resource.rb) also defines read-only values. The first rule

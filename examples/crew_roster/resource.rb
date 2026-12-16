@@ -1,20 +1,24 @@
 require "csv"
 require_relative "computed_field"
+require_relative "actions"
 
 module CrewRoster
   Field = Data.define(:name, :type, :label, :required, :min, :searchable, :sortable)
 
   class Resource
     include ComputedFields
+    include Actions
     attr_reader :model, :table, :fields, :rows
 
     def initialize(model, table:, &definition)
+      raise ArgumentError, "invalid table name" unless table.match?(/\A[a-z][a-z0-9_]*\z/)
       @model = model
       @table = table
       @fields = []
       @rows = []
       @computed_fields = []
       instance_eval(&definition)
+      actions :read, :update unless @actions
       @fields.freeze
       @rows.freeze
       @computed_fields.freeze
@@ -58,6 +62,8 @@ module CrewRoster
   end
 
   RESOURCE = Resource.new("CrewMember", table: "crew_members") do
+    actions :create, :read, :update, :delete, confirm: [:delete]
+
     field :name, :string
     field :role, :string
     field :department, :string
