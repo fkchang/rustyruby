@@ -9,7 +9,8 @@ module RustyRuby
     def collection_changed?(node, name)
       return false unless node
       return true if (node.is_a?(Prism::LocalVariableWriteNode) || node.is_a?(Prism::LocalVariableOperatorWriteNode) || logical_local?(node)) && node.name == name
-      if node.is_a?(Prism::CallNode) && %i[<< []=].include?(node.name)
+      if node.is_a?(Prism::CallNode) && (array_mutation_call(node) ||
+          %i[compact! merge! update replace store delete_if keep_if].include?(node.name))
         return true if direct_local_reference(node.receiver)&.name == name
       end
       node.compact_child_nodes.any? { |child| collection_changed?(child, name) }

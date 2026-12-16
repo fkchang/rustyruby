@@ -118,7 +118,7 @@ module RustyRuby
         elsif type.is_a?(Array) && type.first == :shared
           [type, "std::rc::Rc::clone(&#{var(argument.name)})"]
         else
-          shared_block_chain(argument, env) || owned(argument, env)
+          shared_block_chain(argument, env) || shared_array_mutation(argument, env) || owned(argument, env)
         end
       end
       bindings = terms.each_with_index.map { |(_, value), i| "let r2r_output_#{i} = #{value};" }

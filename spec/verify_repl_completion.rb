@@ -61,7 +61,10 @@ Dir.mktmpdir("rustyruby-completion-") do |directory|
     span = (0..2)
     names
   SOURCE
-  check.call("names.", %w[compact dig each each_with_index empty? fetch key? keys length merge slice sort_by tap then transform_keys transform_values values yield_self].map { |name| "names.#{name}" })
+  check.call("names.", %w[clear compact delete delete_if dig each each_with_index empty? fetch keep_if key? keys length merge merge! replace slice sort_by store tap then transform_keys transform_values update values yield_self].map { |name| "names.#{name}" })
+  check.call("numbers.p", %w[numbers.partition numbers.pop numbers.push])
+  check.call("numbers.del", %w[numbers.delete numbers.delete_at])
+  check.call("numbers.sh", ["numbers.shift"])
   check.call("names.fe", ["names.fetch"])
   check.call("fe", ["fetch"], "puts names.")
   check.call("counter.", %w[counter.bump counter.tap counter.then counter.value counter.yield_self])

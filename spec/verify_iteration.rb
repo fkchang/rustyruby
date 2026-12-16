@@ -6,6 +6,14 @@ require_relative "../lib/rustyruby/repl_compiler"
 
 cli = [RbConfig.ruby, File.expand_path("../bin/rustyrb", __dir__)]
 source = <<~'SOURCE'
+  pending = [1, 2, 3, 4]
+  queue = pending
+  pending.each do |item|
+    p item
+    queue.delete_at(0) if item == 1
+    queue.push(5) if item == 3
+  end
+  p pending
   values = [1]
   returned = values.each_with_index do |value, index|
     puts "#{index}:#{value}"
@@ -110,10 +118,10 @@ Dir.mktmpdir("rustyruby-iteration-") do |directory|
   compiler.commit(compiler.prepare('values = [1]'))
   compiler.commit(compiler.prepare('count = 2'))
   raise "Array completion absent" unless compiler.completion.candidates("values.each_w") == ["values.each_with_index", "values.each_with_object"]
-  raise "Integer completion absent" unless compiler.completion.candidates("count.t") == ["count.times", "count.to_f", "count.to_s"]
+  raise "Integer completion absent" unless compiler.completion.candidates("count.t") == %w[count.tap count.then count.times count.to_f count.to_s]
   raise "upto completion absent" unless compiler.completion.candidates("count.u") == ["count.upto"]
   {
-    'matrix = [[1]]; matrix.each_with_index { |row, index| row << 2 }' => "expected an array append",
+    'matrix = [[1]]; matrix.each_with_index { |row, index| row << 2 }' => "cannot mutate a borrowed Array",
     '3.times' => "Enumerator objects are not supported",
     '3.times(1) {}' => "requires 0 arguments",
     '1.upto(2.5) {}' => "Expected Integer for upto limit",

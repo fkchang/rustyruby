@@ -327,8 +327,12 @@ module RustyRuby
         inner = env.merge(names.first => :int)
         return "for #{var(names.first)} in (*(#{code})).clone() {\n#{result_iteration(node, env, inner) { body.map { |part| statement(part, inner) }.join("\n") }}\n}"
       end
-      names, body = block_parts(node, 1)
       reject(node, 'each requires an Array') unless type.is_a?(Array) && type[0] == :vec
+      reference = direct_local_reference(node.receiver)
+      if reference && env[reference.name].is_a?(Array) && env[reference.name].first == :shared
+        return array_iteration(node, env, discard: true).last
+      end
+      names, body = block_parts(node, 1)
       local = var(names[0])
       inner = env.merge(names[0] => [:ref, type[1]])
       "for #{local} in (#{code}).iter() {\n#{result_iteration(node, env, inner) { body.map { |part| statement(part, inner) }.join("\n") }}\n}"

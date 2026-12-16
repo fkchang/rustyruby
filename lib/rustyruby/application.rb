@@ -366,11 +366,15 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       if node.is_a?(Prism::LocalVariableWriteNode) || logical_local?(node)
         @shared_candidates[node] = names
         names.add(node.name) if @persistent_locals && names.equal?(@top_level_aliases)
-        names.add(node.name) if iteration_call(node.value)&.name == :each_with_index || block_chain_call(node.value)
+        names.add(node.name) if iteration_call(node.value)&.name == :each_with_index ||
+          block_chain_call(node.value) || array_receiver_mutation_call(node.value)
         if (reference = direct_local_reference(node.value) || (inspection_call(node.value) && direct_local_reference(args(inspection_call(node.value)).first)))
           names.add(node.name)
           names.add(reference.name)
         end
+      end
+      if (mutation = array_mutation_call(node)) && (reference = direct_local_reference(mutation.receiver))
+        names.add(reference.name)
       end
       if (chain = block_chain_call(node)) && chain.block.is_a?(Prism::BlockNode)
         names.add(reference.name) if (reference = direct_local_reference(chain.receiver))
@@ -381,7 +385,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         if chain.name != :tap && chain.block.body.is_a?(Prism::StatementsNode)
           tail = chain.block.body.body.last
           tail = tail.body.body.first while tail.is_a?(Prism::ParenthesesNode) && tail.body&.body&.one?
-          tail = tail.receiver if tail.is_a?(Prism::CallNode) && tail.name == :<<
+          tail = mutation.receiver while (mutation = array_receiver_mutation_call(tail))
           names.add(reference.name) if (reference = direct_local_reference(tail))
         end
       end
@@ -575,7 +579,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
 
     def expr(node, env)
       type, code = raw_expr(node, env)
-      if type.is_a?(Array) && type.first == :shared && block_chain_call(node)
+      if type.is_a?(Array) && type.first == :shared && (block_chain_call(node) || array_receiver_mutation_call(node))
         return [type.last, "(*(#{code}).borrow()).clone()"]
       end
       [type, code]
@@ -591,6 +595,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     def discarded_expr(node, env)
       previous = @discarded_expression
       @discarded_expression = node
+      return raw_expr(node, env).last if array_receiver_mutation_call(node)
       expr(node, env).last
     ensure
       @discarded_expression = previous
@@ -847,7 +852,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       previous_iteration_target = @iteration_return_target
       begin
         @iteration_return_target = iteration_call(node.value)
-        type, value = shared_block_chain(node.value, env) || owned(node.value, env)
+        type, value = shared_block_chain(node.value, env) || shared_array_mutation(node.value, env) || owned(node.value, env)
       ensure
         @iteration_return_target = previous_iteration_target
       end
@@ -916,20 +921,6 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
           else
             reject(node, "exit expects an integer") unless type == :int
             "std::process::exit((#{value}) as i32);"
-          end
-        elsif node.name == :<< && node.receiver.is_a?(Prism::LocalVariableReadNode) && !(env[node.receiver.name].is_a?(Array) && env[node.receiver.name].first == :set)
-          t = env[node.receiver.name]
-          shared = t.is_a?(Array) && t.first == :shared
-          t = t.last if shared
-          reject(node, "expected an array append") unless t.is_a?(Array) && t.first == :vec && args(node).one? && !node.block
-          item, val = owned(args(node).first, env)
-          reject(node, "Results and native errors cannot be stored in arrays yet") if affine_type?(item)
-          t[1] ||= item
-          val = collection_element(args(node).first, t[1], item, val)
-          if shared
-            "{ let item = #{val}; #{var(node.receiver.name)}.borrow_mut().push(item); }"
-          else
-            "#{var(node.receiver.name)}.push(#{val});"
           end
         else
           data_statement(node,env) || conversion_statement(node,env) || "#{discarded_expr(node, env)};"

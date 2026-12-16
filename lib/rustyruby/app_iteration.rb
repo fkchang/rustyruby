@@ -39,7 +39,7 @@ module RustyRuby
       if call.name == :each_with_index
         type, = expr(call.receiver, env)
         base = type.is_a?(Array) && type.first == :ref ? type.last : type
-        base.is_a?(Array) && base.first == :hash ? hash_each_with_index(call, env, base, discard: discard) : array_each_with_index(call, env, discard: discard)
+        base.is_a?(Array) && base.first == :hash ? hash_each_with_index(call, env, base, discard: discard) : array_iteration(call, env, discard: discard)
       else
         integer_iteration(call, env, discard: discard)
       end
@@ -117,13 +117,13 @@ module RustyRuby
       [discard ? :nil : :int, "{ let r2r_receiver = #{receiver}; #{bound} for #{item} in #{range} {\n#{compiled}\n} #{result} }"]
     end
 
-    def array_each_with_index(call, env, discard:)
-      reject(call, "each_with_index takes no arguments") unless args(call).empty?
+    def array_iteration(call, env, discard:)
+      reject(call, "#{call.name} takes no arguments") unless args(call).empty?
       type, = expr(call.receiver, env)
       base = type.is_a?(Array) && type.first == :ref ? type.last : type
-      require_present(call.receiver, base, "each_with_index")
-      reject(call.receiver, "each_with_index currently requires a typed Array") unless base.is_a?(Array) && base.first == :vec && base.last
-      names, body = iteration_parameters(call, 2)
+      require_present(call.receiver, base, call.name)
+      reject(call.receiver, "#{call.name} currently requires a typed Array") unless base.is_a?(Array) && base.first == :vec && base.last
+      names, body = iteration_parameters(call, call.name == :each ? 1 : 2)
       reference = direct_local_reference(call.receiver)
       local = env[reference.name] if reference
       shared = local.is_a?(Array) && local.first == :shared

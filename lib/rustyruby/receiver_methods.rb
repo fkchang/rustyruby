@@ -8,8 +8,8 @@ module RustyRuby
       int: %w[to_f to_s times upto even? odd? zero? positive? abs clamp between? floor ceil], float: %w[round to_f to_s abs clamp between? floor ceil], bool: %w[to_s], symbol: %w[to_s], io_error: %w[message],
       time: %w[to_i], date: %w[to_s]
     }.freeze
-    ARRAYS = %w[compact compact! filter_map count any? all? none? detect each each_with_index each_with_object empty? fetch filter find first flatten group_by inject last length map partition reduce reject reverse select sort_by take zip].freeze
-    HASHES = %w[compact dig each each_with_index empty? fetch key? keys length merge slice sort_by transform_keys transform_values values].freeze
+    ARRAYS = %w[clear compact compact! filter_map count any? all? none? delete delete_at detect each each_with_index each_with_object empty? fetch filter find first flatten group_by inject last length map partition pop push reduce reject reverse select shift sort_by take unshift zip].freeze
+    HASHES = %w[clear compact delete delete_if dig each each_with_index empty? fetch keep_if key? keys length merge merge! replace slice sort_by store transform_keys transform_values update values].freeze
     SETS = %w[add delete difference empty? include? intersection length size to_a union].freeze
 
     BLOCK_CHAINS = %w[tap then yield_self].freeze

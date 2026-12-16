@@ -206,8 +206,8 @@ is the definite-value lookup for arithmetic. Defaultless hash lookup is likewise
 optional: use `counts.fetch(:apples)` when a numeric result is required.
 `Hash.new` is equivalent to `{}`; `Hash.new(0)` supplies a numeric default. Untyped empty collections must be
 populated in the same submission, e.g. `items = []; items << 1`. Already typed
-locals can be rebound to empty collections. Array indexed assignment is not yet
-supported. Collection transformations and iteration use the existing compiler's
+locals can be rebound to empty collections. Single-index assignment can
+replace an element or append at the end. Gaps require optional elements. Collection transformations and iteration use the existing compiler's
 supported operations; arbitrary Ruby collection APIs are not implied.
 
 ### Building a hash across submissions
@@ -442,7 +442,8 @@ current implementation; individual methods retain their type/argument limits.
 | Result values | `Result.of(T, E).ok/err`, `returns`, contextual `Ok`/`Err`, exhaustive matching, `.ok?`/`.err?`, `.value!` in declared helpers, and `.expect`. Owned moves differ from ordinary Ruby assignment. |
 | [Short-circuit expressions](../../docs/differences-from-ruby.md#short-circuit-expressions-and-assignment) | Try `name = crew[:driver]`, then `name &&= name.strip` and `name ||= "Unassigned"`. Hash entries support both assignments too. |
 | Local variables | Persist across submissions; each named local retains its inferred type. `_` can change type between results. |
-| Arrays: literals, `<<`, `[]`, `fetch`, `length`, `empty?` | Supported with homogeneous elements. `[]` handles negative/missing indices; `fetch` requires nonnegative indices. Indexed writes are not supported. |
+| Arrays: literals, `<<`, `[]`, `fetch`, `length`, `empty?` | Supported with homogeneous elements. `[]` handles negative/missing indices; `fetch` requires nonnegative indices. See [indexed writes, push, pop, shift, unshift, delete, delete_at and clear](../../docs/differences-from-ruby.md#mutating-arrays). |
+| [Hash mutation](../../docs/differences-from-ruby.md#mutating-hashes) | Try `hours = {grace: 39}`, `hours.merge!(grace: 45)`, then `hours.delete(:grace)`. Also supports `store`, `update`, `replace`, `clear`, `delete_if`, `keep_if` and lazy missing-key blocks. |
 | Hash `merge`, `transform_keys`, `transform_values`, `slice`, `compact` | Try `{a: 2, b: nil}.compact.merge(c: 3).transform_keys(&:to_s).slice("c", "a")`. See [ordered Hash operations](../../docs/differences-from-ruby.md#transforming-and-combining-hashes). |
 | Hashes: literals, `[]`, `[]=`, `fetch`, `keys`, `values`, `Hash.new`, `Hash.new(0)`, `Hash.of(...).new` | Supported with consistent String/Symbol/Integer keys and scalar or recursively typed hash values. Missing/default lookups and direct aliases are described above. |
 | `each`, Array `each_with_index`, Integer `times`/`upto`, `map`, `select`/`filter`, `reject`, `find`/`detect`, `sort_by`, `group_by`, `include?`, `all?` | Implemented for supported collection types. Explicit map/filter blocks use simple parameters and a single expression. |
@@ -596,8 +597,8 @@ functions on later calls. Calling another method or introducing another class
 does not redefine the earlier type or recreate its instances. Constructor effects
 run only when the corresponding construction statement is actually evaluated.
 
-Class reopening, method replacement, inheritance, and field mutation after
-construction are not supported. Reopening/redefinition is rejected before native
+Class reopening, method replacement and inheritance are unsupported.
+Typed instance fields can be updated after construction. Reopening/redefinition is rejected before native
 execution, leaving the existing instances usable. Use `\reset` to start over with
 a changed class. A class may emit no Rust at declaration time because its concrete
 field types are not yet known; the first construction supplies them.

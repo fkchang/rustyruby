@@ -120,6 +120,36 @@ p [0, 1, 2].filter_map { |n| n * 2 if n.even? }  # [0, 4]
 Try [Crew roll call](../examples/programs/crew_roll_call.rb) for a nested
 lookup that skips records without a profile.
 
+## Mutating arrays
+
+```ruby
+queue = ["Grace", "Ada"]
+waiting = queue.push("Matz", "Nora")
+waiting.unshift("Rusty")
+queue[-1] = "Linus"
+p waiting.shift    # "Rusty"
+p queue.pop(2)     # ["Matz", "Linus"]
+p waiting          # ["Grace", "Ada"]
+```
+
+Direct local aliases see the same changes. `push` and `unshift` take zero
+or more compatible values. They return the receiver, as do `<<` and `clear`.
+`pop` and `shift` return one item or nil. With a nonnegative Integer count,
+they return an Array containing up to that many items in their original order.
+
+`delete_at` takes a single Integer index, including negative indices, and
+returns nil for an absent position. `delete` removes every matching scalar
+and returns the last removed value. If no value matched, it returns nil
+or evaluates a supplied zero-parameter fallback block.
+
+Single-index assignment returns the assigned value. It can replace an item
+or append at the current length. A write past the end needs an Array whose
+element type can already represent nil, such as `[1, nil]`. Leaving a gap
+in an Integer array or writing before the start raises a checked error.
+Slice assignment and arbitrary mutation through borrowed arrays are unsupported.
+
+Try [Manage the crew queue](../examples/programs/crew_queue.rb).
+
 ## Ranking and selecting array elements
 
 The [top scores example](../examples/programs/top_scores.rb) keeps only
@@ -327,9 +357,10 @@ blocks and return their original receiver. The index starts at zero; upto includ
 its limit. Numeric receivers/bounds are evaluated once and remain signed 64-bit.
 Zero/negative times and descending upto perform no iterations.
 
-Shared-array each_with_index copies one item out before running the block, so the
-body can append directly or through an alias without retaining a RefCell borrow.
-Appended items are visited. A local receiver rebind does not change the active
+On shared local Arrays, `each` and `each_with_index` copy one item before
+running the block. The block can change the array directly or through an alias.
+Appended items are visited. Deleting an earlier item shifts the remaining items
+left while the iteration index advances. A local receiver rebind does not change the active
 iteration's array. Direct assignment of its return value preserves the array
 alias; helper/deep-expression array-copy limitations remain. Nested Array items
 retain borrowed-array mutation restrictions rather than silently modifying a
@@ -339,8 +370,7 @@ runtime cost, not a zero-cost iterator claim.
 Array `each_with_index`, `times` and `upto` allow omitted trailing block
 parameters. Blocks are required: Enumerator objects, general block parameter
 destructuring, defaults and `break` in iterator blocks remain gaps. Do not infer
-broader Enumerable support from these methods. Existing Array each mutation limits
-have not been broadened by this increment.
+broader Enumerable support from these methods.
 
 ## Choosing a branch and leaving a loop
 
@@ -872,9 +902,35 @@ These operations create new ordered hashes. Nested hashes keep their identity.
 
 `merge` and `compact` preserve the receiver's default. The other three methods
 return hashes without a default. A merge cannot introduce optional values
-into a receiver with a default. In-place Hash variants, a replacement Hash
-argument for `transform_keys`, and blockless transformation enumerators remain
-unsupported.
+into a receiver with a default. Replacement maps for `transform_keys` and
+blockless transformation enumerators remain unsupported.
+
+#### Mutating hashes
+
+```ruby
+hours = {grace: 39, ada: 12}
+roster = hours
+hours.merge!({grace: 6}) { |key, old, extra| old + extra }
+p roster.fetch(:grace)      # 45
+p hours.delete(:ada)        # 12
+p roster.fetch(:ada) { 0 }  # 0
+```
+
+- `merge!` and its alias `update` modify the original Hash. Like `merge`,
+  they accept multiple compatible hashes and a conflict block. Their result
+  shares storage with the receiver. In-place writes must preserve its type.
+- `store(key, value)` returns the assigned value. `delete(key)` returns the
+  removed value or nil, ignoring the Hash default. Both `delete` and `fetch`
+  accept a lazy block that can take the missing key. A stored nil counts as
+  present. A positional `fetch` fallback is evaluated eagerly.
+- `delete_if` and `keep_if` evaluate a block in insertion order and return
+  the modified receiver. Removing a key during iteration skips that entry
+  if it has yet to be visited. New keys cannot be added during iteration.
+- `clear` removes all entries and keeps the default. `replace` copies another
+  Hash’s entries and default. Both return the receiver. Replacement requires
+  compatible key and value types and matching default presence.
+
+Try [Update shift hours](../examples/programs/crew_changes.rb).
 
 ### 2. Current: declare types when inference has no information
 

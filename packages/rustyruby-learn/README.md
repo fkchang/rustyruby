@@ -68,6 +68,11 @@ In [Update a shift](examples/crew_shift.rb), change the hours inside `tap`.
 Both references see the edit. Look for how often “Printing badge” appears
 when the program asks for the badge twice.
 
+Try [Manage the crew queue](examples/crew_queue.rb) and
+[Update shift hours](examples/crew_changes.rb) to see changes through
+two names for the same collection. In the second example, change `merge!`
+to `merge` and predict which names and hours the program will print.
+
 Both shells share `$XDG_DATA_HOME/rustyruby/examples` when `XDG_DATA_HOME` is an
 absolute path. Otherwise they use `~/.local/share/rustyruby/examples`. Use
 `--workspace PATH` to choose your own directory. Relative paths resolve from
