@@ -14,8 +14,9 @@ module RustyRuby
       type, = expr(call.receiver, env)
       base = type.is_a?(Array) && type.first == :ref ? type.last : type
       require_present(call.receiver, base, call.name)
+      return collection_sum(call, env, base) if call.name == :sum && enumerator_type?(base)
       reject(call.receiver, "#{call.name} currently requires an Array") unless base.is_a?(Array) && base.first == :vec
-      return array_sum(call, env, base) if call.name == :sum
+      return collection_sum(call, env, base) if call.name == :sum
       reject(call, "#{call.name} takes no item or pattern argument; use a Boolean block") unless args(call).empty?
       if call.name == :count && !call.block
         reject(call.receiver, "count on an untyped empty local needs an inferred element type") unless base[1]
@@ -44,36 +45,74 @@ module RustyRuby
     end
 
     def aggregate_receiver(call, env, base)
-      reference = direct_local_reference(call.receiver)
-      local = env[reference.name] if reference
-      if local.is_a?(Array) && local.first == :shared
-        ["let r2r_list = std::rc::Rc::clone(&#{var(reference.name)});", true]
+      handle = block_chain_handle(call.receiver, env) || shared_expression(call.receiver, env)
+      if handle
+        ["let r2r_list = #{handle.last};", true]
       else
         _, code = borrowing(call.receiver, env)
         ["let r2r_list: &[#{rust_type(base[1])}] = #{code};", false]
       end
     end
 
-    def array_sum(call, env, base)
-      reject(call, "sum accepts zero or one numeric initializer; sum blocks are not supported yet") unless args(call).size <= 1 && !call.block
-      initial_type, initial = owned(args(call).first, env) if args(call).one?
-      require_present(args(call).first, initial_type, "sum initializer") if initial_type
-      if initial_type && !%i[int float].include?(initial_type)
-        reject(args(call).first, "sum initializer must be Integer or Float, received #{type_name(initial_type)}", kind: :type_mismatch)
+    def collection_sum(call, env, base)
+      reject(call, "sum accepts zero or one numeric initializer") unless args(call).size <= 1
+      initial_type, initial = array_sum_initializer(call, env)
+      if call.block && empty_array_literal?(call.receiver)
+        check_unvisited_array_block(call)
+        return [initial_type || :int, initial || "0_i64"]
       end
+      return pipeline_sum(call, env, base, initial_type, initial) if call.block || enumerator_type?(base)
       base[1] ||= initial_type || :int
       reject(call.receiver, "sum requires an Array<Integer> or Array<Float>") unless %i[int float].include?(base[1])
-      result_type = base[1] == :float || initial_type == :float ? :float : :int
-      initial ||= result_type == :float ? "0.0_f64" : "0_i64"
+      result_type, initial = array_sum_type(base[1], initial_type, initial)
       setup, shared = aggregate_receiver(call, env, base)
       source = shared ? "&*r2r_list.borrow()" : "r2r_list"
-      add = if result_type == :int
-        checked_runtime_value(call, "r2r_total.checked_add(*r2r_item)", "integer sum outside i64 range")
-      else
-        base[1] == :float ? "r2r_total + *r2r_item" : "r2r_total + (*r2r_item as f64)"
-      end
-      initial = "(#{initial}) as f64" if initial_type == :int && result_type == :float
+      add = array_sum_addition(call, result_type, base[1], '*r2r_item')
       [result_type, "{ #{setup} let mut r2r_total: #{rust_type(result_type)} = #{initial}; let r2r_values: &[#{rust_type(base[1])}] = #{source}; for r2r_item in r2r_values.iter() { r2r_total = #{add}; } r2r_total }"]
+    end
+
+    def array_sum_initializer(call, env)
+      node = args(call).first
+      return [nil, nil] unless node
+      type, value = owned(node, env)
+      require_present(node, type, "sum initializer")
+      unless %i[int float].include?(type)
+        reject(node, "sum initializer must be Integer or Float, received #{type_name(type)}", kind: :type_mismatch)
+      end
+      [type, value]
+    end
+
+    def array_sum_type(item, initial_type, initial)
+      return [:int, initial || "0_i64"] unless item == :float || initial_type == :float
+      initial = "(#{initial}) as f64" if initial_type == :int
+      [:float, initial || "0.0_f64"]
+    end
+
+    def array_sum_addition(call, total_type, item, value)
+      if total_type == :int
+        return checked_runtime_value(call, "r2r_total.checked_add(#{value})", "integer sum outside i64 range")
+      end
+      value = "(#{value} as f64)" if item == :int
+      "r2r_total + #{value}"
+    end
+
+    def pipeline_sum(call, env, type, initial_type, initial)
+      require_pipeline_receiver(call, type)
+      member = pipeline_member(type)
+      if call.block
+        item, value, binding = pipeline_block(call, env, member)
+        unless %i[int float].include?(item)
+          reject(call.block, "sum block must return Integer or Float, received #{type_name(item)}", kind: :type_mismatch)
+        end
+      else
+        reject(call.receiver, "sum requires an Enumerator yielding Integer or Float without a block") unless %i[int float].include?(member)
+        item, value, binding = member, 'r2r_item', ''
+      end
+      result, initial = array_sum_type(item, initial_type, initial)
+      before = "let mut r2r_total: #{rust_type(result)} = #{initial};"
+      add = array_sum_addition(call, result, item, 'r2r_value')
+      body = "#{binding} let r2r_value = { #{value} }; r2r_total = #{add};"
+      [result, pipeline_loop(call, env, type, before, body, 'r2r_total')]
     end
 
     def check_predicate_control(node)

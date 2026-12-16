@@ -105,14 +105,14 @@ Dir.mktmpdir("rustyruby-aggregation-") do |directory|
   compiler.commit(compiler.prepare('words = ["a"]'))
   compiler.commit(compiler.prepare('number = 1'))
   raise "sum completion missing" unless compiler.completion.candidates("scores.su") == ["scores.sum"]
-  raise "sum offered on strings" unless compiler.completion.candidates("words.su").empty?
+  raise "sum block completion missing on strings" unless compiler.completion.candidates("words.su") == ["words.sum"]
   raise "predicate completion missing" unless compiler.completion.candidates("number.ev") == ["number.even?"]
   {
     'scores.any? { |value| value }' => "Expected Boolean",
     'scores.all?' => "Array<Boolean>",
     'scores.count(1)' => "no item or pattern argument",
     'words.sum' => "Array<Integer> or Array<Float>",
-    'scores.sum { |value| value }' => "sum blocks are not supported",
+    'scores.sum { |value| value.odd? }' => "sum block must return Integer or Float",
     'scores.sum("bad")' => "initializer must be Integer or Float",
     '1.5.positive?' => "Expected Integer",
     'scores.any? { |value| next; true }' => "return/next/break",
