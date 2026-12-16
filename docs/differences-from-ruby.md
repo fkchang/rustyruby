@@ -719,6 +719,27 @@ so `[[7, 12], [21]].join("-")` returns `"7-12-21"`. An empty array literal
 can infer its element type from join. See the
 [text-processing example](../examples/programs/text_processing.rb).
 
+`String#split` returns an array of Strings. Omitting the separator or passing
+`nil` or `" "` splits on runs of ASCII whitespace and skips leading whitespace.
+Other String separators match literally and can be computed at runtime. `""`
+splits at Unicode character boundaries. An empty receiver returns `[]`.
+
+```ruby
+"  Ada\tMatz  ".split                   # ["Ada", "Matz"]
+"::vault::::".split("::")              # ["", "vault"]
+"::vault::::".split("::", -1)          # ["", "vault", "", ""]
+"north::east::west".split("::", 2)     # ["north", "east::west"]
+"é😊".split("")                        # ["é", "😊"]
+"alpha, beta; gamma".split(/[,;] +/)   # ["alpha", "beta", "gamma"]
+```
+
+The default limit of zero drops trailing empty fields. A negative limit keeps
+them. A positive limit bounds the number of fields and leaves the remainder in
+the last field. The limit takes an Integer in the signed 32-bit range. Compiled
+programs also accept supported [regex literals](#regular-expressions). Participating
+captures appear between fields and can make the returned array longer than a
+positive limit. `split` blocks and Ruby's `$;` field separator are unsupported.
+
 ## Regular expressions
 
 Compiled programs can use static regex literals. Try [Scan crew badges](../examples/programs/crew_badge_scan.rb)

@@ -1,5 +1,6 @@
 require_relative "app_block_chains"
 require_relative "app_array_mutations"
+require_relative "app_string_split"
 
 module RustyRuby
   # Lowering for the small, typed collection and input subset used by scripts.
@@ -7,6 +8,7 @@ module RustyRuby
   module AppData
     include AppBlockChains
     include AppArrayMutations
+    include AppStringSplit
 
     def data_expr(node, env)
       if node.is_a?(Prism::ConstantReadNode) && node.name == :ARGV
@@ -182,15 +184,7 @@ module RustyRuby
         reject(node, 'chomp requires a String') unless type == :string
         [:string, "{ let r2r_s = #{code}; r2r_s.strip_suffix(\"\\r\\n\").or_else(|| r2r_s.strip_suffix('\\n')).or_else(|| r2r_s.strip_suffix('\\r')).unwrap_or(r2r_s).to_owned() }"]
       when :split
-        return nil unless receiver && !node.block
-        reject(node, 'split requires a nonempty literal separator and limit -1') unless
-          values.length == 2 && values[0].is_a?(Prism::StringNode) &&
-          !values[0].unescaped.empty? && values[0].unescaped != ' ' &&
-          values[1].is_a?(Prism::IntegerNode) && values[1].value == -1
-        type, code = borrowing(receiver, env)
-        reject(node, 'split requires a String') unless type == :string
-        separator = rust_string(values[0].unescaped)
-        [[:vec, :string], "{ let r2r_text = #{code}; if r2r_text.is_empty() { Vec::new() } else { r2r_text.split(#{separator}).map(str::to_owned).collect::<Vec<String>>() } }"]
+        string_split(node, env) if receiver
       when :[], :fetch
         return nil unless receiver && !node.block
         if node.name == :fetch && values.length == 2

@@ -653,7 +653,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         [:symbol, "R2rSymbol(#{rust_string(node.unescaped)})"]
       when Prism::StringNode then [:string, "#{rust_string(node.unescaped)}.to_owned()"]
       when Prism::RegularExpressionNode, Prism::InterpolatedRegularExpressionNode
-        reject(node, "regular expression literals are only supported as operands of match?, =~, !~, scan, sub, or gsub")
+        reject(node, "regular expression literals are only supported as operands of match?, =~, !~, scan, sub, gsub, or split")
       when Prism::MatchWriteNode then reject(node, "regular expression named captures are not supported")
       when Prism::BackReferenceReadNode, Prism::NumberedReferenceReadNode
         reject(node, "regular expression match globals are not supported")
