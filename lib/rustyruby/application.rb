@@ -21,6 +21,7 @@ require_relative "app_owned_values"
 require_relative "app_results"
 require_relative "app_inspection"
 require_relative "app_strings"
+require_relative "app_regex"
 require_relative "app_iteration"
 require_relative "app_aggregation"
 require_relative "app_numeric"
@@ -41,6 +42,7 @@ module RustyRuby
     include AppResults
     include AppInspection
     include AppStrings
+    include AppRegex
     include AppIteration
     include AppAggregation
     include AppNumeric
@@ -594,6 +596,11 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         @runtime[:symbol] ||= "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)] struct R2rSymbol(&'static str);"
         [:symbol, "R2rSymbol(#{rust_string(node.unescaped)})"]
       when Prism::StringNode then [:string, "#{rust_string(node.unescaped)}.to_owned()"]
+      when Prism::RegularExpressionNode, Prism::InterpolatedRegularExpressionNode
+        reject(node, "regular expression literals are only supported as operands of match?, =~, !~, scan, sub, or gsub")
+      when Prism::MatchWriteNode then reject(node, "regular expression named captures are not supported")
+      when Prism::BackReferenceReadNode, Prism::NumberedReferenceReadNode
+        reject(node, "regular expression match globals are not supported")
       when Prism::ConstantReadNode then data_expr(node,env) || reject(node, "unknown constant #{node.name}")
       when Prism::FloatNode
         reject(node, "expected finite float") unless node.value.finite?
@@ -863,6 +870,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       when Prism::LocalVariableOperatorWriteNode
         "#{compound_local(node, env, discard: true).last};"
       when Prism::LocalVariableWriteNode then local_assignment(node, env)
+      when Prism::MatchWriteNode then reject(node, "regular expression named captures are not supported")
       when Prism::NextNode
         reject(node, "expected next without a value") if node.arguments
         "continue;"

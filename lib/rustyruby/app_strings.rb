@@ -51,6 +51,7 @@ module RustyRuby
       type_mismatch(args(call)[0], :string, pattern_type, context: "#{call.name} pattern") unless pattern_type == :string
       replacement_type, replacement = owned(args(call)[1], env)
       type_mismatch(args(call)[1], :string, replacement_type, context: "#{call.name} replacement") unless replacement_type == :string
+      @runtime[:expand_replacement] = EXPAND_REPLACEMENT_RUNTIME
       @runtime[:literal_replace] = LITERAL_REPLACE_RUNTIME
       all = call.name == :gsub ? 'true' : 'false'
       [:string, "{ let r2r_text = #{receiver}; let r2r_pattern = #{pattern}; let r2r_replacement = #{replacement}; r2r_literal_replace(&r2r_text, &r2r_pattern, &r2r_replacement, #{all}, #{runtime_site(call)}) }"]
@@ -73,33 +74,43 @@ module RustyRuby
       [:string, "{ let r2r_text = #{receiver}; let r2r_width = #{width}; let r2r_pad = #{padding}; r2r_string_pad(&r2r_text, r2r_width, &r2r_pad, #{center}, #{runtime_site(call)}) }"]
     end
 
-    LITERAL_REPLACE_RUNTIME = <<~'RUST'
-      fn r2r_expand_replacement(replacement: &str, whole: &str, before: &str, after: &str, site: &str) -> String {
+    EXPAND_REPLACEMENT_RUNTIME = <<~'RUST'
+      fn r2r_expand_replacement<'a>(
+          replacement: &str,
+          text: &str,
+          matched: std::ops::Range<usize>,
+          group: impl Fn(Option<usize>) -> Option<&'a str>,
+          named_capture_error: &str,
+          site: &str,
+      ) -> String {
           let mut result = String::new();
           let mut chars = replacement.chars().peekable();
           while let Some(ch) = chars.next() {
               if ch != '\\' { result.push(ch); continue; }
               match chars.next() {
-                  Some('&' | '0') => result.push_str(whole),
+                  Some('&' | '0') => result.push_str(&text[matched.clone()]),
                   Some('\\') => result.push('\\'),
-                  Some('`') => result.push_str(before),
-                  Some('\'') => result.push_str(after),
-                  Some('+' | '1'..='9') => {},
-                  Some('k') if chars.peek() == Some(&'<') => panic!("{}named capture replacements require a regexp and are not supported", site),
+                  Some('`') => result.push_str(&text[..matched.start]),
+                  Some('\'') => result.push_str(&text[matched.end..]),
+                  Some('+') => result.push_str(group(None).unwrap_or_default()),
+                  Some(number @ '1'..='9') => result.push_str(group(Some(number as usize - '0' as usize)).unwrap_or_default()),
+                  Some('k') if chars.peek() == Some(&'<') => panic!("{site}{named_capture_error}"),
                   Some(other) => { result.push('\\'); result.push(other); },
                   None => result.push('\\'),
               }
           }
           result
       }
+    RUST
 
+    LITERAL_REPLACE_RUNTIME = <<~'RUST'
       fn r2r_literal_replace(text: &str, pattern: &str, replacement: &str, all: bool, site: &str) -> String {
           let mut result = String::new();
           let mut offset = 0;
           for (start, _) in text.match_indices(pattern) {
               let end = start + pattern.len();
               result.push_str(&text[offset..start]);
-              result.push_str(&r2r_expand_replacement(replacement, &text[start..end], &text[..start], &text[end..], site));
+              result.push_str(&r2r_expand_replacement(replacement, text, start..end, |_| None, "named capture replacements require a regexp and are not supported", site));
               offset = end;
               if !all { break; }
           }

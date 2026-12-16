@@ -70,7 +70,7 @@ Dir.mktmpdir("rustyruby-string-ops-") do |directory|
     compiler.commit(cell)
   end
   {
-    'text.sub(/b/, "X")' => 'regular expression',
+    'text.sub(/b/, "X")' => 'regular expression operations require Cargo dependencies and are unavailable in the REPL',
     'text.sub("b")' => 'requires a String pattern and String replacement',
     'text.gsub("b") { |m| m }' => 'requires a String pattern and String replacement',
     'text.gsub(1, "X")' => 'Expected String for gsub pattern',

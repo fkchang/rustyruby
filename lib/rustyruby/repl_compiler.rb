@@ -121,6 +121,9 @@ module RustyRuby
     end
 
     def validate(node, classes:)
+      if node.is_a?(Prism::RegularExpressionNode) || node.is_a?(Prism::InterpolatedRegularExpressionNode) || node.is_a?(Prism::MatchWriteNode)
+        raise Unsupported, "session:#{node.location.start_line}: regular expression operations require Cargo dependencies and are unavailable in the REPL"
+      end
       unless ALLOWED.include?(node.type)
         raise Unsupported, "session:#{node.location.start_line}: #{node.type.to_s.delete_suffix("_node").tr("_", " ")} syntax is not supported in the REPL"
       end
