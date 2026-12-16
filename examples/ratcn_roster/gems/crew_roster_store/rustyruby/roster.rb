@@ -44,6 +44,7 @@ end.join(", ")
 seed_insert = sql[:create] ||
   "INSERT INTO #{table_name} (#{quoted_names.join(', ')}) VALUES (#{(['?'] * names.size).join(', ')})"
 source = File.read(File.join(__dir__, "roster.rs"))
+source = source.sub("/* RULES */") { File.read(File.join(__dir__, "rules.rs")) }
 { "SCHEMA" => ddl, "SAMPLE" => rows.join(", "), "EXPECTED" => expected,
   "TABLE" => quote.call(table_name), "INSERT" => quote.call(seed_insert), "SELECT" => quote.call(sql.fetch(:read)),
   "UPDATE" => quote.call(sql.fetch(:update, "")), "DELETE" => quote.call(sql.fetch(:delete, "")) }.each do |key, value|

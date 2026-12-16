@@ -70,6 +70,10 @@ with the current record.
 The read-only Overtime hours and Overtime columns reflect saved Hours.
 They refresh when a save succeeds or the roster reopens.
 
+For a selected member, **Warning: Overtime shift** reflects their saved
+hours. Enter a department other than Unassigned before saving overtime.
+A rejected save keeps the draft and the warning for the last saved record.
+
 Tab to Search, type part of a name, role, or department, and press Enter.
 Tab through the edit fields and press Enter on Save or Revert. Name, Role,
 and Department are required. Hours accepts canonical nonnegative decimal

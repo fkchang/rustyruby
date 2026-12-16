@@ -32,10 +32,13 @@ module RatcnRosterChecks
       verify_crud(native, root)
       verify_upgraded(native, root)
       verify_overtime(native, root)
+      verify_conditions(native, root)
+      verify_conditions_create(native, root)
       RatcnPackageChecks.retain_binary(native, ENV["R2R_RATCN_ROSTER_BINARY"])
       verify_duplicate_id(root, app, environment)
       verify_extra_field(root, app, environment)
       verify_read_only(root, app, environment)
+      verify_native_conditions(root, app, environment)
     end
   end
 
@@ -268,6 +271,92 @@ module RatcnRosterChecks
       end
       RatcnPackageChecks.finish_mouse_pty(app)
     end
+  end
+
+  def self.verify_conditions(native, root)
+    path = File.join(root, "conditions.sqlite")
+    seed(native, path)
+    terminal(native, "--database", path, rows: 24, columns: 80) do |app|
+      app.await("roster opens") { |screen, _| row_order(screen) == %w[Ada Grace Matz] }
+      app.key("\e[B\e[B\r" + "\t" * 4)
+      replace_field(app, "Operations", "Unassigned")
+      app.key("\t")
+      replace_field(app, "2", "40")
+      app.key("\t\r")
+      app.await("40 unassigned hours accepted") { |screen, _| screen.include?("Saved 2: Grace") }
+      raise "40-hour update did not persist" unless rows(path)[1].last(2) == ["Unassigned", 40]
+      raise "40 hours shows an overtime warning" if app.screen.include?("Warning: Overtime shift")
+
+      app.key("\e[Z\e[Z")
+      replace_field(app, "Unassigned", "  uNaSsIgNeD  ")
+      app.key("\t")
+      replace_field(app, "40", "41")
+      app.key("\t\r")
+      app.await("41 unassigned hours rejected", seconds: 3) do |screen, _|
+        screen.include?("Choose a department for overtime.") && screen.include?("uNaSsIgNeD") &&
+          screen.lines.any? { |line| line.strip == "41" } && !screen.include?("Warning: Overtime shift")
+      end
+      raise "invalid draft changed SQLite" unless rows(path)[1].last(2) == ["Unassigned", 40]
+
+      app.key("\e[Z\e[Z")
+      replace_field(app, "  uNaSsIgNeD  ", "Operations")
+      app.key("\t\t\r")
+      app.await("corrected 41-hour save displays the selected saved warning") do |screen, _|
+        screen.include?("Saved 2: Grace") && screen.include?("Warning: Overtime shift")
+      end
+      raise "corrected update did not persist" unless rows(path)[1].last(2) == ["Operations", 41]
+      app.key("\e[Z")
+      replace_field(app, "41", "40")
+      app.key("\t\r")
+      app.await("warning clears after a saved drop to 40") do |screen, _|
+        screen.include?("Saved 2: Grace") && !screen.include?("Warning: Overtime shift") &&
+          screen.lines.any? { |line| line.match?(/Grace.*Operations.*40/) }
+      end
+      RatcnPackageChecks.finish_mouse_pty(app)
+    end
+    puts "Installed Ratcn passed overtime condition boundaries, retained drafts and visible saved highlight."
+  end
+
+  def self.verify_conditions_create(native, root)
+    path = File.join(root, "create conditions.sqlite")
+    seed(native, path)
+    terminal(native, "--database", path, rows: 24, columns: 80) do |app|
+      app.await("create roster opens") { |screen, _| screen.include?("New member") }
+      RatcnPackageChecks.click(app, "New member")
+      app.await("new draft") { |screen, _| screen.include?("Creating crew member") }
+      app.key("\e[Z" * 6 + "Nora\tAnalyst\t  uNaSsIgNeD  \t41\t\r")
+      app.await("invalid new member rejected") do |screen, _|
+        screen.include?("Choose a department for overtime.") && screen.include?("Nora") && screen.include?("uNaSsIgNeD")
+      end
+      raise "invalid creation changed SQLite" unless rows(path).size == 3
+      app.key("\e[Z")
+      replace_field(app, "41", "40")
+      app.key("\t\r")
+      app.await("corrected new member is accepted") { |screen, _| screen.include?("Created 4: Nora") }
+      unless rows(path).last == [4, "Nora", "Analyst", "uNaSsIgNeD", 40]
+        raise "corrected creation did not persist"
+      end
+      RatcnPackageChecks.finish_mouse_pty(app)
+    end
+  end
+
+  def self.verify_native_conditions(root, app, environment)
+    source = File.read(File.join(app, "app.rb"))
+    CrewRoster::RESOURCE.validations.each do |rule|
+      guard = /^      elsif #{Regexp.escape(rule.name.to_s)}\(.*\n        status = .*\n/
+      raise "generated validation guard missing" unless source.sub!(guard, "")
+    end
+    File.write(File.join(app, "native_rules_probe.rb"), source)
+    probe = File.join(root, "rules-probe")
+    FileUtils.mkdir_p(probe)
+    native = RatcnPackageChecks.build_native(probe, app, environment, "native_rules_probe.rb")
+    verify_conditions(native, probe)
+    verify_conditions_create(native, probe)
+    puts "Native store rejects create and update even with the Ruby guard removed."
+  end
+
+  def self.replace_field(app, before, after)
+    app.key("\e[H" + "\e[3~" * before.length + after)
   end
 
   def self.overtime_row?(screen, hours, extra, overtime)

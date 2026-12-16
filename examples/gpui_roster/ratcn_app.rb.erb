@@ -18,14 +18,38 @@ def actions()
 end
 <% end -%>
 
-<% unless computed.empty? -%>
-<%= computed.map(&:ruby_source).join("\n").rstrip %>
+<% unless computed.empty? && validations.empty? -%>
+<%= (computed + validations).map(&:ruby_source).join("\n").rstrip %>
+
+<% end -%>
+<% unless highlights.empty? -%>
+<% highlighted = highlights.map { |item| [item, computed.find { |field| field.name == item.predicate }] } -%>
+<% highlight_inputs = highlighted.flat_map { |_, predicate| predicate.inputs }.uniq -%>
+def selected_warning(active, <%= highlight_inputs.join(', ') %>)
+  message = ''
+  if !active.empty?
+<% highlighted.each do |item, predicate| -%>
+    if <%= predicate.name %>(<%= predicate.inputs.map { |input| "#{input}.to_i" }.join(', ') %>)
+      message = "#{message} " + <%= "#{item.tone.to_s.capitalize}: #{item.label}".dump %>
+    end
+<% end -%>
+  end
+  message.strip
+end
 
 <% end -%>
 def saved_member(id, <%= fields.map { |field| "value_#{field.name}" }.join(', ') %>)
   <%= model %>.new(id, <%= fields.map { |field| "value_#{field.name}" }.join(', ') %><%= computed.map { |field| ", #{field.name}(#{field.inputs.map { |input| "value_#{input}" }.join(', ')})" }.join %>)
 end
 
+<% if create -%>
+def crew_with_member(crew, new_member)
+  result = filtered_crew(crew, '')
+  result << new_member
+  result
+end
+
+<% end -%>
 <% if update -%>
 def updated_crew(crew, id, <%= fields.map { |field| "value_#{field.name}" }.join(', ') %>)
   crew.map do |member|
@@ -73,10 +97,11 @@ def valid_integer(value)
 end
 
 Roster.run do |database|
-  crew = []
+  loaded_crew = []
   database.each_member do |member|
-    crew << saved_member(member.id, <%= fields.map { |field| "member.#{field.name}" }.join(', ') %>)
+    loaded_crew << saved_member(member.id, <%= fields.map { |field| "member.#{field.name}" }.join(', ') %>)
   end
+  crew = filtered_crew(loaded_crew, '')
   visible_crew = filtered_crew(crew, '')
   query = ''
   applied_query = ''
@@ -130,6 +155,9 @@ Roster.run do |database|
     mount actions()
 <% end -%>
     text status
+<% unless highlights.empty? -%>
+    text selected_warning(active, <%= highlight_inputs.map { |field| "saved_#{field}" }.join(', ') %>)
+<% end -%>
 <% if confirm_delete -%>
     confirm_dialog :removal, on: 'delete', title: 'Delete crew member?', description: delete_target
 <% end -%>
@@ -179,6 +207,10 @@ Roster.run do |database|
         status = <%= (field.min == 0 ? "#{field.label} must be a nonnegative whole number" : "#{field.label} must be a whole number").dump %>
 <% end -%>
 <% end -%>
+<% validations.each do |validation| -%>
+      elsif <%= validation.name %>(<%= validation.inputs.map { |name| "value_#{name}#{'.to_i' if fields.find { |field| field.name == name }.type == :integer}" }.join(', ') %>)
+        status = <%= validation.message.dump %>
+<% end -%>
       else
 <% args = fields.map { |field| "value_#{field.name}#{'.to_i' if field.type == :integer}" }.join(', ') -%>
 <% baseline = fields.map { |field| "saved_#{field.name}#{'.to_i' if field.type == :integer}" }.join(', ') -%>
@@ -202,12 +234,12 @@ Roster.run do |database|
         if error.empty?
 <% if create && update -%>
           if created
-            crew << saved_member(active, <%= args %>)
+            crew = crew_with_member(crew, saved_member(active, <%= args %>))
           else
             crew = updated_crew(crew, active, <%= args %>)
           end
 <% elsif create -%>
-          crew << saved_member(active, <%= args %>)
+          crew = crew_with_member(crew, saved_member(active, <%= args %>))
 <% else -%>
           crew = updated_crew(crew, active, <%= args %>)
 <% end -%>

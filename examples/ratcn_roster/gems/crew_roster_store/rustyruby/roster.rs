@@ -19,6 +19,8 @@ mod crew_roster {
         vec![/* SAMPLE */]
     }
 
+    /* RULES */
+
     const USAGE: &str = "Usage: roster [--database PATH [--init-db]]";
 
     pub struct Member {
@@ -224,6 +226,7 @@ mod crew_roster {
 
     impl Store {
         pub fn create(&self, values: Vec<Value>) -> Result<i64, String> {
+            validate_values(&values)?;
             let Some(database) = &self.database else {
                 let id = self.next_memory_id.get();
                 self.next_memory_id.set(
@@ -261,6 +264,7 @@ mod crew_roster {
         }
 
         pub fn save(&self, id: &str, before: Vec<Value>, after: Vec<Value>) -> Result<(), String> {
+            validate_values(&after)?;
             let Some(database) = &self.database else {
                 return Ok(());
             };

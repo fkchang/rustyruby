@@ -4,6 +4,8 @@ module CrewRosterRatcn
   def self.render(resource)
     fields = resource.fields
     computed = resource.computed_fields
+    highlights = resource.respond_to?(:highlights) ? resource.highlights : []
+    validations = resource.respond_to?(:validations) ? resource.validations : []
     names = (fields + computed).map(&:name)
     model = resource.model
     members = ([:id] + names).map(&:inspect).join(", ")
@@ -12,7 +14,7 @@ module CrewRosterRatcn
     raise ArgumentError, "deletion requires confirmation" if policy.include?(:delete) && !resource.confirm?(:delete)
     sql = policy.to_h { |action| [action, resource.sql_for(action)] }
     template = File.read(File.join(__dir__, "ratcn_app.rb.erb"))
-    app = ERB.new(template, trim_mode: "-").result_with_hash(fields: fields, computed: computed, model: model,
+    app = ERB.new(template, trim_mode: "-").result_with_hash(fields: fields, computed: computed, highlights: highlights, validations: validations, model: model,
       create: policy.include?(:create), update: policy.include?(:update), delete: policy.include?(:delete),
       confirm_delete: resource.confirm?(:delete))
     {
@@ -20,8 +22,36 @@ module CrewRosterRatcn
       "sample_crew.csv" => resource.csv,
       "app.rb" => app,
       "crew_member.rb" => "# Generated from the shared Crew Roster resource.\n#{model} = Data.define(#{members})\n",
+      "gems/crew_roster_store/rustyruby/rules.rs" => rules(fields, computed, validations),
       "gems/crew_roster_store/rustyruby/fields.rb" =>
         "# Generated from the shared Crew Roster resource.\nmodule CrewRosterFields\n  TABLE = #{resource.table.inspect}\n  FIELDS = #{metadata.inspect}.freeze\n  SQL = #{sql.inspect}.freeze\nend\n"
     }
+  end
+
+  def self.rules(fields, computed, validations)
+    if validations.empty?
+      return "// Generated from the shared Crew Roster resource.\nfn validate_values(_: &[Value]) -> Result<(), String> { Ok(()) }\n"
+    end
+
+    helpers = (computed.map(&:rust_source) + validations.map(&:rust_source)).join("\n")
+    checks = validations.map do |rule|
+      arguments = []
+      declarations = rule.inputs.flat_map do |input|
+        index = fields.index { |field| field.name == input }
+        field = fields.fetch(index)
+        integer = field.type == :integer
+        arguments << (integer ? "*#{input}" : "#{input}.as_str()")
+        tag = integer ? "Integer" : "Text"
+        lines = ["        let Some(Value::#{tag}(#{input})) = values.get(#{index}) else { return Err(\"Invalid roster values\".into()); };"]
+        if integer && !field.min.nil?
+          lines << "        if *#{input} < #{field.min} { return Err(\"Invalid roster values\".into()); }"
+        end
+        lines
+      end
+      message = '"' + rule.message.codepoints.map { |cp| cp.between?(32, 126) && ![34, 92].include?(cp) ? cp.chr : "\\u{#{cp.to_s(16)}}" }.join + '"'
+      ["    {", *declarations,
+        "        if #{rule.name}(#{arguments.join(', ')}) { return Err(#{message}.into()); }", "    }"].join("\n") + "\n"
+    end
+    "// Generated from the shared Crew Roster resource.\n#{helpers}\nfn validate_values(values: &[Value]) -> Result<(), String> {\n#{checks.join}    Ok(())\n}\n"
   end
 end

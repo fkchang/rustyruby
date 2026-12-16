@@ -17,8 +17,28 @@ def overtime(hours)
   overtime_hours(hours).positive?
 end
 
+def unassigned_overtime(hours, department)
+  overtime(hours) && department.strip.downcase == "unassigned"
+end
+
+def selected_warning(active, hours)
+  message = ''
+  if !active.empty?
+    if overtime(hours.to_i)
+      message = "#{message} " + "Warning: Overtime shift"
+    end
+  end
+  message.strip
+end
+
 def saved_member(id, value_name, value_role, value_department, value_hours)
   CrewMember.new(id, value_name, value_role, value_department, value_hours, overtime_hours(value_hours), overtime(value_hours))
+end
+
+def crew_with_member(crew, new_member)
+  result = filtered_crew(crew, '')
+  result << new_member
+  result
 end
 
 def updated_crew(crew, id, value_name, value_role, value_department, value_hours)
@@ -64,10 +84,11 @@ def valid_integer(value)
 end
 
 Roster.run do |database|
-  crew = []
+  loaded_crew = []
   database.each_member do |member|
-    crew << saved_member(member.id, member.name, member.role, member.department, member.hours)
+    loaded_crew << saved_member(member.id, member.name, member.role, member.department, member.hours)
   end
+  crew = filtered_crew(loaded_crew, '')
   visible_crew = filtered_crew(crew, '')
   query = ''
   applied_query = ''
@@ -119,6 +140,7 @@ Roster.run do |database|
     input :hours, value: draft_hours, placeholder: "Hours"
     mount actions()
     text status
+    text selected_warning(active, saved_hours)
     confirm_dialog :removal, on: 'delete', title: 'Delete crew member?', description: delete_target
 
     on_action('filter') do
@@ -161,6 +183,8 @@ Roster.run do |database|
         status = "Department is required"
       elsif !valid_integer(value_hours) || value_hours.to_i < 0
         status = "Hours must be a nonnegative whole number"
+      elsif unassigned_overtime(value_hours.to_i, value_department)
+        status = "Choose a department for overtime."
       else
         created = creating
         error = ''
@@ -173,7 +197,7 @@ Roster.run do |database|
         end
         if error.empty?
           if created
-            crew << saved_member(active, value_name, value_role, value_department, value_hours.to_i)
+            crew = crew_with_member(crew, saved_member(active, value_name, value_role, value_department, value_hours.to_i))
           else
             crew = updated_crew(crew, active, value_name, value_role, value_department, value_hours.to_i)
           end
