@@ -34,5 +34,6 @@ jobs:
           gem fetch --platform ruby --version 0.8.2 io-console
           gem fetch --platform ruby --version 0.6.3 reline
           gem fetch --platform ruby --version 1.9.0 prism
+          gem fetch --platform ruby --version 3.3.5 csv
       - name: Build and check the prerelease gems
         run: ruby script/release_check.rb --gem-cache "$RUNNER_TEMP"

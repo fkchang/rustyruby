@@ -13,15 +13,8 @@ class ReleaseCheck
   RUBY = RbConfig.ruby
   PACKAGES = %w[rustyruby rustyruby-process-stream rustyruby-ratatui
                 rustyruby-ratcn rustyruby-seaorm rustyruby-gpui
-                rustyruby-topcoat rustyruby-learn].freeze
+                rustyruby-topcoat rustyruby-learn rustyruby-resources].freeze
   COURSE = %w[uni-hello uni-collections uni-optional uni-result uni-parallel].freeze
-  INSTALLER = <<~'RUBY'
-    require "rubygems/installer"
-    home = ENV.fetch("GEM_HOME")
-    ARGV.each do |archive|
-      Gem::Installer.at(archive, install_dir: home, bin_dir: File.join(home, "bin"), wrappers: true).install
-    end
-  RUBY
 
   def initialize(work, core_only:, offline:, gem_cache:, output:)
     @packages = core_only ? PACKAGES.first(1) : PACKAGES
@@ -58,7 +51,10 @@ class ReleaseCheck
     FileUtils.remove_entry(@stage)
 
     check_core
-    check_learning unless @packages.size == 1
+    unless @packages.size == 1
+      check_resources
+      check_learning
+    end
     retain_archives if @output
     puts "Release check passed for #{@packages.size} gem(s) at #{@release}."
   end
@@ -68,7 +64,7 @@ class ReleaseCheck
   def build_gems
     ENV["RUSTYRUBY_RELEASE_VERSION"] = @release
     @packages.to_h do |name|
-      directory = name == "rustyruby" ? @stage : File.join(@stage, "packages", name)
+      directory = File.file?(File.join(@stage, "#{name}.gemspec")) ? @stage : File.join(@stage, "packages", name)
       spec = Dir.chdir(directory) do
         package = Gem::Specification.load("#{name}.gemspec")
         unless package&.name == name && package.version.to_s == @release
@@ -93,8 +89,10 @@ class ReleaseCheck
     reline = cached_dependency("reline", requirements.fetch("reline"))
     dependencies = [cached_dependency("io-console", reline.last.runtime_dependencies), reline]
     dependencies << cached_dependency("prism", requirements.fetch("prism")) if requirements.key?("prism")
+    dependencies << cached_dependency("csv", requirements.fetch("csv")) if requirements.key?("csv")
     package_archives = specifications.values.map { |spec| File.join(@archives, spec.file_name) }
-    run(@app, RUBY, "-e", INSTALLER, "--", *dependencies.map(&:first), *package_archives)
+    run(@app, RUBY, "-S", "gem", "install", "--local", "--no-document", *dependencies.map(&:first))
+    run(@archives, RUBY, "-S", "gem", "install", "--local", "--no-document", *package_archives.map { |file| File.basename(file) })
   end
 
   def cached_dependency(name, requirements)
@@ -130,10 +128,34 @@ class ReleaseCheck
     expect(run(@app, @cli, "doctor"), "Passed: native program and spec.")
     expect(run(@app, @cli, "setup", "--no-repl"), "Ready: compile, run, and test")
     expect(run(@app, @cli, "run", "aggregation.rb"), "Total: 248\nPassing: 2\n")
+    File.write(File.join(@app, "strings.rb"), <<~'SOURCE')
+      words = " grace\t ADA  ".split()
+      puts words.map { |word| word.capitalize }.join(", ")
+      puts "a::b::".split(":").length
+      puts "aa-bb".tr("-", " ").squeeze
+    SOURCE
+    expect(run(@app, @cli, "run", "strings.rb"), "Grace, Ada\n3\na b\n")
     expect(run(File.join(@app, "debug_workflow"), @cli, "run", "main.rb"), "30\n")
     specs = File.join(@app, "spec_workflow")
     expect(run(specs, @cli, "test", "test"), "3 examples, 0 failures")
     expect(run(specs, @cli, "test", "--plugin", "binding.rb", "native"), "2 examples, 0 failures")
+  end
+
+  def check_resources
+    generator = File.join(@gems, "bin", "rustyrb-resource")
+    %w[crew projects].each do |example|
+      run(@app, generator, "new", example, "--example", example)
+      directory = File.join(@app, example)
+      run(directory, generator, "generate")
+      %w[tui desktop].each do |adapter|
+        app = File.join(directory, "generated", adapter)
+        run(app, "bundle", "lock", "--local")
+        rust = run(app, @cli, "emit", "app.rb")
+        expect(rust, "fn main()")
+      end
+      web = File.join(directory, "generated", "web")
+      expect(run(web, File.join(@gems, "bin", "rustyrb-topcoat"), "emit", "app.rb"), "fn main(")
+    end
   end
 
   def check_learning

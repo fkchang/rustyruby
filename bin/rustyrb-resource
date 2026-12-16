@@ -1,5 +1,6 @@
 #!/usr/bin/env ruby
-require_relative "../resources/lib/rustyruby/resources"
+$LOAD_PATH.unshift(File.expand_path("../resources/lib", __dir__))
+require "rustyruby/resources"
 
 begin
   RustyRuby::Resources.run(ARGV)

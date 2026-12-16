@@ -9,6 +9,9 @@ cli = [ruby, File.expand_path("../bin/rustyrb", __dir__)]
 source = <<~'SOURCE'
   names = [" amy ", "Bo", ""]
   p names.map(&:upcase)
+  p names.map(&:capitalize)
+  p ["aaab", ""].map(&:squeeze)
+  p names.map(&:split)
   p names.map(&:strip)
   p names.map(&:downcase)
   p names.map(&:length)
@@ -50,6 +53,7 @@ Dir.mktmpdir("rustyruby-symbol-blocks-") do |directory|
   compiler.commit(compiler.prepare('range = 1..3'))
   {
     'caps = names.map(&:upcase)' => [:shared, [:vec, :string]],
+    'titles = names.map(&:capitalize)' => [:shared, [:vec, :string]],
     'sizes = names.map(&:length)' => [:shared, [:vec, :int]],
     'sorted = names.sort_by(&:length)' => [:shared, [:vec, :string]],
     'empty_names = names.select(&:empty?)' => [:shared, [:vec, :string]],
@@ -63,7 +67,7 @@ Dir.mktmpdir("rustyruby-symbol-blocks-") do |directory|
     compiler.commit(cell)
   end
   {
-    'names.map(&:capitalize)' => '&:method capitalize is not supported for String',
+    'names.map(&:swapcase)' => '&:method swapcase is not supported for String',
     'nums.map(&:upcase)' => '&:method upcase is not supported for Integer',
     'names.select(&:length)' => 'Expected Boolean for select predicate',
     'names.sort_by(&:empty?)' => 'sort_by key must be an integer or String',

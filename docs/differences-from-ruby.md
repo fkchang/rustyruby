@@ -243,7 +243,7 @@ multiple calls, as in `names.map { |name| name.strip.upcase }`.
 
 | Element type | Supported methods after `&:` |
 | --- | --- |
-| String | `upcase`, `downcase`, `strip`, `chomp`, `chars`, `lines`, `length`, `empty?`, `to_f`, `to_i`, `to_s` |
+| String | `upcase`, `downcase`, `capitalize`, `squeeze`, `split`, `strip`, `chomp`, `chars`, `lines`, `length`, `empty?`, `to_f`, `to_i`, `to_s` |
 | Integer | `even?`, `odd?`, `zero?`, `positive?`, `abs`, `floor`, `ceil`, `to_f`, `to_s` |
 | Float | `abs`, `floor`, `ceil`, `to_f`, `to_s` |
 | Boolean | `to_s` |
@@ -718,6 +718,16 @@ missing optional value. Nested arrays reuse the separator at every level,
 so `[[7, 12], [21]].join("-")` returns `"7-12-21"`. An empty array literal
 can infer its element type from join. See the
 [text-processing example](../examples/programs/text_processing.rb).
+
+Try [task intake](../examples/programs/task_intake.rb) to combine these operations.
+The compiler works with valid UTF-8. Unicode tables may differ across toolchains.
+
+| Call | Supported behavior | Comparison with CRuby |
+| --- | --- | --- |
+| `"aDA".capitalize` | Titlecase the first character and lowercase the rest. No casing options. | [String idioms](../spec/verify_string_idioms.rb) |
+| `"a_b".tr("_", " ")` | Translate or delete characters, including ranges and negated sets. | [String idioms](../spec/verify_string_idioms.rb) |
+| `"gooo!!".squeeze("o")` | Collapse runs of matching characters. Multiple sets intersect. Omit sets to squeeze all characters. | [String idioms](../spec/verify_string_idioms.rb) |
+| `"  Ada  Grace ".split()` | Return `["Ada", "Grace"]`. Separator and limit rules follow below. | [Split](../spec/verify_split.rb) |
 
 `String#split` returns an array of Strings. Omitting the separator or passing
 `nil` or `" "` splits on runs of ASCII whitespace and skips leading whitespace.

@@ -28,7 +28,7 @@ the native dependencies and seed the database once from the TUI.
 
 ```sh
 DB="$PWD/app.sqlite"
-(cd generated/tui && bundle install && bundle exec rustyrb run app.rb -- --database "$DB" --init-db)
+(cd generated/tui && bundle install --local && bundle exec rustyrb run app.rb -- --database "$DB" --init-db)
 ```
 
 Quit the TUI before continuing in the same terminal. To reopen it omit
@@ -37,11 +37,10 @@ Quit the TUI before continuing in the same terminal. To reopen it omit
 ```sh
 (cd generated/web && rustyrb-topcoat run app.rb --database "$DB")
 # On macOS with Rust 1.100.1 installed
-(cd generated/desktop && bundle install && bundle exec rustyrb run app.rb -- --database "$DB")
+(cd generated/desktop && bundle install --local && bundle exec rustyrb run app.rb -- --database "$DB")
 ```
 
-Use `bundle install --local` in place of `bundle install` for unpublished
-gems already installed locally. The generated terminal app includes a
+The generated terminal app includes a
 framework-provided path gem for SQLite. You do not have to implement
 the storage binding. If you change stored fields, migrate existing data
 separately. Regeneration never rewrites your SQLite file.
