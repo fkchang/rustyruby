@@ -1,7 +1,8 @@
 # rustyruby-topcoat
 
 Compile Ruby files into native Topcoat servers with Toasty and SQLite.
-The [task board](examples/app.rb) and [library](examples/library.rb) use
+The [task board](examples/app.rb), [library](examples/library.rb) and
+[crew roster](examples/roster.rb) use
 the same compiler. Topcoat renders the HTML on the server and translates
 reactive expressions into browser code.
 
@@ -36,7 +37,7 @@ rustyrb-topcoat run
 ```
 
 Open http://127.0.0.1:3000. Edit `app.rb` and `style.css`, then restart to
-rebuild. The generator only writes to a new directory. To try the other
+rebuild. The generator only writes to a new directory. To try the library
 starter, use a second shell.
 
 ```sh
@@ -48,6 +49,34 @@ PORT=38727 rustyrb-topcoat run
 Open http://127.0.0.1:38727. Add a Le Guin title, then mark it read. It
 leaves the unread list and stays in the author's catalog. Choose **Edit**
 beside any catalog title to rename it, even after marking it read.
+
+## Crew Roster
+
+```sh
+rustyrb-topcoat new crew --example roster
+cd crew
+rustyrb-topcoat test
+PORT=38748 rustyrb-topcoat run
+```
+
+Open http://127.0.0.1:38748 and choose **Hours ascending** to see Grace
+(2), Matz (7) and Ada (12). These are the same seed records as the RatCN
+and GPUI rosters. The web app uses its own SQLite file. Search matches
+either name or role, ignoring case. Cancel discards edits. Save validates
+all fields before writing the selected row by ID.
+
+```ruby
+procedure :save_member, id: Integer, name: String, role: String, hours: String do
+  CrewMember.find(id).update(name:, role:, hours:)
+end
+```
+
+The form sends text so the server can report bad input without losing
+the draft. Name and role must contain non-whitespace characters. The
+`:nonnegative_integer` field stores hours as a signed 64-bit integer.
+After trimming whitespace, it accepts 0 through 9223372036854775807 in
+decimal form without signs, fractions or leading zeros. Changing a name
+or role updates both search columns in the same write.
 
 ## Commands and Ruby API
 
@@ -94,7 +123,7 @@ end
 ```
 
 Each model gets an auto-incrementing ID. The supported column types are
-string, signed 32-bit integer and boolean. Names use snake case plus a
+string, signed 32-bit integer, nonnegative 64-bit integer and boolean. Names use snake case plus a
 literal `s` for pluralization. Declare both sides of a one-to-many relationship.
 The compiler generates a required indexed `author_id` and Toasty relation
 fields. Use `includes` before reading an association.
@@ -306,7 +335,7 @@ the search column in the same write and refreshes the fragment. The
 active search stays in place, so a renamed book may leave the filtered
 reading list. The catalog still shows its new title.
 
-The compiler accepts one editable String field per form and checks the
+The compiler accepts ordered text inputs for string and nonnegative integer fields. It checks the
 procedure, model and field against the loop variable. A record ID keeps
 the edit attached to the selected book even if titles are identical.
 
@@ -380,7 +409,7 @@ in TAGS, UI and EVENTS. Rust checks expression types.
 
 From the package directory with the core gem installed, run
 `ruby test/compiler_test.rb` and `ruby test/cli_test.rb`. The installation
-check in `test/verify_install.rb` builds the gem and exercises both starters
+check in `test/verify_install.rb` builds the gem and exercises all three starters
 in an isolated directory. It needs cached Ruby dependencies and Cargo.
 
 The optional browser suites use Chrome and playwright-core. Set NODE_PATH
@@ -390,6 +419,10 @@ starter to the matching script.
 ```sh
 node examples/browser.cjs http://127.0.0.1:3000
 node examples/library_browser.cjs http://127.0.0.1:38727
+# Start with a fresh disposable SQLite file for this test.
+node examples/roster_browser.cjs http://127.0.0.1:38748
+# Restart the same app with the same file, then verify persisted values.
+node examples/roster_browser.cjs http://127.0.0.1:38748 --reopened
 ```
 
 ## Upstream files

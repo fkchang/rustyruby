@@ -4,7 +4,7 @@ module RustyRuby::Topcoat::Models
   Model = Struct.new(:name, :stem, :fields, :parents, :children, :limits, :seeds, :search, :node, :since) do
     def table = "#{stem}s"
   end
-  TYPES = {string: "String", integer: "i32", boolean: "bool", id: "u32"}.freeze
+  TYPES = {string: "String", integer: "i32", nonnegative_integer: "i64", boolean: "bool", id: "u32"}.freeze
   RESERVED = %w[as async await break const continue crate dyn else enum extern false fn for if impl in
                 let loop match mod move mut pub ref return self static struct super trait true type
                 unsafe use where while yield gen].freeze
@@ -46,7 +46,7 @@ module RustyRuby::Topcoat::Models
   end
 
   def parse_model(model)
-    search = nil
+    search = []
     model.node.body.body.each_with_index do |entry, index|
       fail_at(entry, "expected model declaration") unless call?(entry) && !entry.block
       values = args(entry)
@@ -78,19 +78,19 @@ module RustyRuby::Topcoat::Models
         fail_at(entry, "duplicate validation") if model.limits.key?(key)
         model.limits[key] = validation_limit(entry, key)
       when :searchable
-        fail_at(entry, "expected one searchable field") unless values.one? && !search
-        search = key
+        fail_at(entry, "duplicate searchable declaration") unless search.empty?
+        search = values.map { |v| identifier(v) }
       else
         fail_at(entry, "unknown model declaration")
       end
     end
-    (model.limits.keys + [search].compact).each do |key|
+    (model.limits.keys + search).each do |key|
       field = model.fields[key]
       fail_at(model.node, "#{key} must be a string") unless field&.type == :string
-      fail_at(model.node, "search requires an initial column") if key == search && field.since != model.since
+      fail_at(model.node, "search requires an initial column") if search.include?(key) && field.since != model.since
     end
     names = model.fields.keys + model.parents.keys + model.children.keys
-    names << :"search_#{search}" if search
+    search.each { |k| names << :"search_#{k}" }
     fail_at(model.node, "duplicate model field") unless names.uniq == names
     model.search = search
   end
@@ -100,8 +100,8 @@ module RustyRuby::Topcoat::Models
     fail_at(entry, "expected name, type and optional keywords") unless (2..3).cover?(values.size)
     type = identifier(values[1])
     options = values[2] ? keywords(values[2], entry) : {}
-    unless %i[string integer boolean].include?(type) && (options.keys - %i[default since]).empty?
-      fail_at(entry, "expected string, integer or boolean with default: or since:")
+    unless %i[string integer nonnegative_integer boolean].include?(type) && (options.keys - %i[default since]).empty?
+      fail_at(entry, "expected string, integer, nonnegative_integer or boolean with default: or since:")
     end
     version = options[:since] ? migration_version(options[:since]) : model.since
     fail_at(entry, "column predates model") if version < model.since
@@ -121,11 +121,13 @@ module RustyRuby::Topcoat::Models
   def typed_literal(node, type)
     valid = case type
     when :string then node.is_a?(Prism::StringNode)
+    when :nonnegative_integer then node.is_a?(Prism::IntegerNode) && (0...2**63).cover?(node.value)
     when :integer then node.is_a?(Prism::IntegerNode) && (-2**31...2**31).cover?(node.value)
     when :id then node.is_a?(Prism::IntegerNode) && (1...2**32).cover?(node.value)
     when :boolean then node.is_a?(Prism::TrueNode) || node.is_a?(Prism::FalseNode)
     end
     fail_at(node, "expected #{type} literal") unless valid
+    return "#{node.value}i64" if type == :nonnegative_integer
     type == :id ? "#{node.value}u32" : literal(node)
   end
 
@@ -134,7 +136,7 @@ module RustyRuby::Topcoat::Models
       prefix = key == :id ? "#[key] #[auto] " : field.type == :id ? "#[index] " : ""
       "#{prefix}#{key}: #{TYPES.fetch(field.type)},"
     end
-    fields << "search_#{m.search}: String," if m.search
+    m.search.each { |k| fields << "search_#{k}: String," }
     m.parents.each { |key, p| fields << "#[belongs_to] #{key}: toasty::Deferred<#{p.name}>," }
     m.children.each { |key, c| fields << "#[has_many] #{key}: toasty::Deferred<Vec<#{c.name}>>," }
     <<~RUST

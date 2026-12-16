@@ -37,8 +37,11 @@ module RustyRuby::Topcoat::Queries
           query << ".filter(#{model.name}::fields().#{key}().eq(#{rhs}))"
         end
       when :search
-        fail_at(step, "expected searchable model and fragment parameter") unless model.search && parameter?(value)
-        query << ".filter(#{model.name}::fields().search_#{model.search}().like_with_escape(search_pattern(&#{@parameter}), '!'))"
+        fail_at(step, "expected searchable model and fragment parameter") unless model.search.any? && parameter?(value)
+        predicates = model.search.map do |key|
+          "#{model.name}::fields().search_#{key}().like_with_escape(search_pattern(&#{@parameter}), '!')"
+        end
+        query << ".filter(#{predicates.reduce { |a, b| "#{a}.or(#{b})" }})"
       when :includes
         key = identifier(value)
         unless model.parents.key?(key) || model.children.key?(key)
@@ -119,10 +122,10 @@ module RustyRuby::Topcoat::Queries
     choices = {}
     keywords(args(step).first, step).each do |key, value|
       direction = identifier(value)
-      unless %i[string integer].include?(model.fields[key]&.type) && %i[asc desc].include?(direction)
+      unless %i[string integer nonnegative_integer].include?(model.fields[key]&.type) && %i[asc desc].include?(direction)
         fail_at(value, "expected a string or integer field with :asc or :desc")
       end
-      column = model.search == key ? "search_#{key}" : key
+      column = model.search.include?(key) ? "search_#{key}" : key
       [direction, direction == :asc ? :desc : :asc].each do |order|
         token = "#{key}_#{order}"
         label = "#{key.to_s.tr('_', ' ').capitalize} #{order == :asc ? 'ascending' : 'descending'}"
@@ -240,7 +243,7 @@ module RustyRuby::Topcoat::Queries
     content = with_record(model, variable, includes) { keyed_row(node, bulk) }
     <<~RUST
       #{fetch}
-      if matches.is_empty() { <p>"No matching #{model.table}."</p> }
+      if matches.is_empty() { <p>"No matching #{model.table.tr("_", " ")}."</p> }
       #[key(#{variable}.id)]
       for #{iteration} {
           let _#{variable}_id = #{variable}.id;

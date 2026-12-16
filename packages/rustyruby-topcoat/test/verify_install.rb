@@ -29,7 +29,7 @@ Dir.mktmpdir("rustyruby-topcoat-install-") do |tmp|
   archive = File.join(tmp, "rustyruby-topcoat.gem")
   run.call(package, gem, "build", "rustyruby-topcoat.gemspec", "--output", archive)
   run.call(tmp, gem, "install", "--no-document", "--local", *archives, archive)
-  %w[tasks library].each do |name|
+  %w[tasks library roster].each do |name|
     dir = File.join(tmp, "#{name} example")
     run.call(tmp, cli, "new", dir, "--example", name)
     source = run.call(dir, cli, "emit")

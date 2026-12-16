@@ -21,7 +21,7 @@ module RustyRuby::Topcoat::Migrations
           steps[field.since] << %Q(ALTER TABLE "#{m.table}" ADD COLUMN #{column})
         end
       end
-      columns << %Q("search_#{m.search}" TEXT NOT NULL) if m.search
+      m.search.each { |k| columns << %Q("search_#{k}" TEXT NOT NULL) }
       steps[m.since] << %Q(CREATE TABLE "#{m.table}" (#{columns.join(', ')}))
       m.parents.each_key do |key|
         steps[m.since] << %Q(CREATE INDEX "#{m.table}_#{key}_idx" ON "#{m.table}" ("#{key}_id"))
@@ -61,7 +61,7 @@ module RustyRuby::Topcoat::Migrations
       fail_at(m.node, "missing seed field #{key}") unless value
       typed_literal(value, field.type)
       row[key] = sql_value(value)
-      row[:"search_#{key}"] = sql_string(value.unescaped.downcase) if key == m.search
+      row[:"search_#{key}"] = sql_string(value.unescaped.downcase) if m.search.include?(key)
     end
     keys = row.keys.map { |key| %Q("#{key}") }.join(", ")
     %Q(INSERT INTO "#{m.table}" (#{keys}) VALUES (#{row.values.join(', ')}))

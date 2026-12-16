@@ -7,7 +7,7 @@ require_relative "project"
 module RustyRuby::Topcoat
   module CLI
     HELP = <<~TEXT
-      Usage: rustyrb-topcoat new DIRECTORY [--example tasks|library]
+      Usage: rustyrb-topcoat new DIRECTORY [--example tasks|library|roster]
              rustyrb-topcoat run [FILE.rb]
              rustyrb-topcoat build [FILE.rb]
              rustyrb-topcoat test [FILE.rb]
@@ -39,11 +39,11 @@ module RustyRuby::Topcoat
     def self.scaffold(arguments)
       example = "tasks"
       OptionParser.new do |options|
-        options.on("--example NAME", %w[tasks library]) { |name| example = name }
+        options.on("--example NAME", %w[tasks library roster]) { |name| example = name }
       end.parse!(arguments)
       raise ArgumentError, HELP unless arguments.size == 1
       destination = File.expand_path(arguments.first)
-      stem = example == "tasks" ? "app" : "library"
+      stem = example == "tasks" ? "app" : example
       copies = {"#{stem}.rb" => "app.rb", "#{stem}_test.rs" => "app_test.rs"}
       copies["001_tasks.sql"] = "001_tasks.sql" if example == "tasks"
       Dir.mkdir(destination)

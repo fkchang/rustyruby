@@ -7,12 +7,12 @@ class TopcoatCLITest < Minitest::Test
 
   def test_starters_are_editable_and_do_not_overwrite_existing_directories
     Dir.mktmpdir do |dir|
-      %w[tasks library].each do |name|
+      {"tasks" => "Task", "library" => "Book", "roster" => "CrewMember"}.each do |name, model|
         root = File.join(dir, "new #{name}")
         capture_io { CLI.call(["new", root, "--example", name]) }
         file = File.join(root, "app.rb")
         source, = capture_io { CLI.call(["emit", file]) }
-        assert_includes source, name == "tasks" ? "struct Task" : "struct Book"
+        assert_includes source, "struct #{model}"
         assert File.file?(File.join(root, "style.css"))
         assert File.file?(File.join(root, "app_test.rs"))
         refute File.exist?(File.join(root, ".rustyruby"))

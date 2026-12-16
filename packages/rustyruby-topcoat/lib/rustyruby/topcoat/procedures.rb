@@ -10,7 +10,7 @@ module RustyRuby::Topcoat::Procedures
     key, type = params.first
     statements = body(node)
     call = statements.first
-    unless (1..2).cover?(params.size) && statements.one? && call.is_a?(Prism::CallNode) && !call.block &&
+    unless params.any? && statements.one? && call.is_a?(Prism::CallNode) && !call.block &&
         args(call).one? && key.match?(/\A[a-z][a-z_0-9]*\z/) && !%i[cx db].include?(key)
       fail_at(node, "expected one typed record procedure")
     end
@@ -23,27 +23,40 @@ module RustyRuby::Topcoat::Procedures
         receiver.name == :find && args(receiver).one? && argument?(args(receiver).first, key) && !receiver.block
       receiver = receiver.receiver
       expected = :Integer
-      input = edit_field(params, options, call) if params.size == 2
+      input = edit_fields(params, options, call) if params.size > 1
     else
       fail_at(call, "expected Model.create or Model.find(id).update")
     end
     model = @models[receiver.name] if receiver.is_a?(Prism::ConstantReadNode)
     fail_at(call, "unknown model") unless model
     fail_at(node, "expected #{expected} parameter") unless type.is_a?(Prism::ConstantReadNode) && type.name == expected
-    if call.name == :create || input
+    if call.name == :create
       fail_at(call, "bind the argument to a string field") unless model.fields[input]&.type == :string
+    end
+    if input.is_a?(Array)
+      input.each do |field|
+        unless %i[string nonnegative_integer].include?(model.fields[field]&.type)
+          fail_at(call, "expected an editable text or nonnegative integer field")
+        end
+      end
     end
     values = write_values(model, options, input, call)
     @procedures[name] = Write.new(model, call.name, key, values, input)
   end
 
-  def edit_field(params, options, call)
-    input, type = params.to_a.last
-    unless type.is_a?(Prism::ConstantReadNode) && type.name == :String &&
-        options.keys == [input] && argument?(options[input], input) && !%i[cx db].include?(input)
-      fail_at(call, "bind the String argument to its matching update field")
+  def edit_fields(params, options, call)
+    fields = params.drop(1).to_h
+    unless options.keys == fields.keys && fields.all? { |key, type|
+      type.is_a?(Prism::ConstantReadNode) && type.name == :String &&
+        argument?(options[key], key) && !%i[cx db].include?(key)
+    }
+      fail_at(call, "bind each String argument to its matching update field")
     end
-    input
+    fields.keys
+  end
+
+  def field_var(base, index)
+    index.zero? ? base : "#{base}_#{index}"
   end
 
   def argument?(node, key)
@@ -58,21 +71,23 @@ module RustyRuby::Topcoat::Procedures
       next if call.name == :update && !options.key?(key)
       value = options[key] || field.default
       fail_at(call, "missing #{key}") unless value
-      if key == input
-        values[key] = "submitted"
+      if (index = Array(input).index(key))
+        values[key] = field_var("submitted", index)
       else
         values[key] = typed_literal(value, field.type)
-        if (limit = model.limits[key]) && (value.unescaped.strip.empty? || value.unescaped.size > limit)
+        limit = model.limits[key]
+        if model.limits.key?(key) && (value.unescaped.strip.empty? || (limit && value.unescaped.size > limit))
           fail_at(value, "invalid #{key}")
         end
       end
-      values[:"search_#{key}"] = "#{values[key]}.to_lowercase()" if key == model.search
+      values[:"search_#{key}"] = "#{values[key]}.to_lowercase()" if model.search.include?(key)
     end
     values
   end
 
   def validation_limit(node, key)
     rules = keywords(args(node).last, node) if args(node).size == 2
+    return nil if rules&.keys == [:presence] && rules[:presence].is_a?(Prism::TrueNode)
     limit = rules && rules[:max_length]
     unless rules&.size == 2 && rules[:presence].is_a?(Prism::TrueNode) &&
         limit.is_a?(Prism::IntegerNode) && limit.value.positive?
@@ -81,14 +96,32 @@ module RustyRuby::Topcoat::Procedures
     limit.value
   end
 
-  def validation(write)
-    limit = write.model.limits[write.input]
-    return unless limit
-    label = "#{write.model.stem} #{write.input}".tr("_", " ")
-    <<~RUST
-      if submitted.is_empty() { return Ok("Enter a #{label}.".into()); }
-      if submitted.chars().count() > #{limit} { return Ok("Use #{limit} characters or fewer.".into()); }
-    RUST
+  def validation(write, key = write.input, variable = "submitted")
+    return unless write.model.limits.key?(key)
+    limit = write.model.limits[key]
+    message = limit ? "Enter a #{write.model.stem.tr('_', ' ')} #{key}." : "#{key.capitalize} is required."
+    checks = %Q(if #{variable}.is_empty() { return Ok("#{message}".into()); })
+    if limit
+      checks << %Q( if #{variable}.chars().count() > #{limit} { return Ok("Use #{limit} characters or fewer.".into()); })
+    end
+    checks
+  end
+
+  def edit_validation(write)
+    write.input.each_with_index.map do |key, index|
+      variable = field_var("submitted", index)
+      text = "_edit_text_#{index}.trim()"
+      if write.model.fields[key].type == :nonnegative_integer
+        <<~RUST
+          let #{variable} = #{text};
+          let Some(#{variable}) = #{variable}.parse::<i64>().ok().filter(|v| *v >= 0 && v.to_string() == #{variable}) else {
+              return Ok("#{key.capitalize} must be a nonnegative whole number.".into());
+          };
+        RUST
+      else
+        "let #{variable} = #{text}; #{validation(write, key, variable)}"
+      end
+    end.join("\n")
   end
 
   def procedure(name)
@@ -96,9 +129,10 @@ module RustyRuby::Topcoat::Procedures
     model = write.model.name
     create = write.operation == :create
     type = create ? "String" : "u32"
-    field_param = ", #{write.input}: String" if write.edit?
-    store_param = ", _edit_text: String" if write.edit?
-    field_arg = ", #{write.input}" if write.edit?
+    inputs = write.edit? ? write.input : []
+    field_param = inputs.map { |key| ", #{key}: String" }.join
+    store_param = inputs.each_index.map { |i| ", _edit_text_#{i}: String" }.join
+    field_arg = inputs.map { |key| ", #{key}" }.join
     values = write.values.map { |key, value| "#{key}: #{value}" }.join(", ")
     checks = write.model.parents.filter_map do |key, parent|
       id = write.values[:"#{key}_id"]
@@ -116,8 +150,7 @@ module RustyRuby::Topcoat::Procedures
         let Some(mut record) = #{model}::filter_by_id(arg).first().exec(store).await? else {
             return Ok("#{model} not found.".into());
         };
-        #{"let submitted = _edit_text.trim();" if write.edit?}
-        #{validation(write) if write.edit?}
+        #{edit_validation(write) if write.edit?}
         toasty::update!(record { #{values} }).exec(store).await?;
       RUST
     end
@@ -153,13 +186,14 @@ module RustyRuby::Topcoat::Procedures
       check_edit_record(node, write)
       label, submit = form_labels(node, write.input)
       @mutating = true
-      return edit_form(name, write.input, label, submit)
+      return edit_form(name, write, label, submit)
     end
     unless @parameter && !@item && !@form && args(node).one? && write&.operation == :create
       fail_at(node, "expected one create form per fragment")
     end
     @form = @mutating = true
-    create_form(name, write, *form_labels(node, write.key))
+    labels, submit = form_labels(node, write.key)
+    create_form(name, write, labels.first, submit)
   end
 
   def check_edit_record(node, write)
@@ -171,17 +205,22 @@ module RustyRuby::Topcoat::Procedures
     end
   end
 
-  def form_labels(node, key)
-    fields = body(node)
-    field, submit = fields
-    unless fields.size == 2 && call?(field) && field.name == :text_field && !field.block &&
-        args(field).size == 2 && args(field).first.is_a?(Prism::SymbolNode) &&
-        args(field).first.unescaped.to_sym == key && args(field).last.is_a?(Prism::StringNode) &&
-        call?(submit) && submit.name == :submit && !submit.block && args(submit).one? &&
-        args(submit).first.is_a?(Prism::StringNode)
-      fail_at(node, "expected text_field :#{key}, label followed by submit label")
+  def form_labels(node, keys)
+    fields = body(node).dup
+    submit = fields.pop
+    unless fields.size == Array(keys).size && call?(submit) && submit.name == :submit && !submit.block &&
+        args(submit).one? && args(submit).first.is_a?(Prism::StringNode)
+      fail_at(node, "expected one text_field per argument followed by submit")
     end
-    [literal(args(field).last), literal(args(submit).first)]
+    labels = fields.zip(Array(keys)).map do |field, key|
+      unless call?(field) && field.name == :text_field && !field.block && args(field).size == 2 &&
+          args(field).first.is_a?(Prism::SymbolNode) && args(field).first.unescaped.to_sym == key &&
+          args(field).last.is_a?(Prism::StringNode)
+        fail_at(field, "expected text_field :#{key}, label")
+      end
+      literal(args(field).last)
+    end
+    [labels, literal(args(submit).first)]
   end
 
   def create_form(name, write, label, submit)
@@ -211,18 +250,29 @@ module RustyRuby::Topcoat::Procedures
     RUST
   end
 
-  def edit_form(name, key, label, submit)
+  def edit_form(name, write, labels, submit)
+    declarations, values, resets, inputs, arguments = write.input.each_with_index.map do |key, index|
+      original = field_var("original", index)
+      draft = field_var("edit_value", index)
+      numeric = write.model.fields[key].type == :nonnegative_integer
+      [
+        "let #{original} = #{@item}.#{key}.#{numeric ? 'to_string' : 'clone'}(); let #{draft} = signal(cx, String::new);",
+        %Q(<span class="value-#{key}">(&#{@item}.#{key})</span>),
+        "#{draft}.set(#{original}.clone());",
+        %Q(<label>#{labels[index]}<input type="text" #{'inputmode="numeric"' if numeric} :value=$(#{draft}.get()) :disabled=$(pending.get()) @input=$(|e: Event| #{draft}.set(e.target.value))></label>),
+        "#{draft}.get()"
+      ]
+    end.transpose
     <<~RUST
-      let original = #{@item}.#{key}.clone();
+      #{declarations.join("\n")}
       let editing = signal(cx, || false);
-      let edit_value = signal(cx, String::new);
       let edit_error = signal(cx, String::new);
       let pending = signal(cx, || false);
       <div class="record-display" :hidden=$(editing.get())>
-          <span>(&#{@item}.#{key})</span>
+          #{values.join("\n")}
           <button type="button" @click=$(|_e: Event| {
               feedback.set("".to_owned());
-              edit_value.set(original.clone());
+              #{resets.join("\n")}
               edit_error.set("".to_owned());
               editing.set(true);
           })>"Edit"</button>
@@ -232,7 +282,7 @@ module RustyRuby::Topcoat::Procedures
               event.prevent_default();
               if !pending.get() {
                   pending.set(true);
-                  let error = #{name}(_#{@item}_id, edit_value.get()).await;
+                  let error = #{name}(_#{@item}_id, #{arguments.join(", ")}).await;
                   pending.set(false);
                   if error.is_empty() {
                       editing.set(false);
@@ -243,10 +293,7 @@ module RustyRuby::Topcoat::Procedures
                   }
               }
           })>
-              <label>#{label}
-                  <input type="text" :value=$(edit_value.get()) :disabled=$(pending.get())
-                      @input=$(|e: Event| edit_value.set(e.target.value))>
-              </label>
+              #{inputs.join("\n")}
               <button type="submit" :disabled=$(pending.get())>#{submit}</button>
               <button type="button" :disabled=$(pending.get()) @click=$(|_e: Event| {
                   editing.set(false);
