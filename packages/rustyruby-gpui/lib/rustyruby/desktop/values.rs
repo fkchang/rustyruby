@@ -16,10 +16,12 @@ struct FieldSpec {
     min: Option<i64>, max: Option<i64>, options: &'static [&'static str], searchable: bool, tooltip: &'static str, tooltip_component: &'static str,
 }
 struct ColumnStyle { key: &'static str, component: &'static str, tones: &'static [(&'static str, Tone)] }
+struct Crud { create: bool, update: bool, delete: bool }
 struct EditorSpec {
     model: &'static str, table: &'static str, singular: &'static str, plural: &'static str,
     title: &'static str, fields: &'static [FieldSpec], columns: &'static [&'static str], column_styles: &'static [ColumnStyle],
     details: Option<&'static str>,
+    crud: Crud,
 }
 fn find_spec(model: &str) -> Option<&'static EditorSpec> { EDITORS.iter().find(|editor| editor.model == model) }
 fn spec(model: &str) -> &'static EditorSpec { find_spec(model).expect("compiler-checked editor model") }
@@ -97,6 +99,10 @@ struct Change { model: &'static str, before: Option<Record>, values: Values }
 struct EditorSession { key: u64, view: Entity<EditorView>, baseline: Option<Record>, _subscription: Subscription }
 impl EditorSession {
     fn model(&self, cx: &App) -> &'static str { self.view.read(cx).definition.model }
+    fn writable(&self, cx: &App) -> bool {
+        let crud = &self.view.read(cx).definition.crud;
+        if self.baseline.is_some() { crud.update } else { crud.create }
+    }
     fn dirty(&self, cx: &App) -> bool { self.baseline.as_ref().map_or(true, |record| record.values != self.view.read(cx).values()) }
     fn title(&self, cx: &App) -> String {
         let view = self.view.read(cx);

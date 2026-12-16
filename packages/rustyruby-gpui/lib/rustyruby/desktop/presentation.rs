@@ -27,15 +27,17 @@ impl EditorApp {
                 format!("Clear the search to see all {}.", definition.plural.to_lowercase()), "clear-search", "clear_search"),
         };
         let id = action.unwrap_or(default_action);
+        let show_action = kind != EmptyKind::NoRecords || definition.crud.create;
         let label = if id == "new_record" { format!("New {}", definition.singular.to_lowercase()) }
             else { action_spec(id).expect("compiler-checked empty action").label.into() };
         let request = EmptyRequest {
             title: custom.and_then(|entry| entry.title).map_or(title, String::from),
-            description: custom.and_then(|entry| entry.description).map_or(description, String::from),
+            description: custom.and_then(|entry| entry.description).map_or_else(
+                || if show_action { description } else { "There are no saved records to open.".into() }, String::from),
             content: custom.and_then(|entry| entry.icon).map(|icon| ContentSlot {
                 name: "empty-state-icon", content: build_icon_component(icon).into_any_element(),
             }),
-            action: Some(EmptyAction { element_id: action_element_id.into(), id, label,
+            action: show_action.then_some(EmptyAction { element_id: action_element_id.into(), id, label,
                 enabled: self.can_run_action(id, cx), items: action_items(app, None, None) }),
         };
         (custom.map_or("empty", |entry| entry.component), element_id, request)

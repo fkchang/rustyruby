@@ -1,5 +1,5 @@
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ActionHandler { NewRecord(Option<&'static str>), Save, Revert, OpenSelected, CloseTab, ImportCsv, Quit, ClearSearch }
+enum ActionHandler { NewRecord(Option<&'static str>), Save, Revert, OpenSelected, DeleteRecord, CloseTab, ImportCsv, Quit, ClearSearch }
 
 #[derive(Clone, Copy)]
 enum ActionPredicate { Ready, Dirty, Selected, Editor }
@@ -112,7 +112,10 @@ impl EditorApp {
         let dirty = || self.active_editor().is_some_and(|editor| editor.dirty(cx));
         let selected = || self.action_target(row, cx).is_some();
         let permitted = match action.handler {
-            ActionHandler::Save | ActionHandler::Revert => dirty(),
+            ActionHandler::NewRecord(model) => spec(model.unwrap_or(EDITORS[self.selected_model].model)).crud.create,
+            ActionHandler::Save | ActionHandler::Revert => dirty() && self.active_editor().is_some_and(|editor| editor.writable(cx)),
+            ActionHandler::DeleteRecord => self.active_editor().is_some_and(|editor|
+                editor.baseline.is_some() && !editor.dirty(cx) && spec(editor.model(cx)).crud.delete),
             ActionHandler::OpenSelected => selected(),
             ActionHandler::CloseTab => has_editor,
             ActionHandler::ClearSearch => !self.search.read(cx).value().is_empty(),
@@ -139,6 +142,7 @@ impl EditorApp {
             ActionHandler::NewRecord(None) => self.new_record(window, cx),
             ActionHandler::Save => self.save_active(window, cx),
             ActionHandler::Revert => self.revert_active(window, cx),
+            ActionHandler::DeleteRecord => self.request_delete(window, cx),
             ActionHandler::OpenSelected => {
                 if let Some((model, id)) = self.action_target(row, cx) { self.open_record(model, id, window, cx); }
             }

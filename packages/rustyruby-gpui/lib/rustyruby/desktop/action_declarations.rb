@@ -36,14 +36,18 @@ module RustyRuby::Desktop
     end
 
     def resolve(editors, import)
-      @actions = builtin_actions(import)
+      @actions = builtin_actions(import, editors)
       @custom_actions.each do |id, (action, node)|
-        fail_at(node, "action #{id} is reserved") if actions.key?(id) || id == 'import_csv'
+        fail_at(node, "action #{id} is reserved") if actions.key?(id) || %w[new_record save revert import_csv delete_record].include?(id)
         fail_at(node, "duplicate action label #{action.label}") if actions.values.any? { |other| other.label.casecmp?(action.label) }
         if action.editor
           editor = editors.find { |candidate| candidate.name == action.editor }
           fail_at(node, "unknown action editor #{action.editor}") unless editor
+          fail_at(node, 'new_record requires create permission') unless editor.crud.include?('create')
           action.editor = editor.table.model_name
+        end
+        if action.handler == 'new_record' && !editors.any? { |editor| editor.crud.include?('create') }
+          fail_at(node, 'new_record requires create permission')
         end
         fail_at(node, 'import_csv action requires an import_csv declaration') if action.handler == 'import_csv' && !import
         actions[id] = action
@@ -138,12 +142,17 @@ module RustyRuby::Desktop
       normalized
     end
 
-    def builtin_actions(import)
-      definitions = [
-        ['new_record', 'New record', 'primary-n'], ['save', 'Save', 'primary-s'], ['revert', 'Revert', nil],
+    def builtin_actions(import, editors)
+      definitions = []
+      definitions << ['new_record', 'New record', 'primary-n'] if editors.any? { |editor| editor.crud.include?('create') }
+      if editors.any? { |editor| (editor.crud & %w[create update]).any? }
+        definitions << ['save', 'Save', 'primary-s'] << ['revert', 'Revert', nil]
+      end
+      definitions.concat([
         ['open_selected', 'Open selected', 'enter'], ['close_tab', 'Close tab', 'primary-w'],
         ['quit', 'Quit', 'primary-q'], ['clear_search', 'Clear search', nil]
-      ]
+      ])
+      definitions << ['delete_record', 'Delete record', nil] if editors.any? { |editor| editor.crud.include?('delete') }
       definitions << ['import_csv', 'Import CSV...', 'primary-i'] if import
       definitions.to_h do |id, label, key|
         [id, Action.new(id: id, label: label, shortcut: @shortcuts.key?(key) ? nil : key, handler: id)]

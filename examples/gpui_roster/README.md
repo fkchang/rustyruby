@@ -24,6 +24,12 @@ Revert reloads the last saved values. Closing the editor returns focus to
 the selected row if it still matches the search. Closing a dirty editor
 offers Save, Discard, or Cancel.
 
+Choose **New crew member** to add a record, including when the roster is
+empty. To delete a saved record, open it and choose **Delete record**. The
+confirmation shows its saved name and ID. Save or revert any draft before
+deleting. If another interface changes the record after you opened it,
+refresh the list and reopen it before attempting a write again.
+
 The open editor shows read-only **Overtime hours** and **Overtime** from the
 saved Hours. Saving refreshes the results, and reopening shows the current
 saved result. Overtime displays as `true` or `false`. The generated
@@ -72,7 +78,7 @@ An unsaved draft stays local to its editor.
 ## Maintaining the model
 
 [The shared roster resource](../crew_roster/resource.rb) defines the model,
-ordered fields, and sample rows. The generated [schema](schema.rb),
+ordered fields, actions, and sample rows. The generated [schema](schema.rb),
 [CSV](sample_crew.csv), and [launcher](app.rb) run together as a standalone
 GPUI example. `CrewMember` uses `crew_members` with integer `id`, required
 text `name`, `role`, and `department`, and nonnegative integer `hours`.

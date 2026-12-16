@@ -6,7 +6,7 @@ require_relative "presentation_declarations"
 
 module RustyRuby::Desktop
   Field = Struct.new(:column, :kind, :target, :label, :required, :email, :min, :max, :options, :searchable, :component, :tooltip, :tooltip_component, :keymap, :language, keyword_init: true)
-  Definition = Struct.new(:name, :table, :fields, :title, :columns, :column_styles, :details, keyword_init: true)
+  Definition = Struct.new(:name, :table, :fields, :title, :columns, :column_styles, :details, :crud, keyword_init: true)
 
   class Parser
     include Syntax
@@ -48,7 +48,11 @@ module RustyRuby::Desktop
       end
       fail_at(app, 'desktop requires editors') if editors.empty?
       fail_at(app, 'each schema model needs exactly one editor') unless editors.map(&:table).sort_by(&:name) == @schema.tables.sort_by(&:name)
-      fail_at(app, 'unknown import_csv model') if @import && !editors.any? { |editor| editor.table.model_name == @import[:model] }
+      if @import
+        editor = editors.find { |candidate| candidate.table.model_name == @import[:model] }
+        fail_at(app, 'unknown import_csv model') unless editor
+        fail_at(app, 'import_csv requires create permission') unless editor.crud.include?('create')
+      end
       action_declarations.resolve(editors, @import)
       presentations.resolve(app, editors, action_declarations.actions)
       @feedback ||= 'alert'
@@ -96,7 +100,7 @@ module RustyRuby::Desktop
 
     def editor(node)
       fail_at(node, 'desktop expects editor declarations') unless call?(node, :editor)
-      positional, opts = options(node, 1, %w[model title details], block: true)
+      positional, opts = options(node, 1, %w[model title details crud confirm], block: true)
       name = symbol(positional.first)
       model = opts['model']
       fail_at(node, 'model: expects a schema class') unless model.is_a?(Prism::ConstantReadNode)
@@ -150,7 +154,25 @@ module RustyRuby::Desktop
       end
       details = symbol(opts['details']) if opts['details']
       fetch_component(node, details, kind: 'record_details') if details
-      editors << Definition.new(name: name, table: table, fields: fields, title: title, columns: columns, column_styles: column_styles, details: details)
+      editors << Definition.new(name: name, table: table, fields: fields, title: title, columns: columns,
+        column_styles: column_styles, details: details, crud: editor_crud(node, opts))
+    end
+
+    def editor_crud(node, opts)
+      allowed = %w[create read update delete]
+      actions = opts['crud'] ? literal_symbols(opts['crud'], 'crud:') : %w[create read update]
+      unless actions.include?('read') && actions.uniq == actions && (actions - allowed).empty?
+        fail_at(node, 'crud: expects unique create, read, update or delete actions and requires read')
+      end
+      confirm = opts['confirm'] ? literal_symbols(opts['confirm'], 'confirm:') : []
+      expected = actions.include?('delete') ? ['delete'] : []
+      fail_at(node, 'confirm: must be [:delete] when deletion is enabled') unless confirm == expected
+      actions
+    end
+
+    def literal_symbols(node, option)
+      fail_at(node, "#{option} expects a literal symbol array") unless node.is_a?(Prism::ArrayNode)
+      node.elements.map { |element| symbol(element) }
     end
 
     def field(node, table)

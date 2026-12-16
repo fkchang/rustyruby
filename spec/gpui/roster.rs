@@ -334,4 +334,105 @@ mod roster_tests {
         open(&app, cx, "CrewMember", 3);
         saved_overtime_text(cx, 0, "false");
     }
+
+    #[gpui_kit::test]
+    fn delete_can_be_cancelled_and_confirmation_removes_only_the_open_row(cx: &mut TestAppContext) {
+        let fixture = Fixture::new(SEED);
+        let (app, cx) = start(cx, &fixture);
+        cx.simulate_accessibility_activation();
+        open(&app, cx, "CrewMember", 2);
+        let before = fixture.read("crew_members");
+        click(cx, "delete-record");
+        assert_eq!(cx.pending_prompt().unwrap().0, "Delete Grace (ID 2)?");
+        answer(&app, cx, "Cancel");
+        assert_eq!(fixture.read("crew_members"), before);
+        cx.update(|_, cx| {
+            assert_eq!(
+                app.read(cx)
+                    .active_editor()
+                    .unwrap()
+                    .baseline
+                    .as_ref()
+                    .unwrap()
+                    .id,
+                2
+            );
+        });
+
+        click(cx, "delete-record");
+        answer(&app, cx, "Delete");
+        assert_eq!(ids(&app, cx), [1, 3]);
+        assert_eq!(fixture.read("crew_members"),
+            "[[1, \"Ada\", \"Engineer\", \"Engineering\", 12], [3, \"Matz\", \"Designer\", \"Design\", 7]]");
+        cx.update(|_, cx| assert!(app.read(cx).active_editor().is_none()));
+    }
+
+    #[gpui_kit::test]
+    fn stale_case_change_protects_the_record_from_delete_and_update(cx: &mut TestAppContext) {
+        let fixture = Fixture::new("");
+        fixture.sql(
+            "
+            DROP TABLE crew_members;
+            CREATE TABLE crew_members (id INTEGER PRIMARY KEY, name TEXT COLLATE NOCASE NOT NULL,
+                role TEXT NOT NULL, department TEXT NOT NULL, hours INTEGER NOT NULL);
+            INSERT INTO crew_members VALUES (2, 'Grace', 'Captain', 'Operations', 2);
+        ",
+        );
+        let (app, cx) = start(cx, &fixture);
+        open(&app, cx, "CrewMember", 2);
+        click(cx, "delete-record");
+        fixture.sql("UPDATE crew_members SET name = 'grace' WHERE id = 2");
+        answer(&app, cx, "Delete");
+        let changed = "[[2, \"grace\", \"Captain\", \"Operations\", 2]]";
+        assert_eq!(fixture.read("crew_members"), changed);
+        cx.update(|_, cx| {
+            let app = app.read(cx);
+            assert!(app.error && app.status.contains("changed outside"));
+            assert_eq!(
+                app.active_editor().unwrap().baseline.as_ref().unwrap().id,
+                2
+            );
+        });
+
+        edit_hours(&app, cx, "9");
+        click(cx, "save-record");
+        settle(&app, cx);
+        assert_eq!(fixture.read("crew_members"), changed);
+        cx.update(|_, cx| {
+            let app = app.read(cx);
+            assert!(app.error && app.status.contains("changed outside"));
+            assert_eq!(
+                app.active_editor()
+                    .unwrap()
+                    .view
+                    .read(cx)
+                    .values()
+                    .text("hours"),
+                "9"
+            );
+        });
+    }
+
+    #[gpui_kit::test]
+    fn empty_roster_creates_a_valid_row_and_refreshes_saved_overtime(cx: &mut TestAppContext) {
+        let fixture = Fixture::new("");
+        let (app, cx) = start(cx, &fixture);
+        cx.simulate_accessibility_activation();
+        click(cx, "new-record");
+        click(cx, "save-record");
+        assert_eq!(fixture.read("crew_members"), "[]");
+
+        edit(cx, "name", "Katherine");
+        edit(cx, "role", "Analyst");
+        edit(cx, "department", "Operations");
+        edit_hours(&app, cx, "45");
+        click(cx, "save-record");
+        settle(&app, cx);
+        assert_eq!(ids(&app, cx), [1]);
+        assert_eq!(
+            fixture.read("crew_members"),
+            "[[1, \"Katherine\", \"Analyst\", \"Operations\", 45]]"
+        );
+        saved_overtime_text(cx, 5, "true");
+    }
 }

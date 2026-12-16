@@ -86,7 +86,8 @@ module RustyRuby::Desktop
           "ColumnStyle { key: #{quote(key)}, component: #{quote(style[:component])}, tones: &[#{tones}] }"
         end
         details = editor.details ? "Some(#{quote(editor.details)})" : 'None'
-        "EditorSpec { model: #{quote(editor.table.model_name)}, table: #{quote(editor.table.name)}, singular: #{quote(label(editor.name))}, plural: #{quote(label(editor.table.name))}, title: #{quote(editor.title)}, fields: &[#{fields.join(',')}], columns: &[#{editor.columns.map { |name| quote(name) }.join(',')}], column_styles: &[#{styles.join(',')}], details: #{details} }"
+        crud = %w[create update delete].map { |action| "#{action}: #{editor.crud.include?(action)}" }.join(', ')
+        "EditorSpec { model: #{quote(editor.table.model_name)}, table: #{quote(editor.table.name)}, singular: #{quote(label(editor.name))}, plural: #{quote(label(editor.table.name))}, title: #{quote(editor.title)}, fields: &[#{fields.join(',')}], columns: &[#{editor.columns.map { |name| quote(name) }.join(',')}], column_styles: &[#{styles.join(',')}], details: #{details}, crud: Crud { #{crud} } }"
       end
       "static EDITORS: &[EditorSpec] = &[#{definitions.join(',')}];\n"
     end

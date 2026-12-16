@@ -34,7 +34,7 @@ impl Render for EditorApp {
             self.virtual_record_browser(definition, &rows, empty, window, cx)
         } else { self.fixed_record_list(definition, &rows, empty, window, cx) };
         sidebar = sidebar.child(Input::new(&self.search).id("search").disabled(locked))
-            .when(empty != Some(EmptyKind::NoRecords), |pane| pane
+            .when(definition.crud.create && empty != Some(EmptyKind::NoRecords), |pane| pane
                 .child(Button::new("new-record").label(format!("New {}", definition.singular.to_lowercase())).primary().disabled(!self.can_run_action("new_record", cx))
                     .on_click(cx.listener(|app, _, window, cx| app.dispatch_action("new_record", None, window, cx)))))
             .child(listing)
@@ -72,8 +72,12 @@ impl Render for EditorApp {
                     .children(definition.details.zip(editor.baseline.as_ref()).map(|(component, record)|
                         saved_record_details(component, &record.values)))
                     .child(div().flex().gap_2()
-                        .child(Button::new("save-record").label("Save").primary().disabled(!self.can_run_action("save", cx)).on_click(cx.listener(|app, _, window, cx| app.dispatch_action("save", None, window, cx))))
-                        .child(Button::new("revert-record").label("Revert").disabled(!self.can_run_action("revert", cx)).on_click(cx.listener(|app, _, window, cx| app.dispatch_action("revert", None, window, cx))))
+                        .when(editor.writable(cx), |row| row
+                            .child(Button::new("save-record").label("Save").primary().disabled(!self.can_run_action("save", cx)).on_click(cx.listener(|app, _, window, cx| app.dispatch_action("save", None, window, cx))))
+                            .child(Button::new("revert-record").label("Revert").disabled(!self.can_run_action("revert", cx)).on_click(cx.listener(|app, _, window, cx| app.dispatch_action("revert", None, window, cx)))))
+                        .when(definition.crud.delete && editor.baseline.is_some(), |row| row
+                            .child(Button::new("delete-record").label("Delete record").danger().disabled(!self.can_run_action("delete_record", cx))
+                                .on_click(cx.listener(|app, _, window, cx| app.dispatch_action("delete_record", None, window, cx)))))
                         .child(Button::new("close-editor").label("Close tab").disabled(!self.can_run_action("close_tab", cx)).on_click(cx.listener(|app, _, window, cx| app.dispatch_action("close_tab", None, window, cx)))));
             }
         }

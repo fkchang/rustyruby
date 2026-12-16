@@ -10,7 +10,32 @@ module RustyRuby::Desktop
         "let rows = r2r_seaorm::#{editor.table.name}::QueryRelation::pool(store).ordered(#{quote(editor.title)}.into(), \"asc\".into()).to_a().await.checked().map_err(DbError::from)?; records.extend(rows.rows.iter().map(detach_#{editor.table.name}));"
       end.join
       cases = @editors.map { |editor| save_case(editor) }.join
+      deletes = @editors.filter_map { |editor| delete_case(editor) if editor.crud.include?('delete') }.join
+      deletion = if deletes.empty?
+        <<~RUST
+          async fn delete_record(_: &r2r_seaorm::Store, _: Record) -> DbResult {
+            Err(DbError::new("permission", "Deletion is unavailable for this model."))
+          }
+        RUST
+      else
+        <<~RUST
+          async fn delete_record(store: &r2r_seaorm::Store, before: Record) -> DbResult {
+            use sea_orm::{ConnectionTrait, DbBackend, Statement};
+            let (sql, values): (&str, Vec<sea_orm::Value>) = match before.model {
+              #{deletes}
+              _ => return Err(DbError::new("permission", "Deletion is unavailable for this model.")),
+            };
+            let statement = Statement::from_sql_and_values(DbBackend::Sqlite, sql, values);
+            let result = store.db.execute_raw(statement).await.map_err(r2r_seaorm::Error::backend).map_err(DbError::from)?;
+            if result.rows_affected() != 1 {
+              return Err(DbError::new("conflict", "This record changed outside this editor. Refresh, then close and reopen the record before deleting."));
+            }
+            Ok(vec![before])
+          }
+        RUST
+      end
       converters + <<~RUST
+        #{deletion}
         async fn list_records(store: &r2r_seaorm::Store) -> DbResult {
           let mut records = Vec::new(); #{list} Ok(records)
         }
@@ -21,6 +46,9 @@ module RustyRuby::Desktop
           let total = changes.len();
           for change in &changes {
             let definition = find_spec(change.model).ok_or_else(|| DbError::new("validation", "Unknown model"))?;
+            if !(if change.before.is_some() { definition.crud.update } else { definition.crud.create }) {
+              return Err(DbError::new("permission", "Saving is unavailable for this editor."));
+            }
             if !change.values.errors(definition).is_empty() { return Err(DbError::new("validation", "Fix the highlighted fields before saving.")); }
             if change.before.as_ref().is_some_and(|record| record.model != change.model) {
               return Err(DbError::new("validation", "Record and editor model differ."));
@@ -53,6 +81,25 @@ module RustyRuby::Desktop
     end
 
     private
+
+    def delete_case(editor)
+      table = editor.table
+      predicates = [%("#{table.primary_key.name}" = ?)]
+      bindings = ['before.id.into()']
+      table.fields.each do |field|
+        column = %("#{field.name}")
+        column += ' COLLATE BINARY' if field.type == 'string'
+        predicates << "#{column} = ?"
+        value = case field.type
+        when 'boolean' then "before.values.flag(#{quote(field.name)})"
+        when 'integer' then "before.values.text(#{quote(field.name)}).parse::<i64>().map_err(|_| DbError::new(\"validation\", \"Invalid stored integer\"))?"
+        else "before.values.text(#{quote(field.name)}).to_owned()"
+        end
+        bindings << "#{value}.into()"
+      end
+      sql = %(DELETE FROM "#{table.name}" WHERE #{predicates.join(' AND ')})
+      "#{quote(table.model_name)} => (#{quote(sql)}, vec![#{bindings.join(', ')}]),"
+    end
 
     def converter(editor)
       entries = editor.table.fields.map do |field|

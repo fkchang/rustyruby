@@ -5,7 +5,7 @@ desktop 'Crew Roster' do
   use_component :roster_computed, from: 'roster_computed'
   import_csv CrewMember, review_dialog: true
 
-  editor :crew_member, model: CrewMember, details: :roster_computed do
+  editor :crew_member, model: CrewMember, details: :roster_computed, crud: [:create, :read, :update, :delete], confirm: [:delete] do
     field :name, label: "Name", required: true
     field :role, label: "Role", required: true
     field :department, label: "Department", required: true

@@ -109,13 +109,16 @@ impl EditorApp {
     }
 
     fn add_editor(&mut self, model: &'static str, baseline: Option<Record>, window: &mut Window, cx: &mut Context<Self>) {
+        let definition = spec(model);
+        if baseline.is_none() && !definition.crud.create { return; }
         self.next_key += 1;
         let key = self.next_key;
-        let view = cx.new(|cx| EditorView::new(spec(model), self.records.clone(), window, cx));
+        let view = cx.new(|cx| EditorView::new(definition, self.records.clone(), window, cx));
         if let Some(record) = &baseline { view.update(cx, |view, cx| view.load_values(&record.values, window, cx)); }
         let subscription = cx.observe(&view, |_, _, cx| cx.notify());
         self.editors.push(EditorSession { key, view: view.clone(), baseline, _subscription: subscription });
         self.active = Some(key);
+        self.sync_editing(cx);
         self.status = String::new(); self.error = false;
         view.update(cx, |view, cx| view.focus_first(window, cx));
         cx.notify();
@@ -141,7 +144,7 @@ impl EditorApp {
         let mut changes = Vec::new();
         for key in keys {
             let Some(editor) = self.editors.iter().find(|e| e.key == key) else { continue; };
-            if !editor.dirty(cx) { continue; }
+            if !editor.dirty(cx) || !editor.writable(cx) { continue; }
             let values = editor.view.read(cx).values();
             if !values.valid(spec(editor.model(cx))) {
                 self.active = Some(key); self.status = "Fix the highlighted fields before saving.".into(); self.error = true;
@@ -159,8 +162,8 @@ impl EditorApp {
     }
 
     fn sync_editing(&self, cx: &mut Context<Self>) {
-        let enabled = !self.locked();
         for editor in &self.editors {
+            let enabled = !self.locked() && editor.writable(cx);
             editor.view.update(cx, |view, cx| {
                 view.editing = enabled;
                 for control in view.custom.values() { control.set_editing(enabled, cx); }
@@ -189,7 +192,12 @@ impl EditorApp {
                 self.status = error.message; self.error = true; self.quit_requested = false;
             }
             Ok(records) => {
-                if keys.is_empty() { self.records = records; self.loaded = true; self.records_ready = true; self.status.clear(); }
+                if matches!(after, Some(Intent::Delete(_))) {
+                    let deleted = records.first().expect("worker returns the deleted identity");
+                    self.records.retain(|record| (record.model, record.id) != (deleted.model, deleted.id));
+                    if self.selected_record == Some((deleted.model, deleted.id)) { self.selected_record = None; }
+                }
+                else if keys.is_empty() { self.records = records; self.loaded = true; self.records_ready = true; self.status.clear(); }
                 else {
                     for (key, record) in keys.iter().zip(records) {
                         if let Some(editor) = self.editors.iter_mut().find(|e| e.key == *key) {

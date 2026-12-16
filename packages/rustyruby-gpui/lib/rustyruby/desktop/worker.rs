@@ -16,7 +16,7 @@ impl From<r2r_seaorm::Error> for DbError {
         Self::new(error.kind, message)
     }
 }
-enum Command { List, Save(Vec<Change>), ImportSnapshot { changes: Vec<Change>, job: ImportJob }, Import { model: &'static str, path: String, job: ImportJob } }
+enum Command { List, Save(Vec<Change>), Delete(Record), ImportSnapshot { changes: Vec<Change>, job: ImportJob }, Import { model: &'static str, path: String, job: ImportJob } }
 type DbResult = Result<Vec<Record>, DbError>;
 enum Request { Records { command: Command, reply: async_channel::Sender<DbResult> }, Review { model: &'static str, path: String, job: ImportJob, reply: async_channel::Sender<Result<ImportReview, DbError>> } }
 struct Database { sender: std::sync::mpsc::Sender<Request> }
@@ -66,6 +66,7 @@ fn serve(path: String, receiver: std::sync::mpsc::Receiver<Request>) {
                     Command::ImportSnapshot { changes, job } => import_snapshot(store, changes, job).await,
                     Command::List => list_records(store).await,
                     Command::Save(changes) => save_records(store, changes).await,
+                    Command::Delete(before) => delete_record(store, before).await,
                     Command::Import { model, path, job } => import_records(store, model, path, job).await,
                 }
             }),

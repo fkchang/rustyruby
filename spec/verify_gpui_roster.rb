@@ -41,7 +41,7 @@ Dir.mktmpdir('gpui-roster-sync') do |dir|
   abort 'Unexpected details declaration for a resource without computed fields' if File.read(File.join(canonical, 'app.rb')).include?('details:')
 end
 root = File.expand_path('..', __dir__)
-proof = File.join(root, 'target/gpui-overtime-verification')
+proof = File.join(root, 'target/gpui-crud-verification')
 fixture = File.join(root, 'experiments/gpui_kit/editor/fixture.py')
 support = File.join(root, 'experiments/gpui_kit/editor/tests/support.rs')
 native_test = File.join(__dir__, 'gpui/roster.rs')
@@ -56,7 +56,8 @@ prepare = <<~'RUBY'
     RustyRuby::Commands.program(app)
   else
     File.write(File.join(destination, 'app.rb'), File.read(app).sub("require 'rustyruby/desktop'\n", ''))
-    FileUtils.cp_r(File.join(File.dirname(app), 'roster_computed'), destination)
+    bundle = File.join(File.dirname(app), 'roster_computed')
+    FileUtils.cp_r(bundle, destination) if File.directory?(bundle)
     RustyRuby::Desktop.compile(File.join(destination, 'app.rb'), schema_path: File.join(File.dirname(app), 'schema.rb')).program
   end
   schema = RustyRuby::SeaORM::RubySchema.load(File.join(File.dirname(app), 'schema.rb'))
@@ -91,9 +92,13 @@ end
 
 verify_extension = <<~'RUBY'
   require 'rustyruby/desktop/compiler'
-  editor = RustyRuby::Desktop.compile(ARGV.fetch(0)).definitions.fetch(0)
+  result = RustyRuby::Desktop.compile(ARGV.fetch(0))
+  compiled = result.program
+  editor = result.definitions.fetch(0)
   field = editor.fields.last
-  unless field.column.name == 'shift_lead' && field.required && field.label == 'Shift Lead' &&
+  unless editor.crud == %w[read update] && !compiled.source.include?('ActionSpec { id: "new_record"') &&
+      !compiled.source.include?('ActionSpec { id: "delete_record"') &&
+      field.column.name == 'shift_lead' && field.required && field.label == 'Shift Lead' &&
       editor.columns == %w[name role department hours shift_lead]
     abort 'An added required resource field did not reach the GPUI form and table'
   end
@@ -107,11 +112,24 @@ Dir.mktmpdir('gpui-roster-resource') do |dir|
 end
 puts 'The GPUI roster matches the resource and compiles with an added required field.'
 
-out, error, status = Open3.capture3(env, *ruby, '-e', prepare, app, directory, fixture, support, native_test, mode)
-abort "Preparing native roster tests failed: #{out}#{error}" unless status.success?
-FileUtils.cp(File.join(root, 'packages/rustyruby-gpui/rustyruby/Cargo.lock'), File.join(directory, 'Cargo.lock'))
-log = File.join(proof, "#{mode}.log")
-success = system('cargo', '+1.100.1', 'test', '--manifest-path', File.join(directory, 'Cargo.toml'),
-  '--target-dir', target, out: log, err: [:child, :out])
-puts File.readlines(log).last(22).join
-abort "Roster tests failed. #{log}" unless success
+verify_native = lambda do |source, destination, test, check|
+  FileUtils.mkdir_p(destination)
+  out, error, status = Open3.capture3(env, *ruby, '-e', prepare, source, destination, fixture, support, test, mode)
+  abort "Preparing native roster tests failed: #{out}#{error}" unless status.success?
+  FileUtils.cp(File.join(root, 'packages/rustyruby-gpui/rustyruby/Cargo.lock'), File.join(destination, 'Cargo.lock'))
+  log = File.join(proof, "#{mode}#{check}.log")
+  success = system('cargo', '+1.100.1', 'test', '--manifest-path', File.join(destination, 'Cargo.toml'),
+    '--target-dir', target, out: log, err: [:child, :out])
+  puts File.readlines(log).last(24).join
+  abort "Roster tests failed. #{log}" unless success
+end
+
+verify_native.call(app, directory, native_test, '')
+Dir.mktmpdir('gpui-roster-restricted') do |dir|
+  FileUtils.cp(File.join(File.dirname(app), 'Gemfile'), dir) if mode == 'installed'
+  File.write(File.join(dir, 'schema.rb'), extended.schema_rb)
+  File.write(File.join(dir, 'sample_crew.csv'), extended.csv)
+  restricted_app = File.join(dir, 'app.rb')
+  File.write(restricted_app, CrewRosterGPUI.render(extended))
+  verify_native.call(restricted_app, File.join(proof, 'restricted-cargo'), File.join(__dir__, 'gpui/roster_restricted.rs'), '-restricted')
+end
