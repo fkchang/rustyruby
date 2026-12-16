@@ -1,10 +1,14 @@
 <% unless models.empty? %>
 <%= models %>
+<% if shared_roster %>
+include!("shared_roster.rs");
+<% else %>
 const FILES: &[MigrationFile] = &[
 <%= migrations %>
 ];
 const MIGRATIONS: MigrationSet = MigrationSet::new(FILES);
 include!("database.rs");
+<% end %>
 <% end %>
 #[path = "button.rs"] mod ui_button;
 #[path = "card.rs"] mod ui_card;
@@ -30,7 +34,7 @@ async fn main() {
         .unwrap();
 <% unless models.empty? %>
     let path = std::env::var("TOPCOAT_DB").expect("set TOPCOAT_DB or use rustyrb-topcoat run");
-    let board = open_board(&path).await.expect("open database and migrate");
+    let board = open_board(&path).await.expect("open database");
 <% end %>
     topcoat::start(module_router!()
 <% unless models.empty? %>

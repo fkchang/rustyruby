@@ -40,6 +40,9 @@ module RustyRuby::Topcoat::Procedures
         end
       end
     end
+    if @shared_roster && (call.name != :update || input != %i[name role hours])
+      fail_at(call, "shared roster writes require name, role and hours together")
+    end
     values = write_values(model, options, input, call)
     @procedures[name] = Write.new(model, call.name, key, values, input)
   end
@@ -129,17 +132,31 @@ module RustyRuby::Topcoat::Procedures
     model = write.model.name
     create = write.operation == :create
     type = create ? "String" : "u32"
+    type = "i64" if @shared_roster
     inputs = write.edit? ? write.input : []
     field_param = inputs.map { |key| ", #{key}: String" }.join
     store_param = inputs.each_index.map { |i| ", _edit_text_#{i}: String" }.join
     field_arg = inputs.map { |key| ", #{key}" }.join
+    if @shared_roster
+      field_param << ", before_name: String, before_role: String, before_hours: String"
+      field_arg << ", before_name, before_role, before_hours"
+      store_param << ", before_name: String, before_role: String, before_hours: String"
+    end
     values = write.values.map { |key, value| "#{key}: #{value}" }.join(", ")
     checks = write.model.parents.filter_map do |key, parent|
       id = write.values[:"#{key}_id"]
       next unless id
       "if #{parent.name}::filter_by_id(#{id}).first().exec(store).await?.is_none() { return Ok(\"#{parent.name} not found.\".into()); }"
     end
-    operation = if create
+    operation = if @shared_roster
+      <<~RUST
+        #{edit_validation(write)}
+        if !save_shared_member(store, arg, (before_name, before_role, before_hours),
+                              (submitted, submitted_1, submitted_2)).await? {
+            return Ok("Crew member changed or was removed. Reload before saving.".into());
+        }
+      RUST
+    elsif create
       <<~RUST
         let submitted = arg.trim();
         #{validation(write)}
@@ -263,6 +280,13 @@ module RustyRuby::Topcoat::Procedures
         "#{draft}.get()"
       ]
     end.transpose
+    if @shared_roster
+      write.input.each_index do |i|
+        declarations << "let baseline_#{i} = signal(cx, String::new);"
+        resets << "baseline_#{i}.set(#{field_var('original', i)}.clone());"
+        arguments << "baseline_#{i}.get()"
+      end
+    end
     <<~RUST
       #{declarations.join("\n")}
       let editing = signal(cx, || false);

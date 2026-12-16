@@ -39,7 +39,7 @@ module RustyRuby::Topcoat::Queries
       when :search
         fail_at(step, "expected searchable model and fragment parameter") unless model.search.any? && parameter?(value)
         predicates = model.search.map do |key|
-          "#{model.name}::fields().search_#{key}().like_with_escape(search_pattern(&#{@parameter}), '!')"
+          "#{model.name}::fields().#{search_column(model, key)}().like_with_escape(search_pattern(&#{@parameter}), '!')"
         end
         query << ".filter(#{predicates.reduce { |a, b| "#{a}.or(#{b})" }})"
       when :includes
@@ -125,7 +125,7 @@ module RustyRuby::Topcoat::Queries
       unless %i[string integer nonnegative_integer].include?(model.fields[key]&.type) && %i[asc desc].include?(direction)
         fail_at(value, "expected a string or integer field with :asc or :desc")
       end
-      column = model.search.include?(key) ? "search_#{key}" : key
+      column = search_column(model, key)
       [direction, direction == :asc ? :desc : :asc].each do |order|
         token = "#{key}_#{order}"
         label = "#{key.to_s.tr('_', ' ').capitalize} #{order == :asc ? 'ascending' : 'descending'}"

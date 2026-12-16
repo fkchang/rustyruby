@@ -131,12 +131,28 @@ module RustyRuby::Topcoat::Models
     type == :id ? "#{node.value}u32" : literal(node)
   end
 
+  def validate_shared_roster
+    model = @models[:CrewMember]
+    expected = {id: :id, name: :string, role: :string, hours: :nonnegative_integer}
+    unless @models.one? && model && model.fields.transform_values(&:type) == expected &&
+        model.parents.empty? && model.children.empty?
+      raise ArgumentError, "--database requires the native CrewMember roster model"
+    end
+  end
+
+  def search_column(model, key)
+    !@shared_roster && model.search.include?(key) ? "search_#{key}" : key
+  end
+
   def rust_model(m)
     fields = m.fields.map do |key, field|
+      # Toasty 0.11 narrows SQLite auto keys. Native IDs are assigned by the other apps.
+      next "#[key] id: i64," if @shared_roster && key == :id
       prefix = key == :id ? "#[key] #[auto] " : field.type == :id ? "#[index] " : ""
-      "#{prefix}#{key}: #{TYPES.fetch(field.type)},"
+      type = TYPES.fetch(field.type)
+      "#{prefix}#{key}: #{type},"
     end
-    m.search.each { |k| fields << "search_#{k}: String," }
+    m.search.each { |k| fields << "search_#{k}: String," } unless @shared_roster
     m.parents.each { |key, p| fields << "#[belongs_to] #{key}: toasty::Deferred<#{p.name}>," }
     m.children.each { |key, c| fields << "#[has_many] #{key}: toasty::Deferred<Vec<#{c.name}>>," }
     <<~RUST

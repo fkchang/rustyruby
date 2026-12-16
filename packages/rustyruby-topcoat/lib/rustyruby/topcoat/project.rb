@@ -2,7 +2,8 @@ module RustyRuby::Topcoat
   class Project
     TEMPLATES = File.join(ROOT, "templates")
 
-    def initialize(path)
+    def initialize(path, database: nil)
+      @database = database
       raise ArgumentError, "expected an existing .rb file: #{path}" unless path.end_with?(".rb") && File.file?(path)
       @path = File.expand_path(path)
       @name = File.basename(path, ".rb")
@@ -13,7 +14,7 @@ module RustyRuby::Topcoat
     end
 
     def source
-      RustyRuby::Topcoat.compile(File.read(@path, encoding: "UTF-8"))
+      Compiler.new.compile(File.read(@path, encoding: "UTF-8"), shared_roster: !@database.nil?)
     rescue ArgumentError => error
       raise ArgumentError, "#{@path}: #{error.message}"
     end
@@ -32,8 +33,8 @@ module RustyRuby::Topcoat
       return if testing
       binary = File.join(@directory, "target", "debug", "ruby-topcoat#{RbConfig::CONFIG['EXEEXT']}")
       return puts binary if command == "build"
-      database = ENV.fetch("TOPCOAT_DB", File.join(@storage, "#{@name}.sqlite3"))
-      FileUtils.mkdir_p(File.dirname(database), mode: 0o700)
+      database = @database || ENV.fetch("TOPCOAT_DB", File.join(@storage, "#{@name}.sqlite3"))
+      FileUtils.mkdir_p(File.dirname(database), mode: 0o700) unless @database
       exec({"TOPCOAT_DB" => database}, [binary, binary])
     end
 
@@ -43,7 +44,7 @@ module RustyRuby::Topcoat
       src = File.join(@directory, "src")
       FileUtils.mkdir_p(src)
       %w[Cargo.toml Cargo.lock].each { |file| copy(File.join(TEMPLATES, file), @directory) }
-      %w[database.rs debounce.js button.rs card.rs].each { |file| copy(File.join(TEMPLATES, file), src) }
+      %w[database.rs shared_roster.rs debounce.js button.rs card.rs].each { |file| copy(File.join(TEMPLATES, file), src) }
       css = File.join(@root, "style.css")
       copy(File.file?(css) ? css : File.join(TEMPLATES, "demo.css"), src, "demo.css")
       if testing

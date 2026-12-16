@@ -15,7 +15,8 @@ class RustyRuby::Topcoat::Compiler
   EVENTS = %i[click mouse_down mouse_up pointer_down pointer_up pointer_cancel
               pointer_enter pointer_leave key_down key_up focus blur].freeze
 
-  def compile(source)
+  def compile(source, shared_roster: false)
+    @shared_roster = shared_roster
     result = Prism.parse(source)
     fail_at(result.errors.first, result.errors.first.message) unless result.success?
     @components = {}
@@ -23,6 +24,7 @@ class RustyRuby::Topcoat::Compiler
     @procedures = {}
     classes, declarations = result.value.statements.body.partition { |node| node.is_a?(Prism::ClassNode) }
     parse_models(classes)
+    validate_shared_roster if shared_roster
     root = nil
     declarations.each do |node|
       fail_at(node, "expected component, fragment or page") unless call?(node) && node.block.is_a?(Prism::BlockNode)
@@ -48,7 +50,7 @@ class RustyRuby::Topcoat::Compiler
     page = render(body(root))
     models = @models.values.map { |model| rust_model(model) }.join("\n")
     template = ERB.new(File.read(File.join(__dir__, "main.rs.erb")))
-    template.result_with_hash(page:, components:, models:, migrations: migrations)
+    template.result_with_hash(page:, components:, models:, shared_roster:, migrations: shared_roster ? nil : migrations)
   end
 
   private

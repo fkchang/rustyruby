@@ -78,6 +78,40 @@ After trimming whitespace, it accepts 0 through 9223372036854775807 in
 decimal form without signs, fractions or leading zeros. Changing a name
 or role updates both search columns in the same write.
 
+### Open the native Crew Roster database
+
+To edit the same records as RatCN and GPUI, pass the absolute path of an
+existing native database to the installed launcher from your roster directory.
+
+```sh
+rustyrb-topcoat run app.rb --database "/absolute/path/to/shared crew.sqlite"
+```
+
+This option takes precedence over `TOPCOAT_DB`. It selects the four-column
+`crew_members(id INTEGER PRIMARY KEY, name TEXT, role TEXT, hours INTEGER)`
+adapter at compile time. It accepts signed 64-bit IDs, skips both migrations
+and seeds, and leaves an empty table empty. Create the database with the
+native roster's initializer first. Without the flag, the starter continues
+to manage its own SQLite file and search columns.
+
+In shared mode search uses SQLite LIKE on the original text fields, with
+ASCII case folding. Sorting uses the stored columns. Reload to see changes
+from another application. A save checks the original values as well as
+the ID. If the row has changed or disappeared, the draft stays visible.
+Copy any wanted changes before reloading.
+
+The portable starter is generated from the checkout's
+`examples/gpui_roster/schema.rb` and `sample_crew.csv`. From the Topcoat
+package directory, run `ruby script/roster_contract.rb` to check the model
+and seeds, or add `--write` to refresh the model block. The generator
+uses the checkout SeaORM reader. The installed starter has no dependency
+on those checkout files.
+
+The checkout integration test uses a temporary database with a space in
+its path, the native DDL and CSV, and two Chrome sessions. From a generated
+roster directory run `ruby /path/to/packages/rustyruby-topcoat/test/verify_shared_roster.rb`
+with the installed command, sqlite3, Node, Chrome and playwright-core available.
+
 ## Commands and Ruby API
 
 | Command | Result |

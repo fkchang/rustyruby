@@ -1,4 +1,5 @@
 require "optparse"
+require "pathname"
 require "fileutils"
 require "rustyruby/toolchain"
 require_relative "../topcoat"
@@ -8,11 +9,12 @@ module RustyRuby::Topcoat
   module CLI
     HELP = <<~TEXT
       Usage: rustyrb-topcoat new DIRECTORY [--example tasks|library|roster]
-             rustyrb-topcoat run [FILE.rb]
+             rustyrb-topcoat run [FILE.rb] [--database ABSOLUTE_PATH]
              rustyrb-topcoat build [FILE.rb]
              rustyrb-topcoat test [FILE.rb]
              rustyrb-topcoat emit [FILE.rb]
 
+      --database opens an existing native Crew Roster without migrations or seeds.
       The default file is app.rb. Set PORT and TOPCOAT_DB to override the server
       port and SQLite path. Build prints the executable path. Emit prints main.rs.
     TEXT
@@ -21,10 +23,21 @@ module RustyRuby::Topcoat
       command = arguments.shift
       return puts HELP if [nil, "-h", "--help"].include?(command) || arguments == ["--help"]
       return scaffold(arguments) if command == "new"
+      database = nil
+      if command == "run"
+        OptionParser.new do |options|
+          options.on("--database PATH") do |path|
+            raise ArgumentError, "specify --database only once" if database
+            raise ArgumentError, "--database requires an absolute path" unless Pathname.new(path).absolute?
+            raise ArgumentError, "missing roster database: #{path}" unless File.file?(path)
+            database = path
+          end
+        end.parse!(arguments)
+      end
       unless %w[run build test emit].include?(command) && arguments.size <= 1
         raise ArgumentError, HELP
       end
-      project = Project.new(arguments.first || "app.rb")
+      project = Project.new(arguments.first || "app.rb", database: database)
       return print project.source if command == "emit"
 
       toolchain = RustyRuby::Toolchain.new
