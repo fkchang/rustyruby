@@ -17,11 +17,15 @@ module CrewRoster
       @fields = []
       @rows = []
       @computed_fields = []
+      @highlights = []
+      @validations = []
       instance_eval(&definition)
       actions :read, :update unless @actions
       @fields.freeze
       @rows.freeze
       @computed_fields.freeze
+      @highlights.freeze
+      @validations.freeze
       freeze
     end
 
@@ -40,9 +44,13 @@ module CrewRoster
 
     private
 
+    def available_name?(name)
+      name.is_a?(Symbol) && name != :id && name.to_s.match?(/\A[a-z][a-z0-9_]*\z/) &&
+        (fields + computed_fields + validations).none? { |entry| entry.name == name }
+    end
+
     def field(name, type, required: true, searchable: type == :string, sortable: true, min: nil, label: nil)
-      raise ArgumentError, "invalid field #{name}" unless name.to_s.match?(/\A[a-z][a-z0-9_]*\z/) &&
-        name != :id && (fields + computed_fields).none? { |f| f.name == name } && rows.empty?
+      raise ArgumentError, "invalid field #{name}" unless available_name?(name) && rows.empty?
       raise ArgumentError, "unsupported field type #{type}" unless %i[string integer].include?(type)
       fields << Field.new(name, type, label || name.to_s.tr("_", " ").capitalize, required, min, searchable, sortable)
     end
@@ -76,6 +84,12 @@ module CrewRoster
 
     computed :overtime, :boolean, label: "Overtime" do |hours|
       overtime_hours(hours).positive?
+    end
+
+    highlight :overtime, label: "Overtime shift", tone: :warning
+
+    invalid_if :unassigned_overtime, field: :department, message: "Choose a department for overtime." do |hours, department|
+      overtime(hours) && department.strip.downcase == "unassigned"
     end
 
     seed name: "Ada", role: "Engineer", department: "Engineering", hours: 12

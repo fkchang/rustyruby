@@ -85,7 +85,23 @@ module CrewResourceChecks
         raise "#{app} missed the new field" unless code.include?("station") && code.include?("Station")
       end
       verify_threshold(dir, declaration, sync)
+      verify_rule_changes(dir, declaration, sync)
       verify_restricted_actions(dir, declaration, sync)
+    end
+  end
+
+  def self.verify_rule_changes(dir, declaration, sync)
+    updated = File.read(declaration).sub("Overtime shift", "Extra shift")
+      .sub("Choose a department for overtime.", "Assign a team first.")
+    File.write(declaration, updated)
+    raise "rule drift undetected" if Open3.capture3(*sync, "--check").last.success?
+    output, error, status = Open3.capture3(*sync)
+    raise "#{output}#{error}" unless status.success?
+    %w[examples/gpui_roster examples/ratcn_roster packages/rustyruby-topcoat/examples].each do |folder|
+      sources = Dir.glob("#{dir}/#{folder}/**/*.{rb,rs,json}").map { |path| File.read(path) }
+      ["Extra shift", "Assign a team first."].each do |text|
+        raise "#{folder} missed #{text}" unless sources.any? { |source| source.include?(text) }
+      end
     end
   end
 
@@ -120,7 +136,11 @@ module CrewResourceChecks
 
   def self.verify_computed(resource)
     raise "derived value persisted" if resource.schema_rb.include?("overtime") || resource.csv.include?("overtime")
-    helpers = resource.computed_fields.map(&:rust_source).join("\n")
+    highlight = resource.highlights.fetch(0)
+    raise "wrong highlight" unless highlight.predicate == :overtime && highlight.tone == :warning
+    rule = resource.validations.fetch(0)
+    raise "wrong validation target" unless rule.field == :department && rule.inputs == [:hours, :department]
+    helpers = (resource.computed_fields + resource.validations).map(&:rust_source).join("\n")
     Dir.mktmpdir("crew-rules-") do |dir|
       program = File.join(dir, "rules.rs")
       binary = File.join(dir, "rules")
@@ -129,6 +149,8 @@ module CrewResourceChecks
             for (hours, extra) in [(0, 0), (39, 0), (40, 0), (41, 1), (45, 5)] {
                 assert_eq!(overtime_hours(hours), extra);
                 assert_eq!(overtime(hours), extra > 0);
+                assert_eq!(unassigned_overtime(hours, "  UNASSIGNED "), extra > 0);
+                assert!(!unassigned_overtime(hours, "Operations"));
             }
         }
       RUST

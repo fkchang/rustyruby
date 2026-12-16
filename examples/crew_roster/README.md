@@ -71,6 +71,29 @@ as shown below and rebuild the apps. No database migration is needed.
 Use `ruby spec/verify_crew_resource.rb` to check the three generators and
 test a different threshold in a temporary checkout.
 
+## Show warnings and validate edits
+
+The resource uses the same overtime calculation for display and validation.
+
+```ruby
+highlight :overtime, label: "Overtime shift", tone: :warning
+
+invalid_if :unassigned_overtime, field: :department, message: "Choose a department for overtime." do |hours, department|
+  overtime(hours) && department.strip.downcase == "unassigned"
+end
+```
+
+A saved record above 40 hours gets an **Overtime shift** warning. New and
+updated records can use **Unassigned** through 40 hours. At 41 hours or
+more, choose a department before saving. Whitespace and case do not bypass
+the check. A rejected save leaves the draft available for correction.
+
+`highlight` refers to a computed Boolean. `invalid_if` returns a Boolean
+and can use stored String and Integer columns. Its `field` identifies where
+to show the message. These rules travel with the generated applications.
+Run the sync command below and rebuild after editing them. They do not
+add columns or constrain writes made by independent SQLite clients.
+
 ## Change a field
 
 Edit the declaration and its seed rows together in `resource.rb`. For example,
