@@ -1,0 +1,88 @@
+require "open3"
+require "fileutils"
+require "rbconfig"
+require "tmpdir"
+require_relative "../examples/crew_roster/resource"
+
+module CrewResourceChecks
+  ROOT = File.expand_path("../examples/crew_roster", __dir__)
+
+  def self.sqlite(path, sql)
+    output, error, status = Open3.capture3("sqlite3", "-batch", "-bail", path, sql)
+    raise error unless status.success?
+    output
+  end
+
+  def self.upgrade(path, success:)
+    output, error, status = Open3.capture3(RbConfig.ruby, File.join(ROOT, "upgrade.rb"), path)
+    raise "#{output}#{error}" unless status.success? == success
+  end
+
+  # Change only the resource in an isolated checkout. Generated files must
+  # drift, regenerate with the extra field and pass a subsequent read-only check.
+  def self.extra_field
+    Dir.mktmpdir("crew-generators-") do |dir|
+      repo = File.expand_path("../..", ROOT)
+      %w[examples/crew_roster examples/gpui_roster examples/ratcn_roster
+         packages/rustyruby-topcoat/script packages/rustyruby-topcoat/examples
+         packages/rustyruby-seaorm/lib].each do |folder|
+        Dir.glob("#{repo}/#{folder}/**/*.{rb,rs,erb,csv}").each do |path|
+          target = File.join(dir, path.delete_prefix("#{repo}/"))
+          FileUtils.mkdir_p(File.dirname(target))
+          FileUtils.cp(path, target)
+        end
+      end
+      declaration = File.join(dir, "examples/crew_roster/resource.rb")
+      source = File.read(declaration).sub("    field :hours", "    field :station, :string\n    field :hours")
+      File.write(declaration, source.gsub("    seed name:", '    seed station: "Lobby", name:'))
+      sync = [RbConfig.ruby, File.join(dir, "examples/crew_roster/sync.rb")]
+      raise "drift went undetected" if Open3.capture3(*sync, "--check").last.success?
+      [[], ["--check"]].each do |args|
+        output, errors, status = Open3.capture3(*sync, *args)
+        raise "#{output}#{errors}" unless status.success?
+      end
+      %w[examples/gpui_roster/app.rb examples/ratcn_roster/app.rb
+         packages/rustyruby-topcoat/examples/roster.rb].each do |app|
+        code = File.read(File.join(dir, app))
+        raise "#{app} missed the new field" unless code.include?("station") && code.include?("Station")
+      end
+    end
+  end
+
+  def self.verify
+    resource = CrewRoster::RESOURCE
+    department = resource.fields.find { |field| field.name == :department }
+    raise "missing required department" unless department&.required && department.sortable && department.searchable
+    raise "invalid sample data" unless CSV.parse(resource.csv, headers: true).map { |row| row["department"] } ==
+      resource.rows.map { |row| row.fetch(:department) }
+    Dir.mktmpdir("crew roster ") do |dir|
+      path = File.join(dir, "old crew.sqlite")
+      upgrade(path, success: false)
+      raise "created a missing file" if File.exist?(path)
+      sqlite(path, <<~SQL)
+        CREATE TABLE crew_members(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+          role TEXT NOT NULL, hours INTEGER NOT NULL);
+        INSERT INTO crew_members VALUES(42,'Renée','Designer',0);
+        CREATE TABLE notes(note TEXT);
+        INSERT INTO notes VALUES('keep');
+      SQL
+      upgrade(path, success: true)
+      query = "SELECT id,name,role,hours,department FROM crew_members; SELECT note FROM notes; PRAGMA integrity_check;"
+      expected = "42|Renée|Designer|0|Unassigned\nkeep\nok\n"
+      raise "migration changed stored data" unless sqlite(path, query).b == expected.b
+      upgrade(path, success: false)
+      raise "second migration modified data" unless sqlite(path, query).b == expected.b
+      other = File.join(dir, "other.sqlite")
+      sqlite(other, "CREATE TABLE crew_members(id INTEGER PRIMARY KEY, name TEXT, role TEXT, hours TEXT)")
+      upgrade(other, success: false)
+      raise "unexpected schema altered" if sqlite(other, ".schema").include?("department")
+    end
+    unless ARGV.include?("--migration-only")
+      system(RbConfig.ruby, File.join(ROOT, "sync.rb"), "--check", exception: true)
+      extra_field
+    end
+    puts "Crew resource and explicit SQLite upgrade passed."
+  end
+end
+
+CrewResourceChecks.verify

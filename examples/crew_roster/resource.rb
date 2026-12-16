@@ -1,0 +1,66 @@
+require "csv"
+
+module CrewRoster
+  Field = Data.define(:name, :type, :label, :required, :min, :searchable, :sortable)
+
+  class Resource
+    attr_reader :model, :table, :fields, :rows
+
+    def initialize(model, table:, &definition)
+      @model = model
+      @table = table
+      @fields = []
+      @rows = []
+      instance_eval(&definition)
+      @fields.freeze
+      @rows.freeze
+      freeze
+    end
+
+    def schema_rb
+      columns = fields.map { |field| "  #{field.type} :#{field.name}" }
+      ["class #{model}", "  table :#{table}", "  integer :id, primary_key: true", *columns, "end"].join("\n") + "\n"
+    end
+
+    def csv
+      keys = fields.map(&:name)
+      CSV.generate do |output|
+        output << keys
+        rows.each { |row| output << row.values_at(*keys) }
+      end
+    end
+
+    private
+
+    def field(name, type, required: true, searchable: type == :string, sortable: true, min: nil, label: nil)
+      raise ArgumentError, "invalid field #{name}" unless name.to_s.match?(/\A[a-z][a-z0-9_]*\z/) &&
+        name != :id && fields.none? { |f| f.name == name } && rows.empty?
+      raise ArgumentError, "unsupported field type #{type}" unless %i[string integer].include?(type)
+      fields << Field.new(name, type, label || name.to_s.tr("_", " ").capitalize, required, min, searchable, sortable)
+    end
+
+    def seed(**values)
+      raise ArgumentError, "seed fields must match the resource" unless values.keys.sort == fields.map(&:name).sort
+      fields.each do |field|
+        value = values.fetch(field.name)
+        valid = case field.type
+        when :string then value.is_a?(String) && (!field.required || !value.strip.empty?)
+        when :integer then value.is_a?(Integer) && value.between?(field.min || -(2**63), 2**63 - 1)
+        end
+        raise ArgumentError, "invalid seed for #{field.name}" unless valid
+      end
+      rows << {id: rows.length + 1, **values}.freeze
+    end
+  end
+
+  RESOURCE = Resource.new("CrewMember", table: "crew_members") do
+    field :name, :string
+    field :role, :string
+    field :department, :string
+    field :hours, :integer, min: 0
+
+    seed name: "Ada", role: "Engineer", department: "Engineering", hours: 12
+    seed name: "Grace", role: "Captain", department: "Operations", hours: 2
+    seed name: "Matz", role: "Designer", department: "Design", hours: 7
+  end
+end
