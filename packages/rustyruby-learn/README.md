@@ -58,6 +58,10 @@ In [Choose a standby](examples/crew_standby.rb), change the driver’s hours
 from zero to a missing entry by renaming the key to `:scout`. Run again to
 see when `||=` supplies eight hours.
 
+In [Scan crew badges](examples/crew_badge_scan.rb), change `OPS-002` to
+`OPS-ABC` and run again. Compare which badges `scan` finds and which numbers
+`gsub` masks. The first run may need Cargo to download the regex crate.
+
 Both shells share `$XDG_DATA_HOME/rustyruby/examples` when `XDG_DATA_HOME` is an
 absolute path. Otherwise they use `~/.local/share/rustyruby/examples`. Use
 `--workspace PATH` to choose your own directory. Relative paths resolve from

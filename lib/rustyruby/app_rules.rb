@@ -206,15 +206,26 @@ module RustyRuby
       end
     end
 
+    def condition_boolean(node, type, code)
+      return "*(#{code})" if type == [:ref, :bool]
+      return code if type == :bool
+      predicate = node
+      while predicate.is_a?(Prism::ParenthesesNode) && predicate.body&.body&.one?
+        predicate = predicate.body.body.first
+      end
+      # =~ returns a character offset. Zero is a successful match.
+      if predicate.is_a?(Prism::CallNode) && predicate.name == :=~ && type == [:option, :int]
+        return "(#{code}).is_some()"
+      end
+      return logical_truth(type, code) if logical_condition?(predicate)
+      boolean_condition(node, type)
+    end
+
     def loop_statement(node, env)
       reject(node, "post-test loops are unsupported") if node.begin_modifier?
       before_condition = env.dup
       type, condition = result_iteration(node, before_condition, env) { expr(node.predicate, env) }
-      type, condition = :bool, "*(#{condition})" if type == [:ref, :bool]
-      if logical_condition?(node.predicate)
-        type, condition = :bool, logical_truth(type, condition)
-      end
-      boolean_condition(node.predicate, type) unless type == :bool
+      condition = condition_boolean(node.predicate, type, condition)
       condition = "!(#{condition})" if node.is_a?(Prism::UntilNode)
       # Existing locals are mutable across iterations; declarations within a
       # loop are scoped to its body and cannot become available afterward.
@@ -278,9 +289,8 @@ module RustyRuby
       predicate_type, predicate = expr(condition, env)
       yes_env.replace(env)
       no_env.replace(env)
-      predicate_type, predicate = :bool, "*(#{predicate})" if predicate_type == [:ref, :bool]
+      predicate = condition_boolean(condition, predicate_type, predicate)
       if logical_condition?(condition)
-        predicate_type, predicate = :bool, logical_truth(predicate_type, predicate)
         name = logical_guard(condition, env)
         if name && !local_reassigned?(condition.right, name)
           positive = condition.is_a?(Prism::AndNode) != node.is_a?(Prism::UnlessNode)
@@ -290,7 +300,6 @@ module RustyRuby
           return [predicate, positive ? prefix : nil, positive ? nil : prefix]
         end
       end
-      boolean_condition(condition, predicate_type) unless predicate_type == :bool
       predicate = "!(#{predicate})" if node.is_a?(Prism::UnlessNode)
       [predicate, nil, nil]
     end

@@ -423,8 +423,8 @@ The [vault labels example](../examples/programs/vault_labels.rb) uses
 [7, 12, 21].map(&:to_s).join(" / ")                  # "7 / 12 / 21"
 ```
 
-`sub` and `gsub` take a String pattern and String replacement. The pattern
-matches literal text. Regex patterns and replacement blocks are unsupported.
+`sub` and `gsub` take a String replacement. A String pattern matches literal
+text. Compiled programs also accept [regex literals](#regular-expressions).
 In replacement strings, `\&` and `\0` insert the matched text. Named
 captures are unsupported. An empty pattern matches before the first
 character for `sub` and at every character boundary for `gsub`.
@@ -469,6 +469,42 @@ missing optional value. Nested arrays reuse the separator at every level,
 so `[[7, 12], [21]].join("-")` returns `"7-12-21"`. An empty array literal
 can infer its element type from join. See the
 [text-processing example](../examples/programs/text_processing.rb).
+
+## Regular expressions
+
+Compiled programs can use static regex literals. Try [Scan crew badges](../examples/programs/crew_badge_scan.rb)
+in either examples browser, or run it with `rustyrb run`. Cargo builds the
+Rust `regex` dependency for programs that use these operations.
+
+```ruby
+log = "Ada ENG-012, Grace OPS-002"
+log.match?(/ops-\d+/i)            # true
+log =~ /ENG/                      # 4
+log !~ /DES/                      # true
+log.scan(/[A-Z]{3}-\d+/)          # ["ENG-012", "OPS-002"]
+log.scan(/([A-Z]{3})-(\d+)/)      # [["ENG", "012"], ["OPS", "002"]]
+log.sub(/Ada/, "Ada Lovelace")    # "Ada Lovelace ENG-012, Grace OPS-002"
+log.gsub(/([A-Z]{3})-\d+/, '\1-***')  # "Ada ENG-***, Grace OPS-***"
+```
+
+- `=~` accepts the regex on either side and returns the first character
+  offset or nil. A match at zero succeeds in a condition. Use `match?` or
+  `!~` for a Boolean.
+- `scan` returns matched Strings without captures. With captures it returns
+  one array per match, with nil for unmatched optional groups.
+- `sub` replaces the first match and `gsub` replaces all matches. Use a
+  String replacement. Use single quotes around numbered references such
+  as `'\1'` to pass the backslash through Ruby.
+- Use `/i` for case-insensitive matching and `/m` to let a dot match a
+  newline. `^` and `$` refer to lines. Place `^` at the start of the
+  pattern and group alternatives after it, as in `/^(?:ENG|OPS)-/`.
+  Use `\A` and `\z` for the entire string.
+- Case-insensitive Unicode matching uses simple folding. With `/i`, a
+  character class containing `\w` or `\W` cannot include other members.
+- This subset omits dynamic patterns, lookaround, pattern backreferences,
+  named captures, POSIX classes, `\Z`, inline flags, replacement blocks,
+  match globals and `MatchData`.
+  The current REPL cannot load the Cargo dependency.
 
 ## Text files and terminal input
 

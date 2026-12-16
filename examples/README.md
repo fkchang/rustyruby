@@ -6,6 +6,10 @@ then run commands from the repository root unless a section says otherwise.
 The compiler supports a documented Ruby subset; each program is a concrete
 starting point within that subset.
 
+For a larger example, try [one Crew Roster in three interfaces](crew_roster/README.md).
+One resource declaration supplies the GPUI, Ratcn and Topcoat apps with
+their fields, validation rules, sorting and sample records.
+
 | Program | Run | What it shows |
 | --- | --- | --- |
 | [Hello](programs/hello.rb) | `rustyrb run examples/programs/hello.rb` | One-line output. |
@@ -30,6 +34,7 @@ starting point within that subset.
 | [Crew roll call](programs/crew_roll_call.rb) | `rustyrb run examples/programs/crew_roll_call.rb` | Collect names with `filter_map` and keep false readings with `compact` and `compact!`. |
 | [Build a crew badge](programs/crew_badge_settings.rb) | `rustyrb run examples/programs/crew_badge_settings.rb` | Merge overrides, normalize fields, drop missing values and select badge fields in display order. |
 | [Choose a standby](programs/crew_standby.rb) | `rustyrb run examples/programs/crew_standby.rb` | Fill missing assignments, clean up a present name and preserve zero hours. |
+| [Scan crew badges](programs/crew_badge_scan.rb) | `rustyrb run examples/programs/crew_badge_scan.rb` | Find department codes with regex literals and mask the badge numbers. |
 | [Text processing](programs/text_processing.rb) | `rustyrb run examples/programs/text_processing.rb` | String transformations, filtering, join, and String +=. |
 | [Iteration helpers](programs/iteration.rb) | `rustyrb run examples/programs/iteration.rb` | Array indices, integer repetition, inclusive iteration, and receiver returns. |
 | [Aggregation](programs/aggregation.rb) | `rustyrb run examples/programs/aggregation.rb` | Sum, count, short-circuit predicates, and Integer predicates. |
