@@ -37,8 +37,8 @@ impl VirtualRecordList {
 }
 
 impl EditorApp {
-    fn using_search(&self, cx: &App) -> bool {
-        !self.search.read(cx).value().trim().is_empty()
+    fn filtering_records(&self, cx: &App) -> bool {
+        !self.search.read(cx).value().trim().is_empty() || self.report_state(EDITORS[self.selected_model].model).mode != ReportMode::All
     }
 
     fn reset_virtual_search_scroll(&self) {
@@ -72,7 +72,7 @@ impl EditorApp {
             (None, true) => 0,
             (None, false) => ids.len() - 1,
         };
-        let filtered = self.using_search(cx);
+        let filtered = self.filtering_records(cx);
         let list = self
             .virtual_lists
             .get_mut(model)
@@ -154,7 +154,7 @@ impl EditorApp {
             list.control.render(
                 (ElementId::from("virtual-records"), model).into(),
                 count,
-                self.using_search(cx),
+                self.filtering_records(cx),
                 render,
             )
         };

@@ -45,7 +45,7 @@ module RustyRuby::Desktop
       items += "const FEEDBACK_COMPONENT: &str = #{quote(@parsed.feedback)};\n"
       items += "const IMPORT_SPEC: Option<ImportSpec> = #{@parsed.import ? "Some(ImportSpec { model: #{quote(@parsed.import[:model])}, progress: #{quote(@parsed.import[:progress])}, spinner: #{quote(@parsed.import[:spinner])}, review_dialog: #{@parsed.import[:review_dialog]}, dialog: #{quote(@parsed.import[:dialog])} })" : 'None'};\n"
       items += "mod text_keymap {\n#{File.read(File.join(__dir__, 'text_keymap.rs'))}\n}\n"
-      %w[values bootstrap component_api controls view record_table record_list worker manager lifecycle actions presentation render import_ui import_review].each { |file| items += File.read(File.join(__dir__, "#{file}.rs")) }
+      %w[values bootstrap component_api controls view record_table record_list worker manager lifecycle actions presentation report render import_ui import_review].each { |file| items += File.read(File.join(__dir__, "#{file}.rs")) }
       items += File.read(File.join(__dir__, @parsed.import ? 'csv_import.rs' : 'no_import.rs'))
       startup = <<~RUST
         let launch = match launch_options() { Ok(options) => options, Err(message) => { eprintln!("{message}"); std::process::exit(2); } };
@@ -92,12 +92,17 @@ module RustyRuby::Desktop
         search_label = editor.search_label ? "Some(#{quote(editor.search_label)})" : 'None'
         search_fields = editor.search_fields ? "Some(#{field_keys(editor.search_fields)})" : 'None'
         crud = %w[create update delete].map { |action| "#{action}: #{editor.crud.include?(action)}" }.join(', ')
-        "EditorSpec { model: #{quote(editor.table.model_name)}, table: #{quote(editor.table.name)}, singular: #{quote(label(editor.name))}, plural: #{quote(label(editor.table.name))}, title: #{quote(editor.title)}, fields: &[#{fields.join(',')}], columns: #{field_keys(editor.columns)}, column_styles: &[#{styles.join(',')}], details: #{details}, crud: Crud { #{crud} }, sections: &[#{sections.join(',')}], search_label: #{search_label}, search_fields: #{search_fields} }"
+        "EditorSpec { model: #{quote(editor.table.model_name)}, table: #{quote(editor.table.name)}, singular: #{quote(label(editor.name))}, plural: #{quote(label(editor.table.name))}, title: #{quote(editor.title)}, fields: &[#{fields.join(',')}], columns: #{field_keys(editor.columns)}, column_styles: &[#{styles.join(',')}], details: #{details}, crud: Crud { #{crud} }, sections: &[#{sections.join(',')}], search_label: #{search_label}, search_fields: #{search_fields}, report: #{report_metadata(editor.report)} }"
       end
       "static EDITORS: &[EditorSpec] = &[#{definitions.join(',')}];\n"
     end
 
     def field_keys(keys) = "&[#{keys.map { |key| quote(key) }.join(',')}]"
+
+    def report_metadata(report)
+      return 'None' unless report
+      "Some(ReportSpec { title: #{quote(report.title)}, component: #{quote(report.component)}, group_label: #{quote(report.group_label)}, filter_label: #{quote(report.filter_label)} })"
+    end
 
     def action_metadata
       declarations = @parsed.action_declarations

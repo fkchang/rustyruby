@@ -21,6 +21,7 @@ mod roster_layout_tests {
                 assert!(tree.contains(name), "missing accessible {name}");
             }
             assert!(!tree.contains("Sort by Role"));
+            assert!(!tree.contains("Shift report"), "a screen without a report rendered report controls");
             window.press("alt-1", cx);
         });
         cx.run_until_parked();

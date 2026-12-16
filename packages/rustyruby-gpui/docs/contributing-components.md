@@ -98,6 +98,15 @@ the displayed columns. Use `search_label:` to name the search input and
 `title:` changes the window title and sidebar heading while the positional
 application name still determines its default data location.
 
+A record details manifest can also declare `record_report: true`. Export
+`report_includes(&Values, &str) -> bool` for the `all`, `overtime`, and
+`regular` choices, and `report_lines(&[&Values], bool) -> Vec<String>` for
+the selected grouping state. The host supplies saved values after search
+and filtering. Return the overall line first, including on an empty input,
+then any grouped lines. Declare `report 'Shift report', component: :roster_computed,
+group_label: 'Department', filter_label: 'Overtime'` inside the editor to
+show the report and its controls.
+
 Columns support `neutral`, `info`, `success`, `warning`, and `danger` tones.
 Unmapped labels use `neutral` and retain their original sorting and accessible
 text. Alerts are the default error display. CSV review is opt-in. The runtime

@@ -16,6 +16,7 @@ end
 source = generated.fetch("#{CrewRosterGPUI::DETAILS_DIR}/component.rs")
 helpers = (resource.computed_fields + resource.validations).map(&:rust_source).join("\n\n")
 abort 'Computed fields and validations must be emitted together in resource order' unless source.include?(helpers)
+abort 'The GPUI bundle must contain the unmodified shared report implementation' unless source.include?(resource.screen.report.rust_source)
 
 extended = CrewRoster::Resource.new(resource.model, table: resource.table) do
   resource.fields.each do |column|
@@ -41,7 +42,7 @@ Dir.mktmpdir('gpui-roster-sync') do |dir|
   abort 'Unexpected details declaration for a resource without computed fields' if File.read(File.join(canonical, 'app.rb')).include?('details:')
 end
 root = File.expand_path('..', __dir__)
-proof = File.join(root, 'target/gpui-crew-layout-verification')
+proof = File.join(root, 'target/gpui-crew-report-verification')
 fixture = File.join(root, 'experiments/gpui_kit/editor/fixture.py')
 support = File.join(root, 'experiments/gpui_kit/editor/tests/support.rs')
 native_test = File.join(__dir__, 'gpui/roster.rs')

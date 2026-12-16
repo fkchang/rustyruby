@@ -45,8 +45,10 @@ module RustyRuby::Desktop
         icons = manifest['icons']
         raise ArgumentError, 'icons must list supported names' unless icons.is_a?(Array) && !icons.empty? && icons.all? { |name| name.is_a?(String) && name.match?(/\A[a-z][a-z0-9_]*\z/) }
       end
-      if manifest.key?('record_conditions') && !(manifest['component_kind'] == 'record_details' && manifest['record_conditions'] == true)
-        raise ArgumentError, 'record_conditions must be true on a record_details component'
+      %w[record_conditions record_report].each do |key|
+        if manifest.key?(key) && !(manifest['component_kind'] == 'record_details' && manifest[key] == true)
+          raise ArgumentError, "#{key} must be true on a record_details component"
+        end
       end
       raise ArgumentError, 'component requires component.rs and test.rs' unless %w[component.rs test.rs].all? { |file| manifest['files'].include?(file) }
       deps = manifest.fetch('dependencies', {})
@@ -60,7 +62,9 @@ module RustyRuby::Desktop
         when 'field' then 'use super::validate; use super::super::Value;'
         when 'activity' then 'use super::super::Activity;'
         end
-        "mod extension_#{bundle.name} {\nuse super::*;\n#{File.read(bundle.file('component.rs'))}\n#[cfg(test)] mod tests { #{imports}\n#{File.read(bundle.file('test.rs'))}\n}\n}\n"
+        component = File.read(bundle.file('component.rs'), encoding: 'UTF-8')
+        tests = File.read(bundle.file('test.rs'), encoding: 'UTF-8')
+        "mod extension_#{bundle.name} {\nuse super::*;\n#{component}\n#[cfg(test)] mod tests { #{imports}\n#{tests}\n}\n}\n"
       end.join + dispatch
     end
 
@@ -68,6 +72,7 @@ module RustyRuby::Desktop
       groups = @used.values.group_by { |bundle| bundle.manifest['component_kind'] }
       fields, activities, displays, decorators, dialogs, menus, palettes, empty_states, resizables, lists, icons, details = KINDS.map { |kind| groups.fetch(kind, []) }
       conditions = details.select { |bundle| bundle.manifest['record_conditions'] }
+      reports = details.select { |bundle| bundle.manifest['record_report'] }
       <<~RUST
         fn render_display_component(name: &str, id: ElementId, value: &DisplayValue, window: &mut Window, cx: &mut App) -> AnyElement {
           match name { #{displays.map { |b| "\"#{b.name}\" => extension_#{b.name}::render(id, value, window, cx)," }.join} _ => div().child(value.text.clone()).into_any_element() }
@@ -116,6 +121,12 @@ module RustyRuby::Desktop
         }
         fn validate_record(name: &str, draft: &Values) -> RecordErrors {
           match name { #{conditions.map { |b| "\"#{b.name}\" => extension_#{b.name}::validate_record(draft)," }.join} _ => Vec::new() }
+        }
+        fn report_includes(name: &str, row: &Values, mode: &str) -> bool {
+          match name { #{reports.map { |b| "\"#{b.name}\" => extension_#{b.name}::report_includes(row, mode)," }.join} _ => unreachable!("compiler-checked report component") }
+        }
+        fn report_lines(name: &str, rows: &[&Values], grouped: bool) -> Vec<String> {
+          match name { #{reports.map { |b| "\"#{b.name}\" => extension_#{b.name}::report_lines(rows, grouped)," }.join} _ => unreachable!("compiler-checked report component") }
         }
       RUST
     end

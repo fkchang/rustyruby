@@ -20,20 +20,23 @@ impl EditorApp {
         -> (&'static str, &'static str, EmptyRequest) {
         let custom = EMPTY_OVERRIDES.iter().find(|entry| entry.model == definition.model && entry.state == kind);
         let action = custom.and_then(|entry| entry.action);
+        let report_filtered = self.report_state(definition.model).mode != ReportMode::All;
         let (element_id, title, description, action_element_id, default_action) = match kind {
             EmptyKind::NoRecords => ("no-records-empty", format!("No {} yet", definition.plural.to_lowercase()),
                 format!("Create a {} to get started.", definition.singular.to_lowercase()), "new-record", "new_record"),
             EmptyKind::NoResults => ("no-results-empty", "No matching records".into(),
-                format!("Clear the search to see all {}.", definition.plural.to_lowercase()), "clear-search", "clear_search"),
+                if report_filtered { "Change the report filter or clear the search to see more records.".into() }
+                else { format!("Clear the search to see all {}.", definition.plural.to_lowercase()) }, "clear-search", "clear_search"),
         };
         let id = action.unwrap_or(default_action);
-        let show_action = kind != EmptyKind::NoRecords || definition.crud.create;
+        let show_action = if kind == EmptyKind::NoRecords { definition.crud.create }
+            else { !report_filtered || self.can_run_action(id, cx) };
         let label = if id == "new_record" { format!("New {}", definition.singular.to_lowercase()) }
             else { action_spec(id).expect("compiler-checked empty action").label.into() };
         let request = EmptyRequest {
             title: custom.and_then(|entry| entry.title).map_or(title, String::from),
             description: custom.and_then(|entry| entry.description).map_or_else(
-                || if show_action { description } else { "There are no saved records to open.".into() }, String::from),
+                || if kind == EmptyKind::NoRecords && !show_action { "There are no saved records to open.".into() } else { description }, String::from),
             content: custom.and_then(|entry| entry.icon).map(|icon| ContentSlot {
                 name: "empty-state-icon", content: build_icon_component(icon).into_any_element(),
             }),

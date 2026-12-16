@@ -8,6 +8,109 @@ mod roster_tests {
     const SEED: &str = "INSERT INTO crew_members(id, name, role, department, hours) VALUES
         (1, 'Ada', 'Engineer', 'Engineering', 12), (2, 'Grace', 'Captain', 'Operations', 2), (3, 'Matz', 'Designer', 'Design', 7);";
 
+    #[gpui_kit::test]
+    fn shift_report_is_visible_and_accessible(cx: &mut TestAppContext) {
+        let fixture = Fixture::new(SEED);
+        let (_, cx) = start(cx, &fixture);
+        cx.simulate_accessibility_activation();
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let painted = gpui_kit::base::test_support::texts(window);
+            assert!(painted.iter().any(|item| item.text() == "Shift report" && item.visible()),
+                "the roster did not display the Shift report");
+            let tree = window.debug_a11y_tree_json().expect("active accessibility tree");
+            for text in ["Shift report", "All", "Overtime", "Regular", "Group by Department"] {
+                assert!(tree.contains(text), "missing accessible {text}");
+            }
+        });
+    }
+
+    #[gpui_kit::test]
+    fn report_tracks_search_filters_grouping_save_and_confirmed_delete(cx: &mut TestAppContext) {
+        let fixture = Fixture::new(SEED);
+        fixture.sql("UPDATE crew_members SET hours=CASE id WHEN 1 THEN 39 WHEN 2 THEN 40 ELSE 45 END;
+            INSERT INTO crew_members VALUES (4, 'Nora', 'Analyst', 'Design', 50);");
+        let (app, cx) = start(cx, &fixture);
+        cx.simulate_accessibility_activation();
+        assert_eq!(report_text(cx), ["Total · Members 4 · Hours 174 · Overtime hours 15"]);
+        click(cx, "report-group");
+        assert_eq!(report_text(cx), [
+            "Total · Members 4 · Hours 174 · Overtime hours 15",
+            "Design · Members 2 · Hours 95 · Overtime hours 15",
+            "Engineering · Members 1 · Hours 39 · Overtime hours 0",
+            "Operations · Members 1 · Hours 40 · Overtime hours 0",
+        ]);
+
+        edit(cx, "search", "Design");
+        click(cx, "report-regular");
+        assert_eq!(report_text(cx), ["Total · Members 0 · Hours 0 · Overtime hours 0"]);
+        assert!(ids(&app, cx).is_empty());
+        click(cx, "report-overtime");
+        assert_eq!(ids(&app, cx), [3, 4]);
+        assert_eq!(report_text(cx), [
+            "Total · Members 2 · Hours 95 · Overtime hours 15",
+            "Design · Members 2 · Hours 95 · Overtime hours 15",
+        ]);
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert_eq!(window.find("report-overtime").checked(), Some(true));
+            assert_eq!(window.find("report-group").checked(), Some(true));
+        });
+
+        edit(cx, "search", "Matz");
+        focus_table(&app, cx);
+        press(cx, "down");
+        press(cx, "enter");
+        assert_eq!(selected(&app, cx), Some(("CrewMember", 3)));
+        edit_hours(&app, cx, "38");
+        assert_eq!(report_text(cx)[0], "Total · Members 1 · Hours 45 · Overtime hours 5");
+        click(cx, "save-record");
+        settle(&app, cx);
+        assert_eq!(report_text(cx), ["Total · Members 0 · Hours 0 · Overtime hours 0"]);
+        assert!(ids(&app, cx).is_empty());
+        cx.update(|_, cx| {
+            let app = app.read(cx);
+            assert!(app.action_target(None, cx).is_none(), "filtered selection remained actionable");
+            assert_eq!(app.active_editor().unwrap().baseline.as_ref().unwrap().id, 3);
+        });
+        click(cx, "report-regular");
+        assert_eq!(ids(&app, cx), [3]);
+        assert_eq!(report_text(cx)[0], "Total · Members 1 · Hours 38 · Overtime hours 0");
+        click(cx, "delete-record");
+        answer(&app, cx, "Delete");
+        assert_eq!(report_text(cx), ["Total · Members 0 · Hours 0 · Overtime hours 0"]);
+        assert!(!fixture.read("crew_members").contains("Matz"));
+    }
+
+    #[gpui_kit::test]
+    fn report_preserves_totals_beyond_the_storage_integer_range(cx: &mut TestAppContext) {
+        let fixture = Fixture::new("INSERT INTO crew_members VALUES
+            (1, 'Ada', 'Engineer', 'Engineering', 9223372036854775807),
+            (2, 'Grace', 'Captain', 'Engineering', 9223372036854775807);");
+        let (_, cx) = start(cx, &fixture);
+        cx.simulate_accessibility_activation();
+        click(cx, "report-overtime");
+        click(cx, "report-group");
+        assert_eq!(report_text(cx), [
+            "Total · Members 2 · Hours 18446744073709551614 · Overtime hours 18446744073709551534",
+            "Engineering · Members 2 · Hours 18446744073709551614 · Overtime hours 18446744073709551534",
+        ]);
+    }
+
+    fn report_text(cx: &mut VisualTestContext) -> Vec<String> {
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let mut lines: Vec<_> = gpui_kit::base::test_support::texts(window).into_iter()
+                .filter(|item| item.visible() && item.text().contains(" · Members ")).collect();
+            lines.sort_by_key(|item| item.bounds().origin.y);
+            let tree = window.debug_a11y_tree_json().expect("active accessibility tree");
+            lines.into_iter().map(|item| {
+                assert!(tree.contains(item.text()), "missing accessible {}", item.text());
+                item.text().to_owned()
+            }).collect()
+        })
+    }
+
     fn focus_table(app: &Entity<EditorApp>, cx: &mut VisualTestContext) {
         cx.update(|window, cx| {
             let focus = app.read(cx).tables["CrewMember"].focus_handle(cx);

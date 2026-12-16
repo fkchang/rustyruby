@@ -23,6 +23,12 @@ Name and Role under **Identity**, and Department and Hours under
 **Assignment**. The shared resource's screen controls the display order
 independently of the schema and CSV.
 
+**Shift report** shows the saved member count, total hours, and overtime
+hours for the records matching the search and the selected **All**,
+**Overtime**, or **Regular** filter. **Group by Department** adds department
+subtotals below the filtered total. Saving or deleting a record refreshes
+the report.
+
 Use Up and Down to select a row. Press Enter, double-click the row, or
 choose **Open selected** to edit the crew member. Save stores changes and
 Revert reloads the last saved values. Closing the editor returns focus to

@@ -25,6 +25,7 @@ struct EditorSpec {
     crud: Crud,
     sections: &'static [FormSection], search_label: Option<&'static str>,
     search_fields: Option<&'static [&'static str]>,
+    report: Option<ReportSpec>,
 }
 fn find_spec(model: &str) -> Option<&'static EditorSpec> { EDITORS.iter().find(|editor| editor.model == model) }
 fn spec(model: &str) -> &'static EditorSpec { find_spec(model).expect("compiler-checked editor model") }

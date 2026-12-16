@@ -6,6 +6,7 @@ struct EditorApp {
     active: Option<u64>,
     next_key: u64,
     search: Entity<InputState>,
+    reports: BTreeMap<&'static str, ReportState>,
     tables: BTreeMap<&'static str, Entity<TableState<RecordTable>>>,
     selected_record: Option<(&'static str, i64)>,
     virtual_lists: BTreeMap<&'static str, VirtualRecordList>,
@@ -50,7 +51,7 @@ impl EditorApp {
         let resize_layout = RESIZABLE_COMPONENT.map(|component| create_resizable_component(component, cx));
         let virtual_lists = VIRTUAL_LISTS.iter().map(|spec| (spec.model, VirtualRecordList::new(spec, cx))).collect();
         let mut app = Self { records: Vec::new(), selected_model: 0, editors: Vec::new(), active: None, next_key: 0,
-            search, tables: BTreeMap::new(), selected_record: None, virtual_lists, database: Database::start(path.clone()), database_path: path, task: None, prompt_task: None, pending: None,
+            search, reports: BTreeMap::new(), tables: BTreeMap::new(), selected_record: None, virtual_lists, database: Database::start(path.clone()), database_path: path, task: None, prompt_task: None, pending: None,
             quit_requested: false, exit_ready: false, busy: false, loaded: false, picking_file: false, preparing_review: false, review: None,
             palette_dialog: None,
             resize_layout, records_ready: false,
@@ -74,7 +75,12 @@ impl EditorApp {
 
     fn matching_records<'a>(&'a self, model: &'a str, cx: &App) -> impl Iterator<Item = &'a Record> {
         let query = self.search.read(cx).value().trim().to_lowercase();
-        self.records.iter().filter(move |record| record.model == model && self.record_matches_query(record, &query))
+        self.records.iter().filter(move |record| record.model == model && self.record_matches_filters(record, &query))
+    }
+
+    fn record_matches_filters(&self, record: &Record, query: &str) -> bool {
+        self.record_matches_query(record, query) && spec(record.model).report.is_none_or(|report|
+            report_includes(report.component, &record.values, self.report_state(record.model).mode.key()))
     }
 
     fn record_matches_query(&self, record: &Record, query: &str) -> bool {

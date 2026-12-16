@@ -9,5 +9,6 @@
     "test.rs",
     "component.json"
   ],
-  "record_conditions": true
+  "record_conditions": true,
+  "record_report": true
 }

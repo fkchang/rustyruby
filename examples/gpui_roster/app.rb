@@ -13,5 +13,6 @@ desktop 'Crew Roster' do
     section "Identity", fields: [:name, :role]
     section "Assignment", fields: [:department, :hours]
     table :name, :role, :department, :hours
+    report "Shift report", component: :roster_computed, group_label: "Department", filter_label: "Overtime"
   end
 end

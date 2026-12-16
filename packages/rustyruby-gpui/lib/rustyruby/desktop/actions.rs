@@ -96,7 +96,7 @@ impl EditorApp {
         if target.0 != EDITORS[self.selected_model].model { return None; }
         let record = self.records.iter().find(|record| record.model == target.0 && record.id == target.1)?;
         let query = self.search.read(cx).value().trim().to_lowercase();
-        self.record_matches_query(record, &query).then_some(target)
+        self.record_matches_filters(record, &query).then_some(target)
     }
 
     fn can_run_action(&self, id: &str, cx: &App) -> bool {

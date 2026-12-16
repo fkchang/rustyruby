@@ -44,8 +44,10 @@ impl Render for EditorApp {
                 .child(Button::new("new-record").label(format!("New {}", definition.singular.to_lowercase())).primary().disabled(!self.can_run_action("new_record", cx))
                     .on_click(cx.listener(|app, _, window, cx| app.dispatch_action("new_record", None, window, cx)))))
             .child(listing)
+            .children(definition.report.filter(|_| self.records_ready)
+                .map(|report| self.render_report(definition.model, report, cx)))
             .child(Button::new("refresh-list").label("Refresh list").disabled(locked).on_click(cx.listener(|app, _, window, cx| app.load(window, cx))))
-            .when(self.records_ready && empty != Some(EmptyKind::NoRecords), |pane| pane
+            .when(self.records_ready && definition.report.is_none() && empty != Some(EmptyKind::NoRecords), |pane| pane
                 .child(div().text_sm().text_color(cx.theme().muted_foreground).child(format!("{count} {}",
                     if count == 1 { definition.singular.to_lowercase() } else { definition.plural.to_lowercase() }))));
         if let Some(import) = IMPORT_SPEC {

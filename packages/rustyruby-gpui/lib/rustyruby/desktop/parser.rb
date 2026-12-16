@@ -7,8 +7,9 @@ require_relative "presentation_declarations"
 module RustyRuby::Desktop
   Field = Struct.new(:column, :kind, :target, :label, :required, :email, :min, :max, :options, :searchable, :component, :tooltip, :tooltip_component, :keymap, :language, keyword_init: true)
   FormSection = Struct.new(:title, :fields, keyword_init: true)
+  Report = Struct.new(:title, :component, :group_label, :filter_label, keyword_init: true)
   Definition = Struct.new(:name, :table, :fields, :title, :columns, :column_styles, :details, :crud,
-    :sections, :search_label, :search_fields, keyword_init: true)
+    :sections, :search_label, :search_fields, :report, keyword_init: true)
 
   class Parser
     include Syntax
@@ -111,13 +112,16 @@ module RustyRuby::Desktop
       table = @schema.tables.find { |table| table.model_name == model.name.to_s }
       fail_at(model, 'unknown schema model') unless table
       fail_at(node, 'duplicate editor name or model') if editors.any? { |e| e.name == name || e.table == table }
-      fields, sections, actions, columns = [], [], nil, nil
+      fields, sections, actions, columns, report = [], [], nil, nil, nil
       styles = {}
       body(node).each do |item|
         if call?(item, :field)
           fields << field(item, table)
         elsif call?(item, :section)
           sections << form_section(item)
+        elsif call?(item, :report)
+          fail_at(item, 'one report is supported per editor') if report
+          report = parse_report(item)
         elsif call?(item, :table)
           fail_at(item, 'table expects column names once, without a block') if columns || item.block || args(item).empty?
           columns = args(item).map { |arg| symbol(arg) }
@@ -140,7 +144,7 @@ module RustyRuby::Desktop
           presentations.register_empty(item, name)
         elsif call?(item, :virtual_list)
           presentations.register_virtual_list(item, name)
-        else fail_at(item, 'editor expects field, section, table, column, actions, context_menu, empty_state or virtual_list')
+        else fail_at(item, 'editor expects field, section, table, column, report, actions, context_menu, empty_state or virtual_list')
         end
       end
       field_names = fields.map { |f| f.column.name }
@@ -173,7 +177,18 @@ module RustyRuby::Desktop
       fetch_component(node, details, kind: 'record_details') if details
       editors << Definition.new(name: name, table: table, fields: fields, title: title, columns: columns,
         column_styles: column_styles, details: details, crud: editor_crud(node, opts), sections: sections,
-        search_label: search_label, search_fields: search_fields)
+        search_label: search_label, search_fields: search_fields, report: report)
+    end
+
+    def parse_report(node)
+      positional, opts = options(node, 1, %w[component group_label filter_label])
+      fail_at(node, 'report requires component:, group_label: and filter_label:') unless opts.size == 3
+      component = symbol(opts['component'])
+      bundle = fetch_component(node, component, kind: 'record_details')
+      fail_at(node, 'report component must declare record_report') unless bundle.manifest['record_report']
+      title, group_label, filter_label = [positional.first, opts['group_label'], opts['filter_label']].map { |arg| string(arg) }
+      fail_at(node, 'report labels must not be empty') if [title, group_label, filter_label].any? { |label| label.strip.empty? }
+      Report.new(title: title, component: component, group_label: group_label, filter_label: filter_label)
     end
 
     def form_section(node)
