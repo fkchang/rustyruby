@@ -77,6 +77,29 @@ the draft. Name, role and department must contain non-whitespace characters. The
 After trimming whitespace, it accepts 0 through 9223372036854775807 in
 decimal form without signs, fractions or leading zeros. Editing text updates the matching search columns in the same write.
 
+### Read-only overtime values
+
+Each row displays **Overtime hours** and **Overtime** from the saved hours.
+For example, saving 40 shows 0 and false. Saving 47 shows 7 and true.
+A refresh also picks up changes saved by another interface. Drafts leave
+these values alone until Save succeeds.
+
+The [shared resource](../../examples/crew_roster/resource.rb) supplies both
+Ruby calculations. The checkout generator copies their compiled functions
+in declaration order into [roster_computed.rs](examples/roster_computed.rs).
+The Ruby starter renders the results inside a keyed row.
+
+```ruby
+computed_value :overtime_hours, :integer, "Overtime hours", member.hours
+computed_value :overtime, :boolean, "Overtime", member.hours
+```
+
+The generated starter includes `app_computed.rs`. Keep it beside `app.rb`.
+If you rename the app, use the same stem for the `_computed.rs` file.
+The helper functions share a Rust module and run on each server render.
+They take stored 64-bit integers and return integers or booleans. They
+add no form inputs, database columns, migrations or sorting options.
+
 ### Open the native Crew Roster database
 
 To edit the same records as RatCN and GPUI, pass the absolute path of an
@@ -104,7 +127,7 @@ defines the fields, constraints and records for all three interfaces.
 From the repository root, run `ruby examples/crew_roster/sync.rb` to
 regenerate all three. The Topcoat-only entry point is
 `ruby packages/rustyruby-topcoat/script/roster_contract.rb --write`.
-Omit `--write` to check the complete Ruby starter and its native tests.
+Omit `--write` to check the complete Ruby starter, compiled helpers and native tests.
 Rebuild and reinstall the gem to generate a new standalone copy. The
 installed starter works without the checkout.
 

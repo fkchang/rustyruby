@@ -13,8 +13,14 @@ async function verify() {
     const grace = page.locator("#crew_member-2")
     const search = page.getByRole("searchbox")
     const sort = page.getByRole("combobox")
+    const checkOvertime = async (row, extra, flag) => {
+      assert.equal(await row.locator('[data-computed="overtime_hours"] strong').innerText(), extra)
+      assert.equal(await row.locator('[data-computed="overtime"] strong').innerText(), flag)
+      assert.equal(await row.locator("[data-computed] input").count(), 0)
+    }
     const checkSaved = async () => {
-      assert.deepEqual(await grace.locator(".record-display span").allTextContents(), ["Hopper", "Admiral", "Navigation", "21"])
+      await checkOvertime(grace, "7", "true")
+      assert.deepEqual(await grace.locator(".record-display span").allTextContents(), ["Hopper", "Admiral", "Navigation", "47"])
       await search.fill("NAVIGATION")
       await rows.nth(1).waitFor({state: "detached"})
       assert.equal(await rows.count(), 1)
@@ -29,6 +35,7 @@ async function verify() {
     } else {
       assert.deepEqual(await rows.locator(".record-display span").allTextContents(),
         ["Ada", "Engineer", "Engineering", "12", "Grace", "Captain", "Operations", "2", "Matz", "Designer", "Design", "7"])
+      await checkOvertime(grace, "0", "false")
       await sort.selectOption("department_asc")
       await rows.first().getByText("Matz").waitFor()
       assert.deepEqual(await rows.locator(".value-department").allTextContents(), ["Design", "Engineering", "Operations"])
@@ -70,14 +77,24 @@ async function verify() {
         await grace.getByText(message).waitFor()
         assert.deepEqual(await Promise.all(["Name", "Role", "Department", "Hours"].map(k => field(k).inputValue())), [name, role, department, hours])
       }
+      assert.equal(await grace.locator("form input").count(), 4)
+      for (const [hours, extra, flag] of [["40", "0", "false"], ["41", "1", "true"]]) {
+        await field("Hours").fill(hours)
+        await save.click()
+        await grace.getByText(hours, {exact: true}).waitFor()
+        await checkOvertime(grace, extra, flag)
+        await edit.click()
+      }
       await field("Name").fill(" Hopper ")
       await field("Role").fill(" Admiral ")
       await field("Department").fill(" Navigation ")
-      await field("Hours").fill(" 21 ")
+      await field("Hours").fill(" 47 ")
       await save.click()
-      await rows.first().getByText("Hopper").waitFor()
+      await rows.first().getByText("47", {exact: true}).waitFor()
       assert.equal(await sort.inputValue(), "hours_desc")
-      assert.deepEqual(await rows.locator(".value-hours").allTextContents(), ["21", "12", "7"])
+      assert.deepEqual(await rows.locator(".value-hours").allTextContents(), ["47", "12", "7"])
+      await checkSaved()
+      await page.reload()
       await checkSaved()
     }
     assert.deepEqual(errors, [])

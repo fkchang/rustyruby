@@ -275,6 +275,32 @@ module RustyRuby::Topcoat::Queries
     %Q(<div class="record-row #{stem}-row" id=(format!("#{stem}-{}", #{@item}.id)) data-#{stem}-id=(#{@item}.id)>#{bulk_checkbox(bulk) if bulk}#{render(body(row))}</div>)
   end
 
+  # Computations belong to the view. Only persisted fields enter the model
+  # and participate in SQL, validation, and optimistic writes.
+  def computed_value(node)
+    name, type, label, *inputs = args(node)
+    unless @item && !node.block && label.is_a?(Prism::StringNode) && inputs.any?
+      fail_at(node, "expected a computed value with a label and record inputs in a row")
+    end
+    helper = identifier(name)
+    output = {integer: "i64", boolean: "bool"}[identifier(type)]
+    fail_at(node, "expected an integer or boolean result") unless output
+    fail_at(node, "computed value shadows a stored field") if @record.fields.key?(helper)
+    values = inputs.map do |input|
+      unless field?(input, *@record.fields.keys) && @record.fields[input.name].type == :nonnegative_integer
+        fail_at(input, "expected a stored 64-bit integer from the current row")
+      end
+      "#{@item}.#{input.name}"
+    end
+    @uses_computed = true
+    <<~RUST
+      let _result_#{helper}: #{output} = computed::#{helper}(#{values.join(", ")});
+      <span class="computed-value" data-computed="#{helper}">
+          #{literal(label)} " " <strong>(_result_#{helper}.to_string())</strong>
+      </span>
+    RUST
+  end
+
   def record_read(node)
     fail_at(node, "expected a field") unless args(node).empty? && !node.block
     if field?(node, *@record.fields.keys)

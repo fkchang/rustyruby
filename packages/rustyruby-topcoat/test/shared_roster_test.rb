@@ -10,6 +10,27 @@ class SharedRosterTest < Minitest::Test
     end
   end
 
+  def test_computed_fields_only_affect_the_rendered_view
+    source = RosterContract.source
+    plain = source.lines.reject { |line| line.include?("computed_value") }.join
+    [false, true].each do |shared|
+      compiler = RustyRuby::Topcoat::Compiler.new
+      rust = compiler.compile(source, shared_roster: shared)
+      assert compiler.uses_computed
+      RosterContract::RESOURCE.computed_fields.each do |field|
+        assert_includes rust, "computed::#{field.name}(member.hours)"
+        assert_includes File.read(RosterContract::HELPERS), field.rust_source.rstrip
+      end
+      without = compiler.compile(plain, shared_roster: shared)
+      refute compiler.uses_computed
+      sql = /MigrationFile::new|const ROSTER_|save_shared_member|toasty::update!/
+      assert_equal without.lines.grep(sql), rust.lines.grep(sql)
+      assert_equal without.lines.grep(/<input/), rust.lines.grep(/<input/)
+    end
+    assert_raises(ArgumentError) { RustyRuby::Topcoat.compile(source.sub("member.hours", "member.name")) }
+    assert_raises(ArgumentError) { RustyRuby::Topcoat.compile(source.sub("computed_value :overtime_hours", "computed_value :hours")) }
+  end
+
   def test_new_required_text_field_flows_from_resource_to_both_backends
     original = RosterContract::RESOURCE
     resource = CrewRoster::Resource.new(original.model, table: original.table) do
@@ -24,6 +45,7 @@ class SharedRosterTest < Minitest::Test
     assert_includes source, 'station: "Bridge"'
     compiler = RustyRuby::Topcoat::Compiler.new
     normal = compiler.compile(source)
+    refute_includes normal, "computed.rs"
     assert_includes normal, "search_station: String"
     shared = compiler.compile(source, shared_roster: true)
     assert_includes shared, "Station is required."

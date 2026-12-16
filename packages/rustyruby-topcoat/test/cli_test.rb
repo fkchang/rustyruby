@@ -15,6 +15,14 @@ class TopcoatCLITest < Minitest::Test
         assert_includes source, "struct #{model}"
         assert File.file?(File.join(root, "style.css"))
         assert File.file?(File.join(root, "app_test.rs"))
+        helper = File.join(root, "app_computed.rs")
+        if name == "roster"
+          assert_equal File.read(File.join(__dir__, "../examples/roster_computed.rs")), File.read(helper)
+          File.rename(helper, "#{helper}.saved")
+          assert_raises(ArgumentError) { CLI.call(["emit", file]) }
+        else
+          refute File.exist?(helper)
+        end
         refute File.exist?(File.join(root, ".rustyruby"))
         File.write(file, "edited")
         assert_raises(Errno::EEXIST) { CLI.call(["new", root]) }

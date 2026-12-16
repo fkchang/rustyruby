@@ -58,6 +58,8 @@ module RustyRuby::Topcoat
       destination = File.expand_path(arguments.first)
       stem = example == "tasks" ? "app" : example
       copies = {"#{stem}.rb" => "app.rb", "#{stem}_test.rs" => "app_test.rs"}
+      helper = "#{stem}_computed.rs"
+      copies[helper] = "app_computed.rs" if File.file?(File.join(ROOT, "examples", helper))
       copies["001_tasks.sql"] = "001_tasks.sql" if example == "tasks"
       Dir.mkdir(destination)
       copies.each do |from, to|

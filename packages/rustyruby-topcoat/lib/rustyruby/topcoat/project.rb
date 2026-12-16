@@ -14,7 +14,11 @@ module RustyRuby::Topcoat
     end
 
     def source
-      Compiler.new.compile(File.read(@path, encoding: "UTF-8"), shared_roster: !@database.nil?)
+      compiler = Compiler.new
+      generated = compiler.compile(File.read(@path, encoding: "UTF-8"), shared_roster: !@database.nil?)
+      @helper = compiler.uses_computed ? File.join(@root, "#{@name}_computed.rs") : nil
+      raise ArgumentError, "missing computed helpers at #{@helper}" if @helper && !File.file?(@helper)
+      generated
     rescue ArgumentError => error
       raise ArgumentError, "#{@path}: #{error.message}"
     end
@@ -47,6 +51,7 @@ module RustyRuby::Topcoat
       %w[database.rs shared_roster.rs debounce.js button.rs card.rs].each { |file| copy(File.join(TEMPLATES, file), src) }
       css = File.join(@root, "style.css")
       copy(File.file?(css) ? css : File.join(TEMPLATES, "demo.css"), src, "demo.css")
+      copy(@helper, src, "computed.rs") if @helper
       if testing
         test = File.join(@root, "#{@name}_test.rs")
         raise ArgumentError, "no native tests found at #{test}" unless File.file?(test)

@@ -70,7 +70,7 @@ Dir.mktmpdir("topcoat-native-") do |tmp|
     end
     with_server(path, log) do |url, _|
       system("node", browser, url, exception: true)
-      raise "Save missing" unless sql(path, "SELECT name,role,department,hours FROM crew_members WHERE id=2") == "Hopper|Admiral|Navigation|21\n"
+      raise "Save missing" unless sql(path, "SELECT name,role,department,hours FROM crew_members WHERE id=2") == "Hopper|Admiral|Navigation|47\n"
     end
     with_server(path, log) do |url, _|
       system("node", browser, url, "--reopened", exception: true)

@@ -15,10 +15,13 @@ class RustyRuby::Topcoat::Compiler
   EVENTS = %i[click mouse_down mouse_up pointer_down pointer_up pointer_cancel
               pointer_enter pointer_leave key_down key_up focus blur].freeze
 
+  attr_reader :uses_computed
+
   def compile(source, shared_roster: false)
     @shared_roster = shared_roster
     result = Prism.parse(source)
     fail_at(result.errors.first, result.errors.first.message) unless result.success?
+    @uses_computed = false
     @components = {}
     @fragments = {}
     @procedures = {}
@@ -36,7 +39,7 @@ class RustyRuby::Topcoat::Compiler
       elsif %i[component fragment procedure].include?(node.name) && arg.is_a?(Prism::SymbolNode)
         name = arg.unescaped.to_sym
         fail_at(node, "invalid or duplicate component") unless name.match?(/\A[a-z][a-z_0-9]*\z/) &&
-          !(@components.key?(name) || (UI + TAGS + %i[home page signal text_input row form_for]).include?(name))
+          !(@components.key?(name) || (UI + TAGS + %i[home page signal text_input row form_for computed_value]).include?(name))
         @fragments[name] = fragment_parameter(node) if node.name == :fragment
         register_procedure(name, node) if node.name == :procedure
         @components[name] = node
@@ -49,6 +52,7 @@ class RustyRuby::Topcoat::Compiler
     @signals = {}
     page = render(body(root))
     models = @models.values.map { |model| rust_model(model) }.join("\n")
+    models << %Q(\nmod computed { include!("computed.rs"); }\n) if @uses_computed
     template = ERB.new(File.read(File.join(__dir__, "main.rs.erb")))
     template.result_with_hash(page:, components:, models:, shared_roster:, migrations: shared_roster ? nil : migrations)
   end
@@ -146,6 +150,7 @@ class RustyRuby::Topcoat::Compiler
 
   def element(node, root: false)
     name = node.name
+    return computed_value(node) if name == :computed_value
     return form_for(node) if name == :form_for
     fail_at(node, "procedure requires an event handler") if @procedures.key?(name)
     if @fragments.key?(name) || name == :text_input

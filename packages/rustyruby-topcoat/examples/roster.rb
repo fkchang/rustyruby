@@ -37,6 +37,8 @@ fragment :members, query: String do
         text_field :hours, "Hours"
         submit "Save"
       end
+      computed_value :overtime_hours, :integer, "Overtime hours", member.hours
+      computed_value :overtime, :boolean, "Overtime", member.hours
     end
   end
 end

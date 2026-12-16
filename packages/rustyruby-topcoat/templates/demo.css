@@ -72,3 +72,6 @@ button:active { transform: translateY(1px); }
   #roster form label { grid-column: 1 / -1; }
   #roster .record-display:not([hidden]) { grid-auto-flow: row; grid-template-columns: 1fr auto; }
 }
+#roster .record-row { flex-wrap: wrap; justify-content: flex-start; column-gap: 1.2rem; row-gap: .35rem; }
+#roster .computed-value { color: #465a60; font-size: .82rem; }
+#roster .computed-value strong { margin-left: .2rem; color: #185743; font-variant-numeric: tabular-nums; }
