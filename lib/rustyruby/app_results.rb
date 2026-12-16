@@ -78,27 +78,28 @@ module RustyRuby
       nil
     end
 
-    def result_match(node, env)
-      reject(node, "Result matching requires exactly Ok(value) and Err(error), with no else") unless node.predicate && node.conditions.size == 2 && !node.else_clause
-      type, value = owned(node.predicate, env)
-      reject(node.predicate, "case/in currently matches Result values only") unless type.is_a?(Array) && type.first == :result
+    def result_match(node, env, value: true)
+      reject(node, "case/in requires a subject") unless node.predicate
+      type, subject, shared = pattern_subject(node.predicate, env)
+      return collection_match(node, env, type, subject, shared, value: value) unless type.is_a?(Array) && type.first == :result
+      exhaustive_result_match(node, env, type, subject)
+    end
+
+    def exhaustive_result_match(node, env, type, value)
+      reject(node, "Result matching requires exactly Ok(value) and Err(error), with no else") unless node.conditions.size == 2 && !node.else_clause
       variants = []
-      branches = []
-      types = []
       arms = node.conditions.map do |condition|
         variant, payload = result_pattern(condition)
         reject(condition.pattern, "duplicate #{variant} arm; match both Ok and Err") if variants.include?(variant)
         variants << variant
-        result_type, code, inner = compile_result_arm(condition, variant, payload, type, env)
-        types << result_type if result_type
-        branches << inner
-        code
+        compile_result_arm(condition, variant, payload, type, env)
       end
-      reject(node, "Result match arms must return the same type") unless types.uniq.size <= 1
+      types, code, branches = arms.transpose
+      reject(node, "Result match arms must return the same type") unless types.compact.uniq.size <= 1
       merge_owned_moves(env, *branches)
-      result_type = types.first || @app_active_return
+      result_type = types.compact.first || @app_active_return
       reject(node, "cannot infer Result match value") unless result_type
-      [result_type, "match #{value} {\n#{arms.join(",\n")}\n}"]
+      [result_type, "match #{value} {\n#{code.join(",\n")}\n}"]
     end
 
     def result_pattern(condition)
