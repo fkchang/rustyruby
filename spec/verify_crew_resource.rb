@@ -25,8 +25,8 @@ module CrewResourceChecks
       repo = File.expand_path("../..", ROOT)
       %w[examples/crew_roster examples/gpui_roster examples/ratcn_roster
          packages/rustyruby-topcoat/script packages/rustyruby-topcoat/examples
-         packages/rustyruby-seaorm/lib].each do |folder|
-        Dir.glob("#{repo}/#{folder}/**/*.{rb,rs,erb,csv}").each do |path|
+         packages/rustyruby-seaorm/lib lib].each do |folder|
+        Dir.glob("#{repo}/#{folder}/**/*.{rb,rs,erb,csv,json}").each do |path|
           target = File.join(dir, path.delete_prefix("#{repo}/"))
           FileUtils.mkdir_p(File.dirname(target))
           FileUtils.cp(path, target)
@@ -46,6 +46,40 @@ module CrewResourceChecks
         code = File.read(File.join(dir, app))
         raise "#{app} missed the new field" unless code.include?("station") && code.include?("Station")
       end
+      verify_threshold(dir, declaration, sync)
+    end
+  end
+
+  def self.verify_threshold(dir, declaration, sync)
+    schema = File.join(dir, "examples/gpui_roster/schema.rb")
+    original = File.read(schema)
+    File.write(declaration, File.read(declaration).sub("hours - 40", "hours - 35"))
+    raise "computed drift undetected" if Open3.capture3(*sync, "--check").last.success?
+    output, error, status = Open3.capture3(*sync)
+    raise "#{output}#{error}" unless status.success?
+    raise "computed field changed SQLite schema" unless File.read(schema) == original
+    %w[examples/gpui_roster examples/ratcn_roster packages/rustyruby-topcoat/examples].each do |folder|
+      sources = Dir.glob("#{dir}/#{folder}/**/*.{rb,rs}").map { |path| File.read(path) }
+      raise "#{folder} missed the new threshold" unless sources.any? { |s| s.include?("hours - 35") || s.include?("checked_sub(35_i64)") }
+    end
+  end
+
+  def self.verify_computed(resource)
+    raise "derived value persisted" if resource.schema_rb.include?("overtime") || resource.csv.include?("overtime")
+    helpers = resource.computed_fields.map(&:rust_source).join("\n")
+    Dir.mktmpdir("crew-rules-") do |dir|
+      program = File.join(dir, "rules.rs")
+      binary = File.join(dir, "rules")
+      File.write(program, helpers + <<~RUST)
+        fn main() {
+            for (hours, extra) in [(0, 0), (39, 0), (40, 0), (41, 1), (45, 5)] {
+                assert_eq!(overtime_hours(hours), extra);
+                assert_eq!(overtime(hours), extra > 0);
+            }
+        }
+      RUST
+      system("rustc", "--edition", "2021", "-A", "unused", program, "-o", binary, exception: true)
+      system(binary, exception: true)
     end
   end
 
@@ -78,6 +112,7 @@ module CrewResourceChecks
       raise "unexpected schema altered" if sqlite(other, ".schema").include?("department")
     end
     unless ARGV.include?("--migration-only")
+      verify_computed(resource)
       system(RbConfig.ruby, File.join(ROOT, "sync.rb"), "--check", exception: true)
       extra_field
     end

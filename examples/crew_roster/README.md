@@ -15,6 +15,38 @@ The checkout runs this declaration with Ruby to generate portable source
 files. Each UI keeps its own controls and storage adapter. Users of a
 generated example can build it outside the monorepo.
 
+## Share computed fields
+
+[The resource](resource.rb) also defines read-only values. The first rule
+measures overtime hours and the second calls it to determine eligibility.
+
+```ruby
+computed :overtime_hours, :integer, label: "Overtime hours" do |hours|
+  extra = hours - 40
+  extra.positive? ? extra : 0
+end
+
+computed :overtime, :boolean, label: "Overtime" do |hours|
+  overtime_hours(hours).positive?
+end
+```
+
+Try saving 39, 40 and 45 hours. Expect zero, zero and five hours of
+overtime. The flag becomes true only on the last save. Ratcn shows both
+values in the table, GPUI in the selected record's details and Topcoat
+beside the record. Refresh or reopen to see another app’s saved changes.
+
+The generator reads each block as Ruby source. Ratcn compiles those Ruby
+helpers with the app. The desktop and web generators embed the Rust
+functions emitted by the same compiler. These computed fields take named
+integer columns and return an Integer or Boolean. They stay out of SQLite,
+the import CSV and editable form fields.
+
+To change the threshold, edit `hours - 40` once in the resource, regenerate
+as shown below and rebuild the apps. No database migration is needed.
+Use `ruby spec/verify_crew_resource.rb` to check the three generators and
+test a different threshold in a temporary checkout.
+
 ## Change a field
 
 Edit the declaration and its seed rows together in `resource.rb`. For example,

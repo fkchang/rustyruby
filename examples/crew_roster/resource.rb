@@ -1,9 +1,11 @@
 require "csv"
+require_relative "computed_field"
 
 module CrewRoster
   Field = Data.define(:name, :type, :label, :required, :min, :searchable, :sortable)
 
   class Resource
+    include ComputedFields
     attr_reader :model, :table, :fields, :rows
 
     def initialize(model, table:, &definition)
@@ -11,9 +13,11 @@ module CrewRoster
       @table = table
       @fields = []
       @rows = []
+      @computed_fields = []
       instance_eval(&definition)
       @fields.freeze
       @rows.freeze
+      @computed_fields.freeze
       freeze
     end
 
@@ -34,7 +38,7 @@ module CrewRoster
 
     def field(name, type, required: true, searchable: type == :string, sortable: true, min: nil, label: nil)
       raise ArgumentError, "invalid field #{name}" unless name.to_s.match?(/\A[a-z][a-z0-9_]*\z/) &&
-        name != :id && fields.none? { |f| f.name == name } && rows.empty?
+        name != :id && (fields + computed_fields).none? { |f| f.name == name } && rows.empty?
       raise ArgumentError, "unsupported field type #{type}" unless %i[string integer].include?(type)
       fields << Field.new(name, type, label || name.to_s.tr("_", " ").capitalize, required, min, searchable, sortable)
     end
@@ -58,6 +62,15 @@ module CrewRoster
     field :role, :string
     field :department, :string
     field :hours, :integer, min: 0
+
+    computed :overtime_hours, :integer, label: "Overtime hours" do |hours|
+      extra = hours - 40
+      extra.positive? ? extra : 0
+    end
+
+    computed :overtime, :boolean, label: "Overtime" do |hours|
+      overtime_hours(hours).positive?
+    end
 
     seed name: "Ada", role: "Engineer", department: "Engineering", hours: 12
     seed name: "Grace", role: "Captain", department: "Operations", hours: 2
