@@ -436,7 +436,7 @@ module RustyRuby
       symbol = call.block.expression
       method = symbol.unescaped.to_sym if symbol.is_a?(Prism::SymbolNode)
       allowed = case item_type
-      when :string then %i[upcase downcase strip chomp chars lines length empty? to_f to_i to_s]
+      when :string then %i[upcase downcase capitalize strip chomp chars lines split squeeze length empty? to_f to_i to_s]
       when :int then %i[to_f to_s even? odd? zero? positive? abs floor ceil]
       when :symbol then %i[to_s]
       when :float then %i[to_f to_s abs floor ceil]

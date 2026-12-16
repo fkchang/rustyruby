@@ -4,7 +4,7 @@ module RustyRuby
   # Completion catalog for the interactive subset, not CRuby's method table.
   module ReceiverMethods
     SCALARS = {
-      string: %w[upcase downcase strip sub gsub center ljust include? chars chomp delete_prefix delete_suffix empty? end_with? length lines rjust split start_with? to_f to_i to_s],
+      string: %w[upcase downcase capitalize strip sub gsub center ljust include? chars chomp delete_prefix delete_suffix empty? end_with? length lines rjust split squeeze start_with? to_f to_i to_s tr],
       int: %w[to_f to_s times upto even? odd? zero? positive? abs clamp between? floor ceil], float: %w[round to_f to_s abs clamp between? floor ceil], bool: %w[to_s], symbol: %w[to_s], io_error: %w[message],
       time: %w[to_i], date: %w[to_s]
     }.freeze

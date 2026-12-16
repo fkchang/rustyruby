@@ -45,6 +45,7 @@ their fields, validation rules, sorting and sample records.
 | [Pass the badge formatter](programs/crew_pass.rb) | `rustyrb run examples/programs/crew_pass.rb` | Forward a named block to another method and call it with a cleaned-up name. |
 | [Plan crew pickups](programs/crew_batches.rb) | `rustyrb run examples/programs/crew_batches.rb` | Step through batches, rewind, number the teams, and total adjacent shifts. |
 | [Report by department](programs/crew_totals.rb) | `rustyrb run examples/programs/crew_totals.rb` | Group records, total hours, find the longest shift and flatten a roll call. |
+| [Read a task list](programs/task_intake.rb) | `rustyrb run examples/programs/task_intake.rb` | Normalize separators, split on whitespace and capitalize task labels. |
 | [Text processing](programs/text_processing.rb) | `rustyrb run examples/programs/text_processing.rb` | String transformations, filtering, join, and String +=. |
 | [Iteration helpers](programs/iteration.rb) | `rustyrb run examples/programs/iteration.rb` | Array indices, integer repetition, inclusive iteration, and receiver returns. |
 | [Aggregation](programs/aggregation.rb) | `rustyrb run examples/programs/aggregation.rb` | Sum, count, short-circuit predicates, and Integer predicates. |

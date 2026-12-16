@@ -1,5 +1,9 @@
+require_relative "app_string_idioms"
+
 module RustyRuby
   module AppStrings
+    include AppStringIdioms
+
     def local_reassigned?(node, name)
       return false unless node
       return true if local_write_to?(node, name)
@@ -38,6 +42,7 @@ module RustyRuby
 
     def string_transform(call, env)
       return unless call.receiver
+      return string_idiom_expr(call, env) if %i[capitalize tr squeeze].include?(call.name)
       return string_literal_replace(call, env) if %i[sub gsub].include?(call.name)
       return string_padding(call, env) if %i[center ljust].include?(call.name)
       return unless %i[upcase downcase strip].include?(call.name)
