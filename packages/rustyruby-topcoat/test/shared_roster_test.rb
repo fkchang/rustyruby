@@ -23,7 +23,7 @@ class SharedRosterTest < Minitest::Test
       end
       without = compiler.compile(plain, shared_roster: shared)
       refute compiler.uses_computed
-      sql = /MigrationFile::new|const ROSTER_|save_shared_member|toasty::update!/
+      sql = /MigrationFile::new|const ROSTER_|sql::statement|toasty::update!/
       assert_equal without.lines.grep(sql), rust.lines.grep(sql)
       assert_equal without.lines.grep(/<input/), rust.lines.grep(/<input/)
     end
@@ -58,6 +58,27 @@ class SharedRosterTest < Minitest::Test
     assert_includes shared, "_before_#{index}"
   end
 
+  def test_only_declared_actions_get_controls_and_handlers
+    resource = CrewRoster::Resource.new("CrewMember", table: "crew_members") do
+      field :name, :string
+      field :hours, :integer, min: 0
+      seed name: "Ada", hours: 12
+    end
+    [false, true].each do |shared|
+      compiler = RustyRuby::Topcoat::Compiler.new
+      rust = compiler.compile(RosterContract.source(resource), shared_roster: shared)
+      assert_includes rust, "store_save_member"
+      %w[create_member delete_member].each { |name| refute_includes rust, name }
+      refute_includes rust, "New member"
+      refute_includes rust, "Confirm delete"
+    end
+    source = RosterContract.source
+    %i[create update delete].each do |action|
+      assert_includes source, RosterContract::RESOURCE.sql_for(action).dump
+    end
+    assert_raises(ArgumentError) { RustyRuby::Topcoat.compile(source.sub("confirm: true", "confirm: false")) }
+  end
+
   def test_only_the_explicit_roster_uses_external_storage
     path = RosterContract::SOURCE
     normal = RustyRuby::Topcoat::Project.new(path).source
@@ -68,11 +89,11 @@ class SharedRosterTest < Minitest::Test
     assert_includes shared, "#[key] id: i64"
     refute_includes shared, "#[auto]"
     assert_includes shared, "CrewMember::fields().role().like_with_escape"
-    assert_includes shared, "save_shared_member"
+    assert_includes shared, "store_save_member"
     refute_includes shared, "search_name"
     refute_includes shared, "search_role"
     refute_includes shared, "MigrationFile"
-    refute_includes shared, "INSERT INTO"
+    refute_includes shared, "MigrationSet"
     refute_includes shared, "/tmp/unused.sqlite"
   end
 

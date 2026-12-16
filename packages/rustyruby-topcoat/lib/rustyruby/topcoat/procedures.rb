@@ -1,4 +1,7 @@
+require_relative "roster_actions"
+
 module RustyRuby::Topcoat::Procedures
+  include RustyRuby::Topcoat::RosterActions
   Write = Data.define(:model, :operation, :key, :values, :input) do
     def edit? = operation == :update && !input.nil?
   end
@@ -16,21 +19,24 @@ module RustyRuby::Topcoat::Procedures
     end
     options = keywords(args(call).first, call)
     receiver = call.receiver
-    if call.name == :create && params.one?
+    if call.name == :create && @roster_sql[:create] && receiver.is_a?(Prism::ConstantReadNode) && receiver.name == :CrewMember
+      input = edit_fields(params, options, call)
+      expected = :String
+    elsif call.name == :create && params.one?
       input = options.find { |_, v| argument?(v, key) }&.first
       expected = :String
     elsif call.name == :update && receiver.is_a?(Prism::CallNode) &&
         receiver.name == :find && args(receiver).one? && argument?(args(receiver).first, key) && !receiver.block
       receiver = receiver.receiver
       expected = :Integer
-      input = edit_fields(params, options, call) if params.size > 1
+      input = edit_fields(params.drop(1).to_h, options, call) if params.size > 1
     else
       fail_at(call, "expected Model.create or Model.find(id).update")
     end
     model = @models[receiver.name] if receiver.is_a?(Prism::ConstantReadNode)
     fail_at(call, "unknown model") unless model
     fail_at(node, "expected #{expected} parameter") unless type.is_a?(Prism::ConstantReadNode) && type.name == expected
-    if call.name == :create
+    if call.name == :create && !input.is_a?(Array)
       fail_at(call, "bind the argument to a string field") unless model.fields[input]&.type == :string
     end
     if input.is_a?(Array)
@@ -40,15 +46,17 @@ module RustyRuby::Topcoat::Procedures
         end
       end
     end
-    if @shared_roster && (call.name != :update || input != model.fields.keys.drop(1))
-      fail_at(call, "shared roster writes require all editable fields in declaration order")
+    if model.name == :CrewMember && (@shared_roster || @roster_sql.any?)
+      allowed = @roster_sql.empty? ? [:update] : @roster_sql.keys
+      unless allowed.include?(call.name) && input == model.fields.keys.drop(1)
+        fail_at(call, "roster writes require a declared action and all fields in order")
+      end
     end
     values = write_values(model, options, input, call)
     @procedures[name] = Write.new(model, call.name, key, values, input)
   end
 
-  def edit_fields(params, options, call)
-    fields = params.drop(1).to_h
+  def edit_fields(fields, options, call)
     unless options.keys == fields.keys && fields.all? { |key, type|
       type.is_a?(Prism::ConstantReadNode) && type.name == :String &&
         argument?(options[key], key) && !%i[cx db].include?(key)
@@ -129,6 +137,7 @@ module RustyRuby::Topcoat::Procedures
 
   def procedure(name)
     write = @procedures.fetch(name)
+    return roster_procedure(name, write) if roster_write?(write)
     model = write.model.name
     create = write.operation == :create
     type = create ? "String" : "u32"
@@ -193,7 +202,7 @@ module RustyRuby::Topcoat::Procedures
       let revision = signal(cx, || 0i32);
       let _ = revision.get();
       let feedback = signal(cx, String::new);
-      #{"let draft = signal(cx, String::new); let saving = signal(cx, || false);" if @form}
+      #{"let draft = signal(cx, String::new); let saving = signal(cx, || false);" if @form == true}
     RUST
   end
 
@@ -201,6 +210,12 @@ module RustyRuby::Topcoat::Procedures
     target = args(node).first
     name = target.unescaped.to_sym if target.is_a?(Prism::SymbolNode)
     write = @procedures[name]
+    if write&.operation == :create && roster_write?(write)
+      fail_at(node, "expected one roster form per fragment") unless @parameter && !@item && !@form && args(node).one?
+      @mutating = true
+      @form = :roster
+      return roster_create_form(name, write, *form_labels(node, write.input))
+    end
     if write&.edit?
       check_edit_record(node, write)
       label, submit = form_labels(node, write.input)
@@ -282,7 +297,7 @@ module RustyRuby::Topcoat::Procedures
         "#{draft}.get()"
       ]
     end.transpose
-    if @shared_roster
+    if @shared_roster || roster_write?(write)
       write.input.each_index do |i|
         declarations << "let baseline_#{i} = signal(cx, String::new);"
         resets << "baseline_#{i}.set(#{field_var('original', i)}.clone());"

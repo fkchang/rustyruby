@@ -77,6 +77,26 @@ the draft. Name, role and department must contain non-whitespace characters. The
 After trimming whitespace, it accepts 0 through 9223372036854775807 in
 decimal form without signs, fractions or leading zeros. Editing text updates the matching search columns in the same write.
 
+### Crew actions
+
+Choose **New member** even when the roster is empty. Fill in the four
+stored fields and select **Add member**. The form preserves invalid drafts
+and calculates overtime after saving. Search and sort stay active. Clear
+the search if the new member falls outside the current results.
+
+**Delete** opens a review with the saved name and ID. **Cancel** makes no
+write. **Confirm delete** removes that ID only if the stored values still
+match the reviewed row. A stale edit or deletion reports a conflict.
+Reload before retrying. This demo has no accounts or authorization.
+
+The checkout generator reads the [shared action policy](../../examples/crew_roster/resource.rb)
+and embeds its parameterized write statements in the portable source.
+Read queries use Toasty for filtering and ordering. The standalone app
+also writes its lowercase search columns atomically. The shared adapter
+uses the native statements without adding columns. A resource declaring
+only read and update emits neither create nor delete controls or procedures.
+The generator requires confirmation for delete.
+
 ### Read-only overtime values
 
 Each row displays **Overtime hours** and **Overtime** from the saved hours.
@@ -488,6 +508,7 @@ starter to the matching script.
 node examples/browser.cjs http://127.0.0.1:3000
 node examples/library_browser.cjs http://127.0.0.1:38727
 # Start with a fresh disposable SQLite file for this test.
+node examples/roster_crud_browser.cjs http://127.0.0.1:38748
 node examples/roster_browser.cjs http://127.0.0.1:38748
 # Restart the same app with the same file, then verify persisted values.
 node examples/roster_browser.cjs http://127.0.0.1:38748 --reopened

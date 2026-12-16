@@ -358,10 +358,12 @@ class TopcoatRosterTest < Minitest::Test
     assert_includes rust, ".or(CrewMember::fields().search_role()"
     assert_includes rust, "CrewMember::fields().hours().asc()"
     assert_includes rust, "CrewMember::fields().hours().desc()"
-    fields = @source.scan(/^ +text_field :/).size
+    fields = @source.scan(/^ +attribute :/).size
     inputs = fields.times.map { |i| i.zero? ? "edit_value.get()" : "edit_value_#{i}.get()" }
-    assert_includes rust, "save_member(_member_id, #{inputs.join(', ')})"
-    assert_equal 1, rust.scan("toasty::update!").size
+    assert_includes rust, "save_member(_member_id, #{inputs.join(', ')}, baseline_0.get()"
+    assert_includes rust, 'store_create_member'
+    assert_includes rust, 'store_delete_member'
+    assert_equal 1, rust.scan("UPDATE ").size
   end
 
   def test_field_bindings_and_seed_types_are_checked

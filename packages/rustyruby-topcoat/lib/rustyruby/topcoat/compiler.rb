@@ -151,7 +151,9 @@ class RustyRuby::Topcoat::Compiler
   def element(node, root: false)
     name = node.name
     return computed_value(node) if name == :computed_value
+    return delete_record(node) if name == :delete_record
     return form_for(node) if name == :form_for
+    return delete_record(node) if name == :delete_record
     fail_at(node, "procedure requires an event handler") if @procedures.key?(name)
     if @fragments.key?(name) || name == :text_input
       fail_at(node, "wrap the input or fragment in a root element") if root

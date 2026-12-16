@@ -2,12 +2,17 @@
 mod tests {
     use super::*;
 
+<% if actions.include?(:update) && rows.any? -%>
     async fn save(db: &mut Db, values: &[&str]) -> toasty::Result<String> {
+        let before = <%= model %>::get_by_id(db, 1).await?;
         store_save_member(
             db,
             1,
 <% fields.each_index do |index| -%>
             values[<%= index %>].to_string(),
+<% end -%>
+<% fields.each do |field| -%>
+            before.<%= field.name %>.to_string(),
 <% end -%>
         )
         .await
@@ -68,4 +73,40 @@ mod tests {
         assert_eq!(<%= model %>::all().count().exec(&mut db).await?, <%= rows.size %>);
         Ok(())
     }
+<% end -%>
+<% if actions.include?(:create) && actions.include?(:delete) -%>
+
+    #[tokio::test]
+    async fn create_and_delete_by_id_only_if_unchanged() -> toasty::Result<()> {
+        let mut db = open_board(":memory:").await?;
+        let before = <%= model %>::all().count().exec(&mut db).await?;
+        let result = store_create_member(
+            &mut db,
+<% fields.each do |field| -%>
+            <%= field.type == :integer ? '"46"' : '"Crew test"' %>.into(),
+<% end -%>
+        ).await?;
+        assert!(result.is_empty());
+        let member = <%= model %>::all().order_by(<%= model %>::fields().id().desc()).first().exec(&mut db).await?.unwrap();
+        let stale = store_delete_member(
+            &mut db,
+            member.id,
+<% fields.each_with_index do |field, i| -%>
+            <%= i.zero? ? '"Stale".to_string()' : "member.#{field.name}.to_string()" %>,
+<% end -%>
+        ).await?;
+        assert!(!stale.is_empty());
+        assert_eq!(<%= model %>::all().count().exec(&mut db).await?, before + 1);
+        let removed = store_delete_member(
+            &mut db,
+            member.id,
+<% fields.each do |field| -%>
+            member.<%= field.name %>.to_string(),
+<% end -%>
+        ).await?;
+        assert!(removed.is_empty());
+        assert_eq!(<%= model %>::all().count().exec(&mut db).await?, before);
+        Ok(())
+    }
+<% end -%>
 }

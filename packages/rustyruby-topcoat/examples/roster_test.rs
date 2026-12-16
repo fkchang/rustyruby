@@ -3,6 +3,7 @@ mod tests {
     use super::*;
 
     async fn save(db: &mut Db, values: &[&str]) -> toasty::Result<String> {
+        let before = CrewMember::get_by_id(db, 1).await?;
         store_save_member(
             db,
             1,
@@ -10,6 +11,10 @@ mod tests {
             values[1].to_string(),
             values[2].to_string(),
             values[3].to_string(),
+            before.name.to_string(),
+            before.role.to_string(),
+            before.department.to_string(),
+            before.hours.to_string(),
         )
         .await
     }
@@ -68,6 +73,42 @@ mod tests {
         assert_eq!(saved.search_department, "updated");
         assert_eq!(saved.hours, 21);
         assert_eq!(CrewMember::all().count().exec(&mut db).await?, 3);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn create_and_delete_by_id_only_if_unchanged() -> toasty::Result<()> {
+        let mut db = open_board(":memory:").await?;
+        let before = CrewMember::all().count().exec(&mut db).await?;
+        let result = store_create_member(
+            &mut db,
+            "Crew test".into(),
+            "Crew test".into(),
+            "Crew test".into(),
+            "46".into(),
+        ).await?;
+        assert!(result.is_empty());
+        let member = CrewMember::all().order_by(CrewMember::fields().id().desc()).first().exec(&mut db).await?.unwrap();
+        let stale = store_delete_member(
+            &mut db,
+            member.id,
+            "Stale".to_string(),
+            member.role.to_string(),
+            member.department.to_string(),
+            member.hours.to_string(),
+        ).await?;
+        assert!(!stale.is_empty());
+        assert_eq!(CrewMember::all().count().exec(&mut db).await?, before + 1);
+        let removed = store_delete_member(
+            &mut db,
+            member.id,
+            member.name.to_string(),
+            member.role.to_string(),
+            member.department.to_string(),
+            member.hours.to_string(),
+        ).await?;
+        assert!(removed.is_empty());
+        assert_eq!(CrewMember::all().count().exec(&mut db).await?, before);
         Ok(())
     }
 }

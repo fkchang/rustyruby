@@ -60,8 +60,9 @@ Dir.mktmpdir("topcoat-native-") do |tmp|
       system(RbConfig.ruby, File.expand_path('../../../examples/crew_roster/upgrade.rb', __dir__), path, exception: true)
     end
     original = sql(path, ".schema")
-    with_server(path, log) do |_, html|
+    with_server(path, log) do |url, html|
       raise "Unexpected seed" if html.include?('class="record-row crew_member-row"')
+      system("node", File.expand_path("../examples/roster_crud_browser.cjs", __dir__), url, "--empty", exception: true)
     end
     raise "Unexpected records" unless sql(path, "SELECT count(*) FROM crew_members") == "0\n"
     resource.rows.each do |row|

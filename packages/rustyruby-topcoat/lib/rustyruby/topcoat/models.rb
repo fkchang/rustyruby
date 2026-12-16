@@ -21,6 +21,7 @@ module RustyRuby::Topcoat::Models
 
   def parse_models(nodes)
     @models = {}
+    @roster_sql = {}
     nodes.each do |node|
       unless node.constant_path.is_a?(Prism::ConstantReadNode) && node.superclass.is_a?(Prism::ConstantReadNode) &&
           node.superclass.name == :ApplicationRecord && node.body.is_a?(Prism::StatementsNode)
@@ -61,6 +62,13 @@ module RustyRuby::Topcoat::Models
       fail_at(entry, "missing field") if values.empty?
       key = identifier(values.first)
       case entry.name
+      when :roster_sql
+        sql = values.last
+        unless model.name == :CrewMember && %i[create read update delete].include?(key) &&
+            !@roster_sql.key?(key) && values.size == 2 && sql.is_a?(Prism::StringNode)
+          fail_at(entry, "expected one literal statement per roster action")
+        end
+        @roster_sql[key] = sql.unescaped
       when :attribute
         parse_attribute(model, entry, key)
       when :belongs_to, :has_many
@@ -157,7 +165,7 @@ module RustyRuby::Topcoat::Models
     previous = keys.map do |key|
       model.fields[key].type == :string ? %Q("#{key}" COLLATE BINARY = ?) : %Q(CAST("#{key}" AS TEXT) = ?)
     end
-    update = %Q(UPDATE "#{model.table}" SET #{assign.join(", ")} WHERE id = ? AND #{previous.join(" AND ")})
+    update = @roster_sql[:update] || %Q(UPDATE "#{model.table}" SET #{assign.join(", ")} WHERE id = ? AND #{previous.join(" AND ")})
     <<~RUST
       const ROSTER_SCHEMA: &str = #{rust_string(schema)};
       const ROSTER_UPDATE: &str = #{rust_string(update)};
