@@ -8,7 +8,8 @@ module RustyRuby::Desktop
       'decorator' => 'field help trigger', 'dialog' => 'confirmation dialog',
       'menu' => 'dropdown and context menu', 'command_palette' => 'searchable command palette',
       'empty' => 'empty state with an optional action', 'resizable' => 'two retained resizable panels',
-      'virtual_list' => 'virtual record browser', 'icon' => 'bundled file and folder icons'
+      'virtual_list' => 'virtual record browser', 'icon' => 'bundled file and folder icons',
+      'record_details' => 'read-only saved record details'
     }.freeze
 
     def self.generate(arguments)
@@ -77,7 +78,8 @@ module RustyRuby::Desktop
         lines.concat ['', "  action :new_sample, label: 'New sample' do", '    new_record :sample', '  end', '']
       end
       lines << "  #{declaration}" if declaration
-      lines.concat ['', '  editor :sample, model: Sample do', "    #{field}"]
+      details = kind == 'record_details' ? ", details: :#{name}" : ''
+      lines.concat ['', "  editor :sample, model: Sample#{details} do", "    #{field}"]
       lines << "    field :value, as: :#{name}" if kind == 'field'
       if kind == 'menu'
         lines << '    table :name'

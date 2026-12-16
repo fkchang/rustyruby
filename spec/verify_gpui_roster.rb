@@ -5,13 +5,17 @@ require 'rbconfig'
 require 'tmpdir'
 require_relative '../examples/crew_roster/resource'
 require_relative '../examples/gpui_roster/gpui_generator'
+require_relative '../examples/gpui_roster/sync_ratcn'
 
 resource = CrewRoster::RESOURCE
 roster = File.expand_path('../examples/gpui_roster', __dir__)
-generated = {'app.rb' => CrewRosterGPUI.render(resource), 'schema.rb' => resource.schema_rb, 'sample_crew.csv' => resource.csv}
+generated = CrewRosterGPUI.files(resource).merge('schema.rb' => resource.schema_rb, 'sample_crew.csv' => resource.csv)
 generated.each do |name, content|
   abort "Regenerate #{name} from the shared crew roster resource" unless File.binread(File.join(roster, name)) == content.b
 end
+source = generated.fetch("#{CrewRosterGPUI::DETAILS_DIR}/component.rs")
+helpers = resource.computed_fields.map(&:rust_source).join("\n\n")
+abort 'Computed helpers must be emitted together in resource order' unless source.include?(helpers)
 
 extended = CrewRoster::Resource.new(resource.model, table: resource.table) do
   resource.fields.each do |column|
@@ -20,8 +24,24 @@ extended = CrewRoster::Resource.new(resource.model, table: resource.table) do
   end
   field :shift_lead, :string, label: 'Shift Lead'
 end
+Dir.mktmpdir('gpui-roster-sync') do |dir|
+  canonical, portable = %w[gpui ratcn].map { |name| File.join(dir, name) }
+  FileUtils.mkdir_p([canonical, portable])
+  CrewRosterSync.sync(canonical: canonical, portable: portable, resource: resource)
+  details = File.join(canonical, CrewRosterGPUI::DETAILS_DIR)
+  unrelated = File.join(details, 'notes.txt')
+  File.write(unrelated, 'Keep this local note.')
+  stale = CrewRosterGPUI::DETAILS_FILES.map { |name| File.join(details, name) }
+  changed = CrewRosterSync.sync(canonical: canonical, portable: portable, check: true, resource: extended)
+  abort 'Expected stale details without changes in check mode' unless (stale - changed).empty? && stale.all? { |path| File.file?(path) }
+  CrewRosterSync.sync(canonical: canonical, portable: portable, resource: extended)
+  unless stale.none? { |path| File.exist?(path) } && File.read(unrelated) == 'Keep this local note.'
+    abort 'Empty computed fields must remove generated details only'
+  end
+  abort 'Unexpected details declaration for a resource without computed fields' if File.read(File.join(canonical, 'app.rb')).include?('details:')
+end
 root = File.expand_path('..', __dir__)
-proof = File.join(root, 'target/gpui-resource-verification')
+proof = File.join(root, 'target/gpui-overtime-verification')
 fixture = File.join(root, 'experiments/gpui_kit/editor/fixture.py')
 support = File.join(root, 'experiments/gpui_kit/editor/tests/support.rs')
 native_test = File.join(__dir__, 'gpui/roster.rs')
@@ -36,6 +56,7 @@ prepare = <<~'RUBY'
     RustyRuby::Commands.program(app)
   else
     File.write(File.join(destination, 'app.rb'), File.read(app).sub("require 'rustyruby/desktop'\n", ''))
+    FileUtils.cp_r(File.join(File.dirname(app), 'roster_computed'), destination)
     RustyRuby::Desktop.compile(File.join(destination, 'app.rb'), schema_path: File.join(File.dirname(app), 'schema.rb')).program
   end
   schema = RustyRuby::SeaORM::RubySchema.load(File.join(File.dirname(app), 'schema.rb'))

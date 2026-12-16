@@ -3,7 +3,7 @@ require 'rustyruby/contribution_bundle'
 
 module RustyRuby::Desktop
   class Components
-    KINDS = %w[field activity display decorator dialog menu command_palette empty resizable virtual_list icon].freeze
+    KINDS = %w[field activity display decorator dialog menu command_palette empty resizable virtual_list icon record_details].freeze
     attr_reader :used
 
     def initialize(root)
@@ -63,7 +63,7 @@ module RustyRuby::Desktop
 
     def dispatch
       groups = @used.values.group_by { |bundle| bundle.manifest['component_kind'] }
-      fields, activities, displays, decorators, dialogs, menus, palettes, empty_states, resizables, lists, icons = KINDS.map { |kind| groups.fetch(kind, []) }
+      fields, activities, displays, decorators, dialogs, menus, palettes, empty_states, resizables, lists, icons, details = KINDS.map { |kind| groups.fetch(kind, []) }
       <<~RUST
         fn render_display_component(name: &str, id: ElementId, value: &DisplayValue, window: &mut Window, cx: &mut App) -> AnyElement {
           match name { #{displays.map { |b| "\"#{b.name}\" => extension_#{b.name}::render(id, value, window, cx)," }.join} _ => div().child(value.text.clone()).into_any_element() }
@@ -103,6 +103,9 @@ module RustyRuby::Desktop
         }
         fn render_activity_component(name: &str, activity: &Activity, window: &mut Window, cx: &mut App) -> AnyElement {
           match name { #{activities.map { |b| "\"#{b.name}\" => extension_#{b.name}::render(activity, window, cx)," }.join} _ => div().into_any_element() }
+        }
+        fn record_details(name: &str, saved: &Values) -> RecordDetails {
+          match name { #{details.map { |b| "\"#{b.name}\" => extension_#{b.name}::details(saved)," }.join} _ => panic!("unknown record details component") }
         }
       RUST
     end

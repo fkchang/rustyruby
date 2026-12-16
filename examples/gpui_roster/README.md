@@ -24,6 +24,12 @@ Revert reloads the last saved values. Closing the editor returns focus to
 the selected row if it still matches the search. Closing a dirty editor
 offers Save, Discard, or Cancel.
 
+The open editor shows read-only **Overtime hours** and **Overtime** from the
+saved Hours. Saving refreshes the results, and reopening shows the current
+saved result. Overtime displays as `true` or `false`. The generated
+`roster_computed` component contains the compiled rules from the shared
+resource. Keep it alongside `app.rb` when copying the example.
+
 ## One crew roster in three interfaces
 
 The desktop app, [Ratcn terminal app](../ratcn_roster), and

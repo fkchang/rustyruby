@@ -69,6 +69,8 @@ impl Render for EditorApp {
                     .child(div().text_lg().child(if editor.baseline.is_none() { format!("New {}", definition.singular.to_lowercase()) } else { format!("{} details", definition.singular) }))
                     .child(div().text_sm().text_color(cx.theme().muted_foreground).child(if dirty { "Unsaved changes" } else { "Saved" })))
                     .child(div().id("form-scroll").flex_1().min_h_0().overflow_y_scroll().child(editor.view.clone()))
+                    .children(definition.details.zip(editor.baseline.as_ref()).map(|(component, record)|
+                        saved_record_details(component, &record.values)))
                     .child(div().flex().gap_2()
                         .child(Button::new("save-record").label("Save").primary().disabled(!self.can_run_action("save", cx)).on_click(cx.listener(|app, _, window, cx| app.dispatch_action("save", None, window, cx))))
                         .child(Button::new("revert-record").label("Revert").disabled(!self.can_run_action("revert", cx)).on_click(cx.listener(|app, _, window, cx| app.dispatch_action("revert", None, window, cx))))
@@ -95,6 +97,14 @@ impl Render for EditorApp {
         div().size_full().flex().bg(cx.theme().background).text_color(cx.theme().foreground)
             .child(self.render_regions(sidebar.into_any_element(), main.into_any_element()))
     }
+}
+
+fn saved_record_details(component: &str, values: &Values) -> impl IntoElement {
+    use gpui_kit::component::label::Label;
+
+    div().flex().flex_col().gap_1().child(Label::new("Saved values"))
+        .children(record_details(component, values).into_iter()
+            .map(|(label, value)| Label::new(format!("{label}: {value}"))))
 }
 
 impl EditorApp {

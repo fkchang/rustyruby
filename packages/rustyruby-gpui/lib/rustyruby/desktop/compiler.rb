@@ -85,7 +85,8 @@ module RustyRuby::Desktop
           tones = style[:tones].map { |value, tone| "(#{quote(value)}, Tone::#{tone.capitalize})" }.join(',')
           "ColumnStyle { key: #{quote(key)}, component: #{quote(style[:component])}, tones: &[#{tones}] }"
         end
-        "EditorSpec { model: #{quote(editor.table.model_name)}, table: #{quote(editor.table.name)}, singular: #{quote(label(editor.name))}, plural: #{quote(label(editor.table.name))}, title: #{quote(editor.title)}, fields: &[#{fields.join(',')}], columns: &[#{editor.columns.map { |name| quote(name) }.join(',')}], column_styles: &[#{styles.join(',')}] }"
+        details = editor.details ? "Some(#{quote(editor.details)})" : 'None'
+        "EditorSpec { model: #{quote(editor.table.model_name)}, table: #{quote(editor.table.name)}, singular: #{quote(label(editor.name))}, plural: #{quote(label(editor.table.name))}, title: #{quote(editor.title)}, fields: &[#{fields.join(',')}], columns: &[#{editor.columns.map { |name| quote(name) }.join(',')}], column_styles: &[#{styles.join(',')}], details: #{details} }"
       end
       "static EDITORS: &[EditorSpec] = &[#{definitions.join(',')}];\n"
     end

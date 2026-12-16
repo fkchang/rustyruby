@@ -1,0 +1,12 @@
+{
+  "api_version": 1,
+  "kind": "gpui-kit-component",
+  "name": "roster_computed",
+  "component_kind": "record_details",
+  "generated_by": "crew_roster_gpui",
+  "files": [
+    "component.rs",
+    "test.rs",
+    "component.json"
+  ]
+}

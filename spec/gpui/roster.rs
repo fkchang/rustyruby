@@ -276,4 +276,52 @@ mod roster_tests {
             "[[2, \"Grace\", \"Captain\", 14, \"Operations\"]]"
         );
     }
+
+    fn saved_overtime_text(cx: &mut VisualTestContext, hours: i64, overtime: &str) {
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let painted = gpui_kit::base::test_support::texts(window);
+            for expected in [
+                format!("Overtime hours: {hours}"),
+                format!("Overtime: {overtime}"),
+            ] {
+                assert!(
+                    painted
+                        .iter()
+                        .any(|item| item.text() == expected && item.visible()),
+                    "missing {expected}"
+                );
+            }
+        });
+    }
+
+    #[gpui_kit::test]
+    fn read_only_overtime_tracks_the_saved_record_and_reopens_with_the_same_result(
+        cx: &mut TestAppContext,
+    ) {
+        let fixture = Fixture::new(SEED);
+        fixture.sql(
+            "UPDATE crew_members SET hours=CASE id WHEN 1 THEN 39 WHEN 2 THEN 40 ELSE 45 END;",
+        );
+        let (app, cx) = start(cx, &fixture);
+
+        for (id, hours, overtime) in [(1, 0, "false"), (2, 0, "false"), (3, 5, "true")] {
+            open(&app, cx, "CrewMember", id);
+            saved_overtime_text(cx, hours, overtime);
+            if id != 3 {
+                click(cx, "close-editor");
+            }
+        }
+
+        edit_hours(&app, cx, "40");
+        saved_overtime_text(cx, 5, "true");
+        click(cx, "save-record");
+        settle(&app, cx);
+        saved_overtime_text(cx, 0, "false");
+        click(cx, "close-editor");
+        click(cx, "refresh-list");
+        settle(&app, cx);
+        open(&app, cx, "CrewMember", 3);
+        saved_overtime_text(cx, 0, "false");
+    }
 }

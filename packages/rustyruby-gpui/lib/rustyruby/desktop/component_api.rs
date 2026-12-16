@@ -1,5 +1,7 @@
 type ComponentChange = std::rc::Rc<dyn Fn(Value, &mut App)>;
 
+type RecordDetails = Vec<(&'static str, String)>;
+
 trait FieldControl {
     fn set_value(&mut self, value: &Value, window: &mut Window, cx: &mut App);
     fn set_editing(&self, _enabled: bool, _cx: &mut App) {}

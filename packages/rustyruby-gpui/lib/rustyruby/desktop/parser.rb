@@ -6,7 +6,7 @@ require_relative "presentation_declarations"
 
 module RustyRuby::Desktop
   Field = Struct.new(:column, :kind, :target, :label, :required, :email, :min, :max, :options, :searchable, :component, :tooltip, :tooltip_component, :keymap, :language, keyword_init: true)
-  Definition = Struct.new(:name, :table, :fields, :title, :columns, :column_styles, keyword_init: true)
+  Definition = Struct.new(:name, :table, :fields, :title, :columns, :column_styles, :details, keyword_init: true)
 
   class Parser
     include Syntax
@@ -96,7 +96,7 @@ module RustyRuby::Desktop
 
     def editor(node)
       fail_at(node, 'desktop expects editor declarations') unless call?(node, :editor)
-      positional, opts = options(node, 1, %w[model title], block: true)
+      positional, opts = options(node, 1, %w[model title details], block: true)
       name = symbol(positional.first)
       model = opts['model']
       fail_at(node, 'model: expects a schema class') unless model.is_a?(Prism::ConstantReadNode)
@@ -148,7 +148,9 @@ module RustyRuby::Desktop
         fail_at(node, 'duplicate column presentation') if result.key?(field.column.name)
         result[field.column.name] = style
       end
-      editors << Definition.new(name: name, table: table, fields: fields, title: title, columns: columns, column_styles: column_styles)
+      details = symbol(opts['details']) if opts['details']
+      fetch_component(node, details, kind: 'record_details') if details
+      editors << Definition.new(name: name, table: table, fields: fields, title: title, columns: columns, column_styles: column_styles, details: details)
     end
 
     def field(node, table)

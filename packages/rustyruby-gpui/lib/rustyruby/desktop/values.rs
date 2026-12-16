@@ -19,6 +19,7 @@ struct ColumnStyle { key: &'static str, component: &'static str, tones: &'static
 struct EditorSpec {
     model: &'static str, table: &'static str, singular: &'static str, plural: &'static str,
     title: &'static str, fields: &'static [FieldSpec], columns: &'static [&'static str], column_styles: &'static [ColumnStyle],
+    details: Option<&'static str>,
 }
 fn find_spec(model: &str) -> Option<&'static EditorSpec> { EDITORS.iter().find(|editor| editor.model == model) }
 fn spec(model: &str) -> &'static EditorSpec { find_spec(model).expect("compiler-checked editor model") }

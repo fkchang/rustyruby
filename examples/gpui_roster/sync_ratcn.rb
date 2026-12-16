@@ -1,3 +1,4 @@
+require "fileutils"
 require_relative "../crew_roster/resource"
 require_relative "gpui_generator"
 require_relative "ratcn_generator"
@@ -5,18 +6,53 @@ require_relative "ratcn_generator"
 module CrewRosterSync
   def self.sync(canonical:, portable:, check: false, resource: CrewRoster::RESOURCE)
     files = CrewRosterRatcn.render(resource).map { |name, data| [File.join(portable, name), data] }
-    files << [File.join(canonical, "app.rb"), CrewRosterGPUI.render(resource)]
-    files.filter_map do |path, expected|
+    gpui_files = CrewRosterGPUI.files(resource)
+    files.concat(gpui_files.map { |name, data| [File.join(canonical, name), data] })
+    stale = stale_gpui_details(canonical, resource)
+    changed = files.filter_map do |path, expected|
       symlink = File.symlink?(path)
       next if !symlink && File.file?(path) && File.binread(path) == expected.b
 
       unless check
         File.unlink(path) if symlink
+        FileUtils.mkdir_p(File.dirname(path))
         File.binwrite(path, expected)
       end
       path
     end
+    stale.each { |path| File.unlink(path) } unless check
+    changed + stale
   end
+
+  def self.stale_gpui_details(canonical, resource)
+    directory = File.join(canonical, CrewRosterGPUI::DETAILS_DIR)
+    raise ArgumentError, "Refusing to use symlinked roster details directory: #{directory}" if File.symlink?(directory)
+
+    manifest = File.join(directory, "component.json")
+    files = CrewRosterGPUI::DETAILS_FILES.map { |name| File.join(directory, name) }
+    present = files.select { |path| File.exist?(path) || File.symlink?(path) }
+    return [] if present.empty?
+
+    unless generated_gpui_details?(manifest)
+      return [] if resource.computed_fields.empty?
+      raise ArgumentError, "Refusing to replace existing roster details in #{directory}"
+    end
+    present.each do |path|
+      raise ArgumentError, "Refusing to replace nonregular file: #{path}" unless File.file?(path) && !File.symlink?(path)
+    end
+    resource.computed_fields.empty? ? present : []
+  end
+
+  def self.generated_gpui_details?(manifest)
+    return false unless File.file?(manifest) && !File.symlink?(manifest)
+
+    data = JSON.parse(File.read(manifest))
+    data.is_a?(Hash) && data['generated_by'] == CrewRosterGPUI::GENERATED_BY
+  rescue JSON::ParserError
+    false
+  end
+
+  private_class_method :stale_gpui_details, :generated_gpui_details?
 end
 
 if $PROGRAM_NAME == __FILE__
