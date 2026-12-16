@@ -2,18 +2,27 @@ module RustyRuby
   module AppStrings
     def local_reassigned?(node, name)
       return false unless node
-      return true if (node.is_a?(Prism::LocalVariableWriteNode) || node.is_a?(Prism::LocalVariableOperatorWriteNode) || logical_local?(node)) && node.name == name
+      return true if local_write_to?(node, name)
       node.compact_child_nodes.any? { |child| local_reassigned?(child, name) }
     end
 
     def collection_changed?(node, name)
       return false unless node
-      return true if (node.is_a?(Prism::LocalVariableWriteNode) || node.is_a?(Prism::LocalVariableOperatorWriteNode) || logical_local?(node)) && node.name == name
+      return true if local_write_to?(node, name)
       if node.is_a?(Prism::CallNode) && (array_mutation_call(node) ||
           %i[compact! merge! update replace store delete_if keep_if].include?(node.name))
         return true if direct_local_reference(node.receiver)&.name == name
       end
       node.compact_child_nodes.any? { |child| collection_changed?(child, name) }
+    end
+
+    private def local_write_to?(node, name)
+      case node
+      when Prism::LocalVariableWriteNode, Prism::LocalVariableOperatorWriteNode, Prism::LocalVariableTargetNode
+        node.name == name
+      else
+        logical_local?(node) && node.name == name
+      end
     end
 
     def mutable_string_parameters(env, names, body)
