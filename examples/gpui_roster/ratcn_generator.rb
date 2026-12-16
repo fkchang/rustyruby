@@ -3,12 +3,21 @@ require "erb"
 module CrewRosterRatcn
   def self.render(resource)
     fields = resource.fields
-    computed = resource.computed_fields
+    computed = resource.respond_to?(:computed_fields) ? resource.computed_fields : []
     highlights = resource.respond_to?(:highlights) ? resource.highlights : []
     validations = resource.respond_to?(:validations) ? resource.validations : []
     names = (fields + computed).map(&:name)
     model = resource.model
     members = ([:id] + names).map(&:inspect).join(", ")
+    crew_member = model == "CrewMember"
+    record_file = crew_member ? "crew_member" : "record"
+    sample_file = crew_member ? "sample_crew.csv" : "sample.csv"
+    collection_label = crew_member ? "roster" : resource.table.tr("_", " ")
+    record_label = model.gsub(/([A-Z]+)([A-Z][a-z])/, '\1 \2').gsub(/([a-z0-9])([A-Z])/, '\1 \2').downcase
+    action_label = crew_member ? "member" : record_label
+    text_fields = fields.select { |field| field.type == :string }
+    display_field = text_fields.find { |field| field.name == :name } ||
+      text_fields.find { |field| field.name == :title } || text_fields.first
     metadata = fields.map { |field| [field.name, field.type] }
     policy = resource.actions
     raise ArgumentError, "deletion requires confirmation" if policy.include?(:delete) && !resource.confirm?(:delete)
@@ -22,17 +31,18 @@ module CrewRosterRatcn
     details = screen ? screen.details.map { |name| computed.find { |field| field.name == name } } : []
     template = File.read(File.join(__dir__, "ratcn_app.rb.erb"))
     app = ERB.new(template, trim_mode: "-").result_with_hash(fields: fields, computed: computed, highlights: highlights, validations: validations, model: model,
+      record_file: record_file, record_label: record_label, action_label: action_label, display_field: display_field,
       screen: screen, table_columns: table_columns, search_fields: search_fields, sections: sections, details: details, report: report,
       create: policy.include?(:create), update: policy.include?(:update), delete: policy.include?(:delete),
       confirm_delete: resource.confirm?(:delete))
     {
       "schema.rb" => resource.schema_rb,
-      "sample_crew.csv" => resource.csv,
+      sample_file => resource.csv,
       "app.rb" => app,
-      "crew_member.rb" => "# Generated from the shared Crew Roster resource.\n#{model} = Data.define(#{members})\n",
+      "#{record_file}.rb" => "# Generated from the shared resource.\n#{model} = Data.define(#{members})\n",
       "gems/crew_roster_store/rustyruby/rules.rs" => rules(fields, computed, validations, report),
       "gems/crew_roster_store/rustyruby/fields.rb" =>
-        "# Generated from the shared Crew Roster resource.\nmodule CrewRosterFields\n  TABLE = #{resource.table.inspect}\n  FIELDS = #{metadata.inspect}.freeze\n  SQL = #{sql.inspect}.freeze\n  REPORT = #{!report.nil?}\nend\n"
+        "# Generated from the shared resource.\nmodule CrewRosterFields\n  TABLE = #{resource.table.inspect}\n  SAMPLE_FILE = #{sample_file.inspect}\n  RECORD_LABEL = #{record_label.inspect}\n  COLLECTION_LABEL = #{collection_label.inspect}\n  FIELDS = #{metadata.inspect}.freeze\n  SQL = #{sql.inspect}.freeze\n  REPORT = #{!report.nil?}\nend\n"
     }
   end
 
@@ -42,7 +52,7 @@ module CrewRosterRatcn
     helpers.concat(validations.map(&:rust_source))
     helpers << report.rust_source if report
     source = helpers.empty? ? "" : "#{helpers.join("\n")}\n"
-    "// Generated from the shared Crew Roster resource.\n#{source}#{validation_rules(fields, validations)}"
+    "// Generated from the shared resource.\n#{source}#{validation_rules(fields, validations)}"
   end
 
   def self.validation_rules(fields, validations)

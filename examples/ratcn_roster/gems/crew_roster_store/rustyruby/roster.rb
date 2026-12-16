@@ -10,10 +10,10 @@ fields = CrewRosterFields::FIELDS
 unless schema.tables.one? && table.name == CrewRosterFields::TABLE &&
     table.columns.map { |column| [column.name.to_sym, column.type.to_sym] } == [[:id, :integer], *fields] &&
     table.primary_key.name == "id"
-  raise ArgumentError, "expected the generated Crew Roster schema"
+  raise ArgumentError, "expected the generated resource schema"
 end
 
-sample = CSV.read(File.join(application_root, "sample_crew.csv"), headers: true)
+sample = CSV.read(File.join(application_root, CrewRosterFields::SAMPLE_FILE), headers: true)
 names = fields.map { |name, _| name.to_s }
 raise ArgumentError, "unexpected roster seed columns" unless sample.headers == names
 quote = lambda do |text|
@@ -27,13 +27,15 @@ rows = sample.map do |row|
     elsif type == :integer && value&.match?(/\A-?[0-9]+\z/) && value.to_i.between?(-(2**63), 2**63 - 1)
       "Value::Integer(#{value.to_i})"
     else
-      raise ArgumentError, "invalid crew roster seed for #{name}"
+      raise ArgumentError, "invalid resource seed for #{name}"
     end
   end
   "vec![#{values.join(', ')}]"
 end
 
 table_name = CrewRosterFields::TABLE
+record_label = CrewRosterFields::RECORD_LABEL
+collection_label = CrewRosterFields::COLLECTION_LABEL
 sql = CrewRosterFields::SQL
 quoted_names = names.map { |name| %("#{name}") }
 ddl = RustyRuby::SeaORM::Runtime.new(schema).ddl.map(&quote).join(", ")
@@ -46,10 +48,11 @@ seed_insert = sql[:create] ||
 source = File.read(File.join(__dir__, "roster.rs"), encoding: "UTF-8")
 source = source.sub("/* RULES */") { File.read(File.join(__dir__, "rules.rs"), encoding: "UTF-8") }
 { "SCHEMA" => ddl, "SAMPLE" => rows.join(", "), "EXPECTED" => expected,
-  "TABLE" => quote.call(table_name), "INSERT" => quote.call(seed_insert), "SELECT" => quote.call(sql.fetch(:read)),
+  "TABLE" => quote.call(table_name), "RECORD" => quote.call(record_label),
+  "RECORD_CAPITALIZED" => quote.call(record_label.capitalize), "COLLECTION" => quote.call(collection_label), "INSERT" => quote.call(seed_insert), "SELECT" => quote.call(sql.fetch(:read)),
   "UPDATE" => quote.call(sql.fetch(:update, "")), "DELETE" => quote.call(sql.fetch(:delete, "")) }.each do |key, value|
   marker = "/* #{key} */"
-  marker = marker.inspect if %w[TABLE INSERT SELECT UPDATE DELETE].include?(key)
+  marker = marker.inspect if %w[TABLE RECORD RECORD_CAPITALIZED COLLECTION INSERT SELECT UPDATE DELETE].include?(key)
   source = source.sub(marker) { value }
 end
 
@@ -62,7 +65,7 @@ native_surface "rusqlite::Roster", version: "=0.31.0", features: ["bundled"] do
       match crew_roster::launch() {
         Ok(Some(#{store})) => { #{body} }
         Ok(None) => {}
-        Err(error) => { eprintln!("roster: {error}"); std::process::exit(1); }
+        Err(error) => { eprintln!("{}: {error}", #{quote.call(collection_label)}); std::process::exit(1); }
       }
     RUST
   end
@@ -85,8 +88,10 @@ native_surface "rusqlite::Roster", version: "=0.31.0", features: ["bundled"] do
     end
   end
 
-  operation :each_member, on: :store, args: [], yields: :member do |store, _, member, body|
-    "for #{member} in &#{store}.members { #{body} }"
+  %i[each_record each_member].each do |method|
+    operation method, on: :store, args: [], yields: :member do |store, _, record, body|
+      "for #{record} in &#{store}.members { #{body} }"
+    end
   end
 
   operation :id, on: :member, args: [], returns: :string do |member, _|

@@ -10,6 +10,9 @@ mod crew_roster {
     const SCHEMA: &[&str] = &[/* SCHEMA */];
     const EXPECTED: &[(&str, &str, bool, bool, i64)] = &[/* EXPECTED */];
     const TABLE: &str = "/* TABLE */";
+    const RECORD: &str = "/* RECORD */";
+    const RECORD_CAPITALIZED: &str = "/* RECORD_CAPITALIZED */";
+    const COLLECTION: &str = "/* COLLECTION */";
     const INSERT: &str = "/* INSERT */";
     const SELECT: &str = "/* SELECT */";
     const UPDATE: &str = "/* UPDATE */";
@@ -20,8 +23,6 @@ mod crew_roster {
     }
 
     /* RULES */
-
-    const USAGE: &str = "Usage: roster [--database PATH [--init-db]]";
 
     pub struct Member {
         pub id: i64,
@@ -67,7 +68,7 @@ mod crew_roster {
             } else if arg == "--init-db" && !initialize {
                 initialize = true;
             } else {
-                return Err(USAGE.into());
+                return Err(format!("Usage: {COLLECTION} [--database PATH [--init-db]]"));
             }
         }
         if initialize && path.is_none() {
@@ -107,10 +108,14 @@ mod crew_roster {
                 )
             },
         )?;
-        validate_schema(&reader)
-            .map_err(|error| format!("Incompatible roster database {}: {error}", path.display()))?;
-        let members =
-            read_members(&reader).map_err(|error| format!("Could not read roster: {error}"))?;
+        validate_schema(&reader).map_err(|error| {
+            format!(
+                "Incompatible {COLLECTION} database {}: {error}",
+                path.display()
+            )
+        })?;
+        let members = read_members(&reader)
+            .map_err(|error| format!("Could not read {COLLECTION}: {error}"))?;
         for member in &members {
             let valid =
                 member.values.iter().zip(&EXPECTED[1..]).all(
@@ -135,8 +140,12 @@ mod crew_roster {
         database
             .busy_timeout(Duration::from_millis(500))
             .map_err(|error| error.to_string())?;
-        validate_schema(&database)
-            .map_err(|error| format!("Incompatible roster database {}: {error}", path.display()))?;
+        validate_schema(&database).map_err(|error| {
+            format!(
+                "Incompatible {COLLECTION} database {}: {error}",
+                path.display()
+            )
+        })?;
         Ok(Some(Store {
             database: Some(database),
             next_memory_id: Cell::new(1),
@@ -184,7 +193,7 @@ mod crew_roster {
             )
             .map_err(|error| error.to_string())?;
         if kind != "table" {
-            return Err("crew_members must be a table".into());
+            return Err(format!("{TABLE} must be a table"));
         }
         let mut statement = database
             .prepare("SELECT * FROM pragma_table_xinfo(?1)")
@@ -206,7 +215,7 @@ mod crew_roster {
                 EXPECTED.contains(&(name.as_str(), kind.as_str(), *required, *key, *hidden))
             })
         {
-            return Err("crew_members columns do not match the shared schema".into());
+            return Err(format!("{TABLE} columns do not match the shared schema"));
         }
         Ok(())
     }
@@ -231,15 +240,15 @@ mod crew_roster {
                 let id = self.next_memory_id.get();
                 self.next_memory_id.set(
                     id.checked_add(1)
-                        .ok_or("Cannot allocate another crew member ID")?,
+                        .ok_or_else(|| format!("Cannot allocate another {RECORD} ID"))?,
                 );
                 return Ok(id);
             };
             let changed = database
                 .execute(INSERT, params_from_iter(values))
-                .map_err(|error| format!("Could not create crew member: {error}"))?;
+                .map_err(|error| format!("Could not create {RECORD}: {error}"))?;
             if changed != 1 {
-                return Err("Could not create crew member".into());
+                return Err(format!("Could not create {RECORD}"));
             }
             Ok(database.last_insert_rowid())
         }
@@ -248,16 +257,14 @@ mod crew_roster {
             let Some(database) = &self.database else {
                 return Ok(());
             };
-            let id: i64 = id
-                .parse()
-                .map_err(|_| String::from("Invalid crew member ID"))?;
+            let id: i64 = id.parse().map_err(|_| format!("Invalid {RECORD} ID"))?;
             let values = [Value::Integer(id)].into_iter().chain(before);
             let changed = database
                 .execute(DELETE, params_from_iter(values))
-                .map_err(|error| format!("Could not delete crew member: {error}"))?;
+                .map_err(|error| format!("Could not delete {RECORD}: {error}"))?;
             if changed != 1 {
                 return Err(
-                    "Crew member changed or was removed. Reopen the roster to reload.".into(),
+                    format!("{RECORD_CAPITALIZED} changed or was removed. Reopen the {COLLECTION} to reload."),
                 );
             }
             Ok(())
@@ -268,16 +275,14 @@ mod crew_roster {
             let Some(database) = &self.database else {
                 return Ok(());
             };
-            let id: i64 = id
-                .parse()
-                .map_err(|_| String::from("Invalid crew member ID"))?;
+            let id: i64 = id.parse().map_err(|_| format!("Invalid {RECORD} ID"))?;
             let values = after.into_iter().chain([Value::Integer(id)]).chain(before);
             let changed = database
                 .execute(UPDATE, params_from_iter(values))
-                .map_err(|error| format!("Could not save crew member: {error}"))?;
+                .map_err(|error| format!("Could not save {RECORD}: {error}"))?;
             if changed != 1 {
                 return Err(
-                    "Crew member changed or was removed. Reopen the roster to reload.".into(),
+                    format!("{RECORD_CAPITALIZED} changed or was removed. Reopen the {COLLECTION} to reload."),
                 );
             }
             Ok(())

@@ -1,4 +1,4 @@
-// Generated from the shared Crew Roster resource.
+// Generated from the shared resource.
 pub fn overtime_hours(mut v_hours: i64) -> i64 {
     let mut v_extra = ((v_hours).checked_sub(40_i64)).unwrap_or_else(|| panic!("{}{}", "", "integer outside i64 range"));
     let r2r_result = if ((v_extra) > 0) {
