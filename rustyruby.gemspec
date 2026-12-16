@@ -1,11 +1,12 @@
 Gem::Specification.new do |s|
   s.name = "rustyruby"
-  s.version = "0.0.1"
+  s.version = ENV.fetch("RUSTYRUBY_RELEASE_VERSION", "0.0.1")
   s.summary = "RustyRuby: compile a statically checked Ruby dialect to Rust"
   s.authors = ["rustyruby contributors"]
   s.license = "MIT"
   s.homepage = "https://github.com/fkchang/rustyruby"
   s.metadata["source_code_uri"] = "https://github.com/fkchang/rustyruby"
+  s.email = "fkc_email-ruby@yahoo.com"
   s.required_ruby_version = ">= 3.4"
   s.files = Dir["lib/**/*.rb", "lib/**/*.py"] + ["bin/rustyrb", "bin/ruby2rust", "LICENSE", "README.md", "docs/for_llms.md", "docs/differences-from-ruby.md", "docs/runtime-errors-and-recovery.md", "docs/result-model.md", "docs/installed-workflow.md"]
   s.executables = ["rustyrb", "ruby2rust"]

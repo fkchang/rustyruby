@@ -60,7 +60,10 @@ def write_crate(destination, generated)
 end
 
 abort "rustyruby requires Ruby 3.4 or newer (running #{RUBY_VERSION})" if (RUBY_VERSION.split(".").first(2).map(&:to_i) <=> [3, 4]) < 0
-if ARGV.first&.end_with?(".rb") && ARGV.take_while { |arg| arg != "--" }.none? { |arg| arg.split("=", 2).first == "--param" }
+if ARGV == ["--version"] || ARGV == ["-v"]
+  version = Gem.loaded_specs["rustyruby"]&.version || Gem::Specification.load(File.expand_path("../rustyruby.gemspec", __dir__)).version
+  puts "rustyruby #{version}"
+elsif ARGV.first&.end_with?(".rb") && ARGV.take_while { |arg| arg != "--" }.none? { |arg| arg.split("=", 2).first == "--param" }
   require_relative "../lib/rustyruby/commands"
   RustyRuby::Commands.call(["script", *ARGV])
 elsif %w[setup doctor repl run build debug-build emit explain test examples university tutorial loco-controller g generate component feature].include?(ARGV.first)
@@ -70,6 +73,7 @@ elsif ARGV.first == "--help" || ARGV.first == "-h"
   puts <<~HELP
     Usage: rustyrb FILE.rb [-- ARGS...]   Build ./FILE and run it
            rustyrb COMMAND [OPTIONS]
+      --version                           Show the compiler gem version
       setup [--yes] [--no-repl]            Prepare compilation and REPL tools; --no-repl skips REPL setup
       doctor                              Diagnose tools without installing or configuring
       repl [--evcxr PATH]                  Experimental Ruby prompt with scalars and classes
