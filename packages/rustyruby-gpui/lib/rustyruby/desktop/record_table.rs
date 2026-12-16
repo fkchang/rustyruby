@@ -127,7 +127,11 @@ impl EditorApp {
     fn switch_model(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.locked() || index >= EDITORS.len() { return; }
         self.selected_model = index;
-        self.search.update(cx, |input, cx| input.set_value("", window, cx));
+        let placeholder = if EDITORS[index].search_label.is_some() { "" } else { "Search records" };
+        self.search.update(cx, |input, cx| {
+            input.set_value("", window, cx);
+            input.set_placeholder(placeholder, window, cx);
+        });
         self.refresh_tables(cx);
         let model = EDITORS[index].model;
         self.selected_record = self.tables.get(model).and_then(|table| table.read(cx).delegate().selected)

@@ -34,8 +34,8 @@ module RustyRuby::Desktop
 
     def emit
       items = "const APP_TITLE: &str = #{quote(@parsed.title)};\n" + metadata
-      slug = @parsed.title.downcase.gsub(/[^a-z0-9]+/, '-').sub(/^-/, '').sub(/-$/, '')
-      items += "const APP_DATA_KEY: &str = #{quote(slug + '-' + Digest::SHA256.hexdigest(@parsed.title)[0, 8])};\n"
+      slug = @parsed.app_name.downcase.gsub(/[^a-z0-9]+/, '-').sub(/^-/, '').sub(/-$/, '')
+      items += "const APP_DATA_KEY: &str = #{quote(slug + '-' + Digest::SHA256.hexdigest(@parsed.app_name)[0, 8])};\n"
       items += "const SCHEMA_DDL: &[&str] = &[#{RustyRuby::SeaORM::Runtime.new(@schema).ddl.map { |sql| quote(sql) }.join(',')}];\n"
       items += RustyRuby::SeaORM::Runtime.new(@schema).source
       items += DatabaseGenerator.new(@parsed.editors).emit
@@ -86,11 +86,18 @@ module RustyRuby::Desktop
           "ColumnStyle { key: #{quote(key)}, component: #{quote(style[:component])}, tones: &[#{tones}] }"
         end
         details = editor.details ? "Some(#{quote(editor.details)})" : 'None'
+        sections = editor.sections.map do |section|
+          "FormSection { title: #{quote(section.title)}, fields: #{field_keys(section.fields)} }"
+        end
+        search_label = editor.search_label ? "Some(#{quote(editor.search_label)})" : 'None'
+        search_fields = editor.search_fields ? "Some(#{field_keys(editor.search_fields)})" : 'None'
         crud = %w[create update delete].map { |action| "#{action}: #{editor.crud.include?(action)}" }.join(', ')
-        "EditorSpec { model: #{quote(editor.table.model_name)}, table: #{quote(editor.table.name)}, singular: #{quote(label(editor.name))}, plural: #{quote(label(editor.table.name))}, title: #{quote(editor.title)}, fields: &[#{fields.join(',')}], columns: &[#{editor.columns.map { |name| quote(name) }.join(',')}], column_styles: &[#{styles.join(',')}], details: #{details}, crud: Crud { #{crud} } }"
+        "EditorSpec { model: #{quote(editor.table.model_name)}, table: #{quote(editor.table.name)}, singular: #{quote(label(editor.name))}, plural: #{quote(label(editor.table.name))}, title: #{quote(editor.title)}, fields: &[#{fields.join(',')}], columns: #{field_keys(editor.columns)}, column_styles: &[#{styles.join(',')}], details: #{details}, crud: Crud { #{crud} }, sections: &[#{sections.join(',')}], search_label: #{search_label}, search_fields: #{search_fields} }"
       end
       "static EDITORS: &[EditorSpec] = &[#{definitions.join(',')}];\n"
     end
+
+    def field_keys(keys) = "&[#{keys.map { |key| quote(key) }.join(',')}]"
 
     def action_metadata
       declarations = @parsed.action_declarations

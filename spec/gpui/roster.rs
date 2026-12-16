@@ -60,6 +60,34 @@ mod roster_tests {
     }
 
     #[gpui_kit::test]
+    fn crew_screen_places_the_search_and_form_labels_in_the_native_window(cx: &mut TestAppContext) {
+        let fixture = Fixture::new(SEED);
+        let (app, cx) = start(cx, &fixture);
+        cx.simulate_accessibility_activation();
+        open(&app, cx, "CrewMember", 2);
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let labels = gpui_kit::base::test_support::texts(window);
+            let position = |text: &str| {
+                labels.iter().find(|label| label.text() == text && label.visible())
+                    .unwrap_or_else(|| panic!("missing visible screen label {text}"))
+                    .bounds().origin.y
+            };
+            let search = position("Search crew");
+            assert!(position("Crew Roster") < search);
+            let identity = window.find(("form-section-heading", 0usize)).bounds().origin.y;
+            let assignment = window.find(("form-section-heading", 1usize)).bounds().origin.y;
+            assert!(identity < window.find("name").bounds().origin.y);
+            assert!(window.find("role").bounds().origin.y < assignment);
+            assert!(assignment < window.find("department").bounds().origin.y);
+            let tree = window.debug_a11y_tree_json().expect("active accessibility tree");
+            for label in ["Search crew", "Identity", "Assignment"] {
+                assert!(tree.contains(label), "missing accessible {label}");
+            }
+        });
+    }
+
+    #[gpui_kit::test]
     fn table_keyboard_sort_and_edit_keep_the_selected_identity(cx: &mut TestAppContext) {
         let fixture = Fixture::new(SEED);
         let (app, cx) = start(cx, &fixture);

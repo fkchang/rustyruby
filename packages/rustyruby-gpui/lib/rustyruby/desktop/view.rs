@@ -1,5 +1,5 @@
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use gpui_kit::base::TestSupportExt;
+use gpui_kit::base::{StyledExt, TestSupportExt};
 
 struct EditorView {
     definition: &'static EditorSpec,
@@ -70,7 +70,12 @@ impl EditorView {
         }
     }
     fn focus_first(&self, window: &mut Window, cx: &mut App) {
-        if let Some(field) = self.definition.fields.iter().find_map(|field| self.inputs.get(field.key)) {
+        let field = if self.definition.sections.is_empty() {
+            self.definition.fields.iter().find_map(|field| self.inputs.get(field.key))
+        } else {
+            self.definition.sections.iter().flat_map(|section| section.fields).find_map(|key| self.inputs.get(key))
+        };
+        if let Some(field) = field {
             field.read(cx).focus_handle(cx).focus(window, cx);
         }
     }
@@ -96,36 +101,49 @@ impl EditorView {
                 .child(format!("Save a {} first, then choose it here.", spec(target).singular.to_lowercase()))))
             .into_any_element()
     }
+    fn render_field(&self, field: &FieldSpec, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let key = field.key;
+        let control = match field.kind {
+            FieldKind::Text => div().flex().flex_col().gap_1().child(field.label)
+                .child(Input::new(&self.inputs[key]).id(key).disabled(!self.editing)).into_any_element(),
+            FieldKind::Integer => div().id(key).test_support().flex().flex_col().gap_1().child(field.label)
+                .child(NumberInput::new(&self.inputs[key]).accessibility_label(field.label).disabled(!self.editing)).into_any_element(),
+            FieldKind::Textarea => div().id(key).test_support().flex().flex_col().gap_1().child(field.label)
+                .child(Textarea::new(&self.textareas[key]).accessibility_id(key).aria_label(field.label).disabled(!self.editing)).into_any_element(),
+            FieldKind::Select => div().flex().flex_col().gap_1().child(field.label)
+                .child(Select::new(&self.selects[key]).id(key).accessibility_label(field.label).disabled(!self.editing)).into_any_element(),
+            FieldKind::Boolean => Checkbox::new(key).label(field.label).checked(self.values.flag(key)).disabled(!self.editing)
+                .on_change(cx.listener(move |view, checked, _, cx| {
+                    if view.editing { view.values.0.insert(key, Value::Flag(*checked)); view.changed(cx); }
+                })).into_any_element(),
+            FieldKind::Reference(target) if field.searchable => self.searchable_reference(field, target, cx),
+            FieldKind::Reference(target) => self.reference(field, target, cx),
+            FieldKind::Custom(_) => div().id(key).test_support().flex().flex_col().gap_1().child(field.label)
+                .child(self.custom[key].render(self.editing, window, cx)).into_any_element(),
+        };
+        let control = if field.tooltip.is_empty() { control } else {
+            decorate_component(field.tooltip_component, (ElementId::from("field-help"), key).into(), control, field.tooltip, window, cx)
+        };
+        div().flex().flex_col().gap_1().child(control)
+            .children(self.errors.get(key).map(|error| div().text_sm().text_color(cx.theme().danger).child(error.clone())))
+    }
 }
 
 impl Render for EditorView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut form = div().id("editor-fields").flex().flex_col().gap_4();
-        for field in self.definition.fields {
-            let key = field.key;
-            let control = match field.kind {
-                FieldKind::Text => div().flex().flex_col().gap_1().child(field.label)
-                    .child(Input::new(&self.inputs[key]).id(key).disabled(!self.editing)).into_any_element(),
-                FieldKind::Integer => div().id(key).test_support().flex().flex_col().gap_1().child(field.label)
-                    .child(NumberInput::new(&self.inputs[key]).accessibility_label(field.label).disabled(!self.editing)).into_any_element(),
-                FieldKind::Textarea => div().id(key).test_support().flex().flex_col().gap_1().child(field.label)
-                    .child(Textarea::new(&self.textareas[key]).accessibility_id(key).aria_label(field.label).disabled(!self.editing)).into_any_element(),
-                FieldKind::Select => div().flex().flex_col().gap_1().child(field.label)
-                    .child(Select::new(&self.selects[key]).id(key).accessibility_label(field.label).disabled(!self.editing)).into_any_element(),
-                FieldKind::Boolean => Checkbox::new(key).label(field.label).checked(self.values.flag(key)).disabled(!self.editing)
-                    .on_change(cx.listener(move |view, checked, _, cx| {
-                        if view.editing { view.values.0.insert(key, Value::Flag(*checked)); view.changed(cx); }
-                    })).into_any_element(),
-                FieldKind::Reference(target) if field.searchable => self.searchable_reference(field, target, cx),
-                FieldKind::Reference(target) => self.reference(field, target, cx),
-                FieldKind::Custom(_) => div().id(key).test_support().flex().flex_col().gap_1().child(field.label)
-                    .child(self.custom[key].render(self.editing, window, cx)).into_any_element(),
-            };
-            let control = if field.tooltip.is_empty() { control } else {
-                decorate_component(field.tooltip_component, (ElementId::from("field-help"), key).into(), control, field.tooltip, window, cx)
-            };
-            form = form.child(div().flex().flex_col().gap_1().child(control)
-                .children(self.errors.get(key).map(|error| div().text_sm().text_color(cx.theme().danger).child(error.clone()))));
+        let definition = self.definition;
+        if definition.sections.is_empty() {
+            return form.children(definition.fields.iter().map(|field| self.render_field(field, window, cx)));
+        }
+        for (index, section) in definition.sections.iter().enumerate() {
+            let heading = div().id(("form-section-heading", index)).role(Role::Heading).aria_label(section.title)
+                .test_support().font_semibold().child(section.title);
+            let fields = section.fields.iter().map(|key| {
+                let field = definition.fields.iter().find(|field| field.key == *key).expect("compiler-checked section field");
+                self.render_field(field, window, cx)
+            });
+            form = form.child(div().flex().flex_col().gap_3().child(heading).children(fields));
         }
         form
     }

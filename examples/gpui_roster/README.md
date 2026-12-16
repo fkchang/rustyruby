@@ -18,6 +18,11 @@ Click a table header's sort button to sort by that column. With table focus,
 Alt-1 through Alt-4 (Option on macOS) cycles Name, Role, Department, or Hours through
 descending, ascending, and ID order. Hours sort numerically.
 
+**Search crew** filters by Name, Role, and Department. The open form groups
+Name and Role under **Identity**, and Department and Hours under
+**Assignment**. The shared resource's screen controls the display order
+independently of the schema and CSV.
+
 Use Up and Down to select a row. Press Enter, double-click the row, or
 choose **Open selected** to edit the crew member. Save stores changes and
 Revert reloads the last saved values. Closing the editor returns focus to

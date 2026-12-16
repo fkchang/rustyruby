@@ -34,7 +34,8 @@ struct EditorApp {
 
 impl EditorApp {
     fn new(path: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search records"));
+        let placeholder = if EDITORS[0].search_label.is_some() { "" } else { "Search records" };
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         let subscription = cx.subscribe(&search, |app, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) { app.reset_virtual_search_scroll(); }
             app.refresh_tables(cx);
@@ -77,12 +78,15 @@ impl EditorApp {
     }
 
     fn record_matches_query(&self, record: &Record, query: &str) -> bool {
-        query.is_empty() || spec(record.model).fields.iter().any(|field| match field.kind {
-            FieldKind::Boolean => false,
-            FieldKind::Reference(model) => record.values.text(field.key).parse::<i64>().ok().is_some_and(|id|
-                self.records.iter().any(|other| other.model == model && other.id == id && other.title().to_lowercase().contains(query))),
-            _ => record.values.text(field.key).to_lowercase().contains(query),
-        })
+        let definition = spec(record.model);
+        query.is_empty() || definition.fields.iter()
+            .filter(|field| definition.search_fields.is_none_or(|keys| keys.contains(&field.key)))
+            .any(|field| match field.kind {
+                FieldKind::Boolean => definition.search_fields.is_some() && record.values.flag(field.key).to_string().contains(query),
+                FieldKind::Reference(model) => record.values.text(field.key).parse::<i64>().ok().is_some_and(|id|
+                    self.records.iter().any(|other| other.model == model && other.id == id && other.title().to_lowercase().contains(query))),
+                _ => record.values.text(field.key).to_lowercase().contains(query),
+            })
     }
 
     fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {

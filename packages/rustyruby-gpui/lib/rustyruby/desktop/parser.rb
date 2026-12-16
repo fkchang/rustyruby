@@ -6,11 +6,13 @@ require_relative "presentation_declarations"
 
 module RustyRuby::Desktop
   Field = Struct.new(:column, :kind, :target, :label, :required, :email, :min, :max, :options, :searchable, :component, :tooltip, :tooltip_component, :keymap, :language, keyword_init: true)
-  Definition = Struct.new(:name, :table, :fields, :title, :columns, :column_styles, :details, :crud, keyword_init: true)
+  FormSection = Struct.new(:title, :fields, keyword_init: true)
+  Definition = Struct.new(:name, :table, :fields, :title, :columns, :column_styles, :details, :crud,
+    :sections, :search_label, :search_fields, keyword_init: true)
 
   class Parser
     include Syntax
-    attr_reader :title, :editors, :components, :import, :feedback, :action_declarations, :presentations
+    attr_reader :app_name, :title, :editors, :components, :import, :feedback, :action_declarations, :presentations
 
     def initialize(compiler, schema, component_root: Dir.pwd)
       @compiler, @schema = compiler, schema
@@ -23,8 +25,10 @@ module RustyRuby::Desktop
     def parse(declarations)
       app = declarations.first
       fail_at(app, 'expected one desktop') unless declarations.one?
-      positional, = options(app, 1, block: true)
-      @title = string(positional.first)
+      positional, opts = options(app, 1, %w[title], block: true)
+      @app_name = string(positional.first)
+      @title = opts['title'] ? string(opts['title']) : @app_name
+      fail_at(app, 'title: must not be empty') if opts['title'] && title.strip.empty?
       nodes = body(app)
       nodes.select { |node| call?(node, :use_component) }.each do |node|
         args, opts = options(node, 1, ['from'])
@@ -100,18 +104,20 @@ module RustyRuby::Desktop
 
     def editor(node)
       fail_at(node, 'desktop expects editor declarations') unless call?(node, :editor)
-      positional, opts = options(node, 1, %w[model title details crud confirm], block: true)
+      positional, opts = options(node, 1, %w[model title details crud confirm search_label search_fields], block: true)
       name = symbol(positional.first)
       model = opts['model']
       fail_at(node, 'model: expects a schema class') unless model.is_a?(Prism::ConstantReadNode)
       table = @schema.tables.find { |table| table.model_name == model.name.to_s }
       fail_at(model, 'unknown schema model') unless table
       fail_at(node, 'duplicate editor name or model') if editors.any? { |e| e.name == name || e.table == table }
-      fields, actions, columns = [], nil, nil
+      fields, sections, actions, columns = [], [], nil, nil
       styles = {}
       body(node).each do |item|
         if call?(item, :field)
           fields << field(item, table)
+        elsif call?(item, :section)
+          sections << form_section(item)
         elsif call?(item, :table)
           fail_at(item, 'table expects column names once, without a block') if columns || item.block || args(item).empty?
           columns = args(item).map { |arg| symbol(arg) }
@@ -134,10 +140,21 @@ module RustyRuby::Desktop
           presentations.register_empty(item, name)
         elsif call?(item, :virtual_list)
           presentations.register_virtual_list(item, name)
-        else fail_at(item, 'editor expects field, table, column, actions, context_menu, empty_state or virtual_list')
+        else fail_at(item, 'editor expects field, section, table, column, actions, context_menu, empty_state or virtual_list')
         end
       end
-      fail_at(node, 'declare every model field exactly once') unless fields.map { |f| f.column.name }.sort == table.fields.map(&:name).sort
+      field_names = fields.map { |f| f.column.name }
+      fail_at(node, 'declare every model field exactly once') unless field_names.sort == table.fields.map(&:name).sort
+      unless sections.empty?
+        fail_at(node, 'section titles must be unique') unless sections.map(&:title).uniq.length == sections.length
+        fail_at(node, 'sections must place every field exactly once') unless sections.flat_map(&:fields).sort == field_names.sort
+      end
+      search_label = string(opts['search_label']) if opts['search_label']
+      fail_at(node, 'search_label: must not be empty') if search_label&.strip&.empty?
+      search_fields = literal_symbols(opts['search_fields'], 'search_fields:') if opts['search_fields']
+      if search_fields && (search_fields.uniq != search_fields || (search_fields - field_names).any?)
+        fail_at(node, 'search_fields: expects distinct declared fields')
+      end
       title = opts['title'] ? symbol(opts['title']) : fields.find { |field| field.kind == 'Text' }&.column&.name
       fail_at(node, 'editor needs a text title field') unless fields.any? { |field| field.kind == 'Text' && field.column.name == title }
       columns = (columns || []).map do |key|
@@ -155,7 +172,17 @@ module RustyRuby::Desktop
       details = symbol(opts['details']) if opts['details']
       fetch_component(node, details, kind: 'record_details') if details
       editors << Definition.new(name: name, table: table, fields: fields, title: title, columns: columns,
-        column_styles: column_styles, details: details, crud: editor_crud(node, opts))
+        column_styles: column_styles, details: details, crud: editor_crud(node, opts), sections: sections,
+        search_label: search_label, search_fields: search_fields)
+    end
+
+    def form_section(node)
+      positional, opts = options(node, 1, %w[fields])
+      title = string(positional.first)
+      fail_at(node, 'section requires a title and fields: array') if title.strip.empty? || !opts['fields']
+      fields = literal_symbols(opts['fields'], 'fields:')
+      fail_at(node, 'section requires at least one field') if fields.empty?
+      FormSection.new(title: title, fields: fields)
     end
 
     def editor_crud(node, opts)

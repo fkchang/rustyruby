@@ -41,7 +41,7 @@ Dir.mktmpdir('gpui-roster-sync') do |dir|
   abort 'Unexpected details declaration for a resource without computed fields' if File.read(File.join(canonical, 'app.rb')).include?('details:')
 end
 root = File.expand_path('..', __dir__)
-proof = File.join(root, 'target/gpui-conditions-verification')
+proof = File.join(root, 'target/gpui-crew-layout-verification')
 fixture = File.join(root, 'experiments/gpui_kit/editor/fixture.py')
 support = File.join(root, 'experiments/gpui_kit/editor/tests/support.rs')
 native_test = File.join(__dir__, 'gpui/roster.rs')
@@ -125,6 +125,32 @@ verify_native = lambda do |source, destination, test, check|
 end
 
 verify_native.call(app, directory, native_test, '')
+
+variant_fields = resource.fields.map do |field|
+  field.name == :role ? field.with(searchable: false, sortable: false) : field
+end
+variant_columns = Struct.new(:fields, :computed_fields).new(variant_fields, resource.computed_fields)
+variant_screen = CrewRoster::Screen.new(variant_columns, :assignment, title: 'Crew Assignments') do
+  search :department, label: 'Find an assignment'
+  table :hours, :department, :name
+  section 'Shift details', :hours, :department
+  section 'Crew identity', :role, :name
+  summary :overtime, :overtime_hours
+end
+variant = resource.dup
+variant.define_singleton_method(:screen) { variant_screen }
+Dir.mktmpdir('gpui-roster-layout') do |dir|
+  FileUtils.cp(File.join(File.dirname(app), 'Gemfile'), dir) if mode == 'installed'
+  files = CrewRosterGPUI.files(variant).merge('schema.rb' => resource.schema_rb, 'sample_crew.csv' => resource.csv)
+  files.each do |name, content|
+    path = File.join(dir, name)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.binwrite(path, content)
+  end
+  layout_test = File.join(__dir__, 'gpui/roster_layout.rs')
+  verify_native.call(File.join(dir, 'app.rb'), File.join(proof, 'variant-cargo'), layout_test, '-variant')
+end
+
 Dir.mktmpdir('gpui-roster-restricted') do |dir|
   FileUtils.cp(File.join(File.dirname(app), 'Gemfile'), dir) if mode == 'installed'
   File.write(File.join(dir, 'schema.rb'), extended.schema_rb)

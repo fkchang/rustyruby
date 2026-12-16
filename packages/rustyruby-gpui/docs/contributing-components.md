@@ -90,6 +90,14 @@ messages during editing, CSV review, and before a database write. Keep
 these functions free of side effects because they may run during rendering
 or on the database worker.
 
+The desktop DSL can group an editor's declared fields with
+`section 'Identity', fields: [:name, :role]`. When an editor uses sections,
+place each field exactly once. The declaration order in `table` controls
+the displayed columns. Use `search_label:` to name the search input and
+`search_fields:` to limit matches to selected fields. The optional desktop
+`title:` changes the window title and sidebar heading while the positional
+application name still determines its default data location.
+
 Columns support `neutral`, `info`, `success`, `warning`, and `danger` tones.
 Unmapped labels use `neutral` and retain their original sorting and accessible
 text. Alerts are the default error display. CSV review is opt-in. The runtime

@@ -1,3 +1,5 @@
+use gpui_kit::component::label::Label;
+
 impl Render for EditorApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let locked = self.locked();
@@ -11,7 +13,7 @@ impl Render for EditorApp {
         let mut sidebar = div().h_full().flex().flex_col().gap_3().p_4()
             .when(resizable, |pane| pane.w_full().min_w_0())
             .when(!resizable, |pane| pane.w(px(width)).flex_shrink_0().border_r_1().border_color(cx.theme().border))
-            .child(div().text_lg().child(APP_TITLE));
+            .child(Label::new(APP_TITLE).id("desktop-title").text_lg());
         if !ACTION_MENUS.is_empty() {
             sidebar = sidebar.child(div().flex().gap_2().children(ACTION_MENUS.iter().enumerate().map(|(index, menu)|
                 render_menu_component(menu.component, ("desktop-menu", index).into(), menu.label,
@@ -33,7 +35,11 @@ impl Render for EditorApp {
         } else if self.virtual_lists.contains_key(definition.model) {
             self.virtual_record_browser(definition, &rows, empty, window, cx)
         } else { self.fixed_record_list(definition, &rows, empty, window, cx) };
-        sidebar = sidebar.child(Input::new(&self.search).id("search").disabled(locked))
+        let search = Input::new(&self.search).id("search").disabled(locked)
+            .when_some(definition.search_label, |input, label| input.aria_label(label));
+        sidebar = sidebar.child(div().flex().flex_col().gap_1()
+            .children(definition.search_label.map(|label| Label::new(label).id("search-label")))
+            .child(search))
             .when(definition.crud.create && empty != Some(EmptyKind::NoRecords), |pane| pane
                 .child(Button::new("new-record").label(format!("New {}", definition.singular.to_lowercase())).primary().disabled(!self.can_run_action("new_record", cx))
                     .on_click(cx.listener(|app, _, window, cx| app.dispatch_action("new_record", None, window, cx)))))
@@ -104,13 +110,14 @@ impl Render for EditorApp {
 }
 
 fn saved_record_details(component: &str, values: &Values, cx: &App) -> impl IntoElement {
-    use gpui_kit::component::label::Label;
-
     let details = record_details(component, values);
     let highlights = record_highlights(component, values);
-    div().id("saved-record-details").flex().flex_col().gap_1()
-        .when(!details.is_empty() || !highlights.is_empty(), |body|
-            body.child(Label::new("Saved values").id("saved-record-heading")))
+    let details = (!details.is_empty()).then(|| div().id("saved-record-details").flex().flex_col().gap_1()
+        .child(Label::new("Saved values").id("saved-record-heading"))
+        .children(details.into_iter().enumerate()
+            .map(|(index, (label, value))| Label::new(format!("{label}: {value}")).id(("saved-record-detail", index)))));
+    let warnings = (!highlights.is_empty()).then(|| div().id("saved-record-warnings").flex().flex_col().gap_1()
+        .role(Role::Group).aria_label("Record warnings")
         .children(highlights.into_iter().enumerate().map(|(index, (label, tone))| {
             let color = match tone {
                 Tone::Neutral => cx.theme().muted_foreground,
@@ -123,9 +130,8 @@ fn saved_record_details(component: &str, values: &Values, cx: &App) -> impl Into
             div().flex().items_center().gap_2()
                 .child(Badge::new().dot().color(color).child(div().size(px(6.))))
                 .child(Label::new(label).id(("saved-record-highlight", index)))
-        }))
-        .children(details.into_iter().enumerate()
-            .map(|(index, (label, value))| Label::new(format!("{label}: {value}")).id(("saved-record-detail", index))))
+        })));
+    div().flex().flex_col().gap_2().children(details).children(warnings)
 }
 
 impl EditorApp {
