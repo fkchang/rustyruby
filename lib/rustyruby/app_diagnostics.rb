@@ -8,6 +8,7 @@ module RustyRuby
       case type.first
       when :result then "Result.of(#{type_name(type[1])}, #{type_name(type[2])})"
       when :ref, :shared then type_name(type.last)
+      when :enumerator then "Enumerator<#{type_name(type[1])}>"
       when :vec then "Array<#{type_name(type.last)}>"
       when :hash then "Hash.of(#{type_name(type[1])}, #{type_name(type[2])})#{type[3] ? ' (with default)' : ''}"
       when :set then "Set<#{type_name(type[1])}>"

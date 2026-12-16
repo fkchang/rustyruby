@@ -97,11 +97,16 @@ module RustyRuby
       offset = receiver_start - start
       call[offset, receiver_length] = receiver.b
       call_origins[offset, receiver_length] = Array.new(receiver.bytesize, origin)
-      prefix, suffix = "#{receiver} = ", "\n#{@result} = #{receiver}"
+      prefix = "#{receiver} = "
+      middle, suffix = if last.name == :each
+        ["\n#{@result} = (", ")"]
+      else
+        ["\n", "\n#{@result} = #{receiver}"]
+      end
       origins = Array.new(prefix.bytesize, origin) +
-        @mapped_source.origins[receiver_start, receiver_length] + [origin] +
+        @mapped_source.origins[receiver_start, receiver_length] + Array.new(middle.bytesize, origin) +
         call_origins + Array.new(suffix.bytesize, @mapped_source.origins[start + length - 1])
-      replacement = "#{prefix}#{last.receiver.slice}\n#{call.force_encoding(Encoding::UTF_8)}#{suffix}"
+      replacement = "#{prefix}#{last.receiver.slice}#{middle}#{call.force_encoding(Encoding::UTF_8)}#{suffix}"
       @mapped_source.replace(start, length, replacement, origins: origins)
     end
 

@@ -3,6 +3,7 @@ module RustyRuby
     def inspect_value(type, code)
       if type.is_a?(Array)
         case type.first
+        when :enumerator then return %Q[{ let _ = #{code}; String::from("#<Enumerator>") }]
         when :shared then return inspect_value(type.last, "&*(#{code}).borrow()")
         when :ref then return inspect_value(type.last, code)
         when :result

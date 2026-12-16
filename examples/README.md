@@ -43,6 +43,8 @@ their fields, validation rules, sorting and sample records.
 | [Decode a crew signal](programs/crew_signals.rb) | `rustyrb run examples/programs/crew_signals.rb` | Use Array and Hash patterns, guards and a range to interpret a message. |
 | [Walk the route](programs/crew_rounds.rb) | `rustyrb run examples/programs/crew_rounds.rb` | Yield two values at each door and update a counter in the caller. |
 | [Pass the badge formatter](programs/crew_pass.rb) | `rustyrb run examples/programs/crew_pass.rb` | Forward a named block to another method and call it with a cleaned-up name. |
+| [Plan crew pickups](programs/crew_batches.rb) | `rustyrb run examples/programs/crew_batches.rb` | Step through batches, rewind, number the teams, and total adjacent shifts. |
+| [Report by department](programs/crew_totals.rb) | `rustyrb run examples/programs/crew_totals.rb` | Group records, total hours, find the longest shift and flatten a roll call. |
 | [Text processing](programs/text_processing.rb) | `rustyrb run examples/programs/text_processing.rb` | String transformations, filtering, join, and String +=. |
 | [Iteration helpers](programs/iteration.rb) | `rustyrb run examples/programs/iteration.rb` | Array indices, integer repetition, inclusive iteration, and receiver returns. |
 | [Aggregation](programs/aggregation.rb) | `rustyrb run examples/programs/aggregation.rb` | Sum, count, short-circuit predicates, and Integer predicates. |

@@ -150,6 +150,52 @@ Slice assignment and arbitrary mutation through borrowed arrays are unsupported.
 
 Try [Manage the crew queue](../examples/programs/crew_queue.rb).
 
+## Array enumerators and pipelines
+
+```ruby
+hours = [12, 45, 7, 42]
+teams = hours.each_slice(2)
+teams.next                         # [12, 45]
+teams.map(&:sum)                   # [57, 49]
+teams.next                         # [7, 42]
+teams.rewind
+hours.each_cons(2).map(&:sum)      # [57, 52, 49]
+hours.map.with_index(1) { |h, i| "#{i}. #{h}" }
+```
+
+On a typed Array, `each`, `each_with_index`, `each_slice(n)`, `each_cons(n)`,
+`map` and `collect` can return an Enumerator without a block. Try `to_enum`
+or `enum_for(:each_slice, 2)`. Sizes must be positive. Slices do not overlap
+and the last one can be short. Consecutive windows overlap and must be full.
+Use `with_index(offset)` to number items, starting at zero by default.
+
+Aliases share a cursor for `next` and `rewind`. The Enumerator retains its
+original Array and sees changes to that Array. Rebinding the source local
+does not move the cursor to the new Array. `to_a`, `entries`, `each` with a
+block and collection pipelines traverse from the beginning without consuming
+the external cursor. Calling `next` past the end reports `StopIteration`.
+This is a native runtime failure and resets a live REPL session.
+
+```ruby
+Shift = Data.define(:department, :hours)
+shifts = [Shift.new("Operations", 45), Shift.new("Operations", 42)]
+teams = shifts.group_by(&:department)
+teams.transform_values { |team| team.sum(&:hours) }  # {"Operations" => 87}
+shifts.max_by(&:hours)&.hours                         # 45
+```
+
+Arrays and Enumerators yielding one item at a time support `flat_map`
+(`collect_concat`), `min_by`, `max_by`, `group_by` and `sum` with a block.
+`flat_map` expands one Array level into a homogeneous result. The single-result
+extrema use Integer, Float, String or Symbol keys, keep the first tie and
+return nil when empty. Indexed Enumerators can use `map`, `collect`,
+`select`, `filter`, `reject` and `filter_map` with explicit blocks.
+Array-producing operations are eager. General `Enumerator.new`, `lazy`,
+and arbitrary blockless Enumerable methods remain unsupported.
+
+See [Plan crew pickups](../examples/programs/crew_batches.rb) and
+[Report by department](../examples/programs/crew_totals.rb).
+
 ## Ranking and selecting array elements
 
 The [top scores example](../examples/programs/top_scores.rb) keeps only
@@ -197,14 +243,16 @@ multiple calls, as in `names.map { |name| name.strip.upcase }`.
 
 | Element type | Supported methods after `&:` |
 | --- | --- |
-| String | `upcase`, `downcase`, `strip`, `chomp`, `length`, `empty?`, `to_f`, `to_i`, `to_s` |
+| String | `upcase`, `downcase`, `strip`, `chomp`, `chars`, `lines`, `length`, `empty?`, `to_f`, `to_i`, `to_s` |
 | Integer | `even?`, `odd?`, `zero?`, `positive?`, `abs`, `floor`, `ceil`, `to_f`, `to_s` |
 | Float | `abs`, `floor`, `ceil`, `to_f`, `to_s` |
 | Boolean | `to_s` |
 | Symbol | `to_s` |
-| Array | `length`, `empty?` |
+| Array | `length`, `empty?`, numeric `sum` |
+| Data, Struct, ordinary instances | Declared record fields and attribute readers |
 
-Arrays accept this shorthand with `map`, `sort_by`, `select`/`filter`,
+Arrays accept this shorthand with `map`, `collect`, `flat_map`, `collect_concat`,
+`group_by`, `min_by`, `max_by`, `sum`, `sort_by`, `select`/`filter`,
 `reject`, `find`/`detect`, `count`, `any?`, `all?`, `none?` and `partition`.
 Bounded Integer ranges accept it with `map`, `select`/`filter`, `reject`,
 `find`/`detect` and `count`. The method name must be a literal symbol.
@@ -273,7 +321,7 @@ short-circuit; count visits all elements. Shared-array block traversal releases
 each item borrow before user code, so alias appends are safe and visited.
 
 The first block surface accepts zero/one simple parameter and statements followed
-by a Boolean expression. Return/next/break inside the predicate, sum blocks,
+by a Boolean expression. Return/next/break inside the predicate,
 count(item), pattern arguments, and Hash aggregation remain unsupported.
 Nested Array items retain read-only snapshot restrictions; wider identity rules
 are not implied. Integer even?/odd?/zero?/positive? support signed 64-bit values,
@@ -368,9 +416,10 @@ detached snapshot. This is a deliberate
 runtime cost, not a zero-cost iterator claim.
 
 Array `each_with_index`, `times` and `upto` allow omitted trailing block
-parameters. Blocks are required: Enumerator objects, general block parameter
-destructuring, defaults and `break` in iterator blocks remain gaps. Do not infer
-broader Enumerable support from these methods.
+parameters. [Array Enumerators](#array-enumerators-and-pipelines) also support
+window destructuring such as `hours.each_cons(2) { |left, right| puts left + right }`.
+Integer `times` and `upto` still require blocks. General block parameter
+destructuring, defaults and `break` in iterator blocks remain gaps.
 
 ## Destructuring local variables
 

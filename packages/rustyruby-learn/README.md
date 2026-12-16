@@ -83,6 +83,11 @@ how it changes both the count and the final door. In
 [Pass the badge formatter](examples/crew_pass.rb), change the block at
 the call site to print a different badge without editing either helper.
 
+In [Plan crew pickups](examples/crew_batches.rb), compare the teams from
+`each_slice(2)` with the overlapping pairs from `each_cons(2)`. In
+[Report by department](examples/crew_totals.rb), move Nora to Engineering
+and see how the department totals and roll call change.
+
 Both shells share `$XDG_DATA_HOME/rustyruby/examples` when `XDG_DATA_HOME` is an
 absolute path. Otherwise they use `~/.local/share/rustyruby/examples`. Use
 `--workspace PATH` to choose your own directory. Relative paths resolve from

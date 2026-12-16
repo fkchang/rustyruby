@@ -16,6 +16,13 @@ module RustyRuby
 
       receiver = node.receiver
       values = args(node)
+      # The REPL binds the receiver once before evaluating a final each.
+      # An Enumerator has its own return semantics and is lowered earlier.
+      if @persistent_locals && node.name == :each && node.block && values.empty? && direct_local_reference(receiver)
+        type, value = block_chain_handle(receiver, env) || owned(receiver, env)
+        body = data_statement(node, env)
+        return [type, "{ let r2r_each_result = #{value}; #{body} r2r_each_result }"]
+      end
       chain = block_chain_expr(node, env)
       return chain if chain
       mutation = array_mutation_expr(node, env)
@@ -156,7 +163,7 @@ module RustyRuby
         [[:option, :string], '{ use std::io::Write as _; std::io::stdout().flush().expect("stdout flush failed"); let mut line = String::new(); (std::io::stdin().read_line(&mut line).expect("stdin read failed") > 0).then_some(line) }']
       when :compact, :compact!
         return array_compact(node, env) if receiver
-      when :map, :filter_map
+      when :map, :collect, :filter_map
         return unless receiver && values.empty? && node.block
         return array_symbol_map(node, env) if symbol_block?(node)
         names, body = block_parts(node, 1)
@@ -230,7 +237,7 @@ module RustyRuby
       when :Integer
         return nil unless receiver.nil? && !node.block
         data_integer(node, values, env)
-      when :find, :detect, :group_by
+      when :find, :detect
         return unless receiver && node.block && values.empty?
         type, source = borrowing(receiver, env)
         reject(node, "#{node.name} requires a typed Array") unless type.is_a?(Array) && type.first == :vec && type.last
@@ -240,23 +247,8 @@ module RustyRuby
         inner = env.merge(names.first => [:ref, type.last])
         result, code = result_iteration(node, env, inner, callback: true) { owned(body.first, inner) }
         reject(node, "Results and native errors cannot be collected into arrays yet") if affine_type?(result)
-        if %i[find detect].include?(node.name)
-          reject(node, "find expects a boolean predicate") unless result == :bool
-          return collection_lookup(type.last, "(#{source}).iter().find(|&#{item}| #{code}).cloned()")
-        end
-        reject(node, "expected String, Symbol, or Integer group key") unless [:string,:symbol,:int].include?(result)
-        @runtime[:hash] = AppHashes::HASH_RUNTIME
-        groups = [:hash,result,type,false]
-        [groups, <<~RUST.strip]
-          {
-            let mut groups: #{rust_type(groups)} = R2rHash::new(None);
-            for #{item} in (#{source}).iter() {
-              let key = #{code};
-              groups.append(key, (*#{item}).clone());
-            }
-            groups
-          }
-        RUST
+        reject(node, "find expects a boolean predicate") unless result == :bool
+        collection_lookup(type.last, "(#{source}).iter().find(|&#{item}| #{code}).cloned()")
       when :select, :filter, :reject, :sort_by
         return nil unless receiver && values.empty? && node.block
         names, body = block_parts(node, 1)
@@ -314,6 +306,7 @@ module RustyRuby
       return nil unless node.name == :each && args(node).empty?
       type, code = borrowing(node.receiver, env)
       require_present(node.receiver, type, "each")
+      return "#{discarded_expr(node, env)};" if type.is_a?(Array) && type.first == :enumerator
       if type.is_a?(Array) && (type.first == :hash || (type.first == :vec && type.last.is_a?(Array) && type.last.first == :pair))
         names, body = block_parts(node, 2)
         pair = type.first == :hash ? type : type.last
@@ -449,13 +442,21 @@ module RustyRuby
       symbol = call.block.expression
       method = symbol.unescaped.to_sym if symbol.is_a?(Prism::SymbolNode)
       allowed = case item_type
-      when :string then %i[upcase downcase strip chomp length empty? to_f to_i to_s]
+      when :string then %i[upcase downcase strip chomp chars lines length empty? to_f to_i to_s]
       when :int then %i[to_f to_s even? odd? zero? positive? abs floor ceil]
       when :symbol then %i[to_s]
       when :float then %i[to_f to_s abs floor ceil]
       when :bool then %i[to_s]
       else
-        item_type.is_a?(Array) && item_type.first == :vec ? %i[length empty?] : []
+        if (record = @records[item_type])
+          record[:fields]
+        elsif item_type.is_a?(Array) && item_type.first == :object
+          @objects.fetch(item_type.last)[:readers].map(&:to_sym)
+        elsif item_type.is_a?(Array) && item_type.first == :vec
+          %i[length empty? sum]
+        else
+          []
+        end
       end
       reject(call.block, "&:method #{method || symbol&.slice} is not supported for #{type_name(item_type)}") unless allowed.include?(method)
       method_call = Prism.parse("r2r_symbol_item = nil\nr2r_symbol_item.#{method}").value.statements.body.last
@@ -517,7 +518,8 @@ module RustyRuby
           end
         end
       end
-      [[:vec, result], "(#{source}).iter().#{call.name}(|#{parameter}| #{code}).collect::<Vec<_>>()"]
+      adapter = call.name == :collect ? :map : call.name
+      [[:vec, result], "(#{source}).iter().#{adapter}(|#{parameter}| #{code}).collect::<Vec<_>>()"]
     end
 
     def array_compact(call, env)

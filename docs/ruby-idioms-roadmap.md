@@ -10,7 +10,8 @@ Range method, and a native binding's API is not necessarily part of the core.
 
 | Area | Current bounded core support | Remaining work from the list |
 | --- | --- | --- |
-| Iteration | Array/Hash `each`, Array, Hash and Range `each_with_index`, Integer `times`/`upto`, bounded Integer Range `each` and `step`. Compiled scripts also have a specialized `STDIN.each_line.with_index`. | Blockless Enumerators, wider Range operations. |
+| Iteration | Array/Hash `each`, Array, Hash and Range `each_with_index`, Integer `times`/`upto`, bounded Integer Range `each` and `step`. Compiled scripts also have a specialized `STDIN.each_line.with_index`. | Additional sources, general lazy evaluation and wider Range operations. |
+| Enumerators and pipelines | [Array cursors, indexing, batches, sliding windows, flat_map, min_by, max_by, grouping and block sums](differences-from-ruby.md#array-enumerators-and-pipelines). | Arbitrary generators, lazy chains, multi-result extrema. |
 | Transform | Array and bounded Integer Range `map`, `select`/`filter`, `reject`, `find`/`detect`, `sum` and `count`. Arrays also support `flatten`, `sort_by` and [ranking and selection](differences-from-ruby.md#ranking-and-selecting-array-elements). Hash `sort_by` returns ordered pairs. | Broader element types and argument forms, Range `sort_by`. |
 | Accumulate | Array `group_by`, `zip`, [`reduce`/`inject`, `each_with_object`, `tally` and `partition`](differences-from-ruby.md#counting-grouping-and-accumulating) with bounded types and block forms. | Multi-array and block forms of `zip`. |
 | Predicates | `empty?` on strings/arrays/hashes; Hash `key?`; Array `include?` for supported scalar types; Boolean-block `any?`/`all?`/`none?`, their Boolean-array no-block forms, Integer `even?`/`odd?`/`zero?`/`positive?`, and `nil?` on optional values and nil. | Wider receiver types and pattern-argument forms. |

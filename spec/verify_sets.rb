@@ -58,7 +58,7 @@ Dir.mktmpdir("rustyruby-sets-") do |directory|
   raise "REPL omitted Set mutation" unless third.rust.include?(".add(")
   array_cell = repl.prepare("numbers = [1, 2]")
   repl.commit(array_cell)
-  raise "missing Array#to_set completion" unless repl.completion.candidates("numbers.to") == ["numbers.to_set"]
+  raise "missing Array#to_set completion" unless repl.completion.candidates("numbers.to") == ["numbers.to_enum", "numbers.to_set"]
 
   [
     ['require "set"; Set.new([])', 'expects an Array of Integer'],

@@ -26,6 +26,8 @@ require_relative "app_inspection"
 require_relative "app_strings"
 require_relative "app_regex"
 require_relative "app_iteration"
+require_relative "app_enumerators"
+require_relative "app_pipelines"
 require_relative "app_aggregation"
 require_relative "app_numeric"
 require_relative "app_random"
@@ -49,6 +51,8 @@ module RustyRuby
     include AppStrings
     include AppRegex
     include AppIteration
+    include AppEnumerators
+    include AppPipelines
     include AppAggregation
     include AppNumeric
     include AppRandom
@@ -373,6 +377,11 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     def collect_aliases(node, names)
       names = Set.new if node.is_a?(Prism::DefNode)
       collect_destructure_aliases(node, names) if node.is_a?(Prism::MultiWriteNode)
+      if node.is_a?(Prism::CallNode) && (AppEnumerators::ENUMERATOR_WINDOWS.include?(node.name) ||
+          (!node.block && %i[each each_with_index map collect to_enum enum_for].include?(node.name))) &&
+          (receiver = direct_local_reference(node.receiver))
+        names.add(receiver.name)
+      end
       if node.is_a?(Prism::LocalVariableWriteNode) || logical_local?(node)
         @shared_candidates[node] = names
         names.add(node.name) if @persistent_locals && names.equal?(@top_level_aliases)
@@ -406,7 +415,8 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       if node.is_a?(Prism::CallNode) && node.name == :each_with_index && (receiver = direct_local_reference(node.receiver))
         names.add(receiver.name)
       end
-      if node.is_a?(Prism::CallNode) && AGGREGATES.include?(node.name) && (receiver = direct_local_reference(node.receiver))
+      if node.is_a?(Prism::CallNode) && (AGGREGATES.include?(node.name) || AppPipelines::PIPELINE_METHODS.include?(node.name)) &&
+          (receiver = direct_local_reference(node.receiver))
         names.add(receiver.name) if node.block || args(node).any? { |argument| collection_changed?(argument, receiver.name) }
       end
       node.compact_child_nodes.each { |child| collect_aliases(child, names) }
@@ -525,6 +535,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       when Array
         case t.first
         when :result then "Result<#{rust_type(t[1])}, #{rust_type(t[2])}>"
+        when :enumerator then "R2rEnumerator<#{rust_type(t[1])}, #{rust_type(t[2].last)}>"
         when :pair then "(#{rust_type(t[1])}, #{rust_type(t[2])})"
         when :object then mutable_object?(t.last) ? "std::rc::Rc<O_#{t.last}>" : "O_#{t.last}"
         when :hash then "R2rHash<#{rust_type(t[1])}, #{rust_type(t[2])}>"
@@ -695,7 +706,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         if (lowered = helper_block_expr(node, env))
           return lowered
         end
-        output_expr(node, env) || inspection_expr(node, env) || result_expr(node, env) || hash_assignment_expr(node, env) || calendar_expr(node, env) || library_expr(node, env) || object_expr(node, env) || hash_expr(node, env) || set_expr(node, env) || parallel_map(node, env) || native_expr(node,env) || view_expr(node,env) || app_reader_expr(node,env) || record_expr(node,env) || data_expr(node,env) ||
+        output_expr(node, env) || inspection_expr(node, env) || result_expr(node, env) || hash_assignment_expr(node, env) || calendar_expr(node, env) || library_expr(node, env) || object_expr(node, env) || hash_expr(node, env) || set_expr(node, env) || parallel_map(node, env) || native_expr(node,env) || view_expr(node,env) || app_reader_expr(node,env) || record_expr(node,env) || enumerator_expr(node, env) || pipeline_expr(node, env) || data_expr(node,env) ||
           operator_expr(node,env) || helper_call(node,env) || conversion_expr(node,env) || unsupported_call(node,env)
       when Prism::BeginNode then rescued_fetch(node, env)
       when Prism::IndexOperatorWriteNode then hash_assignment_expr(node, env) || reject(node, "unsupported indexed assignment")

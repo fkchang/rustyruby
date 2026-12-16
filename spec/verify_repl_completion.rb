@@ -101,6 +101,13 @@ Dir.mktmpdir("rustyruby-completion-") do |directory|
   end
   check.call("rej", [])
   check.call("sco", ["score"])
+  compiler.commit(compiler.prepare("batches = numbers.each_slice(2)"))
+  check.call("batches.n", ["batches.next"])
+  check.call("batches.rew", ["batches.rewind"])
+  check.call("batches.fl", ["batches.flat_map"])
+  compiler.commit(compiler.prepare("indexed = batches.with_index(1)"))
+  check.call("indexed.fl", [])
+  check.call("indexed.ma", ["indexed.map"])
   compiler = RustyRuby::ReplCompiler.new(path)
   check.call("sco", [])
   check.call("Wid", [])

@@ -283,8 +283,8 @@ an untyped empty local still needs an element type.
 Predicate blocks accept zero/one simple parameter and can contain statements
 before a final Boolean expression. Appends through an alias are visible to later
 iterations; item borrows end before the block runs. Result ownership rules remain
-in force. Block return/next/break, pattern/item arguments, and sum blocks are not
-implemented. See [bounded Integer ranges](../../docs/differences-from-ruby.md#bounded-integer-ranges)
+in force. Block return/next/break and pattern/item arguments remain unsupported.
+Use `words.sum(&:length)` or `scores.sum(10) { |n| n * 2 }` for a block sum. See [bounded Integer ranges](../../docs/differences-from-ruby.md#bounded-integer-ranges)
 for Range-specific forms.
 
 Integer `even?`, `odd?`, `zero?`, and `positive?` take no arguments and return
@@ -317,8 +317,12 @@ Blocks may omit trailing parameters: zero/one for times/upto and zero/one/two fo
 Array each_with_index. Range each_with_index requires both parameters.
 Simple positional parameters, empty blocks, supported statements,
 `next`, and helper returns work. Hash iteration accepts `entries.each_with_index { |(key, value), i| puts "#{i} #{key} #{value}" }`.
-Blockless Enumerator forms, general destructuring, default block parameters
-and `break` inside iterator callbacks are unsupported.
+[Array Enumerators](../../docs/differences-from-ruby.md#array-enumerators-and-pipelines)
+support `next`, `rewind`, `with_index`, `each_slice` and `each_cons`. Try
+`cursor = [1, 2, 3].each`, then `cursor.next`, `cursor.map { |n| n * 2 }` and
+`cursor.next`. The second call to `next` returns 2. Exhaustion resets the
+session. General destructuring, default block parameters and `break` inside
+iterator callbacks are unsupported.
 Result propagation/move rules remain in force inside the loop.
 
 Try the [crew manifest](../../examples/programs/crew_manifest.rb) one line at a time:
