@@ -43,23 +43,25 @@ Reopen the roster to load a newer database snapshot.
 
 The [three-interface setup](../gpui_roster/README.md#one-crew-roster-in-three-interfaces)
 shows how to use the same absolute database path with the desktop and web
-rosters. The [canonical model](../gpui_roster/schema.rb) supplies the schema,
-the generated Ruby row type in `crew_member.rb`, and the field order.
-The seed rows come from the [canonical CSV](../gpui_roster/sample_crew.csv).
+rosters. The [shared Crew Roster resource](../crew_roster/resource.rb) supplies the
+form, schema, field order, and seed rows. The generated Ruby row type lives
+in `crew_member.rb`.
 The generated files travel with this example. From the repository root,
 run `ruby examples/gpui_roster/sync_ratcn.rb --check` to detect drift.
 
 ## Editing
 
 Up and Down move the table cursor. Enter loads that member's Name, Role,
-and Hours into the form. Moving the cursor leaves the active editor on the
-accepted member. To switch away from an edited draft, Save or Revert first.
+Department, and Hours into the form. Moving the cursor leaves the active
+editor on the accepted member. To switch away from an edited draft, Save or Revert first.
 
 Left and Right choose a column. Press lowercase `s` to sort the active
-column. Alt-1, Alt-2, and Alt-3 also sort Name, Role, and Hours when the
-terminal sends those chords. The first sort is ascending and repeating it
+column. Alt-1 through Alt-4 also sort Name, Role, Department, and Hours when
+the terminal sends those chords. The first sort is ascending and repeating it
 reverses the order. Hours compare as integers. Saving Hours can reorder
 a row while keeping its member ID selected and its editor open.
 
-Tab through the fields and press Enter on Save or Revert. Name and Role
-are required. Hours accepts canonical nonnegative decimal integers such as 0, 7, or 12. Ctrl-C exits.
+Tab to Search, type part of a name, role, or department, and press Enter.
+Tab through the edit fields and press Enter on Save or Revert. Name, Role,
+and Department are required. Hours accepts canonical nonnegative decimal
+integers such as 0, 7, or 12. Ctrl-C exits.

@@ -1,5 +1,5 @@
 mod crew_roster {
-    use rusqlite::{params, Connection, OpenFlags};
+    use rusqlite::{params_from_iter, types::Value, Connection, OpenFlags};
     use std::{
         ffi::OsString,
         path::{Path, PathBuf},
@@ -7,14 +7,37 @@ mod crew_roster {
     };
 
     const SCHEMA: &[&str] = &[/* SCHEMA */];
-    const SAMPLE: &[(&str, &str, i64)] = &[/* SAMPLE */];
+    const EXPECTED: &[(&str, &str, bool, bool, i64)] = &[/* EXPECTED */];
+    const TABLE: &str = "/* TABLE */";
+    const INSERT: &str = "/* INSERT */";
+    const SELECT: &str = "/* SELECT */";
+    const UPDATE: &str = "/* UPDATE */";
+
+    fn sample() -> Vec<Vec<Value>> {
+        vec![/* SAMPLE */]
+    }
+
     const USAGE: &str = "Usage: roster [--database PATH [--init-db]]";
 
     pub struct Member {
         pub id: i64,
-        pub name: String,
-        pub role: String,
-        pub hours: i64,
+        values: Vec<Value>,
+    }
+
+    impl Member {
+        pub fn string(&self, index: usize) -> String {
+            let Value::Text(value) = &self.values[index] else {
+                unreachable!("validated text field")
+            };
+            value.clone()
+        }
+
+        pub fn integer(&self, index: usize) -> i64 {
+            let Value::Integer(value) = self.values[index] else {
+                unreachable!("validated integer field")
+            };
+            value
+        }
     }
 
     pub struct Store {
@@ -51,14 +74,12 @@ mod crew_roster {
     pub fn launch() -> Result<Option<Store>, String> {
         let (path, initialize) = options(std::env::args_os().skip(1))?;
         let Some(path) = path else {
-            let members = SAMPLE
-                .iter()
+            let members = sample()
+                .into_iter()
                 .enumerate()
-                .map(|(index, &(name, role, hours))| Member {
+                .map(|(index, values)| Member {
                     id: (index + 1) as i64,
-                    name: name.into(),
-                    role: role.into(),
-                    hours,
+                    values,
                 })
                 .collect();
             return Ok(Some(Store {
@@ -84,10 +105,18 @@ mod crew_roster {
             .map_err(|error| format!("Incompatible roster database {}: {error}", path.display()))?;
         let members =
             read_members(&reader).map_err(|error| format!("Could not read roster: {error}"))?;
-        if members.iter().any(|member| {
-            member.name.chars().any(char::is_control) || member.role.chars().any(char::is_control)
-        }) {
-            return Err("Roster names and roles must be single-line text".into());
+        for member in &members {
+            let valid =
+                member.values.iter().zip(&EXPECTED[1..]).all(
+                    |(value, (_, kind, ..))| match value {
+                        Value::Text(text) => *kind == "TEXT" && !text.chars().any(char::is_control),
+                        Value::Integer(_) => *kind == "INTEGER",
+                        _ => false,
+                    },
+                );
+            if !valid {
+                return Err("Roster values must match the schema and use single-line text".into());
+            }
         }
         drop(reader);
         let database = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)
@@ -123,12 +152,9 @@ mod crew_roster {
             for ddl in SCHEMA {
                 tx.execute(ddl, []).map_err(|error| error.to_string())?;
             }
-            for &(name, role, hours) in SAMPLE {
-                tx.execute(
-                    "INSERT INTO crew_members (name, role, hours) VALUES (?1, ?2, ?3)",
-                    params![name, role, hours],
-                )
-                .map_err(|error| error.to_string())?;
+            for values in sample() {
+                tx.execute(INSERT, params_from_iter(values))
+                    .map_err(|error| error.to_string())?;
             }
             tx.commit().map_err(|error| error.to_string())?;
         }
@@ -145,8 +171,8 @@ mod crew_roster {
     fn validate_schema(database: &Connection) -> Result<(), String> {
         let kind = database
             .query_row(
-                "SELECT type FROM sqlite_schema WHERE name = 'crew_members'",
-                [],
+                "SELECT type FROM sqlite_schema WHERE name = ?1",
+                [TABLE],
                 |row| row.get::<_, String>(0),
             )
             .map_err(|error| error.to_string())?;
@@ -154,10 +180,10 @@ mod crew_roster {
             return Err("crew_members must be a table".into());
         }
         let mut statement = database
-            .prepare("PRAGMA table_xinfo('crew_members')")
+            .prepare("SELECT * FROM pragma_table_xinfo(?1)")
             .map_err(|error| error.to_string())?;
         let found: Vec<(String, String, bool, bool, i64)> = statement
-            .query_map([], |row| {
+            .query_map([TABLE], |row| {
                 Ok((
                     row.get(1)?,
                     row.get(2)?,
@@ -168,18 +194,10 @@ mod crew_roster {
             })
             .and_then(|rows| rows.collect())
             .map_err(|error| error.to_string())?;
-        let expected = [
-            ("id", "INTEGER", false, true, 0),
-            ("name", "TEXT", true, false, 0),
-            ("role", "TEXT", true, false, 0),
-            ("hours", "INTEGER", true, false, 0),
-        ];
-        if !found
-            .iter()
-            .map(|(name, kind, required, key, hidden)| {
-                (name.as_str(), kind.as_str(), *required, *key, *hidden)
+        if found.len() != EXPECTED.len()
+            || !found.iter().all(|(name, kind, required, key, hidden)| {
+                EXPECTED.contains(&(name.as_str(), kind.as_str(), *required, *key, *hidden))
             })
-            .eq(expected)
         {
             return Err("crew_members columns do not match the shared schema".into());
         }
@@ -187,37 +205,30 @@ mod crew_roster {
     }
 
     fn read_members(database: &Connection) -> rusqlite::Result<Vec<Member>> {
-        let mut statement =
-            database.prepare("SELECT id, name, role, hours FROM crew_members ORDER BY id")?;
+        let mut statement = database.prepare(SELECT)?;
         let rows = statement.query_map([], |row| {
             Ok(Member {
                 id: row.get(0)?,
-                name: row.get(1)?,
-                role: row.get(2)?,
-                hours: row.get(3)?,
+                values: (1..EXPECTED.len())
+                    .map(|index| row.get(index))
+                    .collect::<rusqlite::Result<_>>()?,
             })
         })?;
         rows.collect()
     }
 
     impl Store {
-        pub fn save(
-            &self,
-            id: &str,
-            before: (&str, &str, i64),
-            after: (&str, &str, i64),
-        ) -> Result<(), String> {
+        pub fn save(&self, id: &str, before: Vec<Value>, after: Vec<Value>) -> Result<(), String> {
             let Some(database) = &self.database else {
                 return Ok(());
             };
             let id: i64 = id
                 .parse()
                 .map_err(|_| String::from("Invalid crew member ID"))?;
-            let changed = database.execute(
-                "UPDATE crew_members SET name = ?1, role = ?2, hours = ?3
-                 WHERE id = ?4 AND name COLLATE BINARY = ?5 AND role COLLATE BINARY = ?6 AND hours = ?7",
-                params![after.0, after.1, after.2, id, before.0, before.1, before.2],
-            ).map_err(|error| format!("Could not save crew member: {error}"))?;
+            let values = after.into_iter().chain([Value::Integer(id)]).chain(before);
+            let changed = database
+                .execute(UPDATE, params_from_iter(values))
+                .map_err(|error| format!("Could not save crew member: {error}"))?;
             if changed != 1 {
                 return Err(
                     "Crew member changed or was removed. Reopen the roster to reload.".into(),

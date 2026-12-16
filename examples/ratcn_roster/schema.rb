@@ -3,5 +3,6 @@ class CrewMember
   integer :id, primary_key: true
   string :name
   string :role
+  string :department
   integer :hours
 end

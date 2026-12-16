@@ -20,42 +20,51 @@ module RatcnRosterChecks
   def self.verify
     Dir.mktmpdir("rustyruby-ratcn-roster-") do |root|
       app, environment, bin = stage(root)
-      verify_generated_files(app, root)
+      verify_generated_files(app, root, environment)
       RatcnPackageChecks.run(environment, app, RbConfig.ruby, File.join(bin, "bundle"), "check")
       emitted = RatcnPackageChecks.run(environment, app, RbConfig.ruby, File.join(bin, "bundle"), "exec",
         RbConfig.ruby, File.join(bin, "rustyrb"), "emit", "app.rb")
       raise "compiled app references checkout" if emitted.include?(RatcnPackageChecks::ROOT)
       native = RatcnPackageChecks.build_native(root, app, environment, "app.rb")
       verify_pty(native)
+      verify_search(native)
       verify_persistence(native, root)
+      verify_upgraded(native, root)
       RatcnPackageChecks.retain_binary(native, ENV["R2R_RATCN_ROSTER_BINARY"])
       verify_duplicate_id(root, app, environment)
+      verify_extra_field(root, app, environment)
     end
   end
 
-  def self.verify_generated_files(app, root)
-    canonical = File.join(RatcnPackageChecks::ROOT, "examples/gpui_roster")
+  def self.verify_generated_files(app, root, env)
+    examples = File.join(RatcnPackageChecks::ROOT, "examples")
+    canonical = File.join(examples, "gpui_roster")
     changed = CrewRosterSync.sync(canonical: canonical, portable: app, check: true)
-    raise "regenerate Ratcn roster files: #{changed.join(', ')}" unless changed.empty?
+    raise "regenerate crew roster files: #{changed.join(', ')}" unless changed.empty?
 
-    scratch = File.join(root, "generated-file-check")
-    FileUtils.mkdir_p(scratch)
-    files = %w[schema.rb sample_crew.csv crew_member.rb]
-    drift = "drift\n"
-    schema_copy = File.join(scratch, "schema.rb")
-    File.symlink(File.join(canonical, "schema.rb"), schema_copy)
-    files.drop(1).each { |file| File.binwrite(File.join(scratch, file), drift) }
-    changed = CrewRosterSync.sync(canonical: canonical, portable: scratch, check: true)
-    unless changed == files && File.symlink?(schema_copy) &&
-        files.drop(1).all? { |file| File.binread(File.join(scratch, file)) == drift }
-      raise "roster --check must report drift without writing"
+    detached = File.join(root, "detached")
+    FileUtils.mkdir_p(detached)
+    %w[crew_roster gpui_roster].each { |name| FileUtils.cp_r(File.join(examples, name), detached) }
+    copy = File.join(detached, "ratcn_roster")
+    FileUtils.cp_r(app, copy)
+    sync = File.join(detached, "gpui_roster/sync_ratcn.rb")
+    command = [RbConfig.ruby, sync]
+    RatcnPackageChecks.run(env, detached, *command, "--check")
+    model = File.join(copy, "crew_member.rb")
+    gpui = File.join(detached, "gpui_roster/app.rb")
+    schema = File.join(copy, "schema.rb")
+    File.binwrite(model, "model drift")
+    File.binwrite(gpui, "app drift")
+    File.unlink(schema)
+    File.symlink(File.join(canonical, "schema.rb"), schema)
+    _, error, status = Open3.capture3(env, *command, "--check", chdir: detached)
+    unless !status.success? && error.include?(model) && error.include?(gpui) && error.include?(schema) &&
+        File.binread(model) == "model drift" && File.binread(gpui) == "app drift" && File.symlink?(schema)
+      raise "detached --check must report drift without writing"
     end
-
-    updated = CrewRosterSync.sync(canonical: canonical, portable: scratch)
-    unless updated == files && !File.symlink?(schema_copy) && files.all? { |file| FileUtils.compare_file(File.join(scratch, file), File.join(app, file)) } &&
-        CrewRosterSync.sync(canonical: canonical, portable: scratch).empty?
-      raise "roster regeneration must restore all three portable files deterministically"
-    end
+    RatcnPackageChecks.run(env, detached, *command)
+    RatcnPackageChecks.run(env, detached, *command, "--check")
+    raise "regeneration left a nonportable symlink" if File.symlink?(schema)
   end
 
   def self.verify_duplicate_id(root, app, environment)
@@ -103,7 +112,7 @@ module RatcnRosterChecks
   end
 
   def self.rows(path)
-    sql(path, "SELECT id, name, role, hours FROM crew_members ORDER BY id")
+    sql(path, "SELECT id, name, role, department, hours FROM crew_members ORDER BY id")
   end
 
   def self.confirm_rejection(native, message, *args)
@@ -126,7 +135,7 @@ module RatcnRosterChecks
     raise "open created a missing database" if File.exist?(path)
     confirm_rejection(native, "--init-db requires --database PATH", "--init-db")
     seed(native, path)
-    raise "wrong seed" unless rows(path) == [[1, "Ada", "Engineer", 12], [2, "Grace", "Captain", 2], [3, "Matz", "Designer", 7]]
+    raise "wrong seed" unless rows(path) == [[1, "Ada", "Engineer", "Engineering", 12], [2, "Grace", "Captain", "Operations", 2], [3, "Matz", "Designer", "Design", 7]]
     original = File.binread(path)
     confirm_rejection(native, "Could not initialize new database", "--database", path, "--init-db")
     raise "initialize changed an existing populated database" unless File.binread(path) == original
@@ -156,14 +165,14 @@ module RatcnRosterChecks
     raise "unrelated database was modified" unless File.binread(unrelated) == original
 
     verify_pty(native, "--database", path)
-    raise "successful PTY save did not reach SQLite" unless rows(path)[1] == [2, "Grace", "Captain", 15]
+    raise "successful PTY save did not reach SQLite" unless rows(path)[1] == [2, "Grace", "Captain", "Operations", 15]
     verify_rejected_save(native, path, 15, 8, "Crew member changed or was removed.") do
-      sql(path, "UPDATE crew_members SET hours = 44 WHERE id = 2")
+      sql(path, "UPDATE crew_members SET department = 'External' WHERE id = 2")
     end
-    raise "stale draft overwrote an external change" unless rows(path)[1][3] == 44
+    raise "stale draft overwrote an external change" unless rows(path)[1] == [2, "Grace", "Captain", "External", 15]
     sql(path, "CREATE TRIGGER deny_hours BEFORE UPDATE ON crew_members WHEN NEW.hours = 99 BEGIN SELECT RAISE(ABORT, 'test rejected hours'); END")
-    verify_rejected_save(native, path, 44, 99, "Could not save crew member: test rejected hours") {}
-    raise "rejected draft was written" unless rows(path)[1][3] == 44
+    verify_rejected_save(native, path, 15, 99, "Could not save crew member: test rejected hours") {}
+    raise "rejected draft was written" unless rows(path)[1] == [2, "Grace", "Captain", "External", 15]
     puts "Installed Ratcn persisted to the shared SQLite schema and protected missing, incompatible, empty and concurrent data."
   end
 
@@ -172,7 +181,7 @@ module RatcnRosterChecks
       app.await("reopen sees saved hours #{baseline}") { |screen, _| screen.lines.any? { |line| line.match?(/Grace.*Captain.*#{baseline}\b/) } }
       app.key("\e[B\e[B\r")
       app.await("select persisted Grace") { |screen, _| screen.include?("Editing 2: Grace") }
-      app.key("\t\t\t\e[H" + "\e[3~" * baseline.to_s.length + draft.to_s)
+      app.key("\t" * 5 + "\e[H" + "\e[3~" * baseline.to_s.length + draft.to_s)
       app.await("enter local hours draft") { |screen, _| screen.lines.any? { |line| line.strip == draft.to_s } }
       yield
       app.key("\t\r")
@@ -187,6 +196,81 @@ module RatcnRosterChecks
     end
   end
 
+  def self.verify_search(native)
+    terminal(native) do |app|
+      app.await("searchable roster") { |screen, _| row_order(screen) == %w[Ada Grace Matz] }
+      app.key("\toperations\r")
+      app.await("search uses department metadata") { |screen, _| row_order(screen) == %w[Grace] }
+      app.key("\e[Z\e[B\r")
+      app.await("filtered row still identifies Grace") { |screen, _| screen.include?("Editing 2: Grace") }
+      RatcnPackageChecks.finish_mouse_pty(app)
+    end
+  end
+
+  def self.verify_upgraded(native, root)
+    path = File.join(root, "upgraded.sqlite")
+    sql(path, "CREATE TABLE crew_members (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, role TEXT NOT NULL, hours INTEGER NOT NULL)")
+    sql(path, "INSERT INTO crew_members (name, role, hours) VALUES ('Ada', 'Engineer', 12)")
+    sql(path, "ALTER TABLE crew_members ADD COLUMN department TEXT NOT NULL DEFAULT 'Unassigned'")
+    terminal(native, "--database", path) do |app|
+      app.await("upgraded order loads the correct columns") { |screen, _| screen.lines.any? { |line| line.match?(/Ada.*Engineer.*Unassigned.*12/) } }
+      app.key("\e[B\r" + "\t" * 4 + "\e[H" + "\e[3~" * "Unassigned".length + "Navigation\t\t\r")
+      app.await("department saves on an upgraded database") { |screen, _| screen.include?("Saved 1: Ada") }
+      RatcnPackageChecks.finish_mouse_pty(app)
+    end
+    raise "wrong upgraded database row" unless rows(path) == [[1, "Ada", "Engineer", "Navigation", 12]]
+    unless sql(path, "PRAGMA table_info('crew_members')").map { |row| row[1] } == %w[id name role hours department]
+      raise "opening the roster changed the upgraded schema"
+    end
+  end
+
+  def self.verify_extra_field(root, app, environment)
+    base = CrewRoster::RESOURCE
+    labels = %w[Red Blue Amber]
+    variant = CrewRoster::Resource.new(base.model, table: base.table) do
+      base.fields.each do |item|
+        field(item.name, item.type, required: item.required, searchable: item.searchable,
+          sortable: item.sortable, min: item.min, label: item.label)
+      end
+      field(:radio, :string)
+      base.rows.each_with_index do |row, index|
+        seed(**row.reject { |key, _| key == :id }, radio: labels.fetch(index))
+      end
+    end
+    variant_dir = File.join(root, "variant")
+    FileUtils.cp_r(app, variant_dir)
+    CrewRosterRatcn.render(variant).each { |name, data| File.binwrite(File.join(variant_dir, name), data) }
+    variant_build = File.join(root, "variant-build")
+    FileUtils.mkdir_p(variant_build)
+    native = RatcnPackageChecks.build_native(variant_build, variant_dir, environment, "app.rb")
+    path = File.join(root, "variant.sqlite")
+    seed(native, path)
+    terminal(native, "--database", path) do |session|
+      session.await("generated Radio column and input") { |screen, _| screen.include?("Radio") && screen.include?("Blue") }
+      session.key("\e5")
+      session.await("generated Radio column sorts") { |screen, _| row_order(screen) == %w[Matz Grace Ada] }
+      session.key("\e[B\e[B\r" + "\t" * 6 + "\e[H" + "\e[3~" * 4 + "\t\r")
+      session.await("generated Radio field is required") { |screen, _| screen.include?("Radio is required") }
+      session.key("\e[ZZulu\t\r")
+      session.await("saving the Radio sort key moves Grace") do |screen, _|
+        screen.include?("Saved 2: Grace") && row_order(screen) == %w[Matz Ada Grace]
+      end
+      RatcnPackageChecks.finish_mouse_pty(session)
+    end
+    terminal(native, "--database", path) do |session|
+      session.await("reopening loads generated Radio field") { |screen, _| screen.lines.any? { |line| line.match?(/Grace.*Zulu/) } }
+      session.key("\e[B\e[B\r" + "\t" * 6 + "\e[H" + "\e[3~" * 4 + "Local")
+      session.await("local Radio draft held") { |screen, _| screen.lines.any? { |line| line.strip == "Local" } }
+      sql(path, "UPDATE crew_members SET radio = 'Remote' WHERE id = 2")
+      session.key("\t\r")
+      session.await("CAS protects generated Radio field") do |screen, _|
+        screen.include?("Crew member changed or was removed.") && screen.lines.any? { |line| line.strip == "Local" }
+      end
+      RatcnPackageChecks.finish_mouse_pty(session)
+    end
+    raise "generated radio value overwritten" unless sql(path, "SELECT radio FROM crew_members WHERE id = 2") == [["Remote"]]
+  end
+
   def self.verify_pty(native, *args)
     terminal(native, *args) do |app|
       app.await("roster initially shows all crew") { |screen, _| row_order(screen) == %w[Ada Grace Matz] }
@@ -194,22 +278,24 @@ module RatcnRosterChecks
       app.await("Enter populates Grace's editor by ID") do |screen, _|
         screen.include?("Editing 2: Grace") && screen.lines.any? { |line| line.strip == "Captain" }
       end
-      app.key("\e3")
+      app.key("\e4")
       app.await("hours sort is numeric and preserves Grace") do |screen, _|
         row_order(screen) == %w[Grace Matz Ada] && screen.include?("Editing 2: Grace")
       end
-      app.key("\r\t\t\t\e[H\e[3~oops\t\r")
+      app.key("\r" + "\t" * 4 + "\e[H" + "\e[3~" * "Operations".length + "\t\t\r")
+      app.await("blank required department blocks save") { |screen, _| screen.include?("Department is required") }
+      app.key("\e[Z\e[ZOperations\t\e[H\e[3~oops\t\r")
       app.await("non-numeric hours preserves the draft") do |screen, _|
         screen.include?("Hours must be a nonnegative whole number") &&
           screen.lines.any? { |line| line.strip == "oops" } && row_order(screen) == %w[Grace Matz Ada]
       end
 
-      app.key("\e[Z" * 4 + "\e[B\r")
+      app.key("\e[Z" * 6 + "\e[B\r")
       app.await("dirty draft blocks switching to Matz") do |screen, _|
         screen.include?("Save or revert before switching") &&
           screen.lines.any? { |line| line.strip == "Grace" } && screen.lines.any? { |line| line.strip == "oops" }
       end
-      app.key("\t" * 5 + "\r")
+      app.key("\t" * 7 + "\r")
       app.await("Revert restores Grace's hours") { |screen, _| screen.include?("Draft reverted") && screen.lines.any? { |line| line.strip == "2" } }
 
       app.key("\e[Z\e[Z\e[H\e[3~15\t\r")
@@ -217,7 +303,7 @@ module RatcnRosterChecks
         screen.include?("Saved 2: Grace") && row_order(screen) == %w[Matz Ada Grace] &&
           screen.lines.any? { |line| line.match?(/Grace.*Captain.*15/) }
       end
-      app.key("\e[Z" * 4 + "s")
+      app.key("\e[Z" * 6 + "s")
       app.await("keyboard sort shortcut reverses the active column") { |screen, _| row_order(screen) == %w[Grace Ada Matz] }
       app.key("\e[A\r")
       app.await("clean draft permits editing a different stable ID") { |screen, _| screen.include?("Editing 1: Ada") }

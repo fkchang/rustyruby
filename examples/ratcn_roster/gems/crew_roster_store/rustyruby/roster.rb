@@ -2,30 +2,58 @@ require "csv"
 require "rustyruby/seaorm/ruby_schema"
 require "rustyruby/seaorm/runtime"
 
+require_relative "fields"
+
 schema = RustyRuby::SeaORM::RubySchema.load(File.join(application_root, "schema.rb"))
 table = schema.tables.first
-columns = table&.columns&.map { |column| [column.name, column.type, column.primary_key == true] }
-unless schema.tables.length == 1 && table.name == "crew_members" &&
-    columns == [["id", "integer", true], ["name", "string", false], ["role", "string", false], ["hours", "integer", false]]
-  raise ArgumentError, "expected the Crew Roster schema"
+fields = CrewRosterFields::FIELDS
+unless schema.tables.one? && table.name == CrewRosterFields::TABLE &&
+    table.columns.map { |column| [column.name.to_sym, column.type.to_sym] } == [[:id, :integer], *fields] &&
+    table.primary_key.name == "id"
+  raise ArgumentError, "expected the generated Crew Roster schema"
 end
 
 sample = CSV.read(File.join(application_root, "sample_crew.csv"), headers: true)
-raise ArgumentError, "expected name,role,hours roster columns" unless sample.headers == %w[name role hours]
+names = fields.map { |name, _| name.to_s }
+raise ArgumentError, "unexpected roster seed columns" unless sample.headers == names
 quote = lambda do |text|
   '"' + text.codepoints.map { |cp| cp.between?(32, 126) && ![34, 92].include?(cp) ? cp.chr : "\\u{#{cp.to_s(16)}}" }.join + '"'
 end
 rows = sample.map do |row|
-  name, role, hours = row.fields
-  unless [name, role].all? { |value| value && !value.strip.empty? && !value.match?(/[[:cntrl:]]/) } &&
-      hours&.match?(/\A[0-9]+\z/) && hours.to_i <= (2**63 - 1)
-    raise ArgumentError, "invalid crew roster seed"
+  values = fields.map do |name, type|
+    value = row.fetch(name.to_s)
+    if type == :string && value && !value.match?(/[[:cntrl:]]/)
+      "Value::Text(#{quote.call(value)}.into())"
+    elsif type == :integer && value&.match?(/\A-?[0-9]+\z/) && value.to_i.between?(-(2**63), 2**63 - 1)
+      "Value::Integer(#{value.to_i})"
+    else
+      raise ArgumentError, "invalid crew roster seed for #{name}"
+    end
   end
-  "(#{quote.call(name)}, #{quote.call(role)}, #{hours.to_i})"
+  "vec![#{values.join(', ')}]"
 end
+
+table_name = CrewRosterFields::TABLE
+quoted_names = names.map { |name| %("#{name}") }
 ddl = RustyRuby::SeaORM::Runtime.new(schema).ddl.map(&quote).join(", ")
+expected = table.columns.map do |column|
+  key = column.primary_key == true
+  "(#{quote.call(column.name)}, #{quote.call(column.type == "integer" ? "INTEGER" : "TEXT")}, #{!key}, #{key}, 0)"
+end.join(", ")
+insert = "INSERT INTO #{table_name} (#{quoted_names.join(', ')}) VALUES (#{(['?'] * names.size).join(', ')})"
+select = "SELECT id, #{quoted_names.join(', ')} FROM #{table_name} ORDER BY id"
+update = "UPDATE #{table_name} SET #{quoted_names.map { |name| "#{name} = ?" }.join(', ')} WHERE id = ?"
+fields.zip(quoted_names).each do |(_, type), name|
+  update += " AND #{name}#{' COLLATE BINARY' if type == :string} = ?"
+end
 source = File.read(File.join(__dir__, "roster.rs"))
-source = source.sub("/* SCHEMA */") { ddl }.sub("/* SAMPLE */") { rows.join(", ") }
+{ "SCHEMA" => ddl, "SAMPLE" => rows.join(", "), "EXPECTED" => expected,
+  "TABLE" => quote.call(table_name), "INSERT" => quote.call(insert), "SELECT" => quote.call(select),
+  "UPDATE" => quote.call(update) }.each do |key, value|
+  marker = "/* #{key} */"
+  marker = marker.inspect if %w[TABLE INSERT SELECT UPDATE].include?(key)
+  source = source.sub(marker) { value }
+end
 
 native_surface "rusqlite::Roster", version: "=0.31.0", features: ["bundled"] do
   dependency "tempfile", version: "=3.27.0"
@@ -49,22 +77,19 @@ native_surface "rusqlite::Roster", version: "=0.31.0", features: ["bundled"] do
     "#{member}.id.to_string()"
   end
 
-  operation :name, on: :member, args: [], returns: :string do |member, _|
-    "#{member}.name.clone()"
+  fields.each_with_index do |(name, type), index|
+    operation name, on: :member, args: [], returns: type == :string ? :string : :int do |member, _|
+      "#{member}.#{type}(#{index})"
+    end
   end
 
-  operation :role, on: :member, args: [], returns: :string do |member, _|
-    "#{member}.role.clone()"
-  end
-
-  operation :hours, on: :member, args: [], returns: :int do |member, _|
-    "#{member}.hours"
-  end
-
-  operation :save, on: :store, args: [:string, :string, :string, :int, :string, :string, :int], returns: :string do |store, (id, before_name, before_role, before_hours, name, role, hours)|
-    <<~RUST
-      #{store}.save(&(#{id}), (&(#{before_name}), &(#{before_role}), #{before_hours}),
-        (&(#{name}), &(#{role}), #{hours})).err().unwrap_or_default()
-    RUST
+  field_types = fields.map { |_, type| type == :string ? :string : :int }
+  operation :save, on: :store, args: [:string, *field_types, *field_types], returns: :string do |store, (id, *values)|
+    bound = values.each_with_index.map do |value, index|
+      kind = field_types.fetch(index % field_types.size) == :string ? "Text" : "Integer"
+      "rusqlite::types::Value::#{kind}(#{value})"
+    end
+    before, after = bound.each_slice(field_types.size).map { |half| half.join(", ") }
+    "#{store}.save(&(#{id}), vec![#{before}], vec![#{after}]).err().unwrap_or_default()"
   end
 end

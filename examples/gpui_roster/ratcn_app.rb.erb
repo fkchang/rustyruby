@@ -1,0 +1,127 @@
+# Generated from the shared Crew Roster resource.
+require 'rustyruby/ratcn'
+require 'crew_roster_store'
+require_relative 'crew_member'
+rust_import 'rusqlite::Roster', as: :Roster
+
+def actions()
+  [button('save', 'Save'), button('revert', 'Revert')]
+end
+
+def updated_crew(crew, id, <%= fields.map { |field| "value_#{field.name}" }.join(', ') %>)
+  crew.map do |member|
+    if member.id == id
+      <%= model %>.new(id, <%= fields.map { |field| "value_#{field.name}" }.join(', ') %>)
+    else
+      member
+    end
+  end
+end
+
+def filtered_crew(crew, query)
+  needle = query.strip.downcase
+  matches = []
+  crew.each do |member|
+    if needle.empty?<%= fields.select(&:searchable).map { |field| " || member.#{field.name}.downcase.include?(needle)" }.join %>
+      matches << <%= model %>.new(member.id, <%= fields.map { |field| "member.#{field.name}" }.join(', ') %>)
+    end
+  end
+  matches
+end
+
+def valid_integer(value)
+  digits = value.delete_prefix('-')
+  limit = '9223372036854775807'
+  limit = '9223372036854775808' if value.start_with?('-')
+  if digits.length > 19 || (digits.length == 19 && digits > limit)
+    false
+  else
+    "#{value.to_i}" == value
+  end
+end
+
+Roster.run do |database|
+  crew = []
+  database.each_member do |member|
+    crew << <%= model %>.new(member.id, <%= fields.map { |field| "member.#{field.name}" }.join(', ') %>)
+  end
+  visible_crew = filtered_crew(crew, '')
+  query = ''
+  applied_query = ''
+  active = ''
+<% fields.each do |field| -%>
+  draft_<%= field.name %> = ''
+  saved_<%= field.name %> = ''
+<% end -%>
+  status = 'Choose a crew member'
+
+  ratcn_panel do
+    table <%= fields.map { |field| field.name.inspect }.join(', ') %>, id: :crew, records: visible_crew, selected: active, numeric: <%= fields.select { |field| field.type == :integer }.map(&:name).inspect %> do |member_id|
+      if !active.empty? && (<%= fields.map { |field| "draft_#{field.name} != saved_#{field.name}" }.join(' || ') %>)
+        status = 'Save or revert before switching'
+      else
+        crew.each do |member|
+          if member.id == member_id
+            active = member.id
+<% fields.each do |field| -%>
+            draft_<%= field.name %> = <%= field.type == :integer ? '"#{member.' + field.name.to_s + '}"' : "member.#{field.name}" %>
+            saved_<%= field.name %> = draft_<%= field.name %>
+<% end -%>
+            status = "Editing #{active}: #{draft_name}"
+          end
+        end
+      end
+    end
+
+    input :search, value: query, placeholder: 'Search crew, then Enter', submit: 'filter'
+<% fields.each do |field| -%>
+    text <%= field.label.dump %>
+    input :<%= field.name %>, value: draft_<%= field.name %>, placeholder: <%= field.label.dump %>
+<% end -%>
+    mount actions()
+    text status
+
+    on_action('filter') do
+      applied_query = query
+      visible_crew = filtered_crew(crew, applied_query)
+    end
+
+    on_action('save') do
+<% fields.each do |field| -%>
+      value_<%= field.name %> = draft_<%= field.name %>.strip
+<% end -%>
+      if active.empty?
+        status = 'Choose a crew member first'
+<% fields.each do |field| -%>
+<% if field.type == :string && field.required -%>
+      elsif value_<%= field.name %>.empty?
+        status = <%= "#{field.label} is required".dump %>
+<% elsif field.type == :integer -%>
+      elsif !valid_integer(value_<%= field.name %>)<%= " || value_#{field.name}.to_i < #{field.min}" unless field.min.nil? %>
+        status = <%= (field.min == 0 ? "#{field.label} must be a nonnegative whole number" : "#{field.label} must be a whole number").dump %>
+<% end -%>
+<% end -%>
+      else
+        error = database.save(active, <%= fields.map { |field| "saved_#{field.name}#{'.to_i' if field.type == :integer}" }.join(', ') %>, <%= fields.map { |field| "value_#{field.name}#{'.to_i' if field.type == :integer}" }.join(', ') %>)
+        if error.empty?
+          crew = updated_crew(crew, active, <%= fields.map { |field| "value_#{field.name}#{'.to_i' if field.type == :integer}" }.join(', ') %>)
+          visible_crew = filtered_crew(crew, applied_query)
+<% fields.each do |field| -%>
+          draft_<%= field.name %> = value_<%= field.name %>
+          saved_<%= field.name %> = draft_<%= field.name %>
+<% end -%>
+          status = "Saved #{active}: #{draft_name}"
+        else
+          status = error
+        end
+      end
+    end
+
+    on_action('revert') do
+<% fields.each do |field| -%>
+      draft_<%= field.name %> = saved_<%= field.name %>
+<% end -%>
+      status = 'Draft reverted'
+    end
+  end.run!
+end
