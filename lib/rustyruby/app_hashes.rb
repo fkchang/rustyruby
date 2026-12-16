@@ -1,12 +1,14 @@
 require_relative "app_hash_runtime"
 require_relative "app_hash_types"
 require_relative "app_hash_operations"
+require_relative "app_hash_mutations"
 
 module RustyRuby
   module AppHashes
     include AppHashTypes
     include AppHashOperations
-    HASH_METHODS = (%i[[] fetch dig keys values key? length empty? sort_by] + HASH_OPERATIONS).freeze
+    include AppHashMutations
+    HASH_METHODS = (%i[[] fetch dig keys values key? length empty? sort_by] + HASH_OPERATIONS + HASH_MUTATIONS).freeze
 
     def hash_literal(node, env, value_hint: nil)
       @runtime[:hash] = HASH_RUNTIME
@@ -57,6 +59,7 @@ module RustyRuby
       type, receiver = borrowing(call.receiver, env)
       require_present(call.receiver, type, call.name) if type.is_a?(Array) && type.first == :option && type.last.is_a?(Array) && type.last.first == :hash
       return unless type.is_a?(Array) && type.first == :hash
+      return hash_mutation(call, env, type, "(*(#{receiver})).clone()") if HASH_MUTATIONS.include?(call.name)
       return hash_operation(call, env, type, receiver) if HASH_OPERATIONS.include?(call.name)
       return hash_dig(call, env, type) if call.name == :dig
       if call.name == :sort_by
@@ -69,6 +72,7 @@ module RustyRuby
         pattern = names.map { |name| var(name) }.join(", ")
         return [[:vec, [:pair,type[1],type[2]]], "{ let mut pairs = (#{receiver}).entries(); pairs.sort_by_cached_key(|(#{pattern})| #{key}); pairs }"]
       end
+      return hash_lookup(call, env, type, "(*(#{receiver})).clone()") if call.name == :fetch
       reject(call, "hash access does not take a block") if call.block
       if %i[keys values length empty?].include?(call.name)
         reject(call, "#{call.name} takes no arguments") unless args(call).empty?
@@ -78,18 +82,12 @@ module RustyRuby
         return [[:vec,type[index + 1]], "(#{receiver}).#{call.name}()"]
       end
       values = args(call)
-      reject(call, "invalid hash lookup arguments") unless values.one? || (call.name == :fetch && values.size == 2)
+      reject(call, "invalid hash lookup arguments") unless values.one?
       kt, k = borrowing(values.first, env)
       type_mismatch(values.first, type[1], kt, context: "hash key") unless kt == type[1]
       return [:bool, "(#{receiver}).contains_key(#{k})"] if call.name == :key?
       lookup = "h.get(#{k})"
-      if call.name == :fetch && values.size == 2
-        vt, fallback = owned(values.last, env)
-        fallback = collection_element(values.last, type[2], vt, fallback, context: "hash fallback")
-        lookup += ".unwrap_or(#{fallback})"
-      elsif call.name == :fetch
-        lookup = checked_runtime_value(call, lookup, "key not found")
-      elsif type[3]
+      if type[3]
         lookup += ".or_else(|| h.default_value()).unwrap()"
       else
         return collection_lookup(type[2], "{ let h = #{receiver}; #{lookup} }")
@@ -160,6 +158,10 @@ module RustyRuby
         require_present(node.receiver, type, "nested hash mutation")
       end
       return unless type.is_a?(Array) && type.first == :hash
+      hash_store(node, env, type, receiver, increment: increment)
+    end
+
+    def hash_store(node, env, type, receiver, increment: false)
       values = args(node).dup
       value = increment ? node.value : values.pop
       reject(node, "expected one hash key") unless values.one? && !node.block

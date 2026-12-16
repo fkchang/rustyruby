@@ -28,36 +28,48 @@ module RustyRuby
       reject(node, "expected a typed Hash; use Hash.of(KeyType, ValueType).new for an empty Hash") unless type[1] && type[2]
     end
 
-    def hash_merge(call, env, type, source)
+    def hash_merge(call, env, type, source, mutate: false)
       inputs = hash_merge_inputs(call, env, type)
-      output = type.dup
-      output[2] = collection_element_type([type[2], *inputs.map { |_, other, _| other[2] }])
+      output = type
+      unless mutate
+        output = type.dup
+        output[2] = collection_element_type([type[2], *inputs.map { |_, other, _| other[2] }])
+      end
       if type[3] && output[2] != type[2]
         reject(call, "cannot merge optional values into a Hash with a default")
       end
-      conflict = hash_merge_conflict(call, env, output) if call.block
+      # Validate the incoming value types even if the block resolves every conflict.
+      values = inputs.map do |node, other, _|
+        collection_element(node, output[2], other[2], "value", context: "merge value")
+      end
+      write = call.block ? hash_merge_conflict(call, env, output) : "result.set(key, value);"
       # Evaluate all arguments before copying entries or invoking the block.
       bindings = inputs.each_with_index.map do |(_, other, code), index|
         "let input_#{index}: #{rust_type(other)} = #{code};"
       end
-      loops = inputs.each_with_index.map do |(node, other, _), index|
-        value = collection_element(node, output[2], other[2], "value", context: "merge value")
+      loops = values.each_with_index.map do |value, index|
         <<~RUST
           for (key, value) in input_#{index}.iter() {
             let value = #{value};
-            #{conflict}
-            result.set(key, value);
+            #{write}
           }
         RUST
       end
-      initial = type[3] ? "base.default_value()" : "None"
-      first = collection_element(call.receiver, output[2], type[2], "value", context: "merge value")
+      initial = if mutate
+        "let result = base;"
+      else
+        default = type[3] ? "base.default_value()" : "None"
+        first = collection_element(call.receiver, output[2], type[2], "value", context: "merge value")
+        <<~RUST
+          let result: #{rust_type(output)} = R2rHash::new(#{default});
+          for (key, value) in base.entries() { result.set(key, #{first}); }
+        RUST
+      end
       [output, <<~RUST.strip]
         {
-          let base: &#{rust_type(type)} = #{source};
+          let base: #{'&' unless mutate}#{rust_type(type)} = #{source};
           #{bindings.join("\n")}
-          let result: #{rust_type(output)} = R2rHash::new(#{initial});
-          for (key, value) in base.entries() { result.set(key, #{first}); }
+          #{initial}
           #{loops.join}
           result
         }
@@ -66,11 +78,7 @@ module RustyRuby
 
     def hash_merge_inputs(call, env, type)
       inputs = args(call).map do |node|
-        other, code = if node.is_a?(Prism::KeywordHashNode) || node.is_a?(Prism::HashNode)
-          hash_literal(node, env, value_hint: type[2])
-        else
-          owned(node, env)
-        end
+        other, code = hash_input(node, env, type)
         reject(node, "merge expects a Hash") unless other.is_a?(Array) && other.first == :hash
         type[1] ||= other[1]
         type[2] ||= other[2]
@@ -85,19 +93,29 @@ module RustyRuby
       inputs
     end
 
+    def hash_input(node, env, type)
+      if node.is_a?(Prism::KeywordHashNode) || node.is_a?(Prism::HashNode)
+        hash_literal(node, env, value_hint: type[2])
+      else
+        owned(node, env)
+      end
+    end
+
     def hash_merge_conflict(call, env, type)
-      names, body = block_parts(call, 3)
-      reject(call, "expected one expression in merge block") unless body.one?
+      names, = iteration_parameters(call, 3)
       inner = env.merge(names.zip([type[1], type[2], type[2]]).to_h)
-      result, code = result_iteration(call, env, inner, callback: true) { owned(body.first, inner) }
-      code = collection_element(body.first, type[2], result, code, context: "merge conflict result")
-      key, old, incoming = names.map { |name| var(name) }
+      result, code = hash_callback_value(call, env, inner)
+      code = collection_element(call.block, type[2], result, code, context: "merge conflict result")
+      parameters = %w[r2r_key r2r_old r2r_incoming]
+      bindings = names.each_with_index.map do |name, index|
+        value = index.zero? ? "(*r2r_key).clone()" : parameters[index]
+        "let mut #{var(name)} = #{value};"
+      end
       <<~RUST.strip
-        let value = if let Some(#{old}) = result.get(&key) {
-          let #{key} = key.clone();
-          let #{incoming} = value;
+        result.merge_entry(key, value, |#{parameters.join(", ")}| {
+          #{bindings.join("\n")}
           #{code}
-        } else { value };
+        });
       RUST
     end
 
