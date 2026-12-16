@@ -5,6 +5,7 @@ require "net/http"
 require "open3"
 require_relative "../script/roster_contract"
 require_relative "../../rustyruby-seaorm/lib/rustyruby/seaorm/runtime"
+require_relative "../../rustyruby-seaorm/lib/rustyruby/seaorm/ruby_schema"
 
 def sql(path, statement)
   output, error, status = Open3.capture3("sqlite3", path, statement)
@@ -39,31 +40,45 @@ def with_server(path, log)
   end
 end
 
-abort "Run inside a generated roster starter" unless File.read("app.rb").start_with?(RosterContract.model)
+abort "Run inside a generated roster directory" unless File.read("app.rb") == RosterContract.source
+resource = RosterContract::RESOURCE
 Dir.mktmpdir("topcoat-native-") do |tmp|
-  path = File.join(tmp, "native crew.sqlite")
   log = File.join(tmp, "server.log")
-  sql(path, RustyRuby::SeaORM::Runtime.new(RosterContract::SCHEMA).ddl.join(";"))
-  schema = sql(path, ".schema")
-  with_server(path, log) do |_, html|
-    raise "Unexpected seed" if html.include?('class="record-row crew_member-row"')
-  end
-  raise "Unexpected records" unless sql(path, "SELECT count(*) FROM crew_members") == "0\n"
-  RosterContract::SAMPLE.each do |row|
-    values = row.fields.map { |v| "'#{v.gsub("'", "''")}'" }
-    sql(path, "INSERT INTO crew_members(name,role,hours) VALUES (#{values.join(',')})")
-  end
+  schema_file = File.join(tmp, "schema.rb")
+  File.write(schema_file, resource.schema_rb)
+  schema = RustyRuby::SeaORM::RubySchema.load(schema_file)
   browser = File.expand_path("../examples/roster_browser.cjs", __dir__)
-  with_server(path, log) do |url, _|
-    system("node", browser, url, exception: true)
-    raise "Save missing" unless sql(path, "SELECT name,role,hours FROM crew_members WHERE id=2") == "Hopper|Admiral|21\n"
+  %w[fresh appended].each do |layout|
+    path = File.join(tmp, "#{layout} crew.sqlite")
+    if layout == "fresh"
+      sql(path, RustyRuby::SeaORM::Runtime.new(schema).ddl.join(";"))
+    else
+      sql(path, <<~SQL)
+        CREATE TABLE crew_members(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+                                  role TEXT NOT NULL, hours INTEGER NOT NULL);
+      SQL
+      system(RbConfig.ruby, File.expand_path('../../../examples/crew_roster/upgrade.rb', __dir__), path, exception: true)
+    end
+    original = sql(path, ".schema")
+    with_server(path, log) do |_, html|
+      raise "Unexpected seed" if html.include?('class="record-row crew_member-row"')
+    end
+    raise "Unexpected records" unless sql(path, "SELECT count(*) FROM crew_members") == "0\n"
+    resource.rows.each do |row|
+      values = row.values.map { |v| "'#{v.to_s.gsub("'", "''")}'" }
+      sql(path, "INSERT INTO crew_members(#{row.keys.join(',')}) VALUES (#{values.join(',')})")
+    end
+    with_server(path, log) do |url, _|
+      system("node", browser, url, exception: true)
+      raise "Save missing" unless sql(path, "SELECT name,role,department,hours FROM crew_members WHERE id=2") == "Hopper|Admiral|Navigation|21\n"
+    end
+    with_server(path, log) do |url, _|
+      system("node", browser, url, "--reopened", exception: true)
+      sql(path, "UPDATE crew_members SET id=4294967297 WHERE id=1")
+      system("node", File.join(__dir__, "shared_roster_browser.cjs"), url, exception: true)
+    end
+    raise "Schema changed" unless sql(path, ".schema") == original
+    raise "Integrity failure" unless sql(path, "pragma integrity_check") == "ok\n"
+    puts "#{layout} layout, empty open, save, restart and unchanged schema passed"
   end
-  with_server(path, log) do |url, _|
-    system("node", browser, url, "--reopened", exception: true)
-    sql(path, "UPDATE crew_members SET id=4294967297 WHERE id=1")
-    system("node", File.join(__dir__, "shared_roster_browser.cjs"), url, exception: true)
-  end
-  raise "Schema changed" unless sql(path, ".schema") == schema
-  raise "Integrity failure" unless sql(path, "pragma integrity_check") == "ok\n"
-  puts "Native empty open, save, restart and unchanged schema passed"
 end

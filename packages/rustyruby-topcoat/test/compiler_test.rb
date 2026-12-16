@@ -352,20 +352,22 @@ class TopcoatRosterTest < Minitest::Test
     @source = File.read(File.join(__dir__, "../examples/roster.rb"))
   end
 
-  def test_multi_field_update_and_name_or_role_search
+  def test_multi_field_update_and_search
     rust = RustyRuby::Topcoat.compile(@source)
     assert_includes rust, "hours: i64"
     assert_includes rust, ".or(CrewMember::fields().search_role()"
     assert_includes rust, "CrewMember::fields().hours().asc()"
     assert_includes rust, "CrewMember::fields().hours().desc()"
-    assert_includes rust, "save_member(_member_id, edit_value.get(), edit_value_1.get(), edit_value_2.get())"
+    fields = @source.scan(/^ +text_field :/).size
+    inputs = fields.times.map { |i| i.zero? ? "edit_value.get()" : "edit_value_#{i}.get()" }
+    assert_includes rust, "save_member(_member_id, #{inputs.join(', ')})"
     assert_equal 1, rust.scan("toasty::update!").size
   end
 
   def test_field_bindings_and_seed_types_are_checked
     [
       ["hours: String", "hours: Integer"],
-      ["update(name:, role:, hours:)", "update(name:, role: name, hours:)"],
+      ["update(name:, role:", "update(name:, role: name"],
       ["text_field :hours", "text_field :name"],
       ["searchable :name, :role", "searchable :name, :hours"],
       ["hours: 12", "hours: -1"],

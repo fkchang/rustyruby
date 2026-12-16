@@ -133,11 +133,36 @@ module RustyRuby::Topcoat::Models
 
   def validate_shared_roster
     model = @models[:CrewMember]
-    expected = {id: :id, name: :string, role: :string, hours: :nonnegative_integer}
-    unless @models.one? && model && model.fields.transform_values(&:type) == expected &&
-        model.parents.empty? && model.children.empty?
+    unless @models.one? && model && model.parents.empty? && model.children.empty? &&
+        model.fields.size > 1 && model.fields.values.drop(1).all? { |f| %i[string nonnegative_integer].include?(f.type) }
       raise ArgumentError, "--database requires the native CrewMember roster model"
     end
+  end
+
+  # Compare names and SQLite types, independent of the physical column order.
+  # Identifiers have already been checked by parse_model.
+  def shared_roster_sql(model)
+    columns = model.fields.map do |key, field|
+      type = field.type == :string ? "TEXT" : "INTEGER"
+      "(name='#{key}' AND upper(type)='#{type}' AND pk=#{key == :id ? 1 : 0})"
+    end
+    schema = <<~SQL
+      SELECT name FROM sqlite_schema WHERE type='table' AND name='#{model.table}'
+        AND (SELECT count(*) FROM pragma_table_xinfo('#{model.table}')) = #{columns.length}
+        AND (SELECT count(*) FROM pragma_table_xinfo('#{model.table}')
+             WHERE hidden=0 AND (#{columns.join(" OR ")})) = #{columns.length}
+    SQL
+    keys = model.fields.keys - [:id]
+    assign = keys.map { |key| %Q("#{key}" = ?) }
+    previous = keys.map do |key|
+      model.fields[key].type == :string ? %Q("#{key}" COLLATE BINARY = ?) : %Q(CAST("#{key}" AS TEXT) = ?)
+    end
+    update = %Q(UPDATE "#{model.table}" SET #{assign.join(", ")} WHERE id = ? AND #{previous.join(" AND ")})
+    <<~RUST
+      const ROSTER_SCHEMA: &str = #{rust_string(schema)};
+      const ROSTER_UPDATE: &str = #{rust_string(update)};
+      const EXPECTED_ROSTER: &str = "Expected native #{model.table}(#{model.fields.keys.join(', ')})";
+    RUST
   end
 
   def search_column(model, key)
@@ -156,6 +181,7 @@ module RustyRuby::Topcoat::Models
     m.parents.each { |key, p| fields << "#[belongs_to] #{key}: toasty::Deferred<#{p.name}>," }
     m.children.each { |key, c| fields << "#[has_many] #{key}: toasty::Deferred<Vec<#{c.name}>>," }
     <<~RUST
+      #{shared_roster_sql(m) if @shared_roster}
       #[derive(Debug, toasty::Model)]
       #[table = "#{m.table}"]
       struct #{m.name} {

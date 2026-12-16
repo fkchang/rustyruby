@@ -4,9 +4,36 @@ require_relative "../lib/rustyruby/topcoat/cli"
 require_relative "../script/roster_contract"
 
 class SharedRosterTest < Minitest::Test
-  def test_packaged_model_and_seed_match_gpui
-    assert File.read(RosterContract::SOURCE).start_with?(RosterContract.model),
-      "Regenerate with ruby script/roster_contract.rb --write"
+  def test_packaged_starter_matches_resource
+    RosterContract.outputs.each do |path, source|
+      assert_equal source, File.read(path), "Regenerate with ruby script/roster_contract.rb --write"
+    end
+  end
+
+  def test_new_required_text_field_flows_from_resource_to_both_backends
+    original = RosterContract::RESOURCE
+    resource = CrewRoster::Resource.new(original.model, table: original.table) do
+      original.fields.each do |column|
+        field column.name, column.type, **column.to_h.except(:name, :type)
+      end
+      field :station, :string, label: "Duty station"
+      original.rows.each { |row| seed **row.except(:id), station: "Bridge" }
+    end
+    source = RosterContract.source(resource)
+    assert_includes source, 'text_field :station, "Duty station"'
+    assert_includes source, 'station: "Bridge"'
+    compiler = RustyRuby::Topcoat::Compiler.new
+    normal = compiler.compile(source)
+    assert_includes normal, "search_station: String"
+    shared = compiler.compile(source, shared_roster: true)
+    assert_includes shared, "Station is required."
+    assert_includes shared, "CrewMember::fields().station().like_with_escape"
+    assert_includes shared, "CrewMember::fields().station().asc()"
+    index = original.fields.length
+    assert_includes shared, "baseline_#{index}.set(original_#{index}.clone())"
+    assert_includes shared, "name='station'"
+    assert_includes shared, "COLLATE BINARY"
+    assert_includes shared, "_before_#{index}"
   end
 
   def test_only_the_explicit_roster_uses_external_storage

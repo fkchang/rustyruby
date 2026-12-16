@@ -62,21 +62,20 @@ PORT=38748 rustyrb-topcoat run
 Open http://127.0.0.1:38748 and choose **Hours ascending** to see Grace
 (2), Matz (7) and Ada (12). These are the same seed records as the RatCN
 and GPUI rosters. The web app uses its own SQLite file. Search matches
-either name or role, ignoring case. Cancel discards edits. Save validates
+name, role or department, ignoring case. Cancel discards edits. Save validates
 all fields before writing the selected row by ID.
 
 ```ruby
-procedure :save_member, id: Integer, name: String, role: String, hours: String do
-  CrewMember.find(id).update(name:, role:, hours:)
+procedure :save_member, id: Integer, name: String, role: String, department: String, hours: String do
+  CrewMember.find(id).update(name:, role:, department:, hours:)
 end
 ```
 
 The form sends text so the server can report bad input without losing
-the draft. Name and role must contain non-whitespace characters. The
+the draft. Name, role and department must contain non-whitespace characters. The
 `:nonnegative_integer` field stores hours as a signed 64-bit integer.
 After trimming whitespace, it accepts 0 through 9223372036854775807 in
-decimal form without signs, fractions or leading zeros. Changing a name
-or role updates both search columns in the same write.
+decimal form without signs, fractions or leading zeros. Editing text updates the matching search columns in the same write.
 
 ### Open the native Crew Roster database
 
@@ -87,8 +86,8 @@ existing native database to the installed launcher from your roster directory.
 rustyrb-topcoat run app.rb --database "/absolute/path/to/shared crew.sqlite"
 ```
 
-This option takes precedence over `TOPCOAT_DB`. It selects the four-column
-`crew_members(id INTEGER PRIMARY KEY, name TEXT, role TEXT, hours INTEGER)`
+This option takes precedence over `TOPCOAT_DB`. It selects the five-column
+`crew_members(id INTEGER PRIMARY KEY, name TEXT, role TEXT, department TEXT, hours INTEGER)`
 adapter at compile time. It accepts signed 64-bit IDs, skips both migrations
 and seeds, and leaves an empty table empty. Create the database with the
 native roster's initializer first. Without the flag, the starter continues
@@ -100,17 +99,29 @@ from another application. A save checks the original values as well as
 the ID. If the row has changed or disappeared, the draft stays visible.
 Copy any wanted changes before reloading.
 
-The portable starter is generated from the checkout's
-`examples/gpui_roster/schema.rb` and `sample_crew.csv`. From the Topcoat
-package directory, run `ruby script/roster_contract.rb` to check the model
-and seeds, or add `--write` to refresh the model block. The generator
-uses the checkout SeaORM reader. The installed starter has no dependency
-on those checkout files.
+The checkout's [shared resource](../../examples/crew_roster/resource.rb)
+defines the fields, constraints and records for all three interfaces.
+From the repository root, run `ruby examples/crew_roster/sync.rb` to
+regenerate all three. The Topcoat-only entry point is
+`ruby packages/rustyruby-topcoat/script/roster_contract.rb --write`.
+Omit `--write` to check the complete Ruby starter and its native tests.
+Rebuild and reinstall the gem to generate a new standalone copy. The
+installed starter works without the checkout.
 
-The checkout integration test uses a temporary database with a space in
-its path, the native DDL and CSV, and two Chrome sessions. From a generated
-roster directory run `ruby /path/to/packages/rustyruby-topcoat/test/verify_shared_roster.rb`
-with the installed command, sqlite3, Node, Chrome and playwright-core available.
+Column order is irrelevant. The shared adapter checks names, SQLite
+types and the primary key. It binds each edited field and checks every
+original value in one update. The old four-column native database requires
+the [explicit upgrade](../../examples/crew_roster/README.md#upgrade-the-previous-sqlite-example).
+Keep the original file backed up. Topcoat never upgrades the shared file
+on startup. An older standalone Topcoat database has its own migration
+history and search columns. Use a fresh standalone directory for the new
+starter, or point it at a compatible native database with `--database`.
+
+The checkout integration test uses temporary databases for the fresh and
+upgraded layouts, with two Chrome sessions for conflicting edits. Run
+`ruby /path/to/packages/rustyruby-topcoat/test/verify_shared_roster.rb`
+from a freshly generated roster directory with the installed command,
+sqlite3, Node, Chrome and playwright-core available.
 
 ## Commands and Ruby API
 

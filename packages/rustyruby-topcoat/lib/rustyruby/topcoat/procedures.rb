@@ -40,8 +40,8 @@ module RustyRuby::Topcoat::Procedures
         end
       end
     end
-    if @shared_roster && (call.name != :update || input != %i[name role hours])
-      fail_at(call, "shared roster writes require name, role and hours together")
+    if @shared_roster && (call.name != :update || input != model.fields.keys.drop(1))
+      fail_at(call, "shared roster writes require all editable fields in declaration order")
     end
     values = write_values(model, options, input, call)
     @procedures[name] = Write.new(model, call.name, key, values, input)
@@ -138,9 +138,11 @@ module RustyRuby::Topcoat::Procedures
     store_param = inputs.each_index.map { |i| ", _edit_text_#{i}: String" }.join
     field_arg = inputs.map { |key| ", #{key}" }.join
     if @shared_roster
-      field_param << ", before_name: String, before_role: String, before_hours: String"
-      field_arg << ", before_name, before_role, before_hours"
-      store_param << ", before_name: String, before_role: String, before_hours: String"
+      before = inputs.each_index.map { |i| "_before_#{i}" }
+      baseline_params = before.map { |arg| ", #{arg}: String" }.join
+      field_param << baseline_params
+      field_arg << ", #{before.join(', ')}"
+      store_param << baseline_params
     end
     values = write.values.map { |key, value| "#{key}: #{value}" }.join(", ")
     checks = write.model.parents.filter_map do |key, parent|
@@ -149,10 +151,10 @@ module RustyRuby::Topcoat::Procedures
       "if #{parent.name}::filter_by_id(#{id}).first().exec(store).await?.is_none() { return Ok(\"#{parent.name} not found.\".into()); }"
     end
     operation = if @shared_roster
+      after = inputs.each_index.map { |i| "#{field_var('submitted', i)}.to_owned().into()" }
       <<~RUST
         #{edit_validation(write)}
-        if !save_shared_member(store, arg, (before_name, before_role, before_hours),
-                              (submitted, submitted_1, submitted_2)).await? {
+        if !save_shared_member(store, arg, [#{before.join(', ')}], [#{after.join(', ')}]).await? {
             return Ok("Crew member changed or was removed. Reload before saving.".into());
         }
       RUST

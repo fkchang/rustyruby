@@ -14,12 +14,12 @@ async function verify() {
     const search = page.getByRole("searchbox")
     const sort = page.getByRole("combobox")
     const checkSaved = async () => {
-      assert.deepEqual(await grace.locator(".record-display span").allTextContents(), ["Hopper", "Admiral", "21"])
-      await search.fill("ADMIRAL")
+      assert.deepEqual(await grace.locator(".record-display span").allTextContents(), ["Hopper", "Admiral", "Navigation", "21"])
+      await search.fill("NAVIGATION")
       await rows.nth(1).waitFor({state: "detached"})
       assert.equal(await rows.count(), 1)
       assert.equal(await rows.first().getAttribute("id"), "crew_member-2")
-      await search.fill("Grace")
+      await search.fill("Operations")
       await page.getByText("No matching crew members.").waitFor()
       await search.fill("hopper")
       await grace.waitFor()
@@ -28,7 +28,15 @@ async function verify() {
       await checkSaved()
     } else {
       assert.deepEqual(await rows.locator(".record-display span").allTextContents(),
-        ["Ada", "Engineer", "12", "Grace", "Captain", "2", "Matz", "Designer", "7"])
+        ["Ada", "Engineer", "Engineering", "12", "Grace", "Captain", "Operations", "2", "Matz", "Designer", "Design", "7"])
+      await sort.selectOption("department_asc")
+      await rows.first().getByText("Matz").waitFor()
+      assert.deepEqual(await rows.locator(".value-department").allTextContents(), ["Design", "Engineering", "Operations"])
+      await sort.selectOption("department_desc")
+      await rows.first().getByText("Grace").waitFor()
+      await search.fill("operation")
+      await rows.nth(1).waitFor({state: "detached"})
+      assert.equal(await rows.first().getAttribute("id"), "crew_member-2")
       await search.fill("engineer")
       await grace.waitFor({state: "detached"})
       assert.equal(await rows.count(), 1)
@@ -37,6 +45,7 @@ async function verify() {
       for (const [direction, hours] of [["asc", ["2", "7", "12"]], ["desc", ["12", "7", "2"]]]) {
         await sort.selectOption("hours_" + direction)
         await rows.first().getByText(hours[0], {exact: true}).waitFor()
+        await rows.nth(1).getByText(hours[1], {exact: true}).waitFor()
         assert.deepEqual(await rows.locator(".value-hours").allTextContents(), hours)
       }
       const field = name => grace.getByLabel(name, {exact: true})
@@ -47,20 +56,23 @@ async function verify() {
       await grace.getByText("Cancel").click()
       await edit.click()
       assert.equal(await field("Name").inputValue(), "Grace")
-      for (const [name, role, hours, message] of [
-        [" ", "Admiral", "21", "Name is required."],
-        ["Hopper", " ", "21", "Role is required."],
-        ["Hopper", "Admiral", "-1", "Hours must be a nonnegative whole number."]
+      for (const [name, role, department, hours, message] of [
+        [" ", "Admiral", "Navigation", "21", "Name is required."],
+        ["Hopper", " ", "Navigation", "21", "Role is required."],
+        ["Hopper", "Admiral", " ", "21", "Department is required."],
+        ["Hopper", "Admiral", "Navigation", "-1", "Hours must be a nonnegative whole number."]
       ]) {
         await field("Name").fill(name)
         await field("Role").fill(role)
+        await field("Department").fill(department)
         await field("Hours").fill(hours)
         await save.click()
         await grace.getByText(message).waitFor()
-        assert.deepEqual(await Promise.all(["Name", "Role", "Hours"].map(k => field(k).inputValue())), [name, role, hours])
+        assert.deepEqual(await Promise.all(["Name", "Role", "Department", "Hours"].map(k => field(k).inputValue())), [name, role, department, hours])
       }
       await field("Name").fill(" Hopper ")
       await field("Role").fill(" Admiral ")
+      await field("Department").fill(" Navigation ")
       await field("Hours").fill(" 21 ")
       await save.click()
       await rows.first().getByText("Hopper").waitFor()

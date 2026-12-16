@@ -59,16 +59,16 @@ button:active { transform: translateY(1px); }
 #roster input { box-sizing: border-box; width: 100%; display: block; margin: .25rem 0 1rem; padding: .6rem; font: inherit; border: 1px solid #889a96; border-radius: .45rem; }
 #roster label { font-size: .9rem; color: #405854; }
 #roster .record-display, #roster .record-edit { width: 100%; }
-#roster .record-display:not([hidden]), #roster form { display: grid; grid-template-columns: 1fr 1fr 5rem auto; align-items: center; gap: .6rem; }
+#roster .record-display:not([hidden]), #roster form { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: center; gap: .6rem; }
 #roster .value-name { font-weight: 650; color: #202f34; }
 #roster .value-hours { text-align: right; font-variant-numeric: tabular-nums; }
 #roster .value-hours::after { content: " h"; }
-#roster form { grid-template-columns: 1fr 1fr 6rem; }
+#roster form { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
 #roster form input { margin-bottom: 0; font-size: 1rem; }
 #roster button[type=submit] { background: #185743; color: white; }
 #roster [role=status] { color: #185743; }
 @media (max-width: 30rem) {
   #roster form { grid-template-columns: 1fr 1fr; }
   #roster form label { grid-column: 1 / -1; }
-  #roster .record-display:not([hidden]) { grid-template-columns: 1fr auto; }
+  #roster .record-display:not([hidden]) { grid-auto-flow: row; grid-template-columns: 1fr auto; }
 }
