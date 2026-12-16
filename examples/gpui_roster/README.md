@@ -23,3 +23,16 @@ choose **Open selected** to edit the crew member. Save stores changes and
 Revert reloads the last saved values. Closing the editor returns focus to
 the selected row if it still matches the search. Closing a dirty editor
 offers Save, Discard, or Cancel.
+
+
+## Open a shared roster
+
+The Ratcn Crew Roster and this example use the same SQLite schema.
+To open a database created by either app, pass its absolute path.
+
+```sh
+bundle exec rustyrb run app.rb -- --database "/tmp/shared crew.sqlite"
+```
+
+The [Ratcn Crew Roster](../ratcn_roster) documents its create-only seed
+command. A database seeded there is ready to open here.

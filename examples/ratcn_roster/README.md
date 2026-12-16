@@ -1,17 +1,51 @@
 # Crew Roster
 
 The roster is a native Ratcn terminal app with an editable crew table. It
-starts with Ada, Grace, and Matz and keeps changes for the current session.
-The app uses `require 'rustyruby/ratcn'` and includes Ruby and Cargo locks.
+starts with Ada, Grace, and Matz. When launched without arguments, edits
+last for the session. The app uses Ruby and Cargo locks and a local path
+gem for the roster database binding.
 
 Use Ruby 3.4+, Bundler, and a Rust toolchain compatible with Ratcn 0.1.1.
-Install the local gems using the [Ratcn Review instructions](../ratcn_review).
-From this directory, run the roster.
+Install the local gems using the [Ratcn Review instructions](../ratcn_review)
+and build and install `rustyruby-seaorm` from `packages/rustyruby-seaorm`.
+Keep the entire example directory when copying it to another location.
+From that directory, run the roster.
 
 ```sh
 bundle install
 bundle exec rustyrb run app.rb
 ```
+
+## Shared SQLite database
+
+Pass the absolute path to an existing Crew Roster database.
+
+```sh
+bundle exec rustyrb run app.rb -- --database "/tmp/shared crew.sqlite"
+```
+
+To create and seed a **new** database, pass both flags. Use a path in an
+existing directory.
+
+```sh
+bundle exec rustyrb run app.rb -- --database "/tmp/shared crew.sqlite" --init-db
+```
+
+Only explicit initialization seeds a database. It requires an unused
+filename. Opening an existing roster preserves its records, including an
+empty crew table. Use the same absolute path with the
+[GPUI Crew Roster](../gpui_roster).
+
+Ratcn checks the saved record's ID and original field values before
+writing. If the record changed since you opened the roster, the edit
+stays in the form. Revert returns to the last values this session loaded.
+Reopen the roster to load a newer database snapshot.
+
+The schema and seed CSV come from `examples/gpui_roster`. The copied files
+make this example portable, and a verification check compares them to the
+canonical files byte for byte.
+
+## Editing
 
 Up and Down move the table cursor. Enter loads that member's Name, Role,
 and Hours into the form. Moving the cursor leaves the active editor on the

@@ -1,2 +1,3 @@
 source 'https://rubygems.org'
 gem 'rustyruby-ratcn', '= 0.1.0'
+gem 'crew_roster_store', path: 'gems/crew_roster_store'

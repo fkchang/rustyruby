@@ -1,0 +1,5 @@
+{
+  "features": {
+    "crew_roster_store": {"binding": "rustyruby/roster.rb"}
+  }
+}
