@@ -24,15 +24,51 @@ Revert reloads the last saved values. Closing the editor returns focus to
 the selected row if it still matches the search. Closing a dirty editor
 offers Save, Discard, or Cancel.
 
+## One crew roster in three interfaces
 
-## Open a shared roster
-
-The Ratcn Crew Roster and this example use the same SQLite schema.
-To open a database created by either app, pass its absolute path.
+The desktop app, [Ratcn terminal app](../ratcn_roster), and
+[Topcoat web starter](../../packages/rustyruby-topcoat/README.md#crew-roster)
+can use one SQLite file when each launcher supports the shared roster schema.
+Use a fresh absolute path for a trial. From the repository root, after
+installing the local gems and running Bundler in each native example, run
+these commands in one shell.
 
 ```sh
-bundle exec rustyrb run app.rb -- --database "/tmp/shared crew.sqlite"
+DB="$(mktemp -d)/crew.sqlite"
+(cd examples/ratcn_roster && bundle exec rustyrb run app.rb -- --database "$DB" --init-db)
+(cd examples/ratcn_roster && bundle exec rustyrb run app.rb -- --database "$DB")
+(cd examples/gpui_roster && bundle exec rustyrb run app.rb -- --database "$DB")
 ```
 
-The [Ratcn Crew Roster](../ratcn_roster) documents its create-only seed
-command. A database seeded there is ready to open here.
+Quit each app before the next command, or export the same absolute
+`DB` value in separate shells. Initialization creates and seeds the file
+once. Skip initialization for an existing roster. Skip the desktop CSV
+import when the file already contains the sample crew.
+
+For the third interface, use the Topcoat roster starter that supports
+`--database`. From its generated project directory, with the same `DB`
+value, run `rustyrb-topcoat run --database "$DB"`. Older starters with
+a private schema are incompatible. Check the linked web guide before
+using a shared file.
+
+To check the connection, change Grace's hours in one interface, save,
+and reopen the same database in another. Ratcn reads at launch. In GPUI,
+close any saved editor and refresh the list before reopening the record.
+An unsaved draft stays local to its editor.
+
+## Maintaining the model
+
+[Schema](schema.rb) and [seed rows](sample_crew.csv) here are canonical.
+`CrewMember` uses the SQLite table `crew_members` with an integer primary
+key `id`, required text `name` and `role`, and integer `hours`. Keep
+IDs stable across edits. To regenerate Ratcn's portable schema, CSV and
+Ruby row type after editing the canonical files, run these from the repo
+root with Ruby 3.4+ and the local SeaORM integration available.
+
+```sh
+ruby examples/gpui_roster/sync_ratcn.rb
+ruby examples/gpui_roster/sync_ratcn.rb --check
+```
+
+The sync command updates example source files only. Existing databases
+need a separate migration if the schema changes.

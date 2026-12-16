@@ -41,9 +41,13 @@ writing. If the record changed since you opened the roster, the edit
 stays in the form. Revert returns to the last values this session loaded.
 Reopen the roster to load a newer database snapshot.
 
-The schema and seed CSV come from `examples/gpui_roster`. The copied files
-make this example portable, and a verification check compares them to the
-canonical files byte for byte.
+The [three-interface setup](../gpui_roster/README.md#one-crew-roster-in-three-interfaces)
+shows how to use the same absolute database path with the desktop and web
+rosters. The [canonical model](../gpui_roster/schema.rb) supplies the schema,
+the generated Ruby row type in `crew_member.rb`, and the field order.
+The seed rows come from the [canonical CSV](../gpui_roster/sample_crew.csv).
+The generated files travel with this example. From the repository root,
+run `ruby examples/gpui_roster/sync_ratcn.rb --check` to detect drift.
 
 ## Editing
 

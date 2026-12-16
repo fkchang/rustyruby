@@ -1,8 +1,8 @@
 require 'rustyruby/ratcn'
 require 'crew_roster_store'
+require_relative 'crew_member'
 rust_import 'rusqlite::Roster', as: :Roster
 
-CrewMember = Data.define(:id, :name, :role, :hours)
 def actions()
   [button('save', 'Save'), button('revert', 'Revert')]
 end

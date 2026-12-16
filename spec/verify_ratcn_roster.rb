@@ -1,4 +1,5 @@
 require_relative "verify_ratcn_package"
+require_relative "../examples/gpui_roster/sync_ratcn"
 
 module RatcnRosterChecks
   def self.stage(root)
@@ -19,10 +20,7 @@ module RatcnRosterChecks
   def self.verify
     Dir.mktmpdir("rustyruby-ratcn-roster-") do |root|
       app, environment, bin = stage(root)
-      %w[schema.rb sample_crew.csv].each do |file|
-        canonical = File.join(RatcnPackageChecks::ROOT, "examples/gpui_roster", file)
-        raise "roster fixture differs from GPUI: #{file}" unless FileUtils.compare_file(canonical, File.join(app, file))
-      end
+      verify_generated_files(app, root)
       RatcnPackageChecks.run(environment, app, RbConfig.ruby, File.join(bin, "bundle"), "check")
       emitted = RatcnPackageChecks.run(environment, app, RbConfig.ruby, File.join(bin, "bundle"), "exec",
         RbConfig.ruby, File.join(bin, "rustyrb"), "emit", "app.rb")
@@ -32,6 +30,31 @@ module RatcnRosterChecks
       verify_persistence(native, root)
       RatcnPackageChecks.retain_binary(native, ENV["R2R_RATCN_ROSTER_BINARY"])
       verify_duplicate_id(root, app, environment)
+    end
+  end
+
+  def self.verify_generated_files(app, root)
+    canonical = File.join(RatcnPackageChecks::ROOT, "examples/gpui_roster")
+    changed = CrewRosterSync.sync(canonical: canonical, portable: app, check: true)
+    raise "regenerate Ratcn roster files: #{changed.join(', ')}" unless changed.empty?
+
+    scratch = File.join(root, "generated-file-check")
+    FileUtils.mkdir_p(scratch)
+    files = %w[schema.rb sample_crew.csv crew_member.rb]
+    drift = "drift\n"
+    schema_copy = File.join(scratch, "schema.rb")
+    File.symlink(File.join(canonical, "schema.rb"), schema_copy)
+    files.drop(1).each { |file| File.binwrite(File.join(scratch, file), drift) }
+    changed = CrewRosterSync.sync(canonical: canonical, portable: scratch, check: true)
+    unless changed == files && File.symlink?(schema_copy) &&
+        files.drop(1).all? { |file| File.binread(File.join(scratch, file)) == drift }
+      raise "roster --check must report drift without writing"
+    end
+
+    updated = CrewRosterSync.sync(canonical: canonical, portable: scratch)
+    unless updated == files && !File.symlink?(schema_copy) && files.all? { |file| FileUtils.compare_file(File.join(scratch, file), File.join(app, file)) } &&
+        CrewRosterSync.sync(canonical: canonical, portable: scratch).empty?
+      raise "roster regeneration must restore all three portable files deterministically"
     end
   end
 
