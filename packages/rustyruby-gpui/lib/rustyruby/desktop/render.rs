@@ -102,9 +102,10 @@ impl Render for EditorApp {
 fn saved_record_details(component: &str, values: &Values) -> impl IntoElement {
     use gpui_kit::component::label::Label;
 
-    div().flex().flex_col().gap_1().child(Label::new("Saved values"))
-        .children(record_details(component, values).into_iter()
-            .map(|(label, value)| Label::new(format!("{label}: {value}"))))
+    div().id("saved-record-details").flex().flex_col().gap_1()
+        .child(Label::new("Saved values").id("saved-record-heading"))
+        .children(record_details(component, values).into_iter().enumerate()
+            .map(|(index, (label, value))| Label::new(format!("{label}: {value}")).id(("saved-record-detail", index))))
 }
 
 impl EditorApp {

@@ -281,6 +281,10 @@ mod roster_tests {
         cx.update(|window, cx| {
             window.render_frame(cx);
             let painted = gpui_kit::base::test_support::texts(window);
+            let tree = window
+                .debug_a11y_tree_json()
+                .expect("active accessibility tree");
+            assert!(tree.contains("Saved values"));
             for expected in [
                 format!("Overtime hours: {hours}"),
                 format!("Overtime: {overtime}"),
@@ -291,6 +295,7 @@ mod roster_tests {
                         .any(|item| item.text() == expected && item.visible()),
                     "missing {expected}"
                 );
+                assert!(tree.contains(&expected), "missing accessible {expected}");
             }
         });
     }
@@ -305,6 +310,11 @@ mod roster_tests {
         );
         let (app, cx) = start(cx, &fixture);
 
+        cx.simulate_accessibility_activation();
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert!(window.is_a11y_active());
+        });
         for (id, hours, overtime) in [(1, 0, "false"), (2, 0, "false"), (3, 5, "true")] {
             open(&app, cx, "CrewMember", id);
             saved_overtime_text(cx, hours, overtime);
