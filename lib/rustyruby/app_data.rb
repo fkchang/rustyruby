@@ -188,7 +188,7 @@ module RustyRuby
         index_type, index = owned(values.first, env)
         reject(node, 'array index requires an Integer') unless index_type == :int
         if node.name == :[]
-          return array_lookup(type.last, "{ let r2r_values = #{code}; let r2r_index = #{index}; let r2r_position = if r2r_index >= 0 { usize::try_from(r2r_index).ok() } else { usize::try_from(r2r_index.unsigned_abs()).ok().and_then(|n| r2r_values.len().checked_sub(n)) }; r2r_position.and_then(|n| r2r_values.get(n)).cloned() }")
+          return collection_lookup(type.last, "{ let r2r_values = #{code}; let r2r_index = #{index}; let r2r_position = if r2r_index >= 0 { usize::try_from(r2r_index).ok() } else { usize::try_from(r2r_index.unsigned_abs()).ok().and_then(|n| r2r_values.len().checked_sub(n)) }; r2r_position.and_then(|n| r2r_values.get(n)).cloned() }")
         end
         position = checked_runtime_value(node, "usize::try_from(#{index}).ok()", "negative array index")
         [[:ref, type[1]], checked_runtime_value(node, "(#{code}).get(#{position})", "array index outside checked bounds")]
@@ -227,7 +227,7 @@ module RustyRuby
         reject(node, "Results and native errors cannot be collected into arrays yet") if affine_type?(result)
         if %i[find detect].include?(node.name)
           reject(node, "find expects a boolean predicate") unless result == :bool
-          return array_lookup(type.last, "(#{source}).iter().find(|&#{item}| #{code}).cloned()")
+          return collection_lookup(type.last, "(#{source}).iter().find(|&#{item}| #{code}).cloned()")
         end
         reject(node, "expected String, Symbol, or Integer group key") unless [:string,:symbol,:int].include?(result)
         @runtime[:hash] = AppHashes::HASH_RUNTIME
@@ -392,7 +392,7 @@ module RustyRuby
         [type, "{ let mut r2r_sorted = (#{source}).to_vec(); r2r_sorted.sort(); r2r_sorted }"]
       when :take then array_take_expr(call, env, type, source)
       when :first, :last
-        array_lookup(type.last, "(#{source}).#{call.name}().cloned()")
+        collection_lookup(type.last, "(#{source}).#{call.name}().cloned()")
       when :min, :max
         reject(call.receiver, "#{call.name} supports Array<Integer> or Array<String>") unless %i[int string].include?(item)
         [[:option, item], "(#{source}).iter().#{call.name}().cloned()"]
@@ -435,27 +435,26 @@ module RustyRuby
     end
 
     # A missing index and a stored nil have the same Ruby value.
-    def array_lookup(item, code)
+    def collection_lookup(item, code)
       return [item, "(#{code}).flatten()"] if optional_value?(item)
       return [:nil, "{ let _ = #{code}; () }"] if item == :nil
       [[:option, item], code]
     end
 
-    def array_element_type(elements)
-      types = elements.map(&:first)
+    def collection_element_type(types)
       item = types.find { |type| type != :nil }
       return :nil unless item
       return item if optional_value?(item)
       types.any? { |type| type == :nil || optional_value?(type) } ? [:option, item] : item
     end
 
-    def array_element(node, expected, type, value)
+    def collection_element(node, expected, type, value, context: "array element")
       return value if type == expected
       if optional_value?(expected)
         return "Some(#{value})" if type == expected.last
         return "{ let _ = #{value}; None::<#{rust_type(expected.last)}> }" if type == :nil
       end
-      type_mismatch(node, expected, type, context: "array element")
+      type_mismatch(node, expected, type, context: context)
     end
 
     # A guard without an else skips the item when the predicate fails.

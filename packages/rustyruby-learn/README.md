@@ -50,6 +50,10 @@ Under **Ruby idioms**, run **Look up the crew** to try `Hash#dig`, `&.` and
 **Crew roll call** combines `filter_map` with nested lookups and compares
 `compact` with in-place `compact!`.
 
+In [Build a crew badge](examples/crew_badge_settings.rb), change the access
+override from `nil` to `"Gallery"` and run again. Watch how `compact` and
+`slice` determine which fields appear and in what order.
+
 Both shells share `$XDG_DATA_HOME/rustyruby/examples` when `XDG_DATA_HOME` is an
 absolute path. Otherwise they use `~/.local/share/rustyruby/examples`. Use
 `--workspace PATH` to choose your own directory. Relative paths resolve from

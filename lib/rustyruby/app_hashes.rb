@@ -1,17 +1,29 @@
 require_relative "app_hash_runtime"
 require_relative "app_hash_types"
+require_relative "app_hash_operations"
 
 module RustyRuby
   module AppHashes
     include AppHashTypes
+    include AppHashOperations
+    HASH_METHODS = (%i[[] fetch dig keys values key? length empty? sort_by] + HASH_OPERATIONS).freeze
 
-    def hash_literal(node, env)
+    def hash_literal(node, env, value_hint: nil)
       @runtime[:hash] = HASH_RUNTIME
       type = [:hash, nil, nil, false]
-      items = node.elements.map do |pair|
+      entries = node.elements.map do |pair|
         reject(pair, "expected a hash key and value") unless pair.is_a?(Prism::AssocNode)
-        kt, k = owned(pair.key, env)
-        vt, v = owned(pair.value, env)
+        [pair, *owned(pair.key, env), *owned(pair.value, env)]
+      end
+      element = collection_element_type(entries.map { |entry| entry[3] })
+      if element == :nil && value_hint
+        element = optional_value?(value_hint) ? value_hint : [:option, value_hint]
+      end
+      items = entries.map do |pair, kt, k, vt, v|
+        if optional_value?(element)
+          v = collection_element(pair.value, element, vt, v, context: "hash value")
+          vt = element
+        end
         hash_types(pair, type, kt, vt, key_node: pair.key, value_node: pair.value)
         "h.set(#{k}, #{v});"
       end
@@ -41,10 +53,11 @@ module RustyRuby
         reject(call, "expected scalar hash default") unless [:string, :symbol, :bool, :int, :float].include?(t)
         return [[:hash,nil,t,true], "R2rHash::new(Some(#{v}))"]
       end
-      return unless %i[[] fetch dig keys values key? length empty? sort_by].include?(call.name) && call.receiver
+      return unless call.receiver && HASH_METHODS.include?(call.name)
       type, receiver = borrowing(call.receiver, env)
       require_present(call.receiver, type, call.name) if type.is_a?(Array) && type.first == :option && type.last.is_a?(Array) && type.last.first == :hash
       return unless type.is_a?(Array) && type.first == :hash
+      return hash_operation(call, env, type, receiver) if HASH_OPERATIONS.include?(call.name)
       return hash_dig(call, env, type) if call.name == :dig
       if call.name == :sort_by
         reject(call, "hash sort_by takes only a block") unless args(call).empty?
@@ -72,14 +85,14 @@ module RustyRuby
       lookup = "h.get(#{k})"
       if call.name == :fetch && values.size == 2
         vt, fallback = owned(values.last, env)
-        type_mismatch(values.last, type[2], vt, context: "hash fallback") unless vt == type[2]
+        fallback = collection_element(values.last, type[2], vt, fallback, context: "hash fallback")
         lookup += ".unwrap_or(#{fallback})"
       elsif call.name == :fetch
         lookup = checked_runtime_value(call, lookup, "key not found")
       elsif type[3]
         lookup += ".or_else(|| h.default_value()).unwrap()"
       else
-        return [[:option,type[2]], "{ let h = #{receiver}; #{lookup} }"]
+        return collection_lookup(type[2], "{ let h = #{receiver}; #{lookup} }")
       end
       [type[2], "{ let h = #{receiver}; #{lookup} }"]
     end
@@ -108,7 +121,7 @@ module RustyRuby
       if keys.one? && keys.first[3]
         [current, "{ #{bindings.join(' ')} #{lookup}.expect(\"hash default missing\") }"]
       else
-        [[:option, current], "{ #{bindings.join(' ')} #{lookup} }"]
+        collection_lookup(current, "{ #{bindings.join(' ')} #{lookup} }")
       end
     end
 
@@ -152,6 +165,11 @@ module RustyRuby
       reject(node, "expected one hash key") unless values.one? && !node.block
       kt, key = owned(values.first, env)
       vt, val = owned(value, env)
+      if !increment && optional_value?(type[2])
+        stored = collection_element(value, type[2], vt, "value.clone()", context: "hash value")
+        hash_types(node, type, kt, type[2], key_node: values.first)
+        return [vt, "{ let h = #{receiver}; let key = #{key}; let value = #{val}; h.set(key, #{stored}); value }"]
+      end
       hash_types(node, type, kt, vt, key_node: values.first, value_node: value)
       if increment
         reject(node, "expected integer hash +=") unless node.binary_operator == :+ && vt == :int

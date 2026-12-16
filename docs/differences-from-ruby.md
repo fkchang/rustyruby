@@ -726,6 +726,36 @@ The shared hash runtime is currently single-threaded (`Rc`/`RefCell`), not a
 `Send`/`Sync` map. Do not assume these hash values can cross native thread boundaries.
 This is not a general Ruby GC/object graph implementation.
 
+#### Transforming and combining hashes
+
+```ruby
+defaults = {"Name" => " Ada ", "Role" => "Engineer", "Access" => "Vault"}
+changes = {"Name" => " Grace ", "Role" => "Captain", "Access" => nil}
+settings = defaults.merge(changes).transform_keys(&:downcase).compact
+badge = settings.transform_values(&:strip).slice("role", "name", "access")
+puts badge.values.join(" · ")  # Captain · Grace
+```
+
+These operations create new ordered hashes. Nested hashes keep their identity.
+
+- `merge` accepts zero or more compatible hashes. Later entries win without
+  moving an existing key. A block such as `a.merge(b) { |key, old, new_value| old + new_value }`
+  runs only for collisions. Arguments are evaluated before the first collision.
+- `transform_keys` and `transform_values` take a single-expression block or
+  supported symbol shorthand. The new keys must be Strings, Symbols or Integers.
+  When transformed keys collide, the last value wins.
+- `slice` returns the requested keys in argument order. It skips missing keys.
+- `compact` removes entries whose value is nil, preserving false, zero and
+  empty strings. A literal can mix nil with one scalar type. Use `key?` to
+  distinguish a stored nil from an absent key. A standalone literal with
+  only nil values lacks a scalar type to infer.
+
+`merge` and `compact` preserve the receiver's default. The other three methods
+return hashes without a default. A merge cannot introduce optional values
+into a receiver with a default. In-place Hash variants, a replacement Hash
+argument for `transform_keys`, and blockless transformation enumerators remain
+unsupported.
+
 ### 2. Current: declare types when inference has no information
 
 ```ruby

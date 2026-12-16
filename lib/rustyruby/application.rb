@@ -619,9 +619,9 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         return [[:vec,nil], "Vec::new()"] if node.elements.empty?
         elements = node.elements.map { |part| owned(part, env) }
         reject(node, "Results and native errors cannot be stored in arrays yet") if elements.any? { |element| affine_type?(element.first) }
-        type = array_element_type(elements)
+        type = collection_element_type(elements.map(&:first))
         values = elements.each_with_index.map do |(item, value), index|
-          array_element(node.elements[index], type, item, value)
+          collection_element(node.elements[index], type, item, value)
         end
         [[:vec, type], "vec![#{values.join(', ')}]"]
       when Prism::OrNode, Prism::AndNode
@@ -885,7 +885,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
           item, val = owned(args(node).first, env)
           reject(node, "Results and native errors cannot be stored in arrays yet") if affine_type?(item)
           t[1] ||= item
-          val = array_element(args(node).first, t[1], item, val)
+          val = collection_element(args(node).first, t[1], item, val)
           if shared
             "{ let item = #{val}; #{var(node.receiver.name)}.borrow_mut().push(item); }"
           else

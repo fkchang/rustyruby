@@ -9,7 +9,7 @@ module RustyRuby
       time: %w[to_i], date: %w[to_s]
     }.freeze
     ARRAYS = %w[compact compact! filter_map count any? all? none? detect each each_with_index each_with_object empty? fetch filter find first flatten group_by inject last length map partition reduce reject reverse select sort_by take zip].freeze
-    HASHES = %w[dig each each_with_index empty? fetch key? keys length sort_by values].freeze
+    HASHES = %w[compact dig each each_with_index empty? fetch key? keys length merge slice sort_by transform_keys transform_values values].freeze
     SETS = %w[add delete difference empty? include? intersection length size to_a union].freeze
 
     def self.for(type, classes)

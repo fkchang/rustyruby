@@ -40,6 +40,7 @@ module RustyRuby
     end
 
     def hash_value_type?(type)
+      return HASH_SCALARS.value?(type.last) if optional_value?(type)
       HASH_SCALARS.value?(type) || (type.is_a?(Array) && type.first == :hash &&
         [:string, :symbol, :int].include?(type[1]) && hash_value_type?(type[2]))
     end
