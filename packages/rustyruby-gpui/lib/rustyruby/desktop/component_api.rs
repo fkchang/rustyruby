@@ -1,6 +1,8 @@
 type ComponentChange = std::rc::Rc<dyn Fn(Value, &mut App)>;
 
 type RecordDetails = Vec<(&'static str, String)>;
+type RecordHighlights = Vec<(&'static str, Tone)>;
+type RecordErrors = Vec<(&'static str, &'static str)>;
 
 trait FieldControl {
     fn set_value(&mut self, value: &Value, window: &mut Window, cx: &mut App);

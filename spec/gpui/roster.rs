@@ -336,6 +336,103 @@ mod roster_tests {
     }
 
     #[gpui_kit::test]
+    fn overtime_rule_preserves_an_invalid_draft_and_highlights_only_saved_overtime(cx: &mut TestAppContext) {
+        let fixture = Fixture::new(SEED);
+        let (app, cx) = start(cx, &fixture);
+        cx.simulate_accessibility_activation();
+        open(&app, cx, "CrewMember", 2);
+        edit(cx, "department", "  uNaSsIgNeD  ");
+        edit_hours(&app, cx, "40");
+        click(cx, "save-record");
+        settle(&app, cx);
+        let before = fixture.read("crew_members");
+        assert!(before.contains("[2, \"Grace\", \"Captain\", \"  uNaSsIgNeD  \", 40]"));
+        overtime_highlight(cx, false);
+
+        edit_hours(&app, cx, "41");
+        click(cx, "save-record");
+        settle(&app, cx);
+        assert_eq!(fixture.read("crew_members"), before, "invalid draft was saved");
+        cx.update(|_, cx| {
+            let app = app.read(cx);
+            let editor = app.active_editor().unwrap();
+            assert!(app.error && editor.dirty(cx));
+            let view = editor.view.read(cx);
+            assert_eq!(view.values().text("hours"), "41");
+            assert_eq!(view.errors["department"], "Choose a department for overtime.");
+        });
+        overtime_highlight(cx, false);
+
+        edit(cx, "department", "Operations");
+        click(cx, "save-record");
+        settle(&app, cx);
+        assert!(fixture.read("crew_members").contains("[2, \"Grace\", \"Captain\", \"Operations\", 41]"));
+        overtime_highlight(cx, true);
+        edit_hours(&app, cx, "40");
+        overtime_highlight(cx, true);
+        click(cx, "save-record");
+        settle(&app, cx);
+        overtime_highlight(cx, false);
+    }
+
+    fn overtime_highlight(cx: &mut VisualTestContext, expected: bool) {
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let label = "Overtime shift";
+            let painted = gpui_kit::base::test_support::texts(window);
+            assert_eq!(painted.iter().any(|item| item.text() == label && item.visible()), expected);
+            let tree = window.debug_a11y_tree_json().expect("active accessibility tree");
+            assert_eq!(tree.contains(label), expected);
+        });
+    }
+
+    #[gpui_kit::test]
+    fn csv_preview_and_transaction_reject_unassigned_overtime(cx: &mut TestAppContext) {
+        use super::{Activity, Command, ImportJob};
+        use std::sync::{atomic::AtomicBool, Arc};
+
+        let fixture = Fixture::new("");
+        let path = fixture.0.join("overtime.csv");
+        std::fs::write(&path, "name,role,department,hours\nGrace,Captain,Unassigned,40\nMatz,Designer, unASSIGNED ,41\n").unwrap();
+        let (app, cx) = start(cx, &fixture);
+        cx.simulate_accessibility_activation();
+        click(cx, "import-csv");
+        cx.simulate_path_prompt_response(|_| Some(vec![path]));
+        settle(&app, cx);
+
+        let response = cx.update(|window, cx| {
+            window.render_frame(cx);
+            let app = app.read(cx);
+            let review = &app.review.as_ref().unwrap().result;
+            assert!(!review.valid());
+            assert_eq!(review.issues, ["Row 3: Choose a department for overtime."]);
+            let tree = window.debug_a11y_tree_json().expect("active accessibility tree");
+            assert!(tree.contains("Choose a department for overtime."));
+            let (progress, _) = async_channel::bounded::<Activity>(1);
+            let job = ImportJob { cancelled: Arc::new(AtomicBool::new(false)), progress };
+            app.database.as_ref().unwrap().send(Command::ImportSnapshot { changes: review.changes.clone(), job }).unwrap()
+        });
+        click(cx, "dialog-confirm");
+        cx.update(|_, cx| assert!(app.read(cx).review.is_some()));
+
+        // The write boundary rejects this batch even when called independently of review.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let result = loop {
+            match response.try_recv() {
+                Ok(result) => break result,
+                Err(async_channel::TryRecvError::Empty) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                Err(error) => panic!("waiting for the import worker: {error}"),
+            }
+        };
+        let error = result.unwrap_err();
+        assert_eq!(error.kind, "validation");
+        assert_eq!(error.message, "Choose a department for overtime.");
+        assert_eq!(fixture.read("crew_members"), "[]");
+    }
+
+    #[gpui_kit::test]
     fn delete_can_be_cancelled_and_confirmation_removes_only_the_open_row(cx: &mut TestAppContext) {
         let fixture = Fixture::new(SEED);
         let (app, cx) = start(cx, &fixture);
@@ -424,8 +521,12 @@ mod roster_tests {
 
         edit(cx, "name", "Katherine");
         edit(cx, "role", "Analyst");
-        edit(cx, "department", "Operations");
         edit_hours(&app, cx, "45");
+        edit(cx, "department", " Unassigned ");
+        click(cx, "save-record");
+        settle(&app, cx);
+        assert_eq!(fixture.read("crew_members"), "[]");
+        edit(cx, "department", "Operations");
         click(cx, "save-record");
         settle(&app, cx);
         assert_eq!(ids(&app, cx), [1]);

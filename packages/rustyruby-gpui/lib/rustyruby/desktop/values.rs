@@ -70,6 +70,13 @@ impl Values {
             };
             if let Some(error) = error { errors.insert(field.key, error); }
         }
+        if errors.is_empty() {
+            if let Some(component) = editor.details {
+                for (field, message) in validate_record(component, self) {
+                    errors.entry(field).or_insert_with(|| message.into());
+                }
+            }
+        }
         errors
     }
     fn valid(&self, editor: &EditorSpec) -> bool { self.errors(editor).is_empty() }

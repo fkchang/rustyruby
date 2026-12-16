@@ -79,6 +79,16 @@ adapter shows 100% only after a successful commit.
 | `resizable` | `create` retains the panel state for the window. `render` places the two named regions, keeping their minimum widths and previously resized split. | `resizable_panels :records, :editor` |
 | `virtual_list` | `create` retains a per-model viewport. `render` requests the visible row range from the host. | `virtual_list :title, icon: :file_code` |
 | `icon` | `build` returns a native Kit icon by one of the names declared in manifest `icons`. | `empty_state :no_records, icon: :folder_open` |
+| `record_details` | `details` returns labeled values derived from the saved record. | `editor :crew_member, model: CrewMember, details: :roster_computed` |
+
+Set `record_conditions` to `true` in a `record_details` manifest to also
+export `highlights(&Values) -> RecordHighlights` and
+`validate_record(&Values) -> RecordErrors`. Highlights return labels and
+tones from saved values. Validation returns stored field names and error
+messages from a draft that passed field-level checks. GPUI uses the
+messages during editing, CSV review, and before a database write. Keep
+these functions free of side effects because they may run during rendering
+or on the database worker.
 
 Columns support `neutral`, `info`, `success`, `warning`, and `danger` tones.
 Unmapped labels use `neutral` and retain their original sorting and accessible

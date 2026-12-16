@@ -45,6 +45,9 @@ module RustyRuby::Desktop
         icons = manifest['icons']
         raise ArgumentError, 'icons must list supported names' unless icons.is_a?(Array) && !icons.empty? && icons.all? { |name| name.is_a?(String) && name.match?(/\A[a-z][a-z0-9_]*\z/) }
       end
+      if manifest.key?('record_conditions') && !(manifest['component_kind'] == 'record_details' && manifest['record_conditions'] == true)
+        raise ArgumentError, 'record_conditions must be true on a record_details component'
+      end
       raise ArgumentError, 'component requires component.rs and test.rs' unless %w[component.rs test.rs].all? { |file| manifest['files'].include?(file) }
       deps = manifest.fetch('dependencies', {})
       raise ArgumentError, 'dependencies must map crate names to version strings' unless deps.is_a?(Hash) && deps.all? { |key, value| key.match?(/\A[a-zA-Z_][a-zA-Z0-9_-]*\z/) && value.is_a?(String) && !value.empty? }
@@ -64,6 +67,7 @@ module RustyRuby::Desktop
     def dispatch
       groups = @used.values.group_by { |bundle| bundle.manifest['component_kind'] }
       fields, activities, displays, decorators, dialogs, menus, palettes, empty_states, resizables, lists, icons, details = KINDS.map { |kind| groups.fetch(kind, []) }
+      conditions = details.select { |bundle| bundle.manifest['record_conditions'] }
       <<~RUST
         fn render_display_component(name: &str, id: ElementId, value: &DisplayValue, window: &mut Window, cx: &mut App) -> AnyElement {
           match name { #{displays.map { |b| "\"#{b.name}\" => extension_#{b.name}::render(id, value, window, cx)," }.join} _ => div().child(value.text.clone()).into_any_element() }
@@ -106,6 +110,12 @@ module RustyRuby::Desktop
         }
         fn record_details(name: &str, saved: &Values) -> RecordDetails {
           match name { #{details.map { |b| "\"#{b.name}\" => extension_#{b.name}::details(saved)," }.join} _ => panic!("unknown record details component") }
+        }
+        fn record_highlights(name: &str, saved: &Values) -> RecordHighlights {
+          match name { #{conditions.map { |b| "\"#{b.name}\" => extension_#{b.name}::highlights(saved)," }.join} _ => Vec::new() }
+        }
+        fn validate_record(name: &str, draft: &Values) -> RecordErrors {
+          match name { #{conditions.map { |b| "\"#{b.name}\" => extension_#{b.name}::validate_record(draft)," }.join} _ => Vec::new() }
         }
       RUST
     end

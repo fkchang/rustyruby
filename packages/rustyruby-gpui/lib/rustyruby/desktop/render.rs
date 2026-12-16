@@ -70,7 +70,7 @@ impl Render for EditorApp {
                     .child(div().text_sm().text_color(cx.theme().muted_foreground).child(if dirty { "Unsaved changes" } else { "Saved" })))
                     .child(div().id("form-scroll").flex_1().min_h_0().overflow_y_scroll().child(editor.view.clone()))
                     .children(definition.details.zip(editor.baseline.as_ref()).map(|(component, record)|
-                        saved_record_details(component, &record.values)))
+                        saved_record_details(component, &record.values, cx)))
                     .child(div().flex().gap_2()
                         .when(editor.writable(cx), |row| row
                             .child(Button::new("save-record").label("Save").primary().disabled(!self.can_run_action("save", cx)).on_click(cx.listener(|app, _, window, cx| app.dispatch_action("save", None, window, cx))))
@@ -103,12 +103,28 @@ impl Render for EditorApp {
     }
 }
 
-fn saved_record_details(component: &str, values: &Values) -> impl IntoElement {
+fn saved_record_details(component: &str, values: &Values, cx: &App) -> impl IntoElement {
     use gpui_kit::component::label::Label;
 
+    let details = record_details(component, values);
+    let highlights = record_highlights(component, values);
     div().id("saved-record-details").flex().flex_col().gap_1()
-        .child(Label::new("Saved values").id("saved-record-heading"))
-        .children(record_details(component, values).into_iter().enumerate()
+        .when(!details.is_empty() || !highlights.is_empty(), |body|
+            body.child(Label::new("Saved values").id("saved-record-heading")))
+        .children(highlights.into_iter().enumerate().map(|(index, (label, tone))| {
+            let color = match tone {
+                Tone::Neutral => cx.theme().muted_foreground,
+                Tone::Info => cx.theme().info,
+                Tone::Success => cx.theme().success,
+                Tone::Warning => cx.theme().warning,
+                Tone::Danger => cx.theme().danger,
+            };
+            use gpui_kit::component::badge::Badge;
+            div().flex().items_center().gap_2()
+                .child(Badge::new().dot().color(color).child(div().size(px(6.))))
+                .child(Label::new(label).id(("saved-record-highlight", index)))
+        }))
+        .children(details.into_iter().enumerate()
             .map(|(index, (label, value))| Label::new(format!("{label}: {value}")).id(("saved-record-detail", index))))
 }
 

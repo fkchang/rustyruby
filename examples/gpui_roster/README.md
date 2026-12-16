@@ -31,8 +31,10 @@ deleting. If another interface changes the record after you opened it,
 refresh the list and reopen it before attempting a write again.
 
 The open editor shows read-only **Overtime hours** and **Overtime** from the
-saved Hours. Saving refreshes the results, and reopening shows the current
-saved result. Overtime displays as `true` or `false`. The generated
+saved Hours. **Overtime shift** is highlighted when the saved record has
+overtime. Hours above 40 require a department other than `Unassigned`.
+The same rule checks CSV imports. An invalid edit stays in the form and
+the Department field explains what to change. The generated
 `roster_computed` component contains the compiled rules from the shared
 resource. Keep it alongside `app.rb` when copying the example.
 

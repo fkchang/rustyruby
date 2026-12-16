@@ -1,1 +1,1 @@
-// The native roster tests check saving and reopening computed details.
+// The native roster tests exercise the generated details and record conditions.

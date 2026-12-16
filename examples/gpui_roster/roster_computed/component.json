@@ -8,5 +8,6 @@
     "component.rs",
     "test.rs",
     "component.json"
-  ]
+  ],
+  "record_conditions": true
 }

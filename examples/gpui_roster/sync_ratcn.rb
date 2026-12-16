@@ -34,13 +34,13 @@ module CrewRosterSync
     return [] if present.empty?
 
     unless generated_gpui_details?(manifest)
-      return [] if resource.computed_fields.empty?
+      return [] unless CrewRosterGPUI.details?(resource)
       raise ArgumentError, "Refusing to replace existing roster details in #{directory}"
     end
     present.each do |path|
       raise ArgumentError, "Refusing to replace nonregular file: #{path}" unless File.file?(path) && !File.symlink?(path)
     end
-    resource.computed_fields.empty? ? present : []
+    CrewRosterGPUI.details?(resource) ? [] : present
   end
 
   def self.generated_gpui_details?(manifest)

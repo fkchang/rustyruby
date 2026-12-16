@@ -14,8 +14,8 @@ generated.each do |name, content|
   abort "Regenerate #{name} from the shared crew roster resource" unless File.binread(File.join(roster, name)) == content.b
 end
 source = generated.fetch("#{CrewRosterGPUI::DETAILS_DIR}/component.rs")
-helpers = resource.computed_fields.map(&:rust_source).join("\n\n")
-abort 'Computed helpers must be emitted together in resource order' unless source.include?(helpers)
+helpers = (resource.computed_fields + resource.validations).map(&:rust_source).join("\n\n")
+abort 'Computed fields and validations must be emitted together in resource order' unless source.include?(helpers)
 
 extended = CrewRoster::Resource.new(resource.model, table: resource.table) do
   resource.fields.each do |column|
@@ -41,7 +41,7 @@ Dir.mktmpdir('gpui-roster-sync') do |dir|
   abort 'Unexpected details declaration for a resource without computed fields' if File.read(File.join(canonical, 'app.rb')).include?('details:')
 end
 root = File.expand_path('..', __dir__)
-proof = File.join(root, 'target/gpui-crud-verification')
+proof = File.join(root, 'target/gpui-conditions-verification')
 fixture = File.join(root, 'experiments/gpui_kit/editor/fixture.py')
 support = File.join(root, 'experiments/gpui_kit/editor/tests/support.rs')
 native_test = File.join(__dir__, 'gpui/roster.rs')

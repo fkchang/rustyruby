@@ -16,9 +16,8 @@ module CrewRosterGPUI
     end
     columns = resource.fields.select(&:sortable).map { |field| field.name.inspect }
     table = columns.empty? ? [] : ["    table #{columns.join(', ')}"]
-    computed = !resource.computed_fields.empty?
-    bundles = computed ? ["  use_component :#{DETAILS_DIR}, from: '#{DETAILS_DIR}'"] : []
-    details = computed ? ", details: :#{DETAILS_DIR}" : ''
+    bundles = details?(resource) ? ["  use_component :#{DETAILS_DIR}, from: '#{DETAILS_DIR}'"] : []
+    details = details?(resource) ? ", details: :#{DETAILS_DIR}" : ''
     import = resource.actions.include?(:create) ? ["  import_csv #{model}, review_dialog: true"] : []
     confirm = resource.actions.select { |action| resource.confirm?(action) }
     crud = ", crud: #{resource.actions.inspect}, confirm: #{confirm.inspect}"
@@ -39,38 +38,85 @@ module CrewRosterGPUI
 
   def self.files(resource)
     files = {'app.rb' => render(resource)}
-    return files if resource.computed_fields.empty?
+    return files unless details?(resource)
 
     manifest = {api_version: 1, kind: 'gpui-kit-component', name: DETAILS_DIR,
       component_kind: 'record_details', generated_by: GENERATED_BY, files: DETAILS_FILES}
+    manifest[:record_conditions] = true if conditions?(resource)
     files.merge(
       "#{DETAILS_DIR}/component.json" => JSON.pretty_generate(manifest) + "\n",
-      "#{DETAILS_DIR}/component.rs" => details_source(resource.computed_fields),
-      "#{DETAILS_DIR}/test.rs" => "// The native roster tests check saving and reopening computed details.\n"
+      "#{DETAILS_DIR}/component.rs" => details_source(resource),
+      "#{DETAILS_DIR}/test.rs" => "// The native roster tests exercise the generated details and record conditions.\n"
     )
   end
 
-  def self.details_source(fields)
-    helpers = fields.map(&:rust_source).join("\n\n")
-    inputs = fields.flat_map(&:inputs).uniq.map do |name|
-      "    let #{name} = saved.text(#{rust_string(name.to_s)}).parse::<i64>().expect(\"saved integer field\");"
-    end
+  def self.details?(resource)
+    !resource.computed_fields.empty? || conditions?(resource)
+  end
+
+  def self.conditions?(resource)
+    !rules(resource, :highlights).empty? || !rules(resource, :validations).empty?
+  end
+
+  def self.rules(resource, kind)
+    resource.respond_to?(kind) ? resource.public_send(kind) : []
+  end
+
+  def self.details_source(resource)
+    fields = resource.computed_fields
+    helpers = (fields + rules(resource, :validations)).map(&:rust_source).join("\n\n")
     rows = fields.map do |field|
-      "        (#{rust_string(field.label)}, helpers::#{field.name}(#{field.inputs.join(', ')}).to_string()),"
+      "        (#{rust_string(field.label)}, #{helper_call(field)}.to_string()),"
     end
+    inputs = input_bindings(resource, fields)
     [
       '// Generated from the shared crew roster resource.',
       'mod helpers {',
       helpers,
       '}', '',
-      'pub fn details(saved: &Values) -> RecordDetails {',
-      *inputs, '    vec![', *rows, '    ]', '}', ''
+      "pub fn details(#{inputs.empty? ? '_' : 'values'}: &Values) -> RecordDetails {",
+      *inputs, '    vec![', *rows, '    ]', '}', '',
+      *(condition_functions(resource) if conditions?(resource))
     ].join("\n")
+  end
+
+  def self.condition_functions(resource)
+    highlights = rules(resource, :highlights).map do |rule|
+      predicate = resource.computed_fields.find { |field| field.name == rule.predicate }
+      [predicate, "(#{rust_string(rule.label)}, Tone::#{rule.tone.to_s.capitalize})"]
+    end
+    validations = rules(resource, :validations).map do |rule|
+      [rule, "(#{rust_string(rule.field.to_s)}, #{rust_string(rule.message)})"]
+    end
+    condition_function(resource, 'highlights', 'RecordHighlights', highlights) +
+      condition_function(resource, 'validate_record', 'RecordErrors', validations)
+  end
+
+  def self.condition_function(resource, name, result_type, rules)
+    return ["pub fn #{name}(_: &Values) -> #{result_type} { Vec::new() }", ''] if rules.empty?
+
+    checks = rules.map { |rule, value| "    if #{helper_call(rule)} { matches.push(#{value}); }" }
+    ["pub fn #{name}(values: &Values) -> #{result_type} {", *input_bindings(resource, rules.map(&:first)),
+      '    let mut matches = Vec::new();', *checks, '    matches', '}', '']
+  end
+
+  def self.input_bindings(resource, rules)
+    rules.flat_map(&:inputs).uniq.map do |name|
+      field = resource.fields.find { |item| item.name == name }
+      text = "values.text(#{rust_string(name.to_s)})"
+      text += '.trim().parse::<i64>().expect("checked integer field")' if field.type == :integer
+      "    let input_#{name} = #{text};"
+    end
+  end
+
+  def self.helper_call(rule)
+    "helpers::#{rule.name}(#{rule.inputs.map { |name| "input_#{name}" }.join(', ')})"
   end
 
   def self.rust_string(text)
     '"' + text.codepoints.map { |n| n.between?(32, 126) && ![34, 92].include?(n) ? n.chr : "\\u{#{n.to_s(16)}}" }.join + '"'
   end
 
-  private_class_method :details_source, :rust_string
+  private_class_method :conditions?, :rules, :details_source, :condition_functions, :condition_function,
+    :input_bindings, :helper_call, :rust_string
 end

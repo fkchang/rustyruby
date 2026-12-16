@@ -16,12 +16,32 @@ pub fn overtime(mut v_hours: i64) -> bool {
     let r2r_result = ((overtime_hours(v_hours)) > 0);
     r2r_result
 }
+
+pub fn unassigned_overtime(mut v_hours: i64, mut v_department: &str) -> bool {
+    let r2r_result = (overtime(v_hours) && ((&((v_department).trim_matches(|c: char| matches!(c, '\0' | '\t' | '\n' | '\x0b' | '\x0c' | '\r' | ' ')).to_owned())).chars().flat_map(char::to_lowercase).collect::<String>() == "unassigned".to_owned()));
+    r2r_result
+}
 }
 
-pub fn details(saved: &Values) -> RecordDetails {
-    let hours = saved.text("hours").parse::<i64>().expect("saved integer field");
+pub fn details(values: &Values) -> RecordDetails {
+    let input_hours = values.text("hours").trim().parse::<i64>().expect("checked integer field");
     vec![
-        ("Overtime hours", helpers::overtime_hours(hours).to_string()),
-        ("Overtime", helpers::overtime(hours).to_string()),
+        ("Overtime hours", helpers::overtime_hours(input_hours).to_string()),
+        ("Overtime", helpers::overtime(input_hours).to_string()),
     ]
+}
+
+pub fn highlights(values: &Values) -> RecordHighlights {
+    let input_hours = values.text("hours").trim().parse::<i64>().expect("checked integer field");
+    let mut matches = Vec::new();
+    if helpers::overtime(input_hours) { matches.push(("Overtime shift", Tone::Warning)); }
+    matches
+}
+
+pub fn validate_record(values: &Values) -> RecordErrors {
+    let input_hours = values.text("hours").trim().parse::<i64>().expect("checked integer field");
+    let input_department = values.text("department");
+    let mut matches = Vec::new();
+    if helpers::unassigned_overtime(input_hours, input_department) { matches.push(("department", "Choose a department for overtime.")); }
+    matches
 }

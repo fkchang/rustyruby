@@ -49,7 +49,9 @@ module RustyRuby::Desktop
             if !(if change.before.is_some() { definition.crud.update } else { definition.crud.create }) {
               return Err(DbError::new("permission", "Saving is unavailable for this editor."));
             }
-            if !change.values.errors(definition).is_empty() { return Err(DbError::new("validation", "Fix the highlighted fields before saving.")); }
+            if let Some(message) = change.values.errors(definition).into_values().next() {
+              return Err(DbError::new("validation", message));
+            }
             if change.before.as_ref().is_some_and(|record| record.model != change.model) {
               return Err(DbError::new("validation", "Record and editor model differ."));
             }
