@@ -44,7 +44,9 @@ module RustyRuby
       when Prism::CaseNode
         case_statement(node, env)
       when Prism::CaseMatchNode
-        "#{result_match(node, env).last};"
+        "#{result_match(node, env, value: false).last};"
+      when Prism::MatchPredicateNode
+        "let _ = #{pattern_predicate(node, env).last};"
       when Prism::WhileNode, Prism::UntilNode
         loop_statement(node, env)
       when Prism::IfNode, Prism::UnlessNode
@@ -552,7 +554,8 @@ module RustyRuby
       case last
       when Prism::ReturnNode, Prism::NextNode, Prism::BreakNode then true
       when Prism::CaseMatchNode
-        last.conditions.size == 2 && !last.else_clause && last.conditions.all? { |arm| app_terminates?(arm.statements) }
+        last.conditions.all? { |arm| app_terminates?(arm.statements) } &&
+          (!last.else_clause || app_terminates?(last.else_clause.statements))
       when Prism::IfNode, Prism::UnlessNode
         last.consequent && app_terminates?(last.statements) &&
           app_consequent_terminates?(last.consequent)

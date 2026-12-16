@@ -17,6 +17,9 @@ module RustyRuby
         when Prism::ClassNode then node.constant_path.name.to_s
         end
       end
+      statements.grep(Prism::MultiWriteNode).each do |assignment|
+        AppDestructuring.local_targets(assignment).each { |target| names << target.name.to_s unless target.name == :_ }
+      end
       names.reject! { |name| @types[name].is_a?(Array) && @types[name].first == :moved }
       @names = (GLOBALS + names.reject { |name| name.start_with?(ReplSubmission::PREFIX) }).uniq.sort
     end

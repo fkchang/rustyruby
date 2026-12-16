@@ -118,6 +118,7 @@ module RustyRuby
     end
 
     def requires_application_types?(node)
+      return true if node.is_a?(Prism::MultiWriteNode) || node.is_a?(Prism::MatchPredicateNode)
       return true if node.is_a?(Prism::CallNode) &&
         %i[push pop shift unshift delete delete_at clear []= merge! update replace store delete_if keep_if].include?(node.name)
       return true if node.is_a?(Prism::CallNode) && %i[tap then yield_self].include?(node.name)

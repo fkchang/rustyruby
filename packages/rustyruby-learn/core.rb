@@ -69,6 +69,8 @@ examples = [
   ["crew-shift", "crew_shift.rb", "Update a shift", "Ruby idioms", "program", "", "", ""],
   ["crew-queue", "crew_queue.rb", "Manage the crew queue", "Ruby idioms", "program", "", "", ""],
   ["crew-changes", "crew_changes.rb", "Update shift hours", "Ruby idioms", "program", "", "", ""],
+  ["crew-handoff", "crew_handoff.rb", "Hand over the controls", "Ruby idioms", "program", "", "", ""],
+  ["crew-signals", "crew_signals.rb", "Decode a crew signal", "Ruby idioms", "program", "", "", ""],
   ["uni-hello", "uni_hello.rb", "Name the agent", "Getting started", "exercise",
     "Set the agent to Mira so the badge line matches the target.", "Agent Mira opens vault 7\n", "",
     "Interpolation puts the right agent and vault number in one message.",

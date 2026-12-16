@@ -20,7 +20,7 @@ module RustyRuby
       fresh = parsed.value.statements.body.select { |node| node.location.start_offset >= @history.bytesize }
       return [@history, nil, @origins] if fresh.empty?
       replacements = []
-      walk(parsed.value) do |node|
+      walk(parsed.value) do |node, depth|
         next if node.location.start_offset < @history.bytesize
         if node.respond_to?(:name) && node.name.to_s.start_with?(PREFIX)
           raise Unsupported, "names beginning #{PREFIX} are reserved for REPL results"
@@ -28,7 +28,10 @@ module RustyRuby
         if (node.is_a?(Prism::LocalVariableWriteNode) || node.is_a?(Prism::LocalVariableOperatorWriteNode) || node.is_a?(Prism::LocalVariableOrWriteNode) || node.is_a?(Prism::LocalVariableAndWriteNode) || node.is_a?(Prism::DefNode)) && node.name == :_
           raise Unsupported, "_ is reserved for the last successful REPL result"
         end
-        if node.is_a?(Prism::CallNode) && !node.receiver && node.name == :_ && !node.arguments && !node.block
+        # A previous wildcard pattern makes Prism parse _ as a local.
+        # Keep block parameters named _ and method locals independent.
+        if (node.is_a?(Prism::LocalVariableReadNode) && node.name == :_ && node.depth == depth) ||
+            (node.is_a?(Prism::CallNode) && !node.receiver && node.name == :_ && !node.arguments && !node.block)
           replacements << [node.location.start_offset, node.location.length, @previous || "nil"]
         end
       end
@@ -64,7 +67,7 @@ module RustyRuby
           "nil"
         end
         @mapped_source.append("#{@result} = #{value}\n", at: last.location.start_offset)
-      when Prism::WhileNode, Prism::UntilNode
+      when Prism::WhileNode, Prism::UntilNode, Prism::MultiWriteNode
         @mapped_source.append("#{@result} = nil\n", at: last.location.start_offset)
       else
         if last.is_a?(Prism::CallNode) && (last.name == :<< || (last.name == :each && last.block))
@@ -111,9 +114,11 @@ module RustyRuby
       parsed
     end
 
-    def walk(node, &block)
-      yield node
-      node.compact_child_nodes.each { |child| walk(child, &block) }
+    def walk(node, depth = 0, &block)
+      yield node, depth
+      depth = nil if node.is_a?(Prism::DefNode) || node.is_a?(Prism::ClassNode)
+      depth += 1 if depth && node.is_a?(Prism::BlockNode)
+      node.compact_child_nodes.each { |child| walk(child, depth, &block) }
     end
   end
 end

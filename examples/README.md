@@ -39,6 +39,8 @@ their fields, validation rules, sorting and sample records.
 | [Update a shift](programs/crew_shift.rb) | `rustyrb run examples/programs/crew_shift.rb` | Edit a shared object through its writers and print a memoized badge. |
 | [Manage the crew queue](programs/crew_queue.rb) | `rustyrb run examples/programs/crew_queue.rb` | Add and remove names at either end and replace the last entry. |
 | [Update shift hours](programs/crew_changes.rb) | `rustyrb run examples/programs/crew_changes.rb` | Combine shifts with `merge!`, remove a member and clear the shared Hash. |
+| [Hand over the controls](programs/crew_handoff.rb) | `rustyrb run examples/programs/crew_handoff.rb` | Swap the pilot and scout, then unpack a route with a rest target. |
+| [Decode a crew signal](programs/crew_signals.rb) | `rustyrb run examples/programs/crew_signals.rb` | Use Array and Hash patterns, guards and a range to interpret a message. |
 | [Text processing](programs/text_processing.rb) | `rustyrb run examples/programs/text_processing.rb` | String transformations, filtering, join, and String +=. |
 | [Iteration helpers](programs/iteration.rb) | `rustyrb run examples/programs/iteration.rb` | Array indices, integer repetition, inclusive iteration, and receiver returns. |
 | [Aggregation](programs/aggregation.rb) | `rustyrb run examples/programs/aggregation.rb` | Sum, count, short-circuit predicates, and Integer predicates. |

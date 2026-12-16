@@ -19,6 +19,8 @@ require_relative "app_diagnostics"
 require_relative "app_runtime_diagnostics"
 require_relative "app_owned_values"
 require_relative "app_results"
+require_relative "app_patterns"
+require_relative "app_destructuring"
 require_relative "app_inspection"
 require_relative "app_strings"
 require_relative "app_regex"
@@ -40,6 +42,8 @@ module RustyRuby
     include AppObjects
     include AppOwnedValues
     include AppResults
+    include AppPatterns
+    include AppDestructuring
     include AppInspection
     include AppStrings
     include AppRegex
@@ -136,6 +140,9 @@ module RustyRuby
       @top_assignments = {}
       load_file(@path) do |node|
         @top_assignments[node.name] = node if node.is_a?(Prism::LocalVariableWriteNode) || logical_local?(node)
+        if node.is_a?(Prism::MultiWriteNode)
+          AppDestructuring.local_targets(node).each { |target| @top_assignments[target.name] = target }
+        end
         entry = @conversions.entry_point
         if entry && node.is_a?(Prism::CallNode) && !node.receiver && entry.methods.include?(node.name)
           declarations << node
@@ -363,6 +370,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     # Each method gets its own set, including assignments inside its blocks.
     def collect_aliases(node, names)
       names = Set.new if node.is_a?(Prism::DefNode)
+      collect_destructure_aliases(node, names) if node.is_a?(Prism::MultiWriteNode)
       if node.is_a?(Prism::LocalVariableWriteNode) || logical_local?(node)
         @shared_candidates[node] = names
         names.add(node.name) if @persistent_locals && names.equal?(@top_level_aliases)
@@ -411,6 +419,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     def reserve_source_names(node)
       case node
       when Prism::LocalVariableReadNode, Prism::LocalVariableWriteNode,
+           Prism::LocalVariableTargetNode,
            Prism::LocalVariableAndWriteNode, Prism::LocalVariableOrWriteNode,
            Prism::RequiredParameterNode, Prism::OptionalParameterNode,
            Prism::RequiredKeywordParameterNode, Prism::OptionalKeywordParameterNode,
@@ -654,6 +663,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         end
         [:string, "format!(\"#{'{}' * pieces.size}\", #{pieces.join(', ')})"]
       when Prism::CaseMatchNode then result_match(node, env)
+      when Prism::MatchPredicateNode then pattern_predicate(node, env)
       when Prism::CaseNode then case_expr(node, env)
       when Prism::HashNode then hash_literal(node, env)
       when Prism::ArrayNode
@@ -891,6 +901,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       return mark(node, hash_write) if hash_write
       capture = capture_assignment(node, env)
       return capture if capture
+      return mark(node, destructure_statement(node, env)) if node.is_a?(Prism::MultiWriteNode)
       if node.is_a?(Prism::CallNode) && (expanded = rewrite_statement(node, env))
         return expanded
       end

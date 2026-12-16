@@ -73,6 +73,11 @@ Try [Manage the crew queue](examples/crew_queue.rb) and
 two names for the same collection. In the second example, change `merge!`
 to `merge` and predict which names and hours the program will print.
 
+In [Hand over the controls](examples/crew_handoff.rb), add another stop
+before the vault. What lands in `*stops`? In [Decode a crew signal](examples/crew_signals.rb),
+try `["hold", "Waiting for the pilot"]` as the signal and change the hours
+from 45 to 40 to see which branches run.
+
 Both shells share `$XDG_DATA_HOME/rustyruby/examples` when `XDG_DATA_HOME` is an
 absolute path. Otherwise they use `~/.local/share/rustyruby/examples`. Use
 `--workspace PATH` to choose your own directory. Relative paths resolve from

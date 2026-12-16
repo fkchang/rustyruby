@@ -372,6 +372,70 @@ parameters. Blocks are required: Enumerator objects, general block parameter
 destructuring, defaults and `break` in iterator blocks remain gaps. Do not infer
 broader Enumerable support from these methods.
 
+## Destructuring local variables
+
+```ruby
+pilot, scout, hours = "Grace", "Ada", 42
+pilot, scout = scout, pilot
+route = ["Lobby", "Gallery", "Terrace", "Vault"]
+first, *stops, last = route
+puts stops.join(", ")   # Gallery, Terrace
+```
+
+Multiple assignment evaluates the right side in order before writing any
+targets. Use local names, nested targets and a single rest target per level.
+A bare `*` discards the middle. Missing positions yield nil. Extra values
+are evaluated even if no target uses them.
+
+A comma list or directly unpacked literal can contain different types. A
+stored Array and the entries gathered by a rest target still need compatible
+element types. When unpacking an Array of unknown length, individual positions
+are optional. The rest is an independent Array. Existing locals keep their
+types. Right-side splats, setter targets, indexed targets, custom `to_ary`
+and destructuring typed pairs such as `zip` entries are unsupported.
+Multiple assignment is a statement. Its REPL submission displays nil and the
+new local names are available in following submissions.
+
+## Matching structured values
+
+```ruby
+signal = ["ready", "Grace", "Ada"]
+case signal
+in ["ready", lead, *team]
+  puts "#{lead} leads #{team.join(", ")}"
+in ["hold", reason]
+  puts reason
+else
+  puts "Unknown signal"
+end
+
+shift = {hours: 45, doors: 3}
+overtime = (shift in {hours: 41..})  # true
+```
+
+`case/in` tests patterns in order. The subject runs once. An `if` or
+`unless` guard runs only after the structure matches. A guard that fails
+lets the next arm try. Use `else` to handle unknown inputs. An unmatched
+case without `else` reports `NoMatchingPatternError`. When the case produces
+a value, its branches must agree on the type.
+
+- Arrays support literal entries, nested patterns, `_`, a rest and trailing
+  entries. Hash patterns use Symbol keys. `{hours:}` captures a value,
+  `**rest` captures extra entries and `**nil` rejects extra entries.
+- A pattern can test literal Integer ranges. Use `=> name` within a pattern
+  to keep a matched value or `^name` to compare against a scalar local.
+  Captures are local to their arm and cannot overwrite a variable from
+  the surrounding scope. An Array captured as a whole is read-only.
+  Named rest captures create independent collections that can be mutated.
+- A Boolean `value in pattern` test supports wildcards but cannot introduce
+  named captures. Ordinary Array and Hash typing restrictions still apply.
+  General object deconstruction, find patterns and rightward assignment
+  are outside this subset.
+- Matching a Result still requires both `Ok` and `Err` with no `else`.
+
+Try [Hand over the controls](../examples/programs/crew_handoff.rb) and
+[Decode a crew signal](../examples/programs/crew_signals.rb).
+
 ## Choosing a branch and leaving a loop
 
 The [crew badges example](../examples/programs/crew_badges.rb) uses the
