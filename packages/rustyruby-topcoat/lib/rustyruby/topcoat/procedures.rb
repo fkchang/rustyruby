@@ -1,7 +1,8 @@
+require_relative "form_layout"
 require_relative "roster_actions"
 
 module RustyRuby::Topcoat::Procedures
-  include RustyRuby::Topcoat::RosterActions
+  include RustyRuby::Topcoat::RosterActions, RustyRuby::Topcoat::FormLayout
   Write = Data.define(:model, :operation, :key, :values, :input) do
     def edit? = operation == :update && !input.nil?
   end
@@ -214,47 +215,37 @@ module RustyRuby::Topcoat::Procedures
       fail_at(node, "expected one roster form per fragment") unless @parameter && !@item && !@form && args(node).one?
       @mutating = true
       @form = :roster
-      return roster_create_form(name, write, *form_labels(node, write.input))
+      return roster_create_form(name, write, *form_layout(node, write.input))
     end
     if write&.edit?
-      check_edit_record(node, write)
-      label, submit = form_labels(node, write.input)
+      columns = check_edit_record(node, write)
+      layout, submit = form_layout(node, write.input)
       @mutating = true
-      return edit_form(name, write, label, submit)
+      return edit_form(name, write, layout, columns, submit)
     end
     unless @parameter && !@item && !@form && args(node).one? && write&.operation == :create
       fail_at(node, "expected one create form per fragment")
     end
     @form = @mutating = true
-    labels, submit = form_labels(node, write.key)
-    create_form(name, write, labels.first, submit)
+    layout, submit = form_layout(node, [write.key])
+    create_form(name, write, layout.labels.fetch(write.key), submit)
   end
 
   def check_edit_record(node, write)
     options = keywords(args(node)[1], node) if args(node).size == 2
     record = options && options[:record]
-    unless @parameter && @item && @record.name == write.model.name && options&.keys == [:record] &&
+    unless @parameter && @item && @record.name == write.model.name && options && (options.keys - %i[record columns]).empty? &&
         record.is_a?(Prism::LocalVariableReadNode) && record.name == @item
       fail_at(node, "edit form requires a matching record in a keyed fragment loop")
     end
-  end
-
-  def form_labels(node, keys)
-    fields = body(node).dup
-    submit = fields.pop
-    unless fields.size == Array(keys).size && call?(submit) && submit.name == :submit && !submit.block &&
-        args(submit).one? && args(submit).first.is_a?(Prism::StringNode)
-      fail_at(node, "expected one text_field per argument followed by submit")
+    return write.input unless options.key?(:columns)
+    list = options[:columns]
+    fail_at(list, "expected a column list") unless list.is_a?(Prism::ArrayNode)
+    columns = list.elements.map { |key| identifier(key) }
+    unless columns.any? && columns.uniq == columns && (columns - write.input).empty?
+      fail_at(list, "expected distinct columns from the record")
     end
-    labels = fields.zip(Array(keys)).map do |field, key|
-      unless call?(field) && field.name == :text_field && !field.block && args(field).size == 2 &&
-          args(field).first.is_a?(Prism::SymbolNode) && args(field).first.unescaped.to_sym == key &&
-          args(field).last.is_a?(Prism::StringNode)
-        fail_at(field, "expected text_field :#{key}, label")
-      end
-      literal(args(field).last)
-    end
-    [labels, literal(args(submit).first)]
+    columns
   end
 
   def create_form(name, write, label, submit)
@@ -284,7 +275,7 @@ module RustyRuby::Topcoat::Procedures
     RUST
   end
 
-  def edit_form(name, write, labels, submit)
+  def edit_form(name, write, layout, columns, submit)
     declarations, values, resets, inputs, arguments = write.input.each_with_index.map do |key, index|
       original = field_var("original", index)
       draft = field_var("edit_value", index)
@@ -293,10 +284,12 @@ module RustyRuby::Topcoat::Procedures
         "let #{original} = #{@item}.#{key}.#{numeric ? 'to_string' : 'clone'}(); let #{draft} = signal(cx, String::new);",
         %Q(<span class="value-#{key}">(&#{@item}.#{key})</span>),
         "#{draft}.set(#{original}.clone());",
-        %Q(<label>#{labels[index]}<input type="text" #{'inputmode="numeric"' if numeric} #{invalid_attribute(key, "edit_error") if roster_write?(write)} :value=$(#{draft}.get()) :disabled=$(pending.get()) @input=$(|e: Event| #{draft}.set(e.target.value))></label>),
+        %Q(<label>#{layout.labels.fetch(key)}<input type="text" #{'inputmode="numeric"' if numeric} #{invalid_attribute(key, "edit_error") if roster_write?(write)} :value=$(#{draft}.get()) :disabled=$(pending.get()) @input=$(|e: Event| #{draft}.set(e.target.value))></label>),
         "#{draft}.get()"
       ]
     end.transpose
+    display = write.input.zip(values).to_h
+    controls = layout.controls(write.input.zip(inputs).to_h)
     if @shared_roster || roster_write?(write)
       write.input.each_index do |i|
         declarations << "let baseline_#{i} = signal(cx, String::new);"
@@ -310,7 +303,7 @@ module RustyRuby::Topcoat::Procedures
       let edit_error = signal(cx, String::new);
       let pending = signal(cx, || false);
       <div class="record-display" :hidden=$(editing.get())>
-          #{values.join("\n")}
+          #{columns.map { |key| display.fetch(key) }.join("\n")}
           <button type="button" @click=$(|_e: Event| {
               feedback.set("".to_owned());
               #{resets.join("\n")}
@@ -334,7 +327,7 @@ module RustyRuby::Topcoat::Procedures
                   }
               }
           })>
-              #{inputs.join("\n")}
+              #{controls}
               <button type="submit" :disabled=$(pending.get())>#{submit}</button>
               <button type="button" :disabled=$(pending.get()) @click=$(|_e: Event| {
                   editing.set(false);

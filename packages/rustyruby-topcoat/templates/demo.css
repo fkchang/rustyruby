@@ -83,3 +83,14 @@ button:active { transform: translateY(1px); }
 #roster .delete-review button:last-child { color: white; background: #902c1d; }
 #roster .record-warning { background: #fff1c4; color: #774008; border: 1px solid #e3bd68; border-radius: .4rem; font-weight: 650; padding: .15rem .5rem; white-space: normal; }
 #roster input[aria-invalid="true"] { border-color: #942e20; box-shadow: 0 0 0 1px #942e20; }
+#roster form:has(fieldset) { grid-template-columns: 1fr 1fr; align-items: stretch; }
+#roster fieldset { margin: 0; padding: .8rem; border: 1px solid #c8d7d0; border-radius: .6rem; min-width: 0; display: grid; gap: .6rem; }
+#roster legend { font-weight: 650; color: #185743; padding: 0 .3rem; }
+#roster fieldset label { min-width: 0; overflow-wrap: anywhere; }
+#roster form:has(fieldset) button { margin-right: 0; }
+@media (max-width: 32rem) {
+  #roster fieldset { grid-column: 1 / -1; }
+  #roster .record-display:not([hidden]) { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+  #roster .record-display span { text-align: left; white-space: normal; }
+  #roster .record-display button { grid-column: 1 / -1; margin-right: 0; }
+}

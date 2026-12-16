@@ -23,7 +23,7 @@ module RustyRuby::Topcoat::Queries
     methods.each_with_index do |step, index|
       next if %i[filterable bulk_toggle].include?(step.name)
       next if step.name == :all && index.zero? && args(step).empty?
-      fail_at(step, "expected one query argument") unless args(step).one?
+      fail_at(step, "expected one query argument") unless args(step).one? || (step.name == :search && args(step).size == 2)
       value = args(step).first
       case step.name
       when :where
@@ -38,7 +38,7 @@ module RustyRuby::Topcoat::Queries
         end
       when :search
         fail_at(step, "expected searchable model and fragment parameter") unless model.search.any? && parameter?(value)
-        predicates = model.search.map do |key|
+        predicates = search_fields(model, step).map do |key|
           "#{model.name}::fields().#{search_column(model, key)}().like_with_escape(search_pattern(&#{@parameter}), '!')"
         end
         query << ".filter(#{predicates.reduce { |a, b| "#{a}.or(#{b})" }})"
@@ -87,6 +87,18 @@ module RustyRuby::Topcoat::Queries
     controls = %Q(<div class="query-controls">#{controls}</div>) unless controls.empty?
     toolbar = bulk ? bulk_toolbar(bulk, filter, sort) : ""
     [model, declarations + fetch + controls + toolbar, includes, per_page, bulk]
+  end
+
+  def search_fields(model, step)
+    return model.search if args(step).one?
+    options = keywords(args(step).last, step)
+    list = options[:fields]
+    unless options.keys == [:fields] && list.is_a?(Prism::ArrayNode) && list.elements.any?
+      fail_at(step, "expected search fields")
+    end
+    keys = list.elements.map { |key| identifier(key) }
+    fail_at(step, "expected distinct searchable fields") unless keys.uniq == keys && (keys - model.search).empty?
+    keys
   end
 
   def selectable_filter(model, methods)

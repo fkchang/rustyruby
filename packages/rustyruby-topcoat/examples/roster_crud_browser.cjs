@@ -42,6 +42,7 @@ async function verify() {
     const field = label => form.getByLabel(label, {exact: true})
     const add = form.getByText("Add member")
     await page.getByText("New member").click()
+    assert.deepEqual(await form.locator("legend").allTextContents(), ["Identity", "Assignment"])
     await field("Name").fill("Discard")
     await form.getByText("Cancel").click()
     await page.getByText("New member").click()

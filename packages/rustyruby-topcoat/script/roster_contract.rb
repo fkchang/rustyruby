@@ -22,10 +22,16 @@ module RosterContract
     fields = resource.fields
     keys = fields.map(&:name)
     search = fields.select(&:searchable)
-    sort = fields.select(&:sortable)
+    screen = resource.screen if resource.respond_to?(:screen)
+    by_key = fields.to_h { |field| [field.name, field] }
+    columns = screen ? screen.columns : fields.select(&:sortable).map(&:name)
+    sort = columns.map { |key| by_key.fetch(key) }
+    title = screen&.title || "Crew Roster"
+    screen_name = screen&.name || :crew
     raise "Search requires text fields" unless search.any? && search.all? { |f| f.type == :string }
     names = search.map { |field| field.label.downcase }
     caption = "Search by " + (names.one? ? names.first : "#{names[0...-1].join(', ')} or #{names.last}")
+    caption = screen.search_label if screen
     declarations = fields.map { |field| "  attribute :#{field.name}, :#{field_type(field)}" }
     fields.each do |field|
       declarations << "  validates :#{field.name}, presence: true" if field.type == :string && field.required
@@ -38,9 +44,17 @@ module RosterContract
     seeds = resource.rows.map do |row|
       "  seed " + [:id, *keys].map { |key| "#{key}: #{row.fetch(key).inspect}" }.join(", ")
     end
-    query = "#{resource.model}.search(query)"
+    scope = screen ? ", fields: #{screen.search_fields.inspect}" : ""
+    query = "#{resource.model}.search(query#{scope})"
     query << ".sortable(#{sort.map { |f| "#{f.name}: :asc" }.join(', ')})" if sort.any?
-    inputs = fields.map { |field| "        text_field :#{field.name}, #{field.label.dump}" }
+    inputs = if screen
+      screen.sections.flat_map do |section|
+        controls = section.fields.map { |key| "  text_field :#{key}, #{by_key.fetch(key).label.dump}" }
+        ["fieldset #{section.title.dump} do", *controls, "end"]
+      end
+    else
+      fields.map { |field| "text_field :#{field.name}, #{field.label.dump}" }
+    end
     highlights = resource.respond_to?(:highlights) ? resource.highlights : []
     warnings = highlights.to_h do |highlight|
       predicate = resource.computed_fields.find { |field| field.name == highlight.predicate }
@@ -49,7 +63,12 @@ module RosterContract
       end
       [highlight.predicate, highlight.label]
     end
-    computed = resource.computed_fields.map do |field|
+    details = resource.computed_fields
+    if screen
+      by_name = details.to_h { |field| [field.name, field] }
+      details = screen.details.map { |key| by_name.fetch(key) }
+    end
+    computed = details.map do |field|
       args = field.inputs.map { |key| "member.#{key}" }
       args << "warning: #{warnings[field.name].dump}" if warnings.key?(field.name)
       "      computed_value :#{field.name}, :#{field.type}, #{field.label.dump}, #{args.join(', ')}"
@@ -58,7 +77,7 @@ module RosterContract
     attributes = keys.map { |key| "#{key}:" }.join(", ")
     template = ERB.new(File.read(File.join(__dir__, "roster.rb.erb")), trim_mode: "-")
     template.result_with_hash(resource:, fields:, declarations:, seeds:, params:, attributes:,
-                              caption:, query:, inputs:, computed:)
+                              caption:, query:, inputs:, computed:, title:, screen_name:, columns: screen ? columns : keys)
   end
 
   def native_test(resource = RESOURCE)

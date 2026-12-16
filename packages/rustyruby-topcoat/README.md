@@ -77,6 +77,38 @@ the draft. Name, role and department must contain non-whitespace characters. The
 After trimming whitespace, it accepts 0 through 9223372036854775807 in
 decimal form without signs, fractions or leading zeros. Editing text updates the matching search columns in the same write.
 
+### Arrange the roster screen
+
+The checkout [resource](../../examples/crew_roster/resource.rb) controls the
+heading, search label and searchable fields, row columns and sort options,
+form sections, and order of computed details. The web starter generates
+native HTML fieldsets for both New member and Edit. On narrow screens they
+stack vertically.
+
+```ruby
+screen :crew, title: "Crew Roster" do
+  search label: "Search crew"
+  table :name, :role, :department, :hours
+  section "Identity", :name, :role
+  section "Assignment", :department, :hours
+  summary
+end
+```
+
+Reordering sections changes the form without changing the table. Moving
+table columns changes the list and sort menu without changing the form.
+Input names bind to the procedure's original field order, including the
+values checked for stale edits. Search scope is independent of the
+stored search columns. These layout changes require no database migration.
+
+Run `ruby script/roster_contract.rb --write` from the package directory to
+refresh the starter after changing the shared resource. To exercise the
+[alternate layout](test/alternate_screen.rb), generate a roster starter and
+replace only its disposable copy of `app.rb` with the output of
+`ruby test/alternate_screen.rb`. Launch that copy on a disposable SQLite
+file and pass its URL to `node test/screen_browser.cjs` from this directory.
+The check creates, edits and deletes a test member at a 360-pixel viewport.
+
 ### Crew actions
 
 Choose **New member** even when the roster is empty. Fill in the four

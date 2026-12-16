@@ -37,6 +37,8 @@ async function verify() {
       assert.deepEqual(await rows.locator(".record-display span").allTextContents(),
         ["Ada", "Engineer", "Engineering", "12", "Grace", "Captain", "Operations", "2", "Matz", "Designer", "Design", "7"])
       await checkOvertime(grace, "0", "false")
+      await page.getByRole("heading", {name: "Crew Roster"}).waitFor()
+      await page.getByRole("searchbox", {name: "Search crew"}).waitFor()
       await sort.selectOption("department_asc")
       await rows.first().locator(".value-name").getByText("Matz").waitFor()
       assert.deepEqual(await rows.locator(".value-department").allTextContents(), ["Design", "Engineering", "Operations"])
@@ -60,6 +62,9 @@ async function verify() {
       const edit = grace.getByRole("button", {name: "Edit"})
       const save = grace.getByRole("button", {name: "Save"})
       await edit.click()
+      assert.deepEqual(await grace.locator("legend").allTextContents(), ["Identity", "Assignment"])
+      assert.deepEqual(await grace.locator("fieldset").first().locator("label").allTextContents(), ["Name", "Role"])
+      assert.deepEqual(await grace.locator("fieldset").last().locator("label").allTextContents(), ["Department", "Hours"])
       await field("Name").fill("Discard")
       await grace.getByRole("button", {name: "Cancel"}).click()
       await edit.click()

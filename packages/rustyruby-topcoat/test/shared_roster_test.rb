@@ -1,13 +1,48 @@
 require "minitest/autorun"
 require "tmpdir"
 require_relative "../lib/rustyruby/topcoat/cli"
-require_relative "../script/roster_contract"
+require_relative "alternate_screen"
 
 class SharedRosterTest < Minitest::Test
   def test_packaged_starter_matches_resource
     RosterContract.outputs.each do |path, source|
       assert_equal source, File.read(path), "Regenerate with ruby script/roster_contract.rb --write"
     end
+  end
+
+  def test_layout_changes_only_presentation
+    resource = RosterContract::RESOURCE
+    source = RosterContract.source(AlternateScreen.new(resource))
+    assert_includes source, 'h2 { "Watch List" }'
+    assert_includes source, 'text_input "Find a watch member"'
+    assert_includes source, 'fields: [:department]'
+    assert_includes source, 'columns: [:role, :hours, :name, :department]'
+    [true, false].each do |shared|
+      compiler = RustyRuby::Topcoat::Compiler.new
+      normal = compiler.compile(RosterContract.source, shared_roster: shared)
+      changed = compiler.compile(source, shared_roster: shared)
+      assert_equal normal.lines.grep(/MigrationFile::new|ROSTER_|sql::statement|store_save_member|save_member\(_member_id/),
+                   changed.lines.grep(/MigrationFile::new|ROSTER_|sql::statement|store_save_member|save_member\(_member_id/)
+      assert_equal %w[Shift Person Shift Person], changed.scan(%r{<legend>"(.*?)"</legend>}).flatten
+      assert_operator changed.index("data-computed=\"overtime\""), :<, changed.index("data-computed=\"overtime_hours\"")
+    end
+  end
+
+  def test_legacy_roster_without_screen
+    resource = SimpleDelegator.new(RosterContract::RESOURCE)
+    def resource.screen = nil
+    source = RosterContract.source(resource)
+    refute_includes source, "fieldset"
+    assert_includes RustyRuby::Topcoat.compile(source), "Crew Roster"
+  end
+
+  def test_invalid_field_grouping_is_rejected
+    source = RosterContract.source
+    ['text_field :missing', 'text_field :name'].each do |replacement|
+      assert_raises(ArgumentError) { RustyRuby::Topcoat.compile(source.sub("text_field :hours", replacement)) }
+    end
+    assert_raises(ArgumentError) { RustyRuby::Topcoat.compile(source.sub("columns: [:name", "columns: [:hours")) }
+    assert_raises(ArgumentError) { RustyRuby::Topcoat.compile(source.sub("fields: [:name", "fields: [:hours")) }
   end
 
   def test_computed_fields_only_affect_the_rendered_view

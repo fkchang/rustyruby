@@ -29,29 +29,37 @@ end
 
 component :roster do
   query = signal("")
-  section(id: "roster") do
+  section(id: "roster", class: "screen-crew") do
     h2 { "Crew Roster" }
-    text_input "Search by name, role or department", bind: query
+    text_input "Search crew", bind: query
     members(query:)
   end
 end
 
 fragment :members, query: String do
   form_for :create_member do
-    text_field :name, "Name"
-    text_field :role, "Role"
-    text_field :department, "Department"
-    text_field :hours, "Hours"
+    fieldset "Identity" do
+      text_field :name, "Name"
+      text_field :role, "Role"
+    end
+    fieldset "Assignment" do
+      text_field :department, "Department"
+      text_field :hours, "Hours"
+    end
     submit "Add member"
   end
 
-  CrewMember.search(query).sortable(name: :asc, role: :asc, department: :asc, hours: :asc).each do |member|
+  CrewMember.search(query, fields: [:name, :role, :department]).sortable(name: :asc, role: :asc, department: :asc, hours: :asc).each do |member|
     row key: member.id do
-      form_for :save_member, record: member do
-        text_field :name, "Name"
-        text_field :role, "Role"
-        text_field :department, "Department"
-        text_field :hours, "Hours"
+      form_for :save_member, record: member, columns: [:name, :role, :department, :hours] do
+        fieldset "Identity" do
+          text_field :name, "Name"
+          text_field :role, "Role"
+        end
+        fieldset "Assignment" do
+          text_field :department, "Department"
+          text_field :hours, "Hours"
+        end
         submit "Save"
       end
       computed_value :overtime_hours, :integer, "Overtime hours", member.hours

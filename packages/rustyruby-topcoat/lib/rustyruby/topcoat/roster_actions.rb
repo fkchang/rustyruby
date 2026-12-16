@@ -90,9 +90,10 @@ module RustyRuby::Topcoat::RosterActions
     RUST
   end
 
-  def roster_create_form(name, write, labels, submit)
+  def roster_create_form(name, write, layout, submit)
     drafts = write.input.each_index.map { |i| "_new_#{i}" }
-    fields = drafts.zip(labels, write.input).map do |draft, label, key|
+    fields = drafts.zip(write.input).map do |draft, key|
+      label = layout.labels.fetch(key)
       mode = 'inputmode="numeric"' if write.model.fields[key].type == :nonnegative_integer
       <<~RUST
         <label>#{label}<input type="text" #{mode} #{invalid_attribute(key, "_new_error")} :value=$(#{draft}.get()) :disabled=$(_creating.get())
@@ -125,7 +126,7 @@ module RustyRuby::Topcoat::RosterActions
                   }
               }
           })>
-              #{fields.join("\n")}
+              #{layout.controls(write.input.zip(fields).to_h)}
               <button type="submit" :disabled=$(_creating.get())>#{submit}</button>
               <button type="button" :disabled=$(_creating.get()) @click=$(|_e: Event| {
                   #{reset}
