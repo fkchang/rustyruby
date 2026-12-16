@@ -78,6 +78,11 @@ before the vault. What lands in `*stops`? In [Decode a crew signal](examples/cre
 try `["hold", "Waiting for the pilot"]` as the signal and change the hours
 from 45 to 40 to see which branches run.
 
+In [Walk the route](examples/crew_rounds.rb), add another `yield` and see
+how it changes both the count and the final door. In
+[Pass the badge formatter](examples/crew_pass.rb), change the block at
+the call site to print a different badge without editing either helper.
+
 Both shells share `$XDG_DATA_HOME/rustyruby/examples` when `XDG_DATA_HOME` is an
 absolute path. Otherwise they use `~/.local/share/rustyruby/examples`. Use
 `--workspace PATH` to choose your own directory. Relative paths resolve from

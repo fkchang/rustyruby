@@ -458,6 +458,7 @@ current implementation; individual methods retain their type/argument limits.
 | [Control flow](../../docs/differences-from-ruby.md#choosing-a-branch-and-leaving-a-loop) | Subject `case/when` accepts literal alternatives and bounded Integer ranges. Use `break` in `loop`, `while` and `until`. |
 | `if`/`elsif`/`else`, `unless`, `while`/`until`, early helper returns | Implemented with boolean conditions and consistent result types. A conditional used as a value currently requires an `else`; arbitrary Ruby truthiness is not implied. |
 | Top-level `def`, ordinary classes, `initialize`, attribute readers and writers, instance methods | [Mutable fields and memoization](../../docs/differences-from-ruby.md#mutable-objects-and-memoization) preserve identity between submissions. Class reopening and inheritance remain unsupported. |
+| [Method blocks](../../docs/differences-from-ruby.md#yielding-and-forwarding-blocks) | Try `def apply(x, &fn); fn.call(x); end`, then `apply(4) { \|n\| n * 2 }`. Helpers can also use `yield`, `block_given?` and named block forwarding. |
 | `tap`, `then`, `yield_self` | Try `[1].tap { \|a\| a << 2 }.then { \|a\| a.sum }`. |
 | `p`, `pp` | Zero/one-value inspection; pp adds nesting and terminal colors. Statements/REPL peeks borrow Results; owned return contexts follow move rules. |
 | `puts`, `warn` | Supported in method/block bodies and as nil-valued tail expressions. |

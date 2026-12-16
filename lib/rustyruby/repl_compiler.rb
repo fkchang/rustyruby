@@ -19,7 +19,8 @@ module RustyRuby
       symbol_node self_node nil_node array_node hash_node assoc_node multi_write_node splat_node
       hash_pattern_node match_predicate_node implicit_node assoc_splat_node capture_pattern_node
       alternation_pattern_node no_keywords_parameter_node implicit_rest_node pinned_variable_node
-      block_node block_argument_node block_parameters_node multi_target_node index_operator_write_node range_node case_match_node in_node array_pattern_node local_variable_target_node].freeze
+      block_node block_argument_node block_parameters_node block_parameter_node yield_node
+      multi_target_node index_operator_write_node range_node case_match_node in_node array_pattern_node local_variable_target_node].freeze
     MAIN = "\nfn main() {\n"
 
     attr_reader :last_rust, :completion
@@ -145,9 +146,6 @@ module RustyRuby
       end
       if node.is_a?(Prism::CallNode) && node.name == :new && node.receiver.is_a?(Prism::ConstantReadNode) && node.receiver.name == :Random
         raise Unsupported, "session:#{node.location.start_line}: random operations require Cargo dependencies and are unavailable in the REPL"
-      end
-      if node.is_a?(Prism::CallNode) && node.block.is_a?(Prism::BlockArgumentNode) && !%i[map filter_map transform_keys transform_values sort_by select filter reject find detect count any? all? none? partition].include?(node.name)
-        raise Unsupported, "session:#{node.location.start_line}: &:predicate is supported only for Array and Integer Range operations or Hash transform_keys/transform_values with supported shorthand"
       end
       if node.is_a?(Prism::StringNode) || node.is_a?(Prism::SymbolNode)
         value = node.unescaped.dup.force_encoding(Encoding::UTF_8)

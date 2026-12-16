@@ -540,6 +540,59 @@ false, while zero and empty strings are cached. Updating another field
 does not invalidate a cached value. Calculate a value on each read if it
 must reflect edits, as the [Crew Roster](../examples/crew_roster/) does.
 
+## Yielding and forwarding blocks
+
+A method can call the supplied block with `yield`. Each call passes positional
+values to the block and returns its last expression. The block can read and
+update variables from its caller.
+
+```ruby
+def twice(value)
+  yield value
+  yield value + 1
+end
+
+total = 0
+last = twice(4) { |number| total += number }
+puts last   # 9
+puts total  # 9
+```
+
+Name the block with `&block` to call it explicitly or forward it. A direct
+`block_given?` check lets a method handle calls without a block.
+
+```ruby
+def badge(name, &formatter)
+  if block_given?
+    formatter.call(name.strip)
+  else
+    name
+  end
+end
+
+def check_in(name, &formatter)
+  badge(name, &formatter)
+end
+
+puts check_in(" Grace ") { |name| name.upcase }  # GRACE
+puts badge("Ada")                               # Ada
+```
+
+The compiler generates a typed Rust callback for each call site. A given
+callback must receive a consistent number of arguments with consistent types
+across invocations. Use explicit block parameters. A named block can also
+be forwarded to Array `map`, and supported single-argument symbol shorthand
+works with helpers, for example `badge("Grace", &:upcase)`.
+
+These are synchronous method blocks. You cannot store the block for later,
+return it as a Proc, or use nonlocal `return`, `break` or `next` inside it.
+Use an explicit parameter and unpack its value inside the block instead of
+relying on automatic destructuring. A call that reaches `yield` without
+a supplied block is rejected.
+
+Try [Walk the route](../examples/programs/crew_rounds.rb) and
+[Pass the badge formatter](../examples/programs/crew_pass.rb).
+
 ## Passing a value through a block
 
 `tap` evaluates the block and returns the original receiver. `then` and

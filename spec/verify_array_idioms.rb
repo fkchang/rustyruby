@@ -53,7 +53,7 @@ Dir.mktmpdir("rustyruby-array-idioms-") do |directory|
   end
   {
     'scores.take("2")' => "Expected Integer for take count",
-    'scores.sort(&:positive?)' => "&:predicate is supported only for Array",
+    'scores.sort(&:positive?)' => "sort does not accept &:predicate",
     'scores.filter(&:to_s)' => "Expected Boolean for filter predicate, received String",
     'scores.detect(&:to_s)' => "Expected Boolean for detect predicate, received String",
     'scores.first(2)' => "first takes no arguments",
