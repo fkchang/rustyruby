@@ -57,7 +57,11 @@ module CrewRoster
     end
 
     def compile_helper(name, type, source, inputs)
-      require_relative "../../lib/rustyruby/commands"
+      if File.file?(File.expand_path("../../lib/rustyruby/commands.rb", __dir__))
+        require_relative "../../lib/rustyruby/commands"
+      else
+        require "rustyruby/commands"
+      end
       expected = {integer: "i64", boolean: "bool"}.fetch(type)
       functions = computed_fields.map(&:ruby_source) + [source]
       names = computed_fields.map(&:name) + [name]
