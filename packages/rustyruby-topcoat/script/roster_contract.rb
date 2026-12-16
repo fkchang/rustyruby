@@ -15,6 +15,21 @@ module RosterContract
     raise "Unsupported roster field #{field.name} (expected text or required nonnegative integer)"
   end
 
+  def screen_report(resource)
+    screen = resource.screen if resource.respond_to?(:screen)
+    screen.report if screen.respond_to?(:report)
+  end
+
+  def report_clause(resource, report)
+    predicate = resource.computed_fields.find { |field| field.name == report.filter }
+    unless predicate&.type == :boolean && predicate.inputs.one?
+      raise "The roster report needs a boolean filter with one hours input"
+    end
+    ".roster_report(title: #{report.title.dump}, group_by: #{report.group_by.inspect}, " \
+      "group_label: #{report.group_label.dump}, filter_label: #{report.filter_label.dump}, " \
+      "input: #{predicate.inputs.first.inspect})"
+  end
+
   def source(resource = RESOURCE)
     unless resource.model == "CrewMember" && resource.table == "crew_members"
       raise "Expected the shared CrewMember resource"
@@ -47,6 +62,8 @@ module RosterContract
     scope = screen ? ", fields: #{screen.search_fields.inspect}" : ""
     query = "#{resource.model}.search(query#{scope})"
     query << ".sortable(#{sort.map { |f| "#{f.name}: :asc" }.join(', ')})" if sort.any?
+    report = screen_report(resource)
+    query << report_clause(resource, report) if report
     inputs = if screen
       screen.sections.flat_map do |section|
         controls = section.fields.map { |key| "  text_field :#{key}, #{by_key.fetch(key).label.dump}" }
@@ -87,7 +104,8 @@ module RosterContract
 
   def outputs
     rules = RESOURCE.respond_to?(:validations) ? RESOURCE.validations : []
-    helpers = (RESOURCE.computed_fields + rules).map { |field| field.rust_source.rstrip }.join("\n\n")
+    functions = [*RESOURCE.computed_fields, *rules, screen_report(RESOURCE)].compact
+    helpers = functions.map { |field| field.rust_source.rstrip }.join("\n\n")
     {SOURCE => source, TEST => native_test, HELPERS => helpers.empty? ? "" : helpers + "\n"}
   end
 end
@@ -95,9 +113,9 @@ end
 if $PROGRAM_NAME == __FILE__
   abort "Usage: ruby script/roster_contract.rb [--write]" unless ARGV.empty? || ARGV == ["--write"]
   RosterContract.outputs.each do |path, content|
-    next if File.file?(path) && File.read(path) == content
+    next if File.file?(path) && File.binread(path) == content.b
     abort "Run ruby script/roster_contract.rb --write" if ARGV.empty?
-    File.write(path, content)
+    File.binwrite(path, content)
   end
   puts "Topcoat starter matches the shared Crew Roster resource"
 end

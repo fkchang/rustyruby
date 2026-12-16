@@ -14,6 +14,7 @@ module RustyRuby::Topcoat::Queries
     model = @models[node.name] if node.is_a?(Prism::ConstantReadNode)
     fail_at(node || methods.first, "expected a declared model") unless model
     includes = []
+    report = roster_report(model, methods)
     per_page = pagination_size(methods)
     bulk = bulk_options(model, methods, per_page)
     sort = selectable_order(model, methods)
@@ -21,7 +22,7 @@ module RustyRuby::Topcoat::Queries
     query = "#{model.name}::all()"
     modifiers = +""
     methods.each_with_index do |step, index|
-      next if %i[filterable bulk_toggle].include?(step.name)
+      next if %i[filterable bulk_toggle roster_report].include?(step.name)
       next if step.name == :all && index.zero? && args(step).empty?
       fail_at(step, "expected one query argument") unless args(step).one? || (step.name == :search && args(step).size == 2)
       value = args(step).first
@@ -86,7 +87,59 @@ module RustyRuby::Topcoat::Queries
     end
     controls = %Q(<div class="query-controls">#{controls}</div>) unless controls.empty?
     toolbar = bulk ? bulk_toolbar(bulk, filter, sort) : ""
-    [model, declarations + fetch + controls + toolbar, includes, per_page, bulk]
+    [model, declarations + fetch + controls + report + toolbar, includes, per_page, bulk]
+  end
+
+  # The report consumes the same ordered rows that are rendered below it.
+  # The shared helpers own the predicate, aggregate arithmetic and formatting.
+  def roster_report(model, methods)
+    step = methods.find { |method| method.name == :roster_report }
+    return "" unless step
+    if !@parameter || model.name != :CrewMember || args(step).size != 1 ||
+        methods.last != step || methods.any? { |m| %i[limit paginate].include?(m.name) } ||
+        methods.count { |m| m.name == :roster_report } != 1
+      fail_at(step, "roster_report must end an unpaged crew fragment query")
+    end
+    options = keywords(args(step).first, step)
+    unless options.keys.sort == %i[filter_label group_by group_label input title] &&
+        %i[title group_label filter_label].all? { |k| options[k].is_a?(Prism::StringNode) }
+      fail_at(step, "expected report title, group_by, input and group and filter labels")
+    end
+    group = identifier(options[:group_by])
+    input = identifier(options[:input])
+    unless model.fields[group]&.type == :string && model.fields[input]&.type == :nonnegative_integer
+      fail_at(step, "expected a text grouping field and a stored 64-bit integer input")
+    end
+    @uses_computed = true
+    buttons = {"all" => '"All"', "overtime" => literal(options[:filter_label]), "regular" => '"Regular"'}
+    radios = buttons.map do |value, label|
+      <<~RUST
+        <label><input type="radio" name="shift-mode" value="#{value}"
+            :checked=$(_mode.get() == "#{value}".to_owned())
+            @change=$(|e: Event| _mode.set(e.target.value))>#{label}</label>
+      RUST
+    end
+    <<~RUST
+      let _mode = signal(cx, || "all".to_owned());
+      let _grouped = signal(cx, || false);
+      let mode = _mode.get();
+      let matches = matches.into_iter()
+          .filter(|row| computed::roster_includes(&mode, row.#{input})).collect::<Vec<_>>();
+      let report_rows = matches.iter()
+          .map(|row| (row.#{group}.clone(), row.#{input})).collect::<Vec<_>>();
+      let lines = computed::roster_report(&report_rows, _grouped.get());
+      <div class="roster-report">
+          <h3>#{literal(options[:title])}</h3>
+          <div class="report-controls">
+              <div role="radiogroup" aria-label="Shift filter">#{radios.join}</div>
+              <label><input type="checkbox" :checked=$(_grouped.get())
+                  @change=$(|e: Event| _grouped.set(e.target.checked))>"Group by " #{literal(options[:group_label])}</label>
+          </div>
+          <div class="report-lines" aria-live="polite">
+              for line in &lines { <p>(line)</p> }
+          </div>
+      </div>
+    RUST
   end
 
   def search_fields(model, step)

@@ -70,6 +70,7 @@ Dir.mktmpdir("topcoat-native-") do |tmp|
       sql(path, "INSERT INTO crew_members(#{row.keys.join(',')}) VALUES (#{values.join(',')})")
     end
     with_server(path, log) do |url, _|
+      system("node", File.expand_path("../examples/roster_report_browser.cjs", __dir__), url, exception: true) if RosterContract.screen_report(resource)
       system("node", browser, url, exception: true)
       raise "Save missing" unless sql(path, "SELECT name,role,department,hours FROM crew_members WHERE id=2") == "Hopper|Admiral|Navigation|47\n"
     end

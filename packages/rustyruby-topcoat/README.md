@@ -109,6 +109,26 @@ replace only its disposable copy of `app.rb` with the output of
 file and pass its URL to `node test/screen_browser.cjs` from this directory.
 The check creates, edits and deletes a test member at a 360-pixel viewport.
 
+### Shift report
+
+Use **All**, **Overtime** or **Regular** to filter the search results.
+**Group by Department** adds alphabetical subtotals below the overall
+total. The same rows feed both the report and the editable list. The
+totals change on each search, filter change or successful write. An
+empty result shows zero totals. Sorting changes only the list order.
+
+The shared screen uses this declaration.
+
+```ruby
+report "Shift report", filter: :overtime, group_by: :department, metrics: %i[count hours overtime_hours]
+```
+
+The portable helper module includes the shared filter and report functions.
+They use the existing overtime computations and 128-bit totals. No report
+data is stored. The web adapter filters the searched rows in server memory
+and requires an unpaged query so every matching row contributes. A screen
+without a report keeps its existing controls.
+
 ### Crew actions
 
 Choose **New member** even when the roster is empty. Fill in the four
@@ -556,6 +576,7 @@ starter to the matching script.
 node examples/browser.cjs http://127.0.0.1:3000
 node examples/library_browser.cjs http://127.0.0.1:38727
 # Start with a fresh disposable SQLite file for this test.
+node examples/roster_report_browser.cjs http://127.0.0.1:38748
 node examples/roster_crud_browser.cjs http://127.0.0.1:38748
 node examples/roster_browser.cjs http://127.0.0.1:38748
 # Restart the same app with the same file, then verify persisted values.

@@ -94,3 +94,12 @@ button:active { transform: translateY(1px); }
   #roster .record-display span { text-align: left; white-space: normal; }
   #roster .record-display button { grid-column: 1 / -1; margin-right: 0; }
 }
+.roster-report { padding: 1rem; margin: .7rem 0 1rem; background: #eef4f0; border-radius: .65rem; }
+.roster-report h3 { font-size: 1.05rem; color: #164538; }
+.report-controls, .report-controls [role="radiogroup"] { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .8rem; }
+.report-controls { justify-content: space-between; }
+#roster .report-controls label { display: inline-flex; gap: .3rem; align-items: center; cursor: pointer; padding: .25rem 0; }
+#roster .report-controls input { width: 1rem; height: 1rem; margin: 0; padding: 0; accent-color: #185743; }
+.report-lines p { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; font-size: .9rem; color: #36524b; }
+.report-lines p:first-child { border-top: 1px solid #bfd3c7; padding-top: .65rem; font-weight: 650; color: #173e31; }
+.report-lines p:last-child { margin-bottom: 0; }

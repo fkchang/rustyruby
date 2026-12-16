@@ -6,7 +6,7 @@ require_relative "alternate_screen"
 class SharedRosterTest < Minitest::Test
   def test_packaged_starter_matches_resource
     RosterContract.outputs.each do |path, source|
-      assert_equal source, File.read(path), "Regenerate with ruby script/roster_contract.rb --write"
+      assert_equal source, File.read(path, encoding: "UTF-8"), "Regenerate with ruby script/roster_contract.rb --write"
     end
   end
 
@@ -36,6 +36,25 @@ class SharedRosterTest < Minitest::Test
     assert_includes RustyRuby::Topcoat.compile(source), "Crew Roster"
   end
 
+  def test_optional_report_uses_shared_helpers_without_changing_storage
+    source = RosterContract.source
+    legacy = RosterContract.source(AlternateScreen.new(RosterContract::RESOURCE))
+    refute_includes legacy, ".roster_report("
+    refute_includes RustyRuby::Topcoat.compile(legacy), "roster_includes"
+    [false, true].each do |shared|
+      rust = RustyRuby::Topcoat::Compiler.new.compile(source, shared_roster: shared)
+      assert_includes rust, "computed::roster_includes(&mode, row.hours)"
+      assert_includes rust, "(row.department.clone(), row.hours)"
+      assert_includes rust, "computed::roster_report(&report_rows, _grouped.get())"
+      assert_operator rust.index("computed::roster_includes"), :<, rust.index("computed::roster_report")
+      assert_operator rust.index("computed::roster_report"), :<, rust.index("for member in &matches")
+    end
+    ["group_by: :hours", "group_by: :unknown"].each do |invalid|
+      assert_raises(ArgumentError) { RustyRuby::Topcoat.compile(source.sub("group_by: :department", invalid)) }
+    end
+    assert_raises(ArgumentError) { RustyRuby::Topcoat.compile(source.sub(".roster_report(", ".limit(2).roster_report(")) }
+  end
+
   def test_invalid_field_grouping_is_rejected
     source = RosterContract.source
     ['text_field :missing', 'text_field :name'].each do |replacement|
@@ -54,7 +73,7 @@ class SharedRosterTest < Minitest::Test
       assert compiler.uses_computed
       RosterContract::RESOURCE.computed_fields.each do |field|
         assert_includes rust, "computed::#{field.name}(member.hours)"
-        assert_includes File.read(RosterContract::HELPERS), field.rust_source.rstrip
+        assert_includes File.read(RosterContract::HELPERS, encoding: "UTF-8"), field.rust_source.rstrip
       end
       without = compiler.compile(plain, shared_roster: shared)
       assert compiler.uses_computed, "validation still needs the compiled module"
@@ -69,9 +88,9 @@ class SharedRosterTest < Minitest::Test
   def test_rules_use_compiled_helpers_and_only_stored_arguments
     source = RosterContract.source
     resource = RosterContract::RESOURCE
-    functions = resource.computed_fields + resource.validations
+    functions = resource.computed_fields + resource.validations + [resource.screen.report].compact
     assert_equal functions.map { |f| f.rust_source.rstrip }.join("\n\n") + "\n",
-                 File.read(RosterContract::HELPERS)
+                 File.read(RosterContract::HELPERS, encoding: "UTF-8")
     [false, true].each do |shared|
       rust = RustyRuby::Topcoat::Compiler.new.compile(source, shared_roster: shared)
       assert_includes rust, 'if _result_overtime { <span class="record-warning">"Overtime shift"'

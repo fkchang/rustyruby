@@ -49,7 +49,7 @@ fragment :members, query: String do
     submit "Add member"
   end
 
-  CrewMember.search(query, fields: [:name, :role, :department]).sortable(name: :asc, role: :asc, department: :asc, hours: :asc).each do |member|
+  CrewMember.search(query, fields: [:name, :role, :department]).sortable(name: :asc, role: :asc, department: :asc, hours: :asc).roster_report(title: "Shift report", group_by: :department, group_label: "Department", filter_label: "Overtime", input: :hours).each do |member|
     row key: member.id do
       form_for :save_member, record: member, columns: [:name, :role, :department, :hours] do
         fieldset "Identity" do
