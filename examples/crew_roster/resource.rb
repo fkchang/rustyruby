@@ -1,6 +1,7 @@
 require "csv"
 require_relative "computed_field"
 require_relative "actions"
+require_relative "screen"
 
 module CrewRoster
   Field = Data.define(:name, :type, :label, :required, :min, :searchable, :sortable)
@@ -21,12 +22,22 @@ module CrewRoster
       @validations = []
       instance_eval(&definition)
       actions :read, :update unless @actions
+      @screen = Screen.new(self, @screen_name || :crew, title: @screen_title || "Crew Roster", &@layout)
+      @layout = nil
       @fields.freeze
       @rows.freeze
       @computed_fields.freeze
       @highlights.freeze
       @validations.freeze
       freeze
+    end
+
+    def screen(name = nil, title: nil, &layout)
+      return @screen if name.nil? && !layout
+      raise ArgumentError, "expected one screen declaration" if @layout || @screen || !name || !title || !layout
+      @screen_name = name
+      @screen_title = title
+      @layout = layout
     end
 
     def schema_rb
@@ -90,6 +101,14 @@ module CrewRoster
 
     invalid_if :unassigned_overtime, field: :department, message: "Choose a department for overtime." do |hours, department|
       overtime(hours) && department.strip.downcase == "unassigned"
+    end
+
+    screen :crew, title: "Crew Roster" do
+      search label: "Search crew"
+      table :name, :role, :department, :hours
+      section "Identity", :name, :role
+      section "Assignment", :department, :hours
+      summary
     end
 
     seed name: "Ada", role: "Engineer", department: "Engineering", hours: 12

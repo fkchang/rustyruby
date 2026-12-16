@@ -15,6 +15,37 @@ The checkout runs this declaration with Ruby to generate portable source
 files. Each UI keeps its own controls and storage adapter. Users of a
 generated example can build it outside the monorepo.
 
+## Arrange the screen
+
+The resource declares the layout once for all three interfaces.
+
+```ruby
+screen :crew, title: "Crew Roster" do
+  search label: "Search crew"
+  table :name, :role, :department, :hours
+  section "Identity", :name, :role
+  section "Assignment", :department, :hours
+  summary
+end
+```
+
+Move Assignment above Identity and regenerate to put the shift information
+first in all three forms. The order of the form sections is independent of
+the table columns, SQLite parameters and import CSV. The terminal, desktop
+and web adapters choose how to lay out controls for the space available.
+
+- `search` uses all searchable fields by default. Pass field names before
+  `label:` to narrow the search.
+- `table` puts the named columns first, followed by any other sortable
+  fields. The web roster uses this order for its sort controls.
+- Each stored field can appear in one section. Unplaced fields get an
+  **Other** section, so a newly added field appears immediately.
+- `summary` orders the computed fields. Without arguments it follows
+  declaration order.
+
+Run `ruby examples/crew_roster/sync.rb` and rebuild the examples after
+editing the layout. Use `--check` to detect stale generated files.
+
 ## Share actions
 
 The same resource declares which actions the three apps offer.

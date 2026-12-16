@@ -86,7 +86,53 @@ module CrewResourceChecks
       end
       verify_threshold(dir, declaration, sync)
       verify_rule_changes(dir, declaration, sync)
+      verify_layout_change(dir, declaration, sync)
       verify_restricted_actions(dir, declaration, sync)
+    end
+  end
+
+  def self.verify_layout_change(dir, declaration, sync)
+    storage = %w[schema.rb sample_crew.csv].map { |name| File.join(dir, "examples/gpui_roster", name) }
+    before = storage.map { |path| File.binread(path) }
+    source = File.read(declaration).sub('title: "Crew Roster"', 'title: "Night Crew"')
+      .sub('label: "Search crew"', 'label: "Find member"')
+      .sub("table :name, :role, :department, :hours", "table :hours, :department, :role, :name")
+      .sub(/      section "Identity".*\n      section "Assignment".*/, <<~LAYOUT.chomp)
+        section "Duty", :hours, :department
+        section "Profile", :role, :name
+      LAYOUT
+    File.write(declaration, source)
+    raise "layout drift went undetected" if Open3.capture3(*sync, "--check").last.success?
+    output, error, status = Open3.capture3(*sync)
+    raise "#{output}#{error}" unless status.success?
+    raise "layout reordered storage" unless storage.map { |path| File.binread(path) } == before
+    %w[examples/gpui_roster/app.rb examples/ratcn_roster/app.rb packages/rustyruby-topcoat/examples/roster.rb].each do |app|
+      code = File.read(File.join(dir, app))
+      raise "#{app} missed title or search" unless code.include?("Night Crew") && code.include?("Find member")
+      raise "#{app} missed section order" unless code.match?(/Duty.*Profile/m)
+      raise "#{app} missed column order" unless code.match?(/:hours, :department, :role, :name/)
+    end
+  end
+
+  def self.verify_screen(resource)
+    screen = resource.screen
+    raise "wrong screen" unless screen.name == :crew && screen.title == "Crew Roster"
+    raise "wrong sections" unless screen.sections.map(&:fields) == [%i[name role], %i[department hours]]
+    raise "wrong search" unless screen.search_fields == %i[name role department]
+    raise "missing computed details" unless screen.details == %i[overtime_hours overtime]
+    invalid = [
+      proc { section "One", :name; section "Two", :name },
+      proc { table :missing },
+      proc { search :hours, label: "Hours" },
+      proc { summary :department }
+    ]
+    invalid.each do |layout|
+      begin
+        CrewRoster::Screen.new(resource, :invalid, title: "Invalid", &layout)
+        raise "accepted an invalid layout"
+      rescue ArgumentError
+        next
+      end
     end
   end
 
@@ -189,6 +235,7 @@ module CrewResourceChecks
     end
     unless ARGV.include?("--migration-only")
       verify_actions(resource)
+      verify_screen(resource)
       verify_computed(resource)
       system(RbConfig.ruby, File.join(ROOT, "sync.rb"), "--check", exception: true)
       extra_field
