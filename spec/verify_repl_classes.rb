@@ -54,7 +54,7 @@ module ReplClassChecks
       rejects(compiler, "other = Counter.new(\"wrong\")", "inconsistent constructor field types")
       rejects(compiler, "puts counter.plus(\"wrong\")", "Expected Integer for argument amount to plus, received String")
       rejects(compiler, "class Child < Counter\nend", "inheritance")
-      rejects(compiler, "puts File.read(\"unrelated\")", "constant File")
+      rejects(compiler, "puts File.open(\"unrelated\")", "unsupported call open")
       raise "accepted instance lost after rejection" unless compiler.prepare("puts counter.value").rust.include?("v_counter")
     end
     puts "Class compiler: definitions emitted once; deferred methods added without replacing live types; rejected edits preserve state."

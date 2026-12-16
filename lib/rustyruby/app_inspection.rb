@@ -73,13 +73,18 @@ module RustyRuby
           second = pretty_value(type[2], "&(#{code}).1")
           return "R2rPretty::Group(\"[\".into(), \"]\", \", \", vec![#{first}, #{second}])"
         when :object
-          fields = @objects.fetch(type.last).fetch(:fields)
-          values = fields.map do |name, field_type|
-            value = pretty_value(field_type, "&r2r_object.f_#{name}")
-            "R2rPretty::Pair(Box::new(R2rPretty::Text(#{rust_string("@#{name}")}.into(), \"36\")), \"=\", Box::new(#{value}))"
+          klass = @objects.fetch(type.last)
+          values = klass[:fields].map do |name, field_type|
+            label = "R2rPretty::Text(#{rust_string("@#{name}")}.into(), \"36\")"
+            if late_object_field?(klass, name)
+              "r2r_object.f_#{name}.inspect().map(|r2r_field| R2rPretty::Pair(Box::new(#{label}), \"=\", Box::new(R2rPretty::Text(r2r_field, \"\"))))"
+            else
+              value = pretty_value(field_type, inspect_object_field(klass, name))
+              "Some(R2rPretty::Pair(Box::new(#{label}), \"=\", Box::new(#{value})))"
+            end
           end
-          open = "#<#{type.last}#{fields.empty? ? '' : ' '}"
-          return "{ let r2r_object = #{code}; R2rPretty::Group(#{rust_string(open)}.into(), \">\", \" \", vec![#{values.join(', ')}]) }"
+          open = rust_string("#<#{type.last}")
+          return "{ let r2r_object = #{code}; let r2r_fields: Vec<Option<R2rPretty>> = vec![#{values.join(', ')}]; let r2r_fields: Vec<_> = r2r_fields.into_iter().flatten().collect(); let r2r_open = if r2r_fields.is_empty() { #{open}.into() } else { format!(\"{} \", #{open}) }; R2rPretty::Group(r2r_open, \">\", \" \", r2r_fields) }"
         end
       end
       color = {string: "32", symbol: "36", int: "33", u64: "33", float: "33", bool: "35", nil: "2", io_error: "31"}.fetch(type, "")

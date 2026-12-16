@@ -1,11 +1,16 @@
+require_relative "app_object_fields"
+
 module RustyRuby
   module AppObjects
+    include AppObjectFields
+
     def declare_object(node, mixin: false)
       name = node.constant_path
       reject(node, "expected a simple class name") unless name.is_a?(Prism::ConstantReadNode)
       reject(node, "duplicate class #{name.name}") if @mixins.key?(name.name) || @objects.key?(name.name) || @records.key?(name.name) || @components.key?(name.name)
       methods = {}
       readers = []
+      writers = []
       inherited = {}
       (node.body&.body || []).each do |member|
         if member.is_a?(Prism::CallNode) && !member.receiver && member.name == :include && !member.block
@@ -15,13 +20,15 @@ module RustyRuby
             reject(arg, "expected a previously defined module") unless mod
             inherited.merge!(mod[:methods])
             readers.concat(mod[:readers])
+            writers.concat(mod[:writers])
           end
           next
         end
-        if member.is_a?(Prism::CallNode) && !member.receiver && member.name == :attr_reader && !member.block
+        if member.is_a?(Prism::CallNode) && !member.receiver && %i[attr_reader attr_writer attr_accessor].include?(member.name) && !member.block
           args(member).each do |arg|
-            reject(arg, "expected simple reader name") unless arg.is_a?(Prism::SymbolNode) && arg.unescaped.match?(/\A[a-z_]\w*\z/)
-            readers << arg.unescaped.to_sym
+            reject(arg, "expected simple attribute name") unless arg.is_a?(Prism::SymbolNode) && arg.unescaped.match?(/\A[a-z_]\w*\z/)
+            readers << arg.unescaped unless member.name == :attr_writer
+            writers << arg.unescaped unless member.name == :attr_reader
           end
           next
         end
@@ -30,69 +37,80 @@ module RustyRuby
         methods[member.name] = member
       end
       registry = mixin ? @mixins : @objects
-      registry[name.name] = {methods: inherited.merge(methods), readers: readers}
+      methods = inherited.merge(methods)
+      writes = methods.except(:initialize).values.flat_map { |method| instance_fields_written(method.body) }
+      registry[name.name] = {methods: methods, readers: readers.uniq, writers: writers.uniq, writes: (writers + writes).uniq}
     end
 
     def object_expr(call, env)
       receiver = call.receiver
       if receiver.is_a?(Prism::ConstantReadNode) && call.name == :new && (klass = @objects[receiver.name])
-        reject(call, "constructor block unsupported") if call.block
-        ctor = klass[:methods][:initialize]
-        params = ctor ? helper_parameters(ctor) : []
-        if params.all? { |param| param.is_a?(Prism::RequiredParameterNode) } && args(call).none? { |arg| arg.is_a?(Prism::KeywordHashNode) }
-          reject(call, "wrong constructor argument count") unless params.size == args(call).size
-          arguments = args(call).map { |arg| owned(arg, env) }
-          argument_bindings = []
-        else
-          arguments, argument_bindings = bound_helper_arguments(call, params, env, constructor: true)
-        end
-        inner = params.map(&:name).zip(arguments.map(&:first)).to_h
-        fields = {}
-        assignments = (ctor&.body&.body || []).map do |stmt|
-          reject(stmt, "expected an instance field assignment in initialize") unless stmt.is_a?(Prism::InstanceVariableWriteNode)
-          key = stmt.name.to_s.delete_prefix("@")
-          reject(stmt, "duplicate initializer field") if fields.key?(key)
-          type, value = owned(stmt.value, inner)
-          # An empty Hash.new(default) may first acquire its key type at a
-          # later constructor call. Keep all uses of that field consistent.
-          previous = klass[:fields]&.fetch(key, nil)
-          if previous.is_a?(Array) && previous.first == :hash && type.is_a?(Array) && type.first == :hash
-            previous[1] ||= type[1]
-            type[1] ||= previous[1]
-          end
-          reject(stmt, "Results and native errors cannot be stored in class fields yet") if affine_type?(type)
-          fields[key] = type
-          "f_#{key}: #{value}"
-        end
-        reject(call, "inconsistent constructor field types") if klass[:fields] && klass[:fields] != fields
-        klass[:fields] = fields
-        # Evaluate caller arguments before introducing constructor-local names.
-        pattern = params.map { |p| var(p.name) }.join(", ")
-        bindings = params.empty? ? "" : "let (#{pattern},) = (#{arguments.map { |argument| argument[1] }.join(', ')},);"
-        construction = "{ #{bindings} O_#{receiver.name} { #{assignments.join(', ')} } }"
-        return [[:object, receiver.name], with_argument_bindings(argument_bindings, construction)]
+        return construct_object(call, env, receiver.name, klass)
       end
-      return unless @objects.values.any? { |klass| klass[:methods].key?(call.name) || klass[:readers].include?(call.name) }
+      name = call.name.to_s
+      field = name.delete_suffix("=")
+      setter = field != name
+      return unless @objects.values.any? do |klass|
+        klass[:methods].key?(call.name) || (setter ? klass[:writers].include?(field) || klass[:readers].include?(field) : klass[:readers].include?(field))
+      end
       return if call.block || receiver.is_a?(Prism::ConstantReadNode)
-      if receiver && !receiver.is_a?(Prism::SelfNode)
-        type, instance = borrowing(receiver, env)
-      elsif (type = env[OBJECT_TYPE])
-        instance = "this"
-      else
-        return
-      end
-      return unless type.is_a?(Array) && type.first == :object
+      type, instance = receiver ? borrowing(receiver, env) : [env[OBJECT_TYPE], "this"]
+      return unless object_type?(type)
       klass = @objects.fetch(type.last)
       method = klass[:methods][call.name]
-      if !method && klass[:readers].include?(call.name)
-        field = klass.fetch(:fields)[call.name.to_s]
-        reject(call, "reader needs initialized field and no arguments") unless field && args(call).empty?
-        return [[:ref, field], "&(#{instance}).f_#{call.name}"]
+      if method
+        return object_method(call, env, type, instance, method)
       end
-      return unless method
-      reject(call, "unknown method #{call.name} on #{type.last}") unless method && call.name != :initialize
+      if setter && klass[:writers].include?(field)
+        reject(call, "writer #{name} expects one argument") unless args(call).one?
+        return object_field_assignment(args(call).first, klass, field, instance, owned(args(call).first, env))
+      end
+      if setter && klass[:readers].include?(field)
+        reject(call, "attribute #{field} is read-only")
+      end
+      return unless klass[:readers].include?(name)
+      reject(call, "reader needs initialized field and no arguments") unless klass[:fields].key?(name) && args(call).empty?
+      object_field_read(call, klass, name, instance)
+    end
+
+    def construct_object(call, env, name, klass)
+      reject(call, "constructor block unsupported") if call.block
+      ctor = klass[:methods][:initialize]
+      params = ctor ? helper_parameters(ctor) : []
+      if params.all? { |param| param.is_a?(Prism::RequiredParameterNode) } && args(call).none? { |arg| arg.is_a?(Prism::KeywordHashNode) }
+        reject(call, "wrong constructor argument count") unless params.size == args(call).size
+        arguments = args(call).map { |arg| owned(arg, env) }
+        argument_bindings = []
+      else
+        arguments, argument_bindings = bound_helper_arguments(call, params, env, constructor: true)
+      end
+      inner = params.map(&:name).zip(arguments.map(&:first)).to_h
+      assignments = object_initializers(ctor, inner, klass, call)
+      # Evaluate caller arguments before introducing constructor-local names.
+      pattern = params.map { |p| var(p.name) }.join(", ")
+      bindings = params.empty? ? "" : "let (#{pattern},) = (#{arguments.map { |argument| argument[1] }.join(', ')},);"
+      instance = "O_#{name} { #{assignments.join(', ')} }"
+      instance = "std::rc::Rc::new(#{instance})" if mutable_object?(name)
+      [[:object, name], with_argument_bindings(argument_bindings, "{ #{bindings} #{instance} }")]
+    end
+
+    def object_method(call, env, type, instance, method)
+      reject(call, "unknown method #{call.name} on #{type.last}") if call.name == :initialize
       parameters = helper_parameters(method)
-      values, argument_bindings = bound_helper_arguments(call, parameters, env)
+      assignment = call.attribute_write?
+      prefix = ""
+      if assignment
+        reject(call, "setter #{call.name} must take one positional argument") unless args(call).one? && parameters.one? && !keyword_parameter?(parameters.first)
+        argument = args(call).first
+        assigned_type, value = owned(argument, env)
+        reject(argument, "Results and native errors cannot be assigned through a setter") if affine_type?(assigned_type)
+        values = [helper_argument(argument, env, assigned_type, "r2r_assigned") + [argument]]
+        argument_bindings = []
+        prefix = "let r2r_receiver = #{instance}; let r2r_assigned = #{value};"
+        instance = "r2r_receiver"
+      else
+        values, argument_bindings = bound_helper_arguments(call, parameters, env)
+      end
       key = [type.last, call.name]
       reject(call, "recursive method #{call.name}") if @helper_compiling&.include?(key)
       signature = values.map(&:first)
@@ -103,9 +121,8 @@ module RustyRuby
         helper_argument_mismatch(call, parameters, @helper_signatures[key], values) unless @helper_signatures[key] == signature
       else
         @helper_signatures[key] = signature
-        fields = klass.fetch(:fields).to_h { |name, t| [name.to_sym, [[:ref, t], "&this.f_#{name}"]] }
         compile_app_helper(method, parameters, signature, key: key, function: function,
-          extra_env: {OBJECT_FIELDS => fields, OBJECT_TYPE => type}, receiver: "this: &O_#{type.last}")
+          extra_env: {OBJECT_TYPE => type}, receiver: "this: &#{rust_type(type)}")
       end
       receiver_name = instance
       unless argument_bindings.empty?
@@ -113,10 +130,9 @@ module RustyRuby
         argument_bindings.unshift([receiver_name, instance])
       end
       invocation = "#{function}(#{([receiver_name] + values.map { |value| value[1] }).join(', ')})"
-      [@helper_returns.fetch(key), with_argument_bindings(argument_bindings, invocation)]
+      invocation = with_argument_bindings(argument_bindings, invocation)
+      return [@helper_returns.fetch(key), invocation] unless assignment
+      [assigned_type, "{ #{prefix} #{invocation}; r2r_assigned }"]
     end
-
-    OBJECT_TYPE = Object.new.freeze
-    OBJECT_FIELDS = Object.new.freeze
   end
 end

@@ -31,9 +31,17 @@ module RustyRuby
           value = inspect_value(type.last, "r2r_some")
           return "match (#{code}).as_ref() { Some(r2r_some) => #{value}, None => \"nil\".to_owned() }"
         when :object
-          fields = @objects.fetch(type.last).fetch(:fields)
-          parts = fields.map { |field, field_type| "format!(#{rust_string("@#{field}={}")}, #{inspect_value(field_type, "&r2r_object.f_#{field}")})" }
-          return "{ let r2r_object = #{code}; let r2r_fields: Vec<String> = vec![#{parts.join(', ')}]; format!(#{rust_string("#<#{type.last}{}>")}, if r2r_fields.is_empty() { String::new() } else { format!(\" {}\", r2r_fields.join(\" \")) }) }"
+          klass = @objects.fetch(type.last)
+          parts = klass[:fields].map do |field, field_type|
+            label = rust_string("@#{field}={}")
+            if late_object_field?(klass, field)
+              "r2r_object.f_#{field}.inspect().map(|r2r_field| format!(#{label}, r2r_field))"
+            else
+              value = inspect_value(field_type, inspect_object_field(klass, field))
+              "Some(format!(#{label}, #{value}))"
+            end
+          end
+          return "{ let r2r_object = #{code}; let r2r_fields: Vec<Option<String>> = vec![#{parts.join(', ')}]; let r2r_fields = r2r_fields.into_iter().flatten().collect::<Vec<_>>(); format!(#{rust_string("#<#{type.last}{}>")}, if r2r_fields.is_empty() { String::new() } else { format!(\" {}\", r2r_fields.join(\" \")) }) }"
         end
       end
       if (record = @records[type])
@@ -53,6 +61,11 @@ module RustyRuby
       when :date then "format!(\"{}\", (#{code}).format(\"%Y-%m-%d\"))"
       else raise Unsupported, "cannot display #{type.inspect}"
       end
+    end
+
+    def inspect_object_field(klass, field)
+      access = "r2r_object.f_#{field}"
+      klass[:writes].include?(field) ? "&*#{access}.borrow()" : "&#{access}"
     end
 
     def puts_value(type, code, stream)
@@ -105,7 +118,7 @@ module RustyRuby
         elsif type.is_a?(Array) && type.first == :shared
           [type, "std::rc::Rc::clone(&#{var(argument.name)})"]
         else
-          owned(argument, env)
+          shared_block_chain(argument, env) || owned(argument, env)
         end
       end
       bindings = terms.each_with_index.map { |(_, value), i| "let r2r_output_#{i} = #{value};" }

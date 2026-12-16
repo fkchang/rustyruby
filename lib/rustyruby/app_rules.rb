@@ -22,19 +22,20 @@ module RustyRuby
     end
 
     def helper_arguments(actual, env)
-      actual.map do |argument|
-        type, value = expr(argument, env)
-        base = type.is_a?(Array) && type.first == :ref ? type.last : type
-        reject(argument, "opaque native value cannot be passed to a helper") if base.is_a?(Array) && base.first == :surface
-        if affine_type?(base)
-          reject(argument, "cannot move a borrowed Result") if base != type
-          consume_local(direct_local_reference(argument), env)
-          [base, value]
-        elsif [:int, :float, :u64, :bool].include?(base)
-          [base, base == type ? value : "*(#{value})"]
-        else
-          [[:ref, base], base == type ? "&(#{value})" : value]
-        end
+      actual.map { |argument| helper_argument(argument, env, *expr(argument, env)) }
+    end
+
+    def helper_argument(argument, env, type, value)
+      base = type.is_a?(Array) && type.first == :ref ? type.last : type
+      reject(argument, "opaque native value cannot be passed to a helper") if base.is_a?(Array) && base.first == :surface
+      if affine_type?(base)
+        reject(argument, "cannot move a borrowed Result") if base != type
+        consume_local(direct_local_reference(argument), env)
+        [base, value]
+      elsif [:int, :float, :u64, :bool].include?(base)
+        [base, base == type ? value : "*(#{value})"]
+      else
+        [[:ref, base], base == type ? "&(#{value})" : value]
       end
     end
 
@@ -580,8 +581,10 @@ module RustyRuby
 
     def app_helper_name(method)
       name = method.name.to_s
-      reject(method, "unsupported helper name #{name}") unless name.match?(/\A[a-z_][a-zA-Z0-9_]*\??\z/)
-      name.end_with?("?") ? "predicate_#{name.chop}" : "rule_#{name}"
+      reject(method, "unsupported helper name #{name}") unless name.match?(/\A[a-z_][a-zA-Z0-9_]*[?=]?\z/)
+      return "predicate_#{name.chop}" if name.end_with?("?")
+      return "writer_#{name.chop}" if name.end_with?("=")
+      "rule_#{name}"
     end
   end
 end
