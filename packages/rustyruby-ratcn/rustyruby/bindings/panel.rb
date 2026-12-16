@@ -87,8 +87,8 @@ rewrite_statement(:run!, receiver_call: :ratcn_panel) do |call, emit|
   end
   emit.call(panel, "#{session}.draw do |#{rows}|")
   body.each do |node|
-    emit.reject(node, 'expected mount, text, input, textarea, searchable, table, confirm_dialog or on_action') unless node.is_a?(Prism::CallNode) &&
-      node.receiver.nil? && %i[mount text input textarea searchable table on_action].include?(node.name)
+    emit.reject(node, 'expected mount, text, text_lines, input, textarea, searchable, table, confirm_dialog or on_action') unless node.is_a?(Prism::CallNode) &&
+      node.receiver.nil? && %i[mount text text_lines input textarea searchable table on_action].include?(node.name)
     args = node.arguments&.arguments || []
     if %i[input textarea].include?(node.name)
       id, name, placeholder, option = RatcnPanelInputs.parse(node, emit, literal_symbol, dialogs)
@@ -181,7 +181,7 @@ rewrite_statement(:run!, receiver_call: :ratcn_panel) do |call, emit|
         emit.call(node, 'end')
         emit.call(node, 'end')
       else
-        emit.call(node, "#{rows}.text(#{arg.slice})")
+        emit.call(node, "#{rows}.#{node.name}(#{arg.slice})")
       end
     end
   end

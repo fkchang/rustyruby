@@ -27,6 +27,8 @@ module RatcnRosterChecks
       raise "compiled app references checkout" if emitted.include?(RatcnPackageChecks::ROOT)
       native = RatcnPackageChecks.build_native(root, app, environment, "app.rb")
       verify_screen_layout(native)
+      RatcnPackageChecks.retain_binary(native, ENV["R2R_RATCN_ROSTER_BINARY"])
+      verify_report(native, root)
       verify_pty(native)
       verify_search(native)
       verify_persistence(native, root)
@@ -35,7 +37,6 @@ module RatcnRosterChecks
       verify_overtime(native, root)
       verify_conditions(native, root)
       verify_conditions_create(native, root)
-      RatcnPackageChecks.retain_binary(native, ENV["R2R_RATCN_ROSTER_BINARY"])
       verify_duplicate_id(root, app, environment)
       verify_extra_field(root, app, environment)
       verify_read_only(root, app, environment)
@@ -103,8 +104,14 @@ module RatcnRosterChecks
     screen.lines.filter_map { |line| line[/\b(Ada|Grace|Matz)\b.*\b(Engineer|Captain|Designer)\b/, 1] }
   end
 
+  class Terminal < RatatuiTutorialChecks::Session
+    def screen
+      super.gsub(/[║█](?=\n|\z)/, "")
+    end
+  end
+
   def self.terminal(native, *args, **options)
-    app = RatatuiTutorialChecks::Session.new(native, *args, **options)
+    app = Terminal.new(native, *args, **options)
     yield app
   ensure
     app&.close
@@ -401,7 +408,7 @@ module RatcnRosterChecks
     terminal(native, rows: 24, columns: 80) do |app|
       app.await("declared roster layout", seconds: 3) do |screen, _|
         headings = screen.lines.map(&:strip)
-        headings.include?("Crew Roster") && headings.include?("Search crew") &&
+        headings.include?("Crew Roster  |  Shift report below (Tab)") && headings.include?("Search crew") &&
           headings.include?("-- Identity --") && headings.include?("-- Assignment --") &&
           headings.any? { |line| line.match?(/\AName +Role +Department +Hours\z/) }
       end
@@ -410,8 +417,9 @@ module RatcnRosterChecks
         screen.include?("Editing 2: Grace") && overtime_details?(screen, 0, false) &&
           screen.lines.any? { |line| line.match?(/Grace +Captain +Operations +2\s*$/) }
       end
+      before = app.output.bytesize
       app.resize(13, 80)
-      app.await("short viewport redraw") { |screen, _| screen.include?("║") }
+      app.await("short viewport redraw") { |_, raw| raw.byteslice(before..).include?("\e[?25l") }
       app.key("\t" * 5)
       app.await("small viewport follows focus to Hours") do |screen, _|
         screen.lines.any? { |line| line.match?(/\AHours\s/) } &&
@@ -420,11 +428,88 @@ module RatcnRosterChecks
       replace_field(app, "2", "45")
       app.key("\t\r\e[6~")
       app.await("scroll reaches refreshed details and warning") do |screen, _|
-        screen.include?("Saved 2: Grace") && overtime_details?(screen, 5, true) && screen.include?("Warning: Overtime shift")
+        screen.include?("Saved 2: Grace") && overtime_details?(screen, 5, true) && screen.include?("Warning: Overtime shift") &&
+          report_line?(screen, "Total", 3, 64, 5)
       end
       RatcnPackageChecks.finish_mouse_pty(app)
     end
-    puts "Installed Ratcn displays declared headings and separate saved details, including after viewport scrolling."
+    puts "Installed Ratcn displays declared headings, saved details, and the report after viewport scrolling."
+  end
+
+  def self.report_line?(screen, label, members, hours, overtime_hours)
+    screen.lines.any? do |line|
+      line.strip == "#{label} · Members #{members} · Hours #{hours} · Overtime hours #{overtime_hours}"
+    end
+  end
+
+  def self.verify_report(native, root)
+    path = File.join(root, "report.sqlite")
+    seed(native, path)
+    sql(path, "UPDATE crew_members SET hours = 41 WHERE id = 3")
+    terminal(native, "--database", path, rows: 36, columns: 110) do |app|
+      app.await("shared report opens with all crew") do |screen, _|
+        screen.include?("Shift report") && row_order(screen) == %w[Ada Grace Matz] && report_line?(screen, "Total", 3, 55, 1)
+      end
+      RatcnPackageChecks.click(app, "Group by Department")
+      app.await("grouping keeps overall total and lists departments in order") do |screen, _|
+        groups = screen.lines.filter_map { |line| line[/\A(Design|Engineering|Operations) · Members/, 1] }
+        groups == %w[Design Engineering Operations] && report_line?(screen, "Total", 3, 55, 1) &&
+          report_line?(screen, "Engineering", 1, 12, 0) && report_line?(screen, "Operations", 1, 2, 0) &&
+          report_line?(screen, "Design", 1, 41, 1)
+      end
+      RatcnPackageChecks.click(app, "Regular")
+      app.await("regular mode filters table and report") do |screen, _|
+        screen.include?("■ Regular") && row_order(screen) == %w[Ada Grace] && report_line?(screen, "Total", 2, 14, 0)
+      end
+      RatcnPackageChecks.click(app, "□ Overtime")
+      app.await("overtime mode filters table and report") do |screen, _|
+        screen.include?("■ Overtime") && !screen.include?("■ Regular") && row_order(screen) == %w[Matz] &&
+          report_line?(screen, "Total", 1, 41, 1)
+      end
+      RatcnPackageChecks.click(app, "Type and press Enter")
+      app.key("Operations\r")
+      app.await("search intersects overtime and renders zero total") do |screen, _|
+        screen.include?("■ Overtime") && row_order(screen).empty? && report_line?(screen, "Total", 0, 0, 0) &&
+          !screen.lines.any? { |line| line.start_with?("Operations · Members") }
+      end
+      RatcnPackageChecks.click(app, "□ All")
+      app.await("changing report mode preserves current search") do |screen, _|
+        screen.include?("■ All") && row_order(screen) == %w[Grace] && report_line?(screen, "Total", 1, 2, 0)
+      end
+      app.key("\e[Z" * 10 + "\e[B\r")
+      app.await("filtered row still edits Grace by ID") { |screen, _| screen.include?("Editing 2: Grace") }
+      app.key("\t" * 5)
+      replace_field(app, "2", "45")
+      app.key("\t\r")
+      app.await("saving refreshes subtotal and overall report") do |screen, _|
+        screen.include?("Saved 2: Grace") && report_line?(screen, "Total", 1, 45, 5) && report_line?(screen, "Operations", 1, 45, 5)
+      end
+      RatcnPackageChecks.click(app, "Delete member")
+      app.await("report deletion targets Grace") { |screen, _| screen.include?("Delete Grace (ID 2)?") }
+      app.key("\t\r")
+      app.await("deletion refreshes report") do |screen, _|
+        screen.include?("Deleted 2: Grace") && report_line?(screen, "Total", 0, 0, 0)
+      end
+      RatcnPackageChecks.click(app, "New member")
+      app.await("new report member draft") { |screen, _| screen.include?("Creating crew member") }
+      app.key("\e[Z" * 6 + "Nora\tAnalyst\tOperations\t47\t\r")
+      app.await("creation refreshes report") do |screen, _|
+        screen.include?("Created 4: Nora") && report_line?(screen, "Total", 1, 47, 7)
+      end
+      RatcnPackageChecks.finish_mouse_pty(app)
+    end
+    raise "report CRUD changed the wrong member" unless rows(path).map { |row| [row[1], row.last] } == [["Ada", 12], ["Matz", 41], ["Nora", 47]]
+
+    overflow = File.join(root, "report overflow.sqlite")
+    seed(native, overflow)
+    sql(overflow, "UPDATE crew_members SET hours = 9223372036854775807 WHERE id IN (1, 3)")
+    terminal(native, "--database", overflow, rows: 36, columns: 110) do |app|
+      app.await("report aggregates beyond i64 range") do |screen, _|
+        report_line?(screen, "Total", 3, 18_446_744_073_709_551_616, 18_446_744_073_709_551_534)
+      end
+      RatcnPackageChecks.finish_mouse_pty(app)
+    end
+    puts "Installed Ratcn verifies report filters, grouped totals, search, CRUD refresh and wide aggregation."
   end
 
   def self.verify_search(native)

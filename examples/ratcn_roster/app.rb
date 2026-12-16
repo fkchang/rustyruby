@@ -8,6 +8,21 @@ def actions()
   [button('save', 'Save'), button('revert', 'Revert'), button('new', 'New member'), button('delete', 'Delete member')]
 end
 
+def report_controls(mode, grouped)
+  [checkbox('report_all', 'All', mode == 'all'), checkbox('report_overtime', "Overtime", mode == 'overtime'), checkbox('report_regular', 'Regular', mode == 'regular'), checkbox('report_group', "Group by Department", grouped)]
+end
+
+def report_text(crew, grouped)
+  lines = ''
+  Roster.collect_report do |rows|
+    crew.each do |member|
+      rows.add(member.department, member.hours)
+    end
+    lines = rows.summary(grouped)
+  end
+  lines
+end
+
 def overtime_hours(hours)
   extra = hours - 40
   extra.positive? ? extra : 0
@@ -44,7 +59,7 @@ def saved_member(id, value_name, value_role, value_department, value_hours)
 end
 
 def crew_with_member(crew, new_member)
-  result = filtered_crew(crew, '')
+  result = filtered_crew(crew, '', 'all')
   result << new_member
   result
 end
@@ -69,11 +84,11 @@ def without_member(crew, id)
   remaining
 end
 
-def filtered_crew(crew, query)
+def filtered_crew(crew, query, report_mode)
   needle = query.strip.downcase
   matches = []
   crew.each do |member|
-    if needle.empty? || member.name.downcase.include?(needle) || member.role.downcase.include?(needle) || member.department.downcase.include?(needle)
+    if Roster.report_includes(report_mode, member.hours) && (needle.empty? || member.name.downcase.include?(needle) || member.role.downcase.include?(needle) || member.department.downcase.include?(needle))
       matches << saved_member(member.id, member.name, member.role, member.department, member.hours)
     end
   end
@@ -96,8 +111,10 @@ Roster.run do |database|
   database.each_member do |member|
     loaded_crew << saved_member(member.id, member.name, member.role, member.department, member.hours)
   end
-  crew = filtered_crew(loaded_crew, '')
-  visible_crew = filtered_crew(crew, '')
+  crew = filtered_crew(loaded_crew, '', 'all')
+  report_mode = 'all'
+  report_grouped = false
+  visible_crew = filtered_crew(crew, '', 'all')
   query = ''
   applied_query = ''
   active = ''
@@ -114,7 +131,7 @@ Roster.run do |database|
   status = 'Choose a crew member'
 
   ratcn_panel do
-    text "Crew Roster"
+    text "Crew Roster  |  Shift report below (Tab)"
     table :name, :role, :department, :hours, id: :crew, records: visible_crew, selected: active, numeric: [:hours] do |member_id|
       if (!active.empty? || creating) && (draft_name != saved_name || draft_role != saved_role || draft_department != saved_department || draft_hours != saved_hours)
         status = 'Save or revert before switching'
@@ -154,11 +171,45 @@ Roster.run do |database|
     text status
     text saved_details(active, saved_hours)
     text selected_warning(active, saved_hours)
+    text "Shift report"
+    mount report_controls(report_mode, report_grouped)
+    text_lines report_text(visible_crew, report_grouped)
     confirm_dialog :removal, on: 'delete', title: 'Delete crew member?', description: delete_target
 
     on_action('filter') do
       applied_query = query
-      visible_crew = filtered_crew(crew, applied_query)
+      visible_crew.clear
+      filtered_crew(crew, applied_query, report_mode).each do |visible_member|
+        visible_crew << visible_member
+      end
+    end
+
+    on_action('report_all') do
+      report_mode = "all"
+      visible_crew.clear
+      filtered_crew(crew, applied_query, report_mode).each do |visible_member|
+        visible_crew << visible_member
+      end
+    end
+
+    on_action('report_overtime') do
+      report_mode = "overtime"
+      visible_crew.clear
+      filtered_crew(crew, applied_query, report_mode).each do |visible_member|
+        visible_crew << visible_member
+      end
+    end
+
+    on_action('report_regular') do
+      report_mode = "regular"
+      visible_crew.clear
+      filtered_crew(crew, applied_query, report_mode).each do |visible_member|
+        visible_crew << visible_member
+      end
+    end
+
+    on_action('report_group') do
+      report_grouped = !report_grouped
     end
 
     on_action('new') do
@@ -215,7 +266,10 @@ Roster.run do |database|
             crew = updated_crew(crew, active, value_name, value_role, value_department, value_hours.to_i)
           end
           creating = false
-          visible_crew = filtered_crew(crew, applied_query)
+          visible_crew.clear
+          filtered_crew(crew, applied_query, report_mode).each do |visible_member|
+            visible_crew << visible_member
+          end
           draft_name = value_name
           saved_name = draft_name
           draft_role = value_role
@@ -252,7 +306,10 @@ Roster.run do |database|
         if error.empty?
           status = "Deleted #{active}: #{saved_name}"
           crew = without_member(crew, active)
-          visible_crew = filtered_crew(crew, applied_query)
+          visible_crew.clear
+          filtered_crew(crew, applied_query, report_mode).each do |visible_member|
+            visible_crew << visible_member
+          end
           active = ''
           delete_target = 'Choose a saved crew member first.'
           draft_name = ''

@@ -43,8 +43,8 @@ expected = table.columns.map do |column|
 end.join(", ")
 seed_insert = sql[:create] ||
   "INSERT INTO #{table_name} (#{quoted_names.join(', ')}) VALUES (#{(['?'] * names.size).join(', ')})"
-source = File.read(File.join(__dir__, "roster.rs"))
-source = source.sub("/* RULES */") { File.read(File.join(__dir__, "rules.rs")) }
+source = File.read(File.join(__dir__, "roster.rs"), encoding: "UTF-8")
+source = source.sub("/* RULES */") { File.read(File.join(__dir__, "rules.rs"), encoding: "UTF-8") }
 { "SCHEMA" => ddl, "SAMPLE" => rows.join(", "), "EXPECTED" => expected,
   "TABLE" => quote.call(table_name), "INSERT" => quote.call(seed_insert), "SELECT" => quote.call(sql.fetch(:read)),
   "UPDATE" => quote.call(sql.fetch(:update, "")), "DELETE" => quote.call(sql.fetch(:delete, "")) }.each do |key, value|
@@ -65,6 +65,24 @@ native_surface "rusqlite::Roster", version: "=0.31.0", features: ["bundled"] do
         Err(error) => { eprintln!("roster: {error}"); std::process::exit(1); }
       }
     RUST
+  end
+
+  if CrewRosterFields::REPORT
+    operation :report_includes, on: :class, args: [:string, :int], returns: :bool do |_, (mode, hours)|
+      "crew_roster::roster_includes(&(#{mode}), #{hours})"
+    end
+
+    operation :collect_report, on: :class, args: [], yields: :report_rows do |_, _, rows, body|
+      "{ let mut #{rows} = Vec::<(String, i64)>::new(); #{body} }"
+    end
+
+    operation :add, on: :report_rows, args: [:string, :int], returns: :unit do |rows, (group, hours)|
+      "#{rows}.push((#{group}, #{hours}));"
+    end
+
+    operation :summary, on: :report_rows, args: [:bool], returns: :string do |rows, (grouped)|
+      "crew_roster::roster_report(&#{rows}, #{grouped}).join(\"\\n\")"
+    end
   end
 
   operation :each_member, on: :store, args: [], yields: :member do |store, _, member, body|

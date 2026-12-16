@@ -14,6 +14,7 @@ module CrewRosterRatcn
     raise ArgumentError, "deletion requires confirmation" if policy.include?(:delete) && !resource.confirm?(:delete)
     sql = policy.to_h { |action| [action, resource.sql_for(action)] }
     screen = resource.screen if resource.respond_to?(:screen)
+    report = screen.report if screen.respond_to?(:report)
     field_by_name = fields.to_h { |field| [field.name, field] }
     table_columns = screen ? screen.columns.map { |name| field_by_name.fetch(name) } : fields + computed
     search_fields = screen ? screen.search_fields.map { |name| field_by_name.fetch(name) } : fields.select(&:searchable)
@@ -21,7 +22,7 @@ module CrewRosterRatcn
     details = screen ? screen.details.map { |name| computed.find { |field| field.name == name } } : []
     template = File.read(File.join(__dir__, "ratcn_app.rb.erb"))
     app = ERB.new(template, trim_mode: "-").result_with_hash(fields: fields, computed: computed, highlights: highlights, validations: validations, model: model,
-      screen: screen, table_columns: table_columns, search_fields: search_fields, sections: sections, details: details,
+      screen: screen, table_columns: table_columns, search_fields: search_fields, sections: sections, details: details, report: report,
       create: policy.include?(:create), update: policy.include?(:update), delete: policy.include?(:delete),
       confirm_delete: resource.confirm?(:delete))
     {
@@ -29,18 +30,26 @@ module CrewRosterRatcn
       "sample_crew.csv" => resource.csv,
       "app.rb" => app,
       "crew_member.rb" => "# Generated from the shared Crew Roster resource.\n#{model} = Data.define(#{members})\n",
-      "gems/crew_roster_store/rustyruby/rules.rs" => rules(fields, computed, validations),
+      "gems/crew_roster_store/rustyruby/rules.rs" => rules(fields, computed, validations, report),
       "gems/crew_roster_store/rustyruby/fields.rb" =>
-        "# Generated from the shared Crew Roster resource.\nmodule CrewRosterFields\n  TABLE = #{resource.table.inspect}\n  FIELDS = #{metadata.inspect}.freeze\n  SQL = #{sql.inspect}.freeze\nend\n"
+        "# Generated from the shared Crew Roster resource.\nmodule CrewRosterFields\n  TABLE = #{resource.table.inspect}\n  FIELDS = #{metadata.inspect}.freeze\n  SQL = #{sql.inspect}.freeze\n  REPORT = #{!report.nil?}\nend\n"
     }
   end
 
-  def self.rules(fields, computed, validations)
+  def self.rules(fields, computed, validations, report)
+    helpers = []
+    helpers.concat(computed.map(&:rust_source)) if report || !validations.empty?
+    helpers.concat(validations.map(&:rust_source))
+    helpers << report.rust_source if report
+    source = helpers.empty? ? "" : "#{helpers.join("\n")}\n"
+    "// Generated from the shared Crew Roster resource.\n#{source}#{validation_rules(fields, validations)}"
+  end
+
+  def self.validation_rules(fields, validations)
     if validations.empty?
-      return "// Generated from the shared Crew Roster resource.\nfn validate_values(_: &[Value]) -> Result<(), String> { Ok(()) }\n"
+      return "fn validate_values(_: &[Value]) -> Result<(), String> { Ok(()) }\n"
     end
 
-    helpers = (computed.map(&:rust_source) + validations.map(&:rust_source)).join("\n")
     checks = validations.map do |rule|
       arguments = []
       declarations = rule.inputs.flat_map do |input|
@@ -59,6 +68,6 @@ module CrewRosterRatcn
       ["    {", *declarations,
         "        if #{rule.name}(#{arguments.join(', ')}) { return Err(#{message}.into()); }", "    }"].join("\n") + "\n"
     end
-    "// Generated from the shared Crew Roster resource.\n#{helpers}\nfn validate_values(values: &[Value]) -> Result<(), String> {\n#{checks.join}    Ok(())\n}\n"
+    "fn validate_values(values: &[Value]) -> Result<(), String> {\n#{checks.join}    Ok(())\n}\n"
   end
 end

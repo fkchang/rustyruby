@@ -81,3 +81,13 @@ Tab through the edit fields and press Enter on Save or Revert. Name, Role,
 and Department are required. Hours accepts canonical nonnegative decimal
 integers such as 0, 7, or 12. In a small terminal, Tab follows the form
 controls and Page Up and Page Down scroll the panel. Ctrl-C exits.
+
+## Shift report
+
+Tab past **Delete member** to reach the report controls. In a short terminal,
+press Page Down from those controls to read the totals. Select **All**,
+**Overtime**, or **Regular** to filter the table and report together. The
+filter combines with the applied **Search crew** query. **Group by Department**
+adds alphabetically ordered department subtotals beneath the overall total.
+The report uses saved records and refreshes after a successful create, save,
+or delete. A filter with no matching records shows zero totals.

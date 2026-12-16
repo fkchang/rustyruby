@@ -142,6 +142,10 @@ native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
     "#{rows}.rows.push(ratcn_viewport::Row::Text(#{label}));"
   end
 
+  operation :text_lines, on: :rows, args: [:string], returns: :unit do |rows, (label)|
+    "#{rows}.rows.extend((#{label}).lines().map(|line| ratcn_viewport::Row::Text(line.to_owned())));"
+  end
+
   operation :read_action, on: :session, args: [], returns: :string do |session, _|
     <<~RUST
       {

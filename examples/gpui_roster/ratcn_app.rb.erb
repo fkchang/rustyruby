@@ -18,6 +18,33 @@ def actions()
 end
 <% end -%>
 
+<% if report -%>
+def report_controls(mode, grouped)
+  [checkbox('report_all', 'All', mode == 'all'), checkbox('report_overtime', <%= report.filter_label.dump %>, mode == 'overtime'), checkbox('report_regular', 'Regular', mode == 'regular'), checkbox('report_group', <%= "Group by #{report.group_label}".dump %>, grouped)]
+end
+
+def report_text(crew, grouped)
+  lines = ''
+  Roster.collect_report do |rows|
+    crew.each do |member|
+      rows.add(member.<%= report.group_by %>, member.hours)
+    end
+    lines = rows.summary(grouped)
+  end
+  lines
+end
+
+<% end -%>
+<% report_arg = report ? ', report_mode' : '' -%>
+<% all_arg = report ? ", 'all'" : '' -%>
+<% refresh_view = lambda do |spaces|
+     <<~RUBY.lines.map { |line| (' ' * spaces) + line }.join.rstrip
+       visible_crew.clear
+       filtered_crew(crew, applied_query#{report_arg}).each do |visible_member|
+         visible_crew << visible_member
+       end
+     RUBY
+   end -%>
 <% unless computed.empty? && validations.empty? -%>
 <%= (computed + validations).map(&:ruby_source).join("\n").rstrip %>
 
@@ -60,7 +87,7 @@ end
 
 <% if create -%>
 def crew_with_member(crew, new_member)
-  result = filtered_crew(crew, '')
+  result = filtered_crew(crew, ''<%= all_arg %>)
   result << new_member
   result
 end
@@ -90,14 +117,14 @@ def without_member(crew, id)
 end
 <% end -%>
 
-def filtered_crew(crew, query)
+def filtered_crew(crew, query<%= report_arg %>)
   needle = query.strip.downcase
   matches = []
   crew.each do |member|
-    if needle.empty?<%= search_fields.map { |field|
+    if <%= "Roster.report_includes(report_mode, member.hours) && (" if report %>needle.empty?<%= search_fields.map { |field|
       value = field.type == :string ? "member.#{field.name}.downcase" : '"#{member.' + field.name.to_s + '}"'
       " || #{value}.include?(needle)"
-    }.join %>
+    }.join %><%= ')' if report %>
       matches << saved_member(member.id, <%= fields.map { |field| "member.#{field.name}" }.join(', ') %>)
     end
   end
@@ -120,8 +147,12 @@ Roster.run do |database|
   database.each_member do |member|
     loaded_crew << saved_member(member.id, <%= fields.map { |field| "member.#{field.name}" }.join(', ') %>)
   end
-  crew = filtered_crew(loaded_crew, '')
-  visible_crew = filtered_crew(crew, '')
+  crew = filtered_crew(loaded_crew, ''<%= all_arg %>)
+<% if report -%>
+  report_mode = 'all'
+  report_grouped = false
+<% end -%>
+  visible_crew = filtered_crew(crew, ''<%= all_arg %>)
   query = ''
   applied_query = ''
   active = ''
@@ -139,7 +170,7 @@ Roster.run do |database|
 
   ratcn_panel do
 <% if screen -%>
-    text <%= screen.title.dump %>
+    text <%= (report ? "#{screen.title}  |  #{report.title} below (Tab)" : screen.title).dump %>
 <% end -%>
     table <%= table_columns.map { |field| field.name.inspect }.join(', ') %>, id: <%= (screen&.name || :crew).inspect %>, records: visible_crew, selected: active, numeric: <%= table_columns.select { |field| field.type == :integer }.map(&:name).inspect %> do |member_id|
       if <%= has_draft %> && (<%= changed %>)
@@ -191,15 +222,33 @@ Roster.run do |database|
 <% unless highlights.empty? -%>
     text selected_warning(active, <%= highlight_inputs.map { |field| "saved_#{field}" }.join(', ') %>)
 <% end -%>
+<% if report -%>
+    text <%= report.title.dump %>
+    mount report_controls(report_mode, report_grouped)
+    text_lines report_text(visible_crew, report_grouped)
+<% end -%>
 <% if confirm_delete -%>
     confirm_dialog :removal, on: 'delete', title: 'Delete crew member?', description: delete_target
 <% end -%>
 
     on_action('filter') do
       applied_query = query
-      visible_crew = filtered_crew(crew, applied_query)
+<%= refresh_view.call(6) %>
     end
 
+<% if report -%>
+<% %w[all overtime regular].each do |mode| -%>
+    on_action('report_<%= mode %>') do
+      report_mode = <%= mode.dump %>
+<%= refresh_view.call(6) %>
+    end
+
+<% end -%>
+    on_action('report_group') do
+      report_grouped = !report_grouped
+    end
+
+<% end -%>
 <% if create -%>
     on_action('new') do
       if <%= has_draft %> && (<%= changed %>)
@@ -279,7 +328,7 @@ Roster.run do |database|
 <% if create -%>
           creating = false
 <% end -%>
-          visible_crew = filtered_crew(crew, applied_query)
+<%= refresh_view.call(10) %>
 <% fields.each do |field| -%>
           draft_<%= field.name %> = value_<%= field.name %>
           saved_<%= field.name %> = draft_<%= field.name %>
@@ -319,7 +368,7 @@ Roster.run do |database|
         if error.empty?
           status = "Deleted #{active}: #{saved_name}"
           crew = without_member(crew, active)
-          visible_crew = filtered_crew(crew, applied_query)
+<%= refresh_view.call(10) %>
           active = ''
           delete_target = 'Choose a saved crew member first.'
 <% fields.each do |field| -%>

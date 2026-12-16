@@ -22,6 +22,9 @@ ratcn_panel do
 end.run!
 ```
 
+Use `text_lines message` when a string contains several lines. Each line
+occupies one row in the scrollable panel.
+
 Search pickers accept a literal choice hash or a local String-to-String or
 Symbol-to-String hash. Add `searchable :build, choices: { shared: 'Build shared' }`
 to the panel and bind `on_action('build.shared')`. Multiple pickers keep their
