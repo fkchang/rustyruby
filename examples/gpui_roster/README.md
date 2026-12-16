@@ -15,7 +15,7 @@ in that order, to a fresh database. Importing the file again adds another
 set of records.
 
 Click a table header's sort button to sort by that column. With table focus,
-Alt-1 through Alt-3 (Option on macOS) cycles Name, Role, or Hours through
+Alt-1 through Alt-4 (Option on macOS) cycles Name, Role, Department, or Hours through
 descending, ascending, and ID order. Hours sort numerically.
 
 Use Up and Down to select a row. Press Enter, double-click the row, or
@@ -65,26 +65,21 @@ An unsaved draft stays local to its editor.
 
 ## Maintaining the model
 
-[Schema](schema.rb) and [seed rows](sample_crew.csv) here are canonical.
-`CrewMember` uses the SQLite table `crew_members` with an integer primary
-key `id`, required text `name` and `role`, and integer `hours`. Keep
-IDs stable across edits. To regenerate Ratcn's portable schema, CSV and
-Ruby row type after editing the canonical files, run these from the repo
-root with Ruby 3.4+ and the local SeaORM integration available.
+[The shared roster resource](../crew_roster/resource.rb) defines the model,
+ordered fields, and sample rows. The generated [schema](schema.rb),
+[CSV](sample_crew.csv), and [launcher](app.rb) run together as a standalone
+GPUI example. `CrewMember` uses `crew_members` with integer `id`, required
+text `name`, `role`, and `department`, and nonnegative integer `hours`.
+Keep IDs stable across edits. After editing the resource, regenerate and
+check the portable examples from the repository root with Ruby 3.4 or newer.
 
 ```sh
-ruby examples/gpui_roster/sync_ratcn.rb
-ruby examples/gpui_roster/sync_ratcn.rb --check
+ruby examples/crew_roster/sync.rb
+ruby examples/crew_roster/sync.rb --check
 ```
 
-To refresh the portable Topcoat model and verify both copies, run these
-from the repository root.
-
-```sh
-ruby packages/rustyruby-topcoat/script/roster_contract.rb --write
-ruby packages/rustyruby-topcoat/script/roster_contract.rb
-ruby examples/gpui_roster/sync_ratcn.rb --check
-```
-
-The sync commands update example source files only. Existing databases
-need a separate migration if the schema changes.
+The sync commands update example source files. To use an existing database
+from before Department was added, apply the upgrade in the
+[shared roster instructions](../crew_roster) first. An upgraded table can
+keep `department` as its last physical column. The GPUI app reads and writes
+fields by name and opens the supplied database without migrating or seeding it.

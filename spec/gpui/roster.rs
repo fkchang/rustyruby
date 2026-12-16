@@ -5,8 +5,8 @@ mod roster_tests {
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{Entity, Focusable, TestAppContext, VisualTestContext};
 
-    const SEED: &str = "INSERT INTO crew_members(id, name, role, hours) VALUES
-        (1, 'Ada', 'Engineer', 12), (2, 'Grace', 'Captain', 2), (3, 'Matz', 'Designer', 7);";
+    const SEED: &str = "INSERT INTO crew_members(id, name, role, department, hours) VALUES
+        (1, 'Ada', 'Engineer', 'Engineering', 12), (2, 'Grace', 'Captain', 'Operations', 2), (3, 'Matz', 'Designer', 'Design', 7);";
 
     fn focus_table(app: &Entity<EditorApp>, cx: &mut VisualTestContext) {
         cx.update(|window, cx| {
@@ -68,8 +68,10 @@ mod roster_tests {
         press(cx, "down");
         cx.update(|_, cx| assert_eq!(app.read(cx).selected_record, Some(("CrewMember", 2))));
         press(cx, "alt-3");
+        assert_eq!(ids(&app, cx), [2, 1, 3]);
+        press(cx, "alt-4");
         assert_eq!(ids(&app, cx), [1, 3, 2]);
-        press(cx, "alt-3");
+        press(cx, "alt-4");
         assert_eq!(ids(&app, cx), [2, 3, 1]);
         cx.update(|window, cx| {
             window.render_frame(cx);
@@ -103,15 +105,15 @@ mod roster_tests {
         focus_table(&app, cx);
         press(cx, "down");
         press(cx, "down");
-        press(cx, "alt-3");
-        press(cx, "alt-3");
+        press(cx, "alt-4");
+        press(cx, "alt-4");
         press(cx, "enter");
         edit_hours(&app, cx, "12");
-        press(cx, "alt-3");
+        press(cx, "alt-4");
         assert_eq!(ids(&app, cx), [2, 3, 1], "sort leaked into Hours input");
         click(cx, "save-record");
         settle(&app, cx);
-        assert_eq!(fixture.read("crew_members"), "[[1, \"Ada\", \"Engineer\", 12], [2, \"Grace\", \"Captain\", 12], [3, \"Matz\", \"Designer\", 7]]");
+        assert_eq!(fixture.read("crew_members"), "[[1, \"Ada\", \"Engineer\", \"Engineering\", 12], [2, \"Grace\", \"Captain\", \"Operations\", 12], [3, \"Matz\", \"Designer\", \"Design\", 7]]");
         assert_eq!(ids(&app, cx), [3, 1, 2]);
         assert_eq!(selected(&app, cx), Some(("CrewMember", 2)));
         click(cx, "close-editor");
@@ -139,7 +141,7 @@ mod roster_tests {
         assert_eq!(ids(&app, cx), [3, 1, 2]);
         assert_eq!(selected(&app, cx), Some(("CrewMember", 2)));
         focus_table(&app, cx);
-        press(cx, "alt-3");
+        press(cx, "alt-4");
         assert_eq!(ids(&app, cx), [1, 2, 3]);
     }
 
@@ -186,7 +188,8 @@ mod roster_tests {
             )
         });
         click(cx, "close-editor");
-        edit(cx, "search", "Matz");
+        edit(cx, "search", "Design");
+        assert_eq!(ids(&app, cx), [3]);
         focus_table(&app, cx);
         press(cx, "enter");
         cx.update(|_, cx| assert!(app.read(cx).active_editor().is_none()));
@@ -225,6 +228,52 @@ mod roster_tests {
         click(cx, "dialog-confirm");
         settle(&app, cx);
         assert_eq!(fixture.read("crew_members"),
-            "[[1, \"Ada\", \"Engineer\", 12], [2, \"Grace\", \"Captain\", 2], [3, \"Matz\", \"Designer\", 7]]");
+            "[[1, \"Ada\", \"Engineer\", \"Engineering\", 12], [2, \"Grace\", \"Captain\", \"Operations\", 2], [3, \"Matz\", \"Designer\", \"Design\", 7]]");
+    }
+
+    #[gpui_kit::test]
+    fn upgraded_database_maps_appended_department_by_name_when_saving_and_reopening(
+        cx: &mut TestAppContext,
+    ) {
+        let fixture = Fixture::new("");
+        fixture.sql("
+            DROP TABLE crew_members;
+            CREATE TABLE crew_members (id INTEGER PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, hours INTEGER NOT NULL);
+            INSERT INTO crew_members VALUES (2, 'Grace', 'Captain', 2);
+            ALTER TABLE crew_members ADD COLUMN department TEXT NOT NULL DEFAULT 'Unassigned';
+        ");
+        let (app, cx) = start(cx, &fixture);
+        open(&app, cx, "CrewMember", 2);
+        cx.update(|_, cx| {
+            let values = app.read(cx).active_editor().unwrap().view.read(cx).values();
+            assert_eq!(values.text("hours"), "2");
+            assert_eq!(values.text("department"), "Unassigned");
+        });
+        edit(cx, "department", " ");
+        click(cx, "save-record");
+        cx.update(|_, cx| assert!(app.read(cx).error));
+        assert_eq!(
+            fixture.read("crew_members"),
+            "[[2, \"Grace\", \"Captain\", 2, \"Unassigned\"]]"
+        );
+        edit(cx, "department", "Operations");
+        edit_hours(&app, cx, "14");
+        click(cx, "save-record");
+        settle(&app, cx);
+        click(cx, "close-editor");
+        click(cx, "refresh-list");
+        settle(&app, cx);
+        open(&app, cx, "CrewMember", 2);
+        cx.update(|_, cx| {
+            let editor = app.read(cx).active_editor().unwrap();
+            assert_eq!(editor.baseline.as_ref().unwrap().id, 2);
+            let values = editor.view.read(cx).values();
+            assert_eq!(values.text("hours"), "14");
+            assert_eq!(values.text("department"), "Operations");
+        });
+        assert_eq!(
+            fixture.read("crew_members"),
+            "[[2, \"Grace\", \"Captain\", 14, \"Operations\"]]"
+        );
     }
 }

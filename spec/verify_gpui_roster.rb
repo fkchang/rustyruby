@@ -2,9 +2,26 @@ require 'fileutils'
 require 'json'
 require 'open3'
 require 'rbconfig'
+require 'tmpdir'
+require_relative '../examples/crew_roster/resource'
+require_relative '../examples/gpui_roster/gpui_generator'
 
+resource = CrewRoster::RESOURCE
+roster = File.expand_path('../examples/gpui_roster', __dir__)
+generated = {'app.rb' => CrewRosterGPUI.render(resource), 'schema.rb' => resource.schema_rb, 'sample_crew.csv' => resource.csv}
+generated.each do |name, content|
+  abort "Regenerate #{name} from the shared crew roster resource" unless File.binread(File.join(roster, name)) == content.b
+end
+
+extended = CrewRoster::Resource.new(resource.model, table: resource.table) do
+  resource.fields.each do |column|
+    field column.name, column.type, required: column.required, label: column.label,
+      min: column.min, searchable: column.searchable, sortable: column.sortable
+  end
+  field :shift_lead, :string, label: 'Shift Lead'
+end
 root = File.expand_path('..', __dir__)
-proof = File.join(root, 'target/gpui-roster-verification')
+proof = File.join(root, 'target/gpui-resource-verification')
 fixture = File.join(root, 'experiments/gpui_kit/editor/fixture.py')
 support = File.join(root, 'experiments/gpui_kit/editor/tests/support.rs')
 native_test = File.join(__dir__, 'gpui/roster.rs')
@@ -18,7 +35,7 @@ prepare = <<~'RUBY'
   compiled = if mode == 'installed'
     RustyRuby::Commands.program(app)
   else
-    File.write(File.join(destination, 'app.rb'), File.read(app).delete_prefix("require 'rustyruby/desktop'\n"))
+    File.write(File.join(destination, 'app.rb'), File.read(app).sub("require 'rustyruby/desktop'\n", ''))
     RustyRuby::Desktop.compile(File.join(destination, 'app.rb'), schema_path: File.join(File.dirname(app), 'schema.rb')).program
   end
   schema = RustyRuby::SeaORM::RubySchema.load(File.join(File.dirname(app), 'schema.rb'))
@@ -45,11 +62,29 @@ if ARGV.first
   ruby = [RbConfig.ruby]
   mode = 'installed'
 else
-  app = File.join(root, 'examples/gpui_roster/app.rb')
+  app = File.join(roster, 'app.rb')
   env = {}
   ruby = [RbConfig.ruby, '-Ilib', '-Ipackages/rustyruby-seaorm/lib', '-Ipackages/rustyruby-gpui/lib']
   mode = 'source'
 end
+
+verify_extension = <<~'RUBY'
+  require 'rustyruby/desktop/compiler'
+  editor = RustyRuby::Desktop.compile(ARGV.fetch(0)).definitions.fetch(0)
+  field = editor.fields.last
+  unless field.column.name == 'shift_lead' && field.required && field.label == 'Shift Lead' &&
+      editor.columns == %w[name role department hours shift_lead]
+    abort 'An added required resource field did not reach the GPUI form and table'
+  end
+RUBY
+Dir.mktmpdir('gpui-roster-resource') do |dir|
+  extended_app = File.join(dir, 'app.rb')
+  File.write(File.join(dir, 'schema.rb'), extended.schema_rb)
+  File.write(extended_app, CrewRosterGPUI.render(extended).sub("require 'rustyruby/desktop'\n", ''))
+  out, error, status = Open3.capture3(env, *ruby, '-e', verify_extension, extended_app)
+  abort "Extended roster test failed: #{out}#{error}" unless status.success?
+end
+puts 'The GPUI roster matches the resource and compiles with an added required field.'
 
 out, error, status = Open3.capture3(env, *ruby, '-e', prepare, app, directory, fixture, support, native_test, mode)
 abort "Preparing native roster tests failed: #{out}#{error}" unless status.success?
