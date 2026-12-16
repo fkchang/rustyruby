@@ -12,7 +12,7 @@ module RustyRuby
       statements = Prism.parse(source).value.statements&.body || []
       names = statements.filter_map do |node|
         case node
-        when Prism::LocalVariableWriteNode then node.name.to_s
+        when Prism::LocalVariableWriteNode, Prism::LocalVariableOrWriteNode, Prism::LocalVariableAndWriteNode then node.name.to_s
         when Prism::DefNode then node.name.to_s unless node.receiver
         when Prism::ClassNode then node.constant_path.name.to_s
         end

@@ -25,7 +25,7 @@ module RustyRuby
         if node.respond_to?(:name) && node.name.to_s.start_with?(PREFIX)
           raise Unsupported, "names beginning #{PREFIX} are reserved for REPL results"
         end
-        if (node.is_a?(Prism::LocalVariableWriteNode) || node.is_a?(Prism::LocalVariableOperatorWriteNode) || node.is_a?(Prism::DefNode)) && node.name == :_
+        if (node.is_a?(Prism::LocalVariableWriteNode) || node.is_a?(Prism::LocalVariableOperatorWriteNode) || node.is_a?(Prism::LocalVariableOrWriteNode) || node.is_a?(Prism::LocalVariableAndWriteNode) || node.is_a?(Prism::DefNode)) && node.name == :_
           raise Unsupported, "_ is reserved for the last successful REPL result"
         end
         if node.is_a?(Prism::CallNode) && !node.receiver && node.name == :_ && !node.arguments && !node.block
@@ -38,7 +38,7 @@ module RustyRuby
       source = @mapped_source.text
       last = parse(source).value.statements.body.last
       case last
-      when Prism::LocalVariableWriteNode
+      when Prism::LocalVariableWriteNode, Prism::LocalVariableOrWriteNode, Prism::LocalVariableAndWriteNode
         @mapped_source.append("#{@result} = #{last.name}\n", at: last.location.start_offset)
       when Prism::DefNode
         @mapped_source.append("#{@result} = #{last.name.inspect}\n", at: last.location.start_offset)

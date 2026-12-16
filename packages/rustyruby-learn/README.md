@@ -54,6 +54,10 @@ In [Build a crew badge](examples/crew_badge_settings.rb), change the access
 override from `nil` to `"Gallery"` and run again. Watch how `compact` and
 `slice` determine which fields appear and in what order.
 
+In [Choose a standby](examples/crew_standby.rb), change the driver’s hours
+from zero to a missing entry by renaming the key to `:scout`. Run again to
+see when `||=` supplies eight hours.
+
 Both shells share `$XDG_DATA_HOME/rustyruby/examples` when `XDG_DATA_HOME` is an
 absolute path. Otherwise they use `~/.local/share/rustyruby/examples`. Use
 `--workspace PATH` to choose your own directory. Relative paths resolve from

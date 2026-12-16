@@ -29,6 +29,7 @@ starting point within that subset.
 | [Optional readings](programs/optional_readings.rb) | `rustyrb run examples/programs/optional_readings.rb` | Distinguish missing, zero and false readings. |
 | [Crew roll call](programs/crew_roll_call.rb) | `rustyrb run examples/programs/crew_roll_call.rb` | Collect names with `filter_map` and keep false readings with `compact` and `compact!`. |
 | [Build a crew badge](programs/crew_badge_settings.rb) | `rustyrb run examples/programs/crew_badge_settings.rb` | Merge overrides, normalize fields, drop missing values and select badge fields in display order. |
+| [Choose a standby](programs/crew_standby.rb) | `rustyrb run examples/programs/crew_standby.rb` | Fill missing assignments, clean up a present name and preserve zero hours. |
 | [Text processing](programs/text_processing.rb) | `rustyrb run examples/programs/text_processing.rb` | String transformations, filtering, join, and String +=. |
 | [Iteration helpers](programs/iteration.rb) | `rustyrb run examples/programs/iteration.rb` | Array indices, integer repetition, inclusive iteration, and receiver returns. |
 | [Aggregation](programs/aggregation.rb) | `rustyrb run examples/programs/aggregation.rb` | Sum, count, short-circuit predicates, and Integer predicates. |

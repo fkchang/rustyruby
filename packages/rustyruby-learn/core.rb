@@ -63,6 +63,7 @@ examples = [
   ["optional-readings", "optional_readings.rb", "Missing or false?", "Ruby idioms", "program", "", "", ""],
   ["crew-roll-call", "crew_roll_call.rb", "Crew roll call", "Ruby idioms", "program", "", "", ""],
   ["crew-badge-settings", "crew_badge_settings.rb", "Build a crew badge", "Ruby idioms", "program", "", "", ""],
+  ["crew-standby", "crew_standby.rb", "Choose a standby", "Ruby idioms", "program", "", "", ""],
   ["uni-hello", "uni_hello.rb", "Name the agent", "Getting started", "exercise",
     "Set the agent to Mira so the badge line matches the target.", "Agent Mira opens vault 7\n", "",
     "Interpolation puts the right agent and vault number in one message.",

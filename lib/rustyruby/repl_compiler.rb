@@ -8,7 +8,8 @@ module RustyRuby
   class ReplCompiler
     Cell = Struct.new(:source, :body, :items, :rust, :result_name, :local_types, :class_members, :origins, :live_owned, keyword_init: true)
     ALLOWED = %i[program_node statements_node local_variable_write_node local_variable_read_node
-      local_variable_operator_write_node integer_node float_node string_node interpolated_string_node
+      local_variable_operator_write_node local_variable_or_write_node local_variable_and_write_node
+      index_and_write_node index_or_write_node integer_node float_node string_node interpolated_string_node
       embedded_statements_node true_node false_node def_node parameters_node required_parameter_node
       optional_parameter_node required_keyword_parameter_node optional_keyword_parameter_node keyword_hash_node
       call_node arguments_node parentheses_node if_node unless_node else_node return_node while_node constant_write_node

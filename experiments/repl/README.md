@@ -440,6 +440,7 @@ current implementation; individual methods retain their type/argument limits.
 | Symbol literals and symbol hash keys | Supported as a distinct type; `:a.to_s` returns `"a"`. See representation below. |
 | `:a == :a`, `:a != :b` | Equality between Symbols is supported. Dynamic symbols and `"a".to_sym` remain unsupported. |
 | Result values | `Result.of(T, E).ok/err`, `returns`, contextual `Ok`/`Err`, exhaustive matching, `.ok?`/`.err?`, `.value!` in declared helpers, and `.expect`. Owned moves differ from ordinary Ruby assignment. |
+| [Short-circuit expressions](../../docs/differences-from-ruby.md#short-circuit-expressions-and-assignment) | Try `name = crew[:driver]`, then `name &&= name.strip` and `name ||= "Unassigned"`. Hash entries support both assignments too. |
 | Local variables | Persist across submissions; each named local retains its inferred type. `_` can change type between results. |
 | Arrays: literals, `<<`, `[]`, `fetch`, `length`, `empty?` | Supported with homogeneous elements. `[]` handles negative/missing indices; `fetch` requires nonnegative indices. Indexed writes are not supported. |
 | Hash `merge`, `transform_keys`, `transform_values`, `slice`, `compact` | Try `{a: 2, b: nil}.compact.merge(c: 3).transform_keys(&:to_s).slice("c", "a")`. See [ordered Hash operations](../../docs/differences-from-ruby.md#transforming-and-combining-hashes). |

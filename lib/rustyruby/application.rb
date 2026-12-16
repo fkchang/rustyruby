@@ -1,5 +1,6 @@
 require "set"
 require_relative "app_rules"
+require_relative "app_short_circuit"
 require_relative "app_objects"
 require_relative "app_libraries"
 require_relative "app_calendar"
@@ -51,6 +52,7 @@ module RustyRuby
     include AppHashes
     include AppSets
     include AppRules
+    include AppShortCircuit
     include AppNative
     include AppProcesses
     include AppData
@@ -131,7 +133,7 @@ module RustyRuby
       env = {}
       @top_assignments = {}
       load_file(@path) do |node|
-        @top_assignments[node.name] = node if node.is_a?(Prism::LocalVariableWriteNode)
+        @top_assignments[node.name] = node if node.is_a?(Prism::LocalVariableWriteNode) || logical_local?(node)
         entry = @conversions.entry_point
         if entry && node.is_a?(Prism::CallNode) && !node.receiver && entry.methods.include?(node.name)
           declarations << node
@@ -361,7 +363,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     # Each method gets its own set, including assignments inside its blocks.
     def collect_aliases(node, names)
       names = Set.new if node.is_a?(Prism::DefNode)
-      if node.is_a?(Prism::LocalVariableWriteNode)
+      if node.is_a?(Prism::LocalVariableWriteNode) || logical_local?(node)
         @shared_candidates[node] = names
         names.add(node.name) if @persistent_locals && names.equal?(@top_level_aliases)
         names.add(node.name) if iteration_call(node.value)&.name == :each_with_index
@@ -392,6 +394,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     def reserve_source_names(node)
       case node
       when Prism::LocalVariableReadNode, Prism::LocalVariableWriteNode,
+           Prism::LocalVariableAndWriteNode, Prism::LocalVariableOrWriteNode,
            Prism::RequiredParameterNode, Prism::OptionalParameterNode,
            Prism::RequiredKeywordParameterNode, Prism::OptionalKeywordParameterNode,
            Prism::RestParameterNode, Prism::KeywordRestParameterNode
@@ -624,15 +627,9 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
           collection_element(node.elements[index], type, item, value)
         end
         [[:vec, type], "vec![#{values.join(', ')}]"]
-      when Prism::OrNode, Prism::AndNode
-        l, left = owned(node.left, env)
-        if node.is_a?(Prism::OrNode) && node.operator_loc.slice == "||" && (optional_value?(l) || l == :nil)
-          return optional_fallback(node, env, l, left)
-        end
-        r, right = owned(node.right, env)
-        type_mismatch(node.left, :bool, l, context: "boolean operand") unless l == :bool
-        type_mismatch(node.right, :bool, r, context: "boolean operand") unless r == :bool
-        [:bool, "(#{left} #{node.is_a?(Prism::OrNode) ? '||' : '&&'} #{right})"]
+      when Prism::OrNode, Prism::AndNode then logical_expr(node, env)
+      when Prism::LocalVariableOrWriteNode, Prism::LocalVariableAndWriteNode then logical_local_write(node, env)
+      when Prism::IndexOrWriteNode, Prism::IndexAndWriteNode then logical_index_write(node, env)
       when Prism::ParenthesesNode
         body = node.body&.body
         reject(node, "expected one parenthesized expression") unless body&.one?
@@ -808,6 +805,46 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       matches.first
     end
 
+    def local_assignment(node, env)
+      inspected = inspection_assignment(node, env)
+      return mark(node, inspected) if inspected
+      alias_code = owned_assignment(node, env)
+      return mark(node, alias_code) unless alias_code.nil?
+      previous = env[node.name]
+      previous_iteration_target = @iteration_return_target
+      begin
+        @iteration_return_target = iteration_call(node.value)
+        type, value = owned(node.value, env)
+      ensure
+        @iteration_return_target = previous_iteration_target
+      end
+      return mark(node, bind_owned(node, type, value, previous, env)) if affine_type?(type)
+      type_mismatch(node.value, value_type(previous), type, context: "local #{node.name}") if affine_type?(previous)
+      previous = previous.last if previous.is_a?(Array) && previous.first == :shared
+      if type.is_a?(Array) && previous.is_a?(Array) && type.first == previous.first
+        type[1] ||= previous[1] if type.first == :vec
+        if type.first == :hash && type[3] == previous[3]
+          type[1] ||= previous[1]
+          type[2] ||= previous[2]
+        end
+      end
+      reference = direct_local_reference(node.value)
+      if type.is_a?(Array) && (type.first == :vec || (@persistent_locals && type.first == :hash)) && @shared_candidates[node]&.include?(node.name)
+        if reference
+          source = env[reference.name]
+          reject(node, "cannot share a borrowed array parameter") unless source.is_a?(Array) && source.first == :shared
+          value = "std::rc::Rc::clone(&#{var(reference.name)})"
+        else
+          value = "std::rc::Rc::new(std::cell::RefCell::new(#{value}))"
+        end
+        type = [:shared, type]
+      end
+      type_mismatch(node.value, env[node.name], type, context: "local #{node.name}") if env.key?(node.name) && env[node.name] != type
+      declaration = env.key?(node.name) ? "" : "let mut "
+      env[node.name] = type
+      "#{declaration}#{var(node.name)} = #{value};"
+    end
+
     def statement(node, env)
       return mark(node, "#{discarded_expr(node, env)};") if node.is_a?(Prism::CallNode) && node.safe_navigation?
       return mark(node, loop_call(node, env, value: false).last) if loop_call?(node)
@@ -820,46 +857,12 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         return expanded
       end
       code = case node
+      when Prism::OrNode, Prism::AndNode then logical_expr(node, env, discard: true).last
+      when Prism::LocalVariableOrWriteNode, Prism::LocalVariableAndWriteNode then logical_local_statement(node, env)
+      when Prism::IndexOrWriteNode, Prism::IndexAndWriteNode then "#{logical_index_write(node, env).last};"
       when Prism::LocalVariableOperatorWriteNode
         "#{compound_local(node, env, discard: true).last};"
-      when Prism::LocalVariableWriteNode
-        inspected = inspection_assignment(node, env)
-        return mark(node, inspected) if inspected
-        alias_code = owned_assignment(node, env)
-        return mark(node, alias_code) unless alias_code.nil?
-        previous = env[node.name]
-        previous_iteration_target = @iteration_return_target
-        begin
-          @iteration_return_target = iteration_call(node.value)
-          type, value = owned(node.value, env)
-        ensure
-          @iteration_return_target = previous_iteration_target
-        end
-        return mark(node, bind_owned(node, type, value, previous, env)) if affine_type?(type)
-        type_mismatch(node.value, value_type(previous), type, context: "local #{node.name}") if affine_type?(previous)
-        previous = previous.last if previous.is_a?(Array) && previous.first == :shared
-        if type.is_a?(Array) && previous.is_a?(Array) && type.first == previous.first
-          type[1] ||= previous[1] if type.first == :vec
-          if type.first == :hash && type[3] == previous[3]
-            type[1] ||= previous[1]
-            type[2] ||= previous[2]
-          end
-        end
-        reference = direct_local_reference(node.value)
-        if type.is_a?(Array) && (type.first == :vec || (@persistent_locals && type.first == :hash)) && @shared_candidates[node]&.include?(node.name)
-          if reference
-            source = env[reference.name]
-            reject(node, "cannot share a borrowed array parameter") unless source.is_a?(Array) && source.first == :shared
-            value = "std::rc::Rc::clone(&#{var(reference.name)})"
-          else
-            value = "std::rc::Rc::new(std::cell::RefCell::new(#{value}))"
-          end
-          type = [:shared, type]
-        end
-        type_mismatch(node.value, env[node.name], type, context: "local #{node.name}") if env.key?(node.name) && env[node.name] != type
-        declaration = env.key?(node.name) ? "" : "let mut "
-        env[node.name] = type
-        "#{declaration}#{var(node.name)} = #{value};"
+      when Prism::LocalVariableWriteNode then local_assignment(node, env)
       when Prism::NextNode
         reject(node, "expected next without a value") if node.arguments
         "continue;"

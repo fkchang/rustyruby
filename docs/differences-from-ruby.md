@@ -637,6 +637,37 @@ puts crew.dig(:scout, :name)&.strip&.upcase || "Unassigned"   # Unassigned
 An Integer local cannot later become nil. Arbitrary nil/value unions, general
 Ruby truthiness, and the full NilClass API are not implemented.
 
+### Short-circuit expressions and assignment
+
+```ruby
+crew = {driver: " Grace ", lookout: nil}
+crew[:lookout] ||= "Linus"
+driver = crew[:driver]
+driver &&= driver.strip
+driver && puts("Driver: #{driver}")
+backup = crew[:backup]
+backup ||= "Unassigned"
+puts backup.upcase
+```
+
+- `||` evaluates its right operand only for nil or false. `&&` evaluates
+  it only for a truthy left operand. Zero and empty strings are truthy.
+- `||=` and `&&=` apply those tests to locals and single-key Hash entries.
+  The Hash receiver and key are evaluated once. A skipped write leaves a
+  missing key absent, even when the Hash has a default.
+- A standalone `name ||= "Guest"` can initialize a local. Outside conditional
+  branches and loops it can narrow an optional String to a String. Inside
+  `name && name.upcase`, the right side sees a present value.
+- A value-producing expression must have a representable result. For example,
+  `enabled && "on" || "off"` can return a String. A Boolean variable combined
+  with `&& "on"` alone would need to return either false or a String. Use a
+  fallback or an explicit conditional for that case.
+
+Initialize a local separately before using conditional assignment inside
+a larger expression. Conditional writes to object attributes, instance
+variables, and Array indices are outside this subset. Ordinary conditions
+still require Booleans apart from the optional-local behavior below.
+
 ### Legacy optional condition exception
 
 The compiler still accepts a bare optional local in `if`, `unless`, and a ternary

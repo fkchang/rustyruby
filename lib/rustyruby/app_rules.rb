@@ -211,6 +211,9 @@ module RustyRuby
       before_condition = env.dup
       type, condition = result_iteration(node, before_condition, env) { expr(node.predicate, env) }
       type, condition = :bool, "*(#{condition})" if type == [:ref, :bool]
+      if logical_condition?(node.predicate)
+        type, condition = :bool, logical_truth(type, condition)
+      end
       boolean_condition(node.predicate, type) unless type == :bool
       condition = "!(#{condition})" if node.is_a?(Prism::UntilNode)
       # Existing locals are mutable across iterations; declarations within a
@@ -222,24 +225,13 @@ module RustyRuby
       "while #{condition} {\n#{app_indent(body)}\n}"
     end
 
-    def optional_fallback(node, env, type, left)
-      branch = env.dup
-      result, fallback = with_result_control { owned(node.right, branch) }
-      merge_owned_moves(env, branch)
-      return [result, "{ let _ = #{left}; #{fallback} }"] if type == :nil
-
-      inner = type.last
-      unless result == inner || result == type
-        type_mismatch(node.right, inner, result, context: "optional fallback")
-      end
-      pattern = inner == :bool ? "Some(r2r_present @ true)" : "Some(r2r_present)"
-      present = result == type ? "Some(r2r_present)" : "r2r_present"
-      [result, "match #{left} { #{pattern} => #{present}, _ => #{fallback} }"]
-    end
-
     # Return the local whose presence is proven and the branch where it is present.
     def presence_guard(node, env, borrowed: false)
-      test = node.predicate
+      name, present = presence_test(node.predicate, env, borrowed: borrowed)
+      [name, present != node.is_a?(Prism::UnlessNode)] if name
+    end
+
+    def presence_test(test, env, borrowed: true)
       return unless test.is_a?(Prism::CallNode) && !test.safe_navigation? && !test.block
       local = test.receiver
       if %i[== !=].include?(test.name) && args(test).one?
@@ -252,7 +244,7 @@ module RustyRuby
       return unless local.is_a?(Prism::LocalVariableReadNode)
       type = env[local.name]
       return unless optional_value?(type) && (borrowed || type.first == :option)
-      [local.name, (test.name == :!=) != node.is_a?(Prism::UnlessNode)]
+      [local.name, test.name == :!=]
     end
 
     def app_condition(node, env, yes_env, no_env)
@@ -287,6 +279,17 @@ module RustyRuby
       yes_env.replace(env)
       no_env.replace(env)
       predicate_type, predicate = :bool, "*(#{predicate})" if predicate_type == [:ref, :bool]
+      if logical_condition?(condition)
+        predicate_type, predicate = :bool, logical_truth(predicate_type, predicate)
+        name = logical_guard(condition, env)
+        if name && !local_reassigned?(condition.right, name)
+          positive = condition.is_a?(Prism::AndNode) != node.is_a?(Prism::UnlessNode)
+          branch = positive ? yes_env : no_env
+          prefix = narrow_logical_local(name, var(name), branch)
+          predicate = "!(#{predicate})" if node.is_a?(Prism::UnlessNode)
+          return [predicate, positive ? prefix : nil, positive ? nil : prefix]
+        end
+      end
       boolean_condition(condition, predicate_type) unless predicate_type == :bool
       predicate = "!(#{predicate})" if node.is_a?(Prism::UnlessNode)
       [predicate, nil, nil]
@@ -411,6 +414,13 @@ module RustyRuby
         @declared_result, body = result_declaration(body)
         reject(method, "empty helper body") if body.empty?
         parameter_bindings = mutable_string_parameters(env, parameters.map(&:name), body)
+        parameters.each do |param|
+          type = env[param.name]
+          next unless optional_value?(type) && type.first == :ref
+          next unless body.any? { |part| local_reassigned?(part, param.name) }
+          env[param.name] = type.last
+          parameter_bindings << "let mut #{var(param.name)} = (*#{var(param.name)}).clone();"
+        end
         lines = parameter_bindings + body[0...-1].map { |node| statement(node, env) }
         tail = body.last
         if tail.is_a?(Prism::ReturnNode)
