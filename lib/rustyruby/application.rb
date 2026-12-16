@@ -1,5 +1,6 @@
 require "set"
 require_relative "app_rules"
+require_relative "app_helper_blocks"
 require_relative "app_short_circuit"
 require_relative "app_objects"
 require_relative "app_libraries"
@@ -58,6 +59,7 @@ module RustyRuby
     include AppHashes
     include AppSets
     include AppRules
+    include AppHelperBlocks
     include AppShortCircuit
     include AppNative
     include AppProcesses
@@ -384,6 +386,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       if (mutation = array_mutation_call(node)) && (reference = direct_local_reference(mutation.receiver))
         names.add(reference.name)
       end
+      collect_block_argument_aliases(node, names)
       if (chain = block_chain_call(node)) && chain.block.is_a?(Prism::BlockNode)
         names.add(reference.name) if (reference = direct_local_reference(chain.receiver))
         params = chain.block.parameters
@@ -530,6 +533,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         when :vec then "Vec<#{rust_type(t.last)}>"
         when :option then "Option<#{rust_type(t.last)}>"
         when :native then t.last
+        when :shared then "std::rc::Rc<std::cell::RefCell<#{rust_type(t.last)}>>"
         when :surface then raise Unsupported, "opaque surface type #{t.inspect} cannot be used in a helper signature"
         when :ref
           base = t.last
@@ -588,7 +592,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
 
     def expr(node, env)
       type, code = raw_expr(node, env)
-      if type.is_a?(Array) && type.first == :shared && (block_chain_call(node) || array_receiver_mutation_call(node))
+      if type.is_a?(Array) && type.first == :shared
         return [type.last, "(*(#{code}).borrow()).clone()"]
       end
       [type, code]
@@ -618,6 +622,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         type = env[OBJECT_TYPE]
         reject(node, "self requires an instance method") unless type
         [[:ref, type], "this"]
+      when Prism::YieldNode then invoke_helper_block(node, env, env[HELPER_BLOCK])
       when Prism::InstanceVariableWriteNode, Prism::InstanceVariableOrWriteNode, Prism::InstanceVariableAndWriteNode, Prism::InstanceVariableOperatorWriteNode,
            Prism::CallOrWriteNode, Prism::CallAndWriteNode, Prism::CallOperatorWriteNode
         object_field_write(node, env)
@@ -687,6 +692,9 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         return safe_navigation_expr(node, env) if node.safe_navigation?
         return loop_call(node, env, value: true) if loop_call?(node)
         reject_callback_break(node)
+        if (lowered = helper_block_expr(node, env))
+          return lowered
+        end
         output_expr(node, env) || inspection_expr(node, env) || result_expr(node, env) || hash_assignment_expr(node, env) || calendar_expr(node, env) || library_expr(node, env) || object_expr(node, env) || hash_expr(node, env) || set_expr(node, env) || parallel_map(node, env) || native_expr(node,env) || view_expr(node,env) || app_reader_expr(node,env) || record_expr(node,env) || data_expr(node,env) ||
           operator_expr(node,env) || helper_call(node,env) || conversion_expr(node,env) || unsupported_call(node,env)
       when Prism::BeginNode then rescued_fetch(node, env)
@@ -854,6 +862,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     end
 
     def local_assignment(node, env)
+      reject(node, "cannot reassign a helper block parameter") if env[node.name].is_a?(HelperBlockScope)
       inspected = inspection_assignment(node, env)
       return mark(node, inspected) if inspected
       alias_code = owned_assignment(node, env)
@@ -862,7 +871,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       previous_iteration_target = @iteration_return_target
       begin
         @iteration_return_target = iteration_call(node.value)
-        type, value = shared_block_chain(node.value, env) || shared_array_mutation(node.value, env) || owned(node.value, env)
+        type, value = shared_expression(node.value, env) || owned(node.value, env)
       ensure
         @iteration_return_target = previous_iteration_target
       end
@@ -919,6 +928,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       when Prism::NextNode
         reject(node, "expected next without a value") if node.arguments
         "continue;"
+      when Prism::YieldNode then "#{invoke_helper_block(node, env, env[HELPER_BLOCK]).last};"
       when Prism::CallNode
         if inspection_call(node)
           inspection_statement(node, env)

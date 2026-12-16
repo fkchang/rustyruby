@@ -53,7 +53,7 @@ module RustyRuby
       return unless @objects.values.any? do |klass|
         klass[:methods].key?(call.name) || (setter ? klass[:writers].include?(field) || klass[:readers].include?(field) : klass[:readers].include?(field))
       end
-      return if call.block || receiver.is_a?(Prism::ConstantReadNode)
+      return if receiver.is_a?(Prism::ConstantReadNode)
       type, instance = receiver ? borrowing(receiver, env) : [env[OBJECT_TYPE], "this"]
       return unless object_type?(type)
       klass = @objects.fetch(type.last)
@@ -61,6 +61,7 @@ module RustyRuby
       if method
         return object_method(call, env, type, instance, method)
       end
+      return if call.block
       if setter && klass[:writers].include?(field)
         reject(call, "writer #{name} expects one argument") unless args(call).one?
         return object_field_assignment(args(call).first, klass, field, instance, owned(args(call).first, env))
@@ -76,6 +77,7 @@ module RustyRuby
     def construct_object(call, env, name, klass)
       reject(call, "constructor block unsupported") if call.block
       ctor = klass[:methods][:initialize]
+      reject(ctor.parameters.block, "constructor &block unsupported") if ctor&.parameters&.block
       params = ctor ? helper_parameters(ctor) : []
       if params.all? { |param| param.is_a?(Prism::RequiredParameterNode) } && args(call).none? { |arg| arg.is_a?(Prism::KeywordHashNode) }
         reject(call, "wrong constructor argument count") unless params.size == args(call).size
@@ -96,6 +98,10 @@ module RustyRuby
 
     def object_method(call, env, type, instance, method)
       reject(call, "unknown method #{call.name} on #{type.last}") if call.name == :initialize
+      if call.block
+        return block_helper_call(call, env, method, key: [type.last, call.name], function: "obj_#{type.last}_#{app_helper_name(method)}",
+          receiver: instance, extra_env: {OBJECT_TYPE => type})
+      end
       parameters = helper_parameters(method)
       assignment = call.attribute_write?
       prefix = ""

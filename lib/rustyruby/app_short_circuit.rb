@@ -48,6 +48,12 @@ module RustyRuby
 
     def logical_expr(node, env, discard: false, fallback: false)
       conjunction = node.is_a?(Prism::AndNode)
+      presence = helper_block_presence(node.left, env)
+      unless presence.nil?
+        return discard ? [:nil, "()"] : [:bool, presence.to_s] if presence != conjunction
+        return [:nil, "{ #{statement(node.right, env)} }"] if discard
+        return logical_operand(node.right, env)
+      end
       lhs = node.left
       lhs = lhs.body.body.first while lhs.is_a?(Prism::ParenthesesNode) && lhs.body&.body&.one?
       type, left = if !conjunction && lhs.is_a?(Prism::AndNode)

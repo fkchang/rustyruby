@@ -19,6 +19,7 @@ module RustyRuby
     def local_value(name, env, node)
       reject(node, "unbound local #{name}") unless env.key?(name)
       type = env.fetch(name)
+      reject(node, "a helper block can only be called or forwarded with &#{name}") if type.is_a?(AppHelperBlocks::HelperBlockScope)
       if type.is_a?(Array) && type.first == :moved
         reject(node, "#{name} has been moved; use a new value. Predicates and display borrow, but assignment, matching, value!, and expect consume Results.", kind: :ownership)
       end

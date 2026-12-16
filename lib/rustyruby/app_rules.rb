@@ -1,9 +1,10 @@
 module RustyRuby
-  # Control flow and first-order helpers for the typed program lowerer.
+  # Control flow and method definitions for the typed program lowerer.
   module AppRules
     def helper_call(call, env)
       method = @methods[call.name]
-      return nil unless method && call.receiver.nil? && !call.block
+      return nil unless method && call.receiver.nil?
+      return block_helper_call(call, env, method) if call.block
 
       parameters = helper_parameters(method)
       @helper_signatures ||= {}
@@ -54,8 +55,8 @@ module RustyRuby
       when Prism::ReturnNode
         reject(node, "return outside helper") unless @helper_compiling&.any?
         items = args(node)
-        reject(node, "expected one return value") unless items.length == 1
-        type, code = owned(items.first, env)
+        reject(node, "expected at most one return value") if items.length > 1
+        type, code = items.empty? ? [:nil, "()"] : helper_return_value(items.first, env)
         app_helper_return_type(node, type)
         "return #{code};"
       when Prism::NextNode
@@ -68,6 +69,15 @@ module RustyRuby
 
     def rule_expr(node, env)
       return nil unless node.is_a?(Prism::IfNode) || node.is_a?(Prism::UnlessNode)
+      if (branch = helper_block_branch(node, env))
+        selected = branch.first
+        return [:nil, "()"] unless selected
+        return rule_expr(selected, env) unless selected.is_a?(Prism::StatementsNode)
+        inner = env.dup
+        type, code = app_branch_value(selected, inner, node)
+        merge_owned_moves(env, inner)
+        return [type || :nil, "{ #{code} }"]
+      end
 
       yes_env = env.dup
       no_env = env.dup
@@ -311,13 +321,17 @@ module RustyRuby
       app_helper_name(method)
       params = method.parameters
       return [] if params.nil?
-      reject(method, "expected required, optional, or keyword parameters without splats or blocks") unless params.is_a?(Prism::ParametersNode) &&
-        params.rest.nil? && params.posts.empty? && params.keyword_rest.nil? && params.block.nil? &&
+      reject(method, "expected required, optional, or keyword parameters without splats") unless params.is_a?(Prism::ParametersNode) &&
+        params.rest.nil? && params.posts.empty? && params.keyword_rest.nil? &&
         params.requireds.all? { |param| param.is_a?(Prism::RequiredParameterNode) } &&
         params.optionals.all? { |param| param.is_a?(Prism::OptionalParameterNode) } &&
         params.keywords.all? { |param| param.is_a?(Prism::RequiredKeywordParameterNode) || param.is_a?(Prism::OptionalKeywordParameterNode) }
       parameters = params.requireds + params.optionals + params.keywords
       names = parameters.map(&:name)
+      if params.block
+        reject(params.block, "expected a named &block parameter") unless params.block.name
+        names << params.block.name
+      end
       reject(method, "duplicate parameter") unless names.uniq == names
       parameters.each do |param|
         reject(param, "unsupported helper parameter name") unless param.name.to_s.match?(/\A[a-z_][a-zA-Z0-9_]*\z/)
@@ -335,7 +349,7 @@ module RustyRuby
         args(node).empty? && !node.block
     end
 
-    def bound_helper_arguments(call, parameters, env, constructor: false)
+    def bound_helper_arguments(call, parameters, env, constructor: false, with_block: false)
       supplied = args(call)
       keyword_hash = supplied.last if supplied.last.is_a?(Prism::KeywordHashNode)
       positional = keyword_hash ? supplied[0...-1] : supplied
@@ -372,7 +386,13 @@ module RustyRuby
       end
       ordered = parameters.map { |param| chosen.fetch(param.name) }
       inputs = evaluation + defaults
-      values = constructor ? inputs.map { |arg| owned(arg, env) } : helper_arguments(inputs, env)
+      values = if with_block
+        inputs.map { |arg| helper_block_argument(arg, env) }
+      elsif constructor
+        inputs.map { |arg| owned(arg, env) }
+      else
+        helper_arguments(inputs, env)
+      end
       arguments = values.zip(inputs).map { |(type, code), node| [type, code, node] }
       return [arguments, []] if ordered == inputs
 
@@ -403,10 +423,11 @@ module RustyRuby
       type_mismatch(values[index][2], expected[index], values[index][0], context: "argument #{parameters[index].name} to #{call.name}")
     end
 
-    def compile_app_helper(method, parameters, types, key: method.name, function: app_helper_name(method), extra_env: {}, receiver: nil)
+    def compile_app_helper(method, parameters, types, key: method.name, function: app_helper_name(method),
+                           extra_env: {}, receiver: nil, block_scope: AppHelperBlocks::HelperBlockScope.new, identity: key)
       @functions ||= {}
       @helper_returns ||= {}
-      @helper_compiling << key
+      @helper_compiling << identity
       parent_declared_result = @declared_result
       parent_control_depth = @result_control_depth
       @result_control_depth = 0
@@ -418,6 +439,8 @@ module RustyRuby
       @app_active_return = nil
       begin
         env = parameters.map(&:name).zip(types).to_h.merge(extra_env)
+        env[AppHelperBlocks::HELPER_BLOCK] = block_scope
+        env[method.parameters.block.name] = block_scope if method.parameters&.block
         body = case method.body
         when Prism::BeginNode then [method.body]
         when Prism::StatementsNode then method.body.body
@@ -425,6 +448,9 @@ module RustyRuby
         end
         @declared_result, body = result_declaration(body)
         reject(method, "empty helper body") if body.empty?
+        if (last = body.index { |part| helper_block_branch_terminates?(part, env) })
+          body = body.take(last + 1)
+        end
         parameter_bindings = mutable_string_parameters(env, parameters.map(&:name), body)
         parameters.each do |param|
           type = env[param.name]
@@ -435,7 +461,7 @@ module RustyRuby
         end
         lines = parameter_bindings + body[0...-1].map { |node| statement(node, env) }
         tail = body.last
-        if tail.is_a?(Prism::ReturnNode)
+        if tail.is_a?(Prism::ReturnNode) || helper_block_branch_terminates?(tail, env)
           lines << statement(tail, env)
           inferred = @app_active_return
         elsif tail.is_a?(Prism::CaseMatchNode) && app_terminates?(method.body)
@@ -453,7 +479,9 @@ module RustyRuby
             inferred = type
           end
         else
-          type, code = if tail.is_a?(Prism::LocalVariableReadNode) && env[tail.name].is_a?(Array) && env[tail.name].first == :vec
+          type, code = if block_scope.callback
+            helper_block_tail(tail, env)
+          elsif tail.is_a?(Prism::LocalVariableReadNode) && env[tail.name].is_a?(Array) && env[tail.name].first == :vec
             expr(tail, env) # Move the final local collection into the return value.
           else
             owned(tail, env)
@@ -468,7 +496,7 @@ module RustyRuby
         signature = parameters.zip(types).map do |param, type|
           "mut #{var(param.name)}: #{rust_type(type)}"
         end.join(', ')
-        signature = [receiver, signature].compact.reject(&:empty?).join(", ")
+        signature = [receiver, signature, helper_block_parameter(block_scope)].compact.reject(&:empty?).join(", ")
         @functions[key] = mark(method, "fn #{function}(#{signature}) -> #{rust_type(result)} {\n#{app_indent(lines.join("\n"))}\n}")
       ensure
         @declared_result = parent_declared_result
@@ -489,7 +517,17 @@ module RustyRuby
       @app_active_return = type
     end
 
+    def helper_return_value(node, env)
+      return helper_block_tail(node, env) if env[AppHelperBlocks::HELPER_BLOCK]&.callback
+      owned(node, env)
+    end
+
     def conditional_statement(node, env)
+      if (branch = helper_block_branch(node, env))
+        selected = branch.first
+        return conditional_statement(selected, env) if selected && !selected.is_a?(Prism::StatementsNode)
+        return app_branch_statements(selected, env)
+      end
       yes_env, no_env = env.dup, env.dup
       predicate, yes_prefix, no_prefix = app_condition(node, env, yes_env, no_env)
       yes = with_result_control { app_branch_statements(node.statements, yes_env) }
