@@ -1,7 +1,11 @@
+require_relative "app_block_chains"
+
 module RustyRuby
   # Lowering for the small, typed collection and input subset used by scripts.
   # The host handles local bindings, records, arithmetic, and control flow.
   module AppData
+    include AppBlockChains
+
     def data_expr(node, env)
       if node.is_a?(Prism::ConstantReadNode) && node.name == :ARGV
         return [[:vec, :string], 'std::env::args().skip(1).collect::<Vec<String>>()']
@@ -10,6 +14,8 @@ module RustyRuby
 
       receiver = node.receiver
       values = args(node)
+      chain = block_chain_expr(node, env)
+      return chain if chain
       regex_operation = regex_expr(node, env)
       return regex_operation if regex_operation
       text_operation = random_expr(node, env) || numeric_expr(node, env) || range_expr(node, env) || aggregation_expr(node, env) || accumulator_expr(node, env) || array_shape_expr(node, env) || array_idiom_expr(node, env) || string_transform(node, env) || string_array_join(node, env) || iteration_expr(node, env, discard: node.equal?(@discarded_expression))
