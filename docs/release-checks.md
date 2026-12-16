@@ -1,0 +1,41 @@
+# Release checks
+
+Run the release check with Ruby 3.4, Rust, and a C compiler for the Ruby
+dependency extensions.
+
+```sh
+ruby script/release_check.rb --offline --output /tmp/rustyruby-prerelease
+```
+
+The check builds the eight release gems at `0.1.0.pre.1` from the Git index in a
+temporary directory. Stage any edits you intend to test. It installs the
+archives and their dependencies into a fresh gem directory, then exercises
+`rustyrb --version`, `doctor`, `setup --no-repl`, standalone and multi-file
+examples, and both Ruby and Rust-backed native specs outside the checkout. The
+full check builds the installed Learn TUI for Examples and University and reads
+their catalogs through the compiled core.
+
+The gem install always uses local archives. The script searches the RubyGems
+caches for `io-console`, `reline`, and `prism`. You can also fetch the
+dependencies into a directory of your choice and pass it as `--gem-cache DIR`.
+
+```sh
+cache=$(mktemp -d)
+(
+  cd "$cache"
+  gem fetch --platform ruby --version 0.8.2 io-console
+  gem fetch --platform ruby --version 0.6.3 reline
+  gem fetch --platform ruby --version 1.9.0 prism
+)
+ruby script/release_check.rb --gem-cache "$cache"
+```
+
+`--offline` additionally requires cached Cargo dependencies. Run once without
+it to populate the Cargo cache. `--core-only` checks the compiler gem and skips
+the seven companion gems and Learn builds. By default the script removes the
+temporary source, gems, and native artifacts. Supply `--output DIR` with a new
+directory to keep the tested release archives. Set `RUSTYRUBY_RELEASE_VERSION`
+to check a different coordinated version.
+
+GitHub Actions runs the full check on macOS and Linux with Ruby 3.4. The
+workflow downloads dependencies and exercises the installed gems.
