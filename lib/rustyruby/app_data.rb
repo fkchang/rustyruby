@@ -1,10 +1,12 @@
 require_relative "app_block_chains"
+require_relative "app_array_mutations"
 
 module RustyRuby
   # Lowering for the small, typed collection and input subset used by scripts.
   # The host handles local bindings, records, arithmetic, and control flow.
   module AppData
     include AppBlockChains
+    include AppArrayMutations
 
     def data_expr(node, env)
       if node.is_a?(Prism::ConstantReadNode) && node.name == :ARGV
@@ -16,6 +18,8 @@ module RustyRuby
       values = args(node)
       chain = block_chain_expr(node, env)
       return chain if chain
+      mutation = array_mutation_expr(node, env)
+      return mutation if mutation
       regex_operation = regex_expr(node, env)
       return regex_operation if regex_operation
       text_operation = random_expr(node, env) || numeric_expr(node, env) || range_expr(node, env) || aggregation_expr(node, env) || accumulator_expr(node, env) || array_shape_expr(node, env) || array_idiom_expr(node, env) || string_transform(node, env) || string_array_join(node, env) || iteration_expr(node, env, discard: node.equal?(@discarded_expression))
@@ -188,6 +192,9 @@ module RustyRuby
           type, code = borrowing(receiver, env)
           other_type, other = owned(fallback, env)
           reject(node, 'fetch default must match array element type') unless type == [:vec, other_type]
+          if (handle = block_chain_handle(receiver, env))
+            return [other_type, "{ let r2r_source = #{handle.last}; let r2r_default = #{other}; let r2r_values = r2r_source.borrow(); r2r_values.get(#{index.value}).cloned().unwrap_or(r2r_default) }"]
+          end
           return [other_type, "(#{code}).get(#{index.value}).cloned().unwrap_or(#{other})"]
         end
         reject(node, 'array index requires one Integer') unless values.length == 1
@@ -196,7 +203,7 @@ module RustyRuby
         index_type, index = owned(values.first, env)
         reject(node, 'array index requires an Integer') unless index_type == :int
         if node.name == :[]
-          return collection_lookup(type.last, "{ let r2r_values = #{code}; let r2r_index = #{index}; let r2r_position = if r2r_index >= 0 { usize::try_from(r2r_index).ok() } else { usize::try_from(r2r_index.unsigned_abs()).ok().and_then(|n| r2r_values.len().checked_sub(n)) }; r2r_position.and_then(|n| r2r_values.get(n)).cloned() }")
+          return array_index_lookup(receiver, env, type.last, code, index)
         end
         position = checked_runtime_value(node, "usize::try_from(#{index}).ok()", "negative array index")
         [[:ref, type[1]], checked_runtime_value(node, "(#{code}).get(#{position})", "array index outside checked bounds")]
@@ -328,6 +335,16 @@ module RustyRuby
     end
 
     private
+
+    def array_index_lookup(receiver, env, item, source, index)
+      bindings = if (handle = block_chain_handle(receiver, env))
+        "let r2r_source = #{handle.last}; let r2r_index = #{index}; let r2r_values = r2r_source.borrow();"
+      else
+        "let r2r_values = #{source}; let r2r_index = #{index};"
+      end
+      position = array_position('r2r_index', 'r2r_values.len()')
+      collection_lookup(item, "{ #{bindings} (#{position}).and_then(|n| r2r_values.get(n)).cloned() }")
+    end
 
     def array_shape_expr(call, env)
       return unless call.receiver && %i[flatten zip].include?(call.name)

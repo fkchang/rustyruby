@@ -90,7 +90,7 @@ module RustyRuby
       reference = direct_local_reference(node)
       type = env[reference.name] if reference
       return [type, "std::rc::Rc::clone(&#{var(reference.name)})"] if type.is_a?(Array) && type.first == :shared
-      shared_block_chain(node, env)
+      shared_block_chain(node, env) || shared_array_mutation(node, env)
     end
 
     def block_chain_statement(node, env)
@@ -109,8 +109,6 @@ module RustyRuby
       node = block_chain_part(node)
       handle = block_chain_handle(node, env)
       return handle if handle
-      append = block_chain_append(node, env)
-      return append if append
       if node.is_a?(Prism::LocalVariableWriteNode)
         assignment = statement(node, env)
         type = env.fetch(node.name)
@@ -130,17 +128,6 @@ module RustyRuby
       end
       return [:nil, "{ #{code}; () }"] if type == :unit
       owned(node, env)
-    end
-
-    def block_chain_append(node, env)
-      return unless node.is_a?(Prism::CallNode) && node.name == :<< && !node.block && args(node).one?
-      reference = direct_local_reference(node.receiver)
-      handle = block_chain_handle(node.receiver, env) if reference
-      return unless handle && handle.first.last.first == :vec
-      type, receiver = handle
-      argument = args(node).first
-      reject(argument, "cannot rebind the Array receiver in its append argument") if local_reassigned?(argument, reference.name)
-      [type, "{ let r2r_append_receiver = #{receiver}; #{statement(node, env)} r2r_append_receiver }"]
     end
 
     def reject_block_chain_control(node, method)
