@@ -89,6 +89,16 @@ Dir.mktmpdir("rustyruby-yield-") do |directory|
       return if callback.nil?
       block_given? && callback.call(6)
     end
+    def conditional(flag)
+      if block_given? && flag
+        yield
+      else
+        "Default"
+      end
+    end
+    def fallback
+      block_given? && yield || "Default"
+    end
     class Door
       def initialize(name)
         @name = name
@@ -110,6 +120,10 @@ Dir.mktmpdir("rustyruby-yield-") do |directory|
     puts nest { |number| number * 2 }
     puts guarded
     puts guarded { |number| number + 2 }
+    puts conditional(true)
+    puts conditional(true) { "Visitor" }
+    puts fallback
+    puts fallback { "Crew" }
     door = Door.new("Bridge")
     puts door.describe { |name, count| "#{name}: #{count}" }
   RUBY

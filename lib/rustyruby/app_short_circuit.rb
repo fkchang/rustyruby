@@ -50,6 +50,7 @@ module RustyRuby
       conjunction = node.is_a?(Prism::AndNode)
       presence = helper_block_presence(node.left, env)
       unless presence.nil?
+        return [:nil, "()"] if fallback && conjunction && !presence
         return discard ? [:nil, "()"] : [:bool, presence.to_s] if presence != conjunction
         return [:nil, "{ #{statement(node.right, env)} }"] if discard
         return logical_operand(node.right, env)

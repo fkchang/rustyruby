@@ -260,6 +260,12 @@ module RustyRuby
 
     def helper_block_presence(node, env)
       node = block_chain_part(node)
+      if logical_condition?(node)
+        left = helper_block_presence(node.left, env)
+        return if left.nil?
+        return left if left != node.is_a?(Prism::AndNode)
+        return helper_block_presence(node.right, env)
+      end
       if builtin_block_given?(node, env) && args(node).empty? && !node.block
         return !!env[HELPER_BLOCK]&.callback
       end
