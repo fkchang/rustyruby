@@ -30,6 +30,7 @@ module RatcnRosterChecks
       verify_search(native)
       verify_persistence(native, root)
       verify_upgraded(native, root)
+      verify_overtime(native, root)
       RatcnPackageChecks.retain_binary(native, ENV["R2R_RATCN_ROSTER_BINARY"])
       verify_duplicate_id(root, app, environment)
       verify_extra_field(root, app, environment)
@@ -44,6 +45,7 @@ module RatcnRosterChecks
 
     detached = File.join(root, "detached")
     FileUtils.mkdir_p(detached)
+    File.symlink(File.join(RatcnPackageChecks::ROOT, "lib"), File.join(root, "lib"))
     %w[crew_roster gpui_roster].each { |name| FileUtils.cp_r(File.join(examples, name), detached) }
     copy = File.join(detached, "ratcn_roster")
     FileUtils.cp_r(app, copy)
@@ -95,8 +97,8 @@ module RatcnRosterChecks
     screen.lines.filter_map { |line| line[/\b(Ada|Grace|Matz)\b.*\b(Engineer|Captain|Designer)\b/, 1] }
   end
 
-  def self.terminal(native, *args)
-    app = RatatuiTutorialChecks::Session.new(native, *args)
+  def self.terminal(native, *args, **options)
+    app = RatatuiTutorialChecks::Session.new(native, *args, **options)
     yield app
   ensure
     app&.close
@@ -196,6 +198,41 @@ module RatcnRosterChecks
     end
   end
 
+  def self.overtime_row?(screen, hours, extra, overtime)
+    screen.lines.any? do |line|
+      line.match?(/Grace\s+Captain\s+Operations\s+#{hours}\s+#{extra}\s+#{overtime}\s*$/)
+    end
+  end
+
+  def self.verify_overtime(native, root)
+    path = File.join(root, "disposable overtime.sqlite")
+    seed(native, path)
+    terminal(native, "--database", path, columns: 110) do |app|
+      app.await("crew table shows both read-only overtime fields", seconds: 3) do |screen, _|
+        screen.include?("Overtime hours") && overtime_row?(screen, 2, 0, false)
+      end
+      app.key("\e[B\e[B\r" + "\t" * 5)
+      current = "2"
+      [[39, 0, false], [40, 0, false], [45, 5, true]].each do |hours, extra, overtime|
+        app.key("\e[H" + "\e[3~" * current.length + hours.to_s + "\t\r")
+        app.await("saved overtime at #{hours} hours") do |screen, _|
+          screen.include?("Saved 2: Grace") && overtime_row?(screen, hours, extra, overtime)
+        end
+        current = hours.to_s
+        app.key("\e[Z")
+      end
+      RatcnPackageChecks.finish_mouse_pty(app)
+    end
+    terminal(native, "--database", path, columns: 110) do |app|
+      app.await("reopen recomputes Grace overtime") { |screen, _| overtime_row?(screen, 45, 5, true) }
+      RatcnPackageChecks.finish_mouse_pty(app)
+    end
+    columns = sql(path, "PRAGMA table_info('crew_members')").map { |row| row[1] }
+    raise "stored schema includes computed columns" unless columns == %w[id name role department hours]
+    raise "saved hours missing" unless sql(path, "SELECT hours FROM crew_members WHERE id = 2") == [[45]]
+    puts "Installed Ratcn derives overtime at 39, 40 and 45 hours and recomputes it on reopen."
+  end
+
   def self.verify_search(native)
     terminal(native) do |app|
       app.await("searchable roster") { |screen, _| row_order(screen) == %w[Ada Grace Matz] }
@@ -239,7 +276,11 @@ module RatcnRosterChecks
     end
     variant_dir = File.join(root, "variant")
     FileUtils.cp_r(app, variant_dir)
-    CrewRosterRatcn.render(variant).each { |name, data| File.binwrite(File.join(variant_dir, name), data) }
+    generated = CrewRosterRatcn.render(variant)
+    if generated.fetch("crew_member.rb").include?("overtime") || generated.fetch("app.rb").include?("def overtime")
+      raise "a resource without computed fields must generate no overtime helpers or columns"
+    end
+    generated.each { |name, data| File.binwrite(File.join(variant_dir, name), data) }
     variant_build = File.join(root, "variant-build")
     FileUtils.mkdir_p(variant_build)
     native = RatcnPackageChecks.build_native(variant_build, variant_dir, environment, "app.rb")

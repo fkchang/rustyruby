@@ -3,12 +3,13 @@ require "erb"
 module CrewRosterRatcn
   def self.render(resource)
     fields = resource.fields
-    names = fields.map(&:name)
+    computed = resource.computed_fields
+    names = (fields + computed).map(&:name)
     model = resource.model
     members = ([:id] + names).map(&:inspect).join(", ")
     metadata = fields.map { |field| [field.name, field.type] }
     template = File.read(File.join(__dir__, "ratcn_app.rb.erb"))
-    app = ERB.new(template, trim_mode: "-").result_with_hash(fields: fields, model: model)
+    app = ERB.new(template, trim_mode: "-").result_with_hash(fields: fields, computed: computed, model: model)
     {
       "schema.rb" => resource.schema_rb,
       "sample_crew.csv" => resource.csv,

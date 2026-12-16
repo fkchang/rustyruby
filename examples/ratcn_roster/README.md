@@ -61,6 +61,9 @@ the terminal sends those chords. The first sort is ascending and repeating it
 reverses the order. Hours compare as integers. Saving Hours can reorder
 a row while keeping its member ID selected and its editor open.
 
+The read-only Overtime hours and Overtime columns reflect saved Hours.
+They refresh when a save succeeds or the roster reopens.
+
 Tab to Search, type part of a name, role, or department, and press Enter.
 Tab through the edit fields and press Enter on Save or Revert. Name, Role,
 and Department are required. Hours accepts canonical nonnegative decimal

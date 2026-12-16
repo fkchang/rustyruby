@@ -8,10 +8,23 @@ def actions()
   [button('save', 'Save'), button('revert', 'Revert')]
 end
 
+def overtime_hours(hours)
+  extra = hours - 40
+  extra.positive? ? extra : 0
+end
+
+def overtime(hours)
+  overtime_hours(hours).positive?
+end
+
+def saved_member(id, value_name, value_role, value_department, value_hours)
+  CrewMember.new(id, value_name, value_role, value_department, value_hours, overtime_hours(value_hours), overtime(value_hours))
+end
+
 def updated_crew(crew, id, value_name, value_role, value_department, value_hours)
   crew.map do |member|
     if member.id == id
-      CrewMember.new(id, value_name, value_role, value_department, value_hours)
+      saved_member(id, value_name, value_role, value_department, value_hours)
     else
       member
     end
@@ -23,7 +36,7 @@ def filtered_crew(crew, query)
   matches = []
   crew.each do |member|
     if needle.empty? || member.name.downcase.include?(needle) || member.role.downcase.include?(needle) || member.department.downcase.include?(needle)
-      matches << CrewMember.new(member.id, member.name, member.role, member.department, member.hours)
+      matches << saved_member(member.id, member.name, member.role, member.department, member.hours)
     end
   end
   matches
@@ -43,7 +56,7 @@ end
 Roster.run do |database|
   crew = []
   database.each_member do |member|
-    crew << CrewMember.new(member.id, member.name, member.role, member.department, member.hours)
+    crew << saved_member(member.id, member.name, member.role, member.department, member.hours)
   end
   visible_crew = filtered_crew(crew, '')
   query = ''
@@ -60,7 +73,7 @@ Roster.run do |database|
   status = 'Choose a crew member'
 
   ratcn_panel do
-    table :name, :role, :department, :hours, id: :crew, records: visible_crew, selected: active, numeric: [:hours] do |member_id|
+    table :name, :role, :department, :hours, :overtime_hours, :overtime, id: :crew, records: visible_crew, selected: active, numeric: [:hours, :overtime_hours] do |member_id|
       if !active.empty? && (draft_name != saved_name || draft_role != saved_role || draft_department != saved_department || draft_hours != saved_hours)
         status = 'Save or revert before switching'
       else
