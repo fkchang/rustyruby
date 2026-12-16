@@ -31,6 +31,14 @@ def selected_warning(active, hours)
   message.strip
 end
 
+def saved_details(active, hours)
+  if active.empty?
+    'Saved details'
+  else
+    "Saved details" + '  ' + "Overtime hours: " + "#{overtime_hours(hours.to_i)}" + '  ' + "Overtime: " + "#{overtime(hours.to_i)}"
+  end
+end
+
 def saved_member(id, value_name, value_role, value_department, value_hours)
   CrewMember.new(id, value_name, value_role, value_department, value_hours, overtime_hours(value_hours), overtime(value_hours))
 end
@@ -106,7 +114,8 @@ Roster.run do |database|
   status = 'Choose a crew member'
 
   ratcn_panel do
-    table :name, :role, :department, :hours, :overtime_hours, :overtime, id: :crew, records: visible_crew, selected: active, numeric: [:hours, :overtime_hours] do |member_id|
+    text "Crew Roster"
+    table :name, :role, :department, :hours, id: :crew, records: visible_crew, selected: active, numeric: [:hours] do |member_id|
       if (!active.empty? || creating) && (draft_name != saved_name || draft_role != saved_role || draft_department != saved_department || draft_hours != saved_hours)
         status = 'Save or revert before switching'
       else
@@ -129,17 +138,21 @@ Roster.run do |database|
       end
     end
 
-    input :search, value: query, placeholder: 'Search crew, then Enter', submit: 'filter'
+    text "Search crew"
+    input :search, value: query, placeholder: "Type and press Enter", submit: 'filter'
+    text "-- Identity --"
     text "Name"
     input :name, value: draft_name, placeholder: "Name"
     text "Role"
     input :role, value: draft_role, placeholder: "Role"
+    text "-- Assignment --"
     text "Department"
     input :department, value: draft_department, placeholder: "Department"
     text "Hours"
     input :hours, value: draft_hours, placeholder: "Hours"
     mount actions()
     text status
+    text saved_details(active, saved_hours)
     text selected_warning(active, saved_hours)
     confirm_dialog :removal, on: 'delete', title: 'Delete crew member?', description: delete_target
 

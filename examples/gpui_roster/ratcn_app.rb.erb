@@ -38,6 +38,22 @@ def selected_warning(active, <%= highlight_inputs.join(', ') %>)
 end
 
 <% end -%>
+<% unless details.empty? -%>
+<% detail_inputs = details.flat_map(&:inputs).uniq -%>
+def saved_details(active, <%= detail_inputs.join(', ') %>)
+  if active.empty?
+    'Saved details'
+  else
+<% detail_text = details.map do |field|
+     args = field.inputs.map { |name| "#{name}.to_i" }.join(', ')
+     label = "#{field.label}: ".dump
+     "#{label} + " + '"#{' + "#{field.name}(#{args})" + '}"'
+   end -%>
+    <%= (['"Saved details"'] + detail_text).join(" + '  ' + ") %>
+  end
+end
+
+<% end -%>
 def saved_member(id, <%= fields.map { |field| "value_#{field.name}" }.join(', ') %>)
   <%= model %>.new(id, <%= fields.map { |field| "value_#{field.name}" }.join(', ') %><%= computed.map { |field| ", #{field.name}(#{field.inputs.map { |input| "value_#{input}" }.join(', ')})" }.join %>)
 end
@@ -78,7 +94,10 @@ def filtered_crew(crew, query)
   needle = query.strip.downcase
   matches = []
   crew.each do |member|
-    if needle.empty?<%= fields.select(&:searchable).map { |field| " || member.#{field.name}.downcase.include?(needle)" }.join %>
+    if needle.empty?<%= search_fields.map { |field|
+      value = field.type == :string ? "member.#{field.name}.downcase" : '"#{member.' + field.name.to_s + '}"'
+      " || #{value}.include?(needle)"
+    }.join %>
       matches << saved_member(member.id, <%= fields.map { |field| "member.#{field.name}" }.join(', ') %>)
     end
   end
@@ -119,7 +138,10 @@ Roster.run do |database|
   status = 'Choose a crew member'
 
   ratcn_panel do
-    table <%= (fields + computed).map { |field| field.name.inspect }.join(', ') %>, id: :crew, records: visible_crew, selected: active, numeric: <%= (fields + computed).select { |field| field.type == :integer }.map(&:name).inspect %> do |member_id|
+<% if screen -%>
+    text <%= screen.title.dump %>
+<% end -%>
+    table <%= table_columns.map { |field| field.name.inspect }.join(', ') %>, id: <%= (screen&.name || :crew).inspect %>, records: visible_crew, selected: active, numeric: <%= table_columns.select { |field| field.type == :integer }.map(&:name).inspect %> do |member_id|
       if <%= has_draft %> && (<%= changed %>)
         status = 'Save or revert before switching'
       else
@@ -142,8 +164,15 @@ Roster.run do |database|
       end
     end
 
-    input :search, value: query, placeholder: 'Search crew, then Enter', submit: 'filter'
-<% fields.each do |field| -%>
+<% if screen -%>
+    text <%= screen.search_label.dump %>
+<% end -%>
+    input :search, value: query, placeholder: <%= (screen ? 'Type and press Enter' : 'Search crew, then Enter').dump %>, submit: 'filter'
+<% sections.each do |title, section_fields| -%>
+<% if title -%>
+    text <%= "-- #{title} --".dump %>
+<% end -%>
+<% section_fields.each do |field| -%>
     text <%= field.label.dump %>
 <% if editable -%>
     input :<%= field.name %>, value: draft_<%= field.name %>, placeholder: <%= field.label.dump %>
@@ -151,10 +180,14 @@ Roster.run do |database|
     text draft_<%= field.name %>
 <% end -%>
 <% end -%>
+<% end -%>
 <% unless buttons.empty? -%>
     mount actions()
 <% end -%>
     text status
+<% unless details.empty? -%>
+    text saved_details(active, <%= detail_inputs.map { |name| "saved_#{name}" }.join(', ') %>)
+<% end -%>
 <% unless highlights.empty? -%>
     text selected_warning(active, <%= highlight_inputs.map { |field| "saved_#{field}" }.join(', ') %>)
 <% end -%>

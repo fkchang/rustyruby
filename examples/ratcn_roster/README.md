@@ -44,7 +44,7 @@ Reopen the roster to load a newer database snapshot.
 The [three-interface setup](../gpui_roster/README.md#one-crew-roster-in-three-interfaces)
 shows how to use the same absolute database path with the desktop and web
 rosters. The [shared Crew Roster resource](../crew_roster/resource.rb) supplies the
-form, schema, field order, and seed rows. The generated Ruby row type lives
+screen layout, schema, and seed rows. The generated Ruby row type lives
 in `crew_member.rb`.
 The generated files travel with this example. From the repository root,
 run `ruby examples/gpui_roster/sync_ratcn.rb --check` to detect drift.
@@ -67,14 +67,17 @@ choose **Delete member** and review the name and ID shown in the confirmation.
 Cancel keeps the row. An external change blocks deletion until you reopen
 with the current record.
 
-The read-only Overtime hours and Overtime columns reflect saved Hours.
-They refresh when a save succeeds or the roster reopens.
+The table shows Name, Role, Department, and Hours. The form groups fields
+under Identity and Assignment. The selected member’s Saved details show
+Overtime hours and Overtime from the saved Hours. They refresh after a
+successful save or after reopening and selecting the member.
 
 For a selected member, **Warning: Overtime shift** reflects their saved
 hours. Enter a department other than Unassigned before saving overtime.
 A rejected save keeps the draft and the warning for the last saved record.
 
-Tab to Search, type part of a name, role, or department, and press Enter.
+Tab to Search crew, type part of a name, role, or department, and press Enter.
 Tab through the edit fields and press Enter on Save or Revert. Name, Role,
 and Department are required. Hours accepts canonical nonnegative decimal
-integers such as 0, 7, or 12. Ctrl-C exits.
+integers such as 0, 7, or 12. In a small terminal, Tab follows the form
+controls and Page Up and Page Down scroll the panel. Ctrl-C exits.

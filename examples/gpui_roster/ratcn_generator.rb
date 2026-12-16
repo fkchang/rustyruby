@@ -13,8 +13,15 @@ module CrewRosterRatcn
     policy = resource.actions
     raise ArgumentError, "deletion requires confirmation" if policy.include?(:delete) && !resource.confirm?(:delete)
     sql = policy.to_h { |action| [action, resource.sql_for(action)] }
+    screen = resource.screen if resource.respond_to?(:screen)
+    field_by_name = fields.to_h { |field| [field.name, field] }
+    table_columns = screen ? screen.columns.map { |name| field_by_name.fetch(name) } : fields + computed
+    search_fields = screen ? screen.search_fields.map { |name| field_by_name.fetch(name) } : fields.select(&:searchable)
+    sections = screen ? screen.sections.map { |section| [section.title, section.fields.map { |name| field_by_name.fetch(name) }] } : [[nil, fields]]
+    details = screen ? screen.details.map { |name| computed.find { |field| field.name == name } } : []
     template = File.read(File.join(__dir__, "ratcn_app.rb.erb"))
     app = ERB.new(template, trim_mode: "-").result_with_hash(fields: fields, computed: computed, highlights: highlights, validations: validations, model: model,
+      screen: screen, table_columns: table_columns, search_fields: search_fields, sections: sections, details: details,
       create: policy.include?(:create), update: policy.include?(:update), delete: policy.include?(:delete),
       confirm_delete: resource.confirm?(:delete))
     {

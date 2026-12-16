@@ -26,6 +26,7 @@ module RatcnRosterChecks
         RbConfig.ruby, File.join(bin, "rustyrb"), "emit", "app.rb")
       raise "compiled app references checkout" if emitted.include?(RatcnPackageChecks::ROOT)
       native = RatcnPackageChecks.build_native(root, app, environment, "app.rb")
+      verify_screen_layout(native)
       verify_pty(native)
       verify_search(native)
       verify_persistence(native, root)
@@ -154,7 +155,8 @@ module RatcnRosterChecks
       end
       app.key("\e[Z" * 3 + "Analyst\tOperations\t45\t\r")
       app.await("empty roster creates Nora with computed overtime") do |screen, _|
-        screen.include?("Created 4: Nora") && screen.match?(/Nora.*Analyst.*Operations.*45.*5.*true/)
+        screen.include?("Created 4: Nora") && screen.match?(/Nora.*Analyst.*Operations.*45/) &&
+          overtime_details?(screen, 5, true)
       end
       raise "wrong created row" unless rows(path) == [[4, "Nora", "Analyst", "Operations", 45]]
 
@@ -359,25 +361,24 @@ module RatcnRosterChecks
     app.key("\e[H" + "\e[3~" * before.length + after)
   end
 
-  def self.overtime_row?(screen, hours, extra, overtime)
-    screen.lines.any? do |line|
-      line.match?(/Grace\s+Captain\s+Operations\s+#{hours}\s+#{extra}\s+#{overtime}\s*$/)
-    end
+  def self.overtime_details?(screen, extra, overtime)
+    screen.lines.any? { |line| line.match?(/Saved details +Overtime hours: #{extra} +Overtime: #{overtime}\b/) }
   end
 
   def self.verify_overtime(native, root)
     path = File.join(root, "disposable overtime.sqlite")
     seed(native, path)
     terminal(native, "--database", path, columns: 110) do |app|
-      app.await("crew table shows both read-only overtime fields", seconds: 3) do |screen, _|
-        screen.include?("Overtime hours") && overtime_row?(screen, 2, 0, false)
-      end
-      app.key("\e[B\e[B\r" + "\t" * 5)
+      app.await("crew table opens") { |screen, _| row_order(screen) == %w[Ada Grace Matz] }
+      app.key("\e[B\e[B\r")
+      app.await("selection shows both saved overtime fields") { |screen, _| overtime_details?(screen, 0, false) }
+      app.key("\t" * 5)
       current = "2"
       [[39, 0, false], [40, 0, false], [45, 5, true]].each do |hours, extra, overtime|
         app.key("\e[H" + "\e[3~" * current.length + hours.to_s + "\t\r")
         app.await("saved overtime at #{hours} hours") do |screen, _|
-          screen.include?("Saved 2: Grace") && overtime_row?(screen, hours, extra, overtime)
+          screen.include?("Saved 2: Grace") && overtime_details?(screen, extra, overtime) &&
+            screen.lines.any? { |line| line.match?(/Grace +Captain +Operations +#{hours}\s*$/) }
         end
         current = hours.to_s
         app.key("\e[Z")
@@ -385,13 +386,45 @@ module RatcnRosterChecks
       RatcnPackageChecks.finish_mouse_pty(app)
     end
     terminal(native, "--database", path, columns: 110) do |app|
-      app.await("reopen recomputes Grace overtime") { |screen, _| overtime_row?(screen, 45, 5, true) }
+      app.await("reopened crew table") { |screen, _| row_order(screen) == %w[Ada Grace Matz] }
+      app.key("\e[B\e[B\r")
+      app.await("reopen recomputes Grace overtime") { |screen, _| overtime_details?(screen, 5, true) }
       RatcnPackageChecks.finish_mouse_pty(app)
     end
     columns = sql(path, "PRAGMA table_info('crew_members')").map { |row| row[1] }
     raise "stored schema includes computed columns" unless columns == %w[id name role department hours]
     raise "saved hours missing" unless sql(path, "SELECT hours FROM crew_members WHERE id = 2") == [[45]]
     puts "Installed Ratcn derives overtime at 39, 40 and 45 hours and recomputes it on reopen."
+  end
+
+  def self.verify_screen_layout(native)
+    terminal(native, rows: 24, columns: 80) do |app|
+      app.await("declared roster layout", seconds: 3) do |screen, _|
+        headings = screen.lines.map(&:strip)
+        headings.include?("Crew Roster") && headings.include?("Search crew") &&
+          headings.include?("-- Identity --") && headings.include?("-- Assignment --") &&
+          headings.any? { |line| line.match?(/\AName +Role +Department +Hours\z/) }
+      end
+      app.key("\e[B\e[B\r")
+      app.await("saved overtime details are separate from the table") do |screen, _|
+        screen.include?("Editing 2: Grace") && overtime_details?(screen, 0, false) &&
+          screen.lines.any? { |line| line.match?(/Grace +Captain +Operations +2\s*$/) }
+      end
+      app.resize(13, 80)
+      app.await("short viewport redraw") { |screen, _| screen.include?("║") }
+      app.key("\t" * 5)
+      app.await("small viewport follows focus to Hours") do |screen, _|
+        screen.lines.any? { |line| line.match?(/\AHours\s/) } &&
+          screen.lines.any? { |line| line.match?(/\A2\s/) }
+      end
+      replace_field(app, "2", "45")
+      app.key("\t\r\e[6~")
+      app.await("scroll reaches refreshed details and warning") do |screen, _|
+        screen.include?("Saved 2: Grace") && overtime_details?(screen, 5, true) && screen.include?("Warning: Overtime shift")
+      end
+      RatcnPackageChecks.finish_mouse_pty(app)
+    end
+    puts "Installed Ratcn displays declared headings and separate saved details, including after viewport scrolling."
   end
 
   def self.verify_search(native)
@@ -431,6 +464,13 @@ module RatcnRosterChecks
           sortable: item.sortable, min: item.min, label: item.label)
       end
       field(:radio, :string)
+      screen :schedule, title: "Watch Schedule" do
+        search :radio, label: "Find watch"
+        table :hours, :name, :role, :department, :radio
+        section "Watch assignment", :hours, :department
+        section "Crew identity", :name, :role
+        section "Communications", :radio
+      end
       base.rows.each_with_index do |row, index|
         seed(**row.reject { |key, _| key == :id }, radio: labels.fetch(index))
       end
@@ -451,8 +491,22 @@ module RatcnRosterChecks
     path = File.join(root, "variant.sqlite")
     seed(native, path)
     terminal(native, "--database", path) do |session|
-      session.await("generated Radio column and input") { |screen, _| screen.include?("Radio") && screen.include?("Blue") }
-      session.key("\e5")
+      session.await("reordered screen declaration") do |screen, _|
+        lines = screen.lines.map(&:strip)
+        lines.include?("Watch Schedule") && lines.include?("Find watch") &&
+          lines.any? { |line| line.match?(/\AHours +Name +Role +Department +Radio\z/) } &&
+          lines.grep(/\A-- .+ --\z/) == ["-- Watch assignment --", "-- Crew identity --", "-- Communications --"] &&
+          lines.grep(/\A(Hours|Department|Name|Role|Radio)\z/).uniq == %w[Hours Department Name Role Radio]
+      end
+      session.key("\tcaptain\r")
+      session.await("search ignores role, which is outside the screen search fields") do |screen, _|
+        screen.include?("captain") && row_order(screen).empty?
+      end
+      replace_field(session, "captain", "Blue")
+      session.key("\r")
+      session.await("search uses the declared Radio field") { |screen, _| row_order(screen) == %w[Grace] }
+      replace_field(session, "Blue", "")
+      session.key("\r\e[Z\e5")
       session.await("generated Radio column sorts") { |screen, _| row_order(screen) == %w[Matz Grace Ada] }
       session.key("\e[B\e[B\r" + "\t" * 6 + "\e[H" + "\e[3~" * 4 + "\t\r")
       session.await("generated Radio field is required") { |screen, _| screen.include?("Radio is required") }
@@ -473,7 +527,10 @@ module RatcnRosterChecks
       end
       RatcnPackageChecks.finish_mouse_pty(session)
     end
-    raise "generated radio value overwritten" unless sql(path, "SELECT radio FROM crew_members WHERE id = 2") == [["Remote"]]
+    unless sql(path, "SELECT name, role, department, hours, radio FROM crew_members WHERE id = 2") == [["Grace", "Captain", "Operations", 2, "Remote"]]
+      raise "reordered form did not preserve schema parameter order or CAS"
+    end
+    puts "Installed Ratcn honors a reordered screen variant and preserves field persistence."
   end
 
   def self.verify_read_only(root, app, environment)
