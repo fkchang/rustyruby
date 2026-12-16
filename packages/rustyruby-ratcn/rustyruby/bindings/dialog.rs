@@ -8,7 +8,7 @@ mod ratcn_confirmation {
         pub confirm_action: String,
         pub cancel_action: String,
         title: String,
-        description: String,
+        pub(super) description: String,
     }
 
     impl Confirmation {

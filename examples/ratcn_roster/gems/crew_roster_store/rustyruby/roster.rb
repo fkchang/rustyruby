@@ -34,24 +34,21 @@ rows = sample.map do |row|
 end
 
 table_name = CrewRosterFields::TABLE
+sql = CrewRosterFields::SQL
 quoted_names = names.map { |name| %("#{name}") }
 ddl = RustyRuby::SeaORM::Runtime.new(schema).ddl.map(&quote).join(", ")
 expected = table.columns.map do |column|
   key = column.primary_key == true
   "(#{quote.call(column.name)}, #{quote.call(column.type == "integer" ? "INTEGER" : "TEXT")}, #{!key}, #{key}, 0)"
 end.join(", ")
-insert = "INSERT INTO #{table_name} (#{quoted_names.join(', ')}) VALUES (#{(['?'] * names.size).join(', ')})"
-select = "SELECT id, #{quoted_names.join(', ')} FROM #{table_name} ORDER BY id"
-update = "UPDATE #{table_name} SET #{quoted_names.map { |name| "#{name} = ?" }.join(', ')} WHERE id = ?"
-fields.zip(quoted_names).each do |(_, type), name|
-  update += " AND #{name}#{' COLLATE BINARY' if type == :string} = ?"
-end
+seed_insert = sql[:create] ||
+  "INSERT INTO #{table_name} (#{quoted_names.join(', ')}) VALUES (#{(['?'] * names.size).join(', ')})"
 source = File.read(File.join(__dir__, "roster.rs"))
 { "SCHEMA" => ddl, "SAMPLE" => rows.join(", "), "EXPECTED" => expected,
-  "TABLE" => quote.call(table_name), "INSERT" => quote.call(insert), "SELECT" => quote.call(select),
-  "UPDATE" => quote.call(update) }.each do |key, value|
+  "TABLE" => quote.call(table_name), "INSERT" => quote.call(seed_insert), "SELECT" => quote.call(sql.fetch(:read)),
+  "UPDATE" => quote.call(sql.fetch(:update, "")), "DELETE" => quote.call(sql.fetch(:delete, "")) }.each do |key, value|
   marker = "/* #{key} */"
-  marker = marker.inspect if %w[TABLE INSERT SELECT UPDATE].include?(key)
+  marker = marker.inspect if %w[TABLE INSERT SELECT UPDATE DELETE].include?(key)
   source = source.sub(marker) { value }
 end
 
@@ -84,12 +81,37 @@ native_surface "rusqlite::Roster", version: "=0.31.0", features: ["bundled"] do
   end
 
   field_types = fields.map { |_, type| type == :string ? :string : :int }
-  operation :save, on: :store, args: [:string, *field_types, *field_types], returns: :string do |store, (id, *values)|
-    bound = values.each_with_index.map do |value, index|
+  bound_values = lambda do |values|
+    values.each_with_index.map do |value, index|
       kind = field_types.fetch(index % field_types.size) == :string ? "Text" : "Integer"
       "rusqlite::types::Value::#{kind}(#{value})"
     end
-    before, after = bound.each_slice(field_types.size).map { |half| half.join(", ") }
-    "#{store}.save(&(#{id}), vec![#{before}], vec![#{after}]).err().unwrap_or_default()"
+  end
+
+  if sql.key?(:update)
+    operation :save, on: :store, args: [:string, *field_types, *field_types], returns: :string do |store, (id, *values)|
+      before, after = bound_values.call(values).each_slice(field_types.size).map { |half| half.join(", ") }
+      "#{store}.save(&(#{id}), vec![#{before}], vec![#{after}]).err().unwrap_or_default()"
+    end
+  end
+
+  if sql.key?(:create)
+    operation :create, on: :store, args: field_types, returns: :created_member do |store, values|
+      "#{store}.create(vec![#{bound_values.call(values).join(', ')}])"
+    end
+
+    operation :id, on: :created_member, args: [], returns: :string do |result, _|
+      "#{result}.as_ref().map(ToString::to_string).unwrap_or_default()"
+    end
+
+    operation :error, on: :created_member, args: [], returns: :string do |result, _|
+      "#{result}.as_ref().err().cloned().unwrap_or_default()"
+    end
+  end
+
+  if sql.key?(:delete)
+    operation :delete, on: :store, args: [:string, *field_types], returns: :string do |store, (id, *before)|
+      "#{store}.delete(&(#{id}), vec![#{bound_values.call(before).join(', ')}]).err().unwrap_or_default()"
+    end
   end
 end

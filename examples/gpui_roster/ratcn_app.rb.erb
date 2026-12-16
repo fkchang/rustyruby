@@ -4,9 +4,19 @@ require 'crew_roster_store'
 require_relative 'crew_member'
 rust_import 'rusqlite::Roster', as: :Roster
 
+<% editable = create || update -%>
+<% changed = fields.map { |field| "draft_#{field.name} != saved_#{field.name}" }.join(' || ') -%>
+<% has_draft = create ? '(!active.empty? || creating)' : '!active.empty?' -%>
+<% buttons = [] -%>
+<% buttons.concat(["button('save', 'Save')", "button('revert', 'Revert')"]) if editable -%>
+<% buttons << "button('new', 'New member')" if create -%>
+<% buttons << "button('delete', 'Delete member')" if delete -%>
+<% buttons << "button('filter', 'Search')" if buttons.empty? -%>
+<% unless buttons.empty? -%>
 def actions()
-  [button('save', 'Save'), button('revert', 'Revert')]
+  [<%= buttons.join(', ') %>]
 end
+<% end -%>
 
 <% unless computed.empty? -%>
 <%= computed.map(&:ruby_source).join("\n").rstrip %>
@@ -16,6 +26,7 @@ def saved_member(id, <%= fields.map { |field| "value_#{field.name}" }.join(', ')
   <%= model %>.new(id, <%= fields.map { |field| "value_#{field.name}" }.join(', ') %><%= computed.map { |field| ", #{field.name}(#{field.inputs.map { |input| "value_#{input}" }.join(', ')})" }.join %>)
 end
 
+<% if update -%>
 def updated_crew(crew, id, <%= fields.map { |field| "value_#{field.name}" }.join(', ') %>)
   crew.map do |member|
     if member.id == id
@@ -25,6 +36,19 @@ def updated_crew(crew, id, <%= fields.map { |field| "value_#{field.name}" }.join
     end
   end
 end
+
+<% end -%>
+<% if delete -%>
+def without_member(crew, id)
+  remaining = []
+  crew.each do |member|
+    if member.id != id
+      remaining << saved_member(member.id, <%= fields.map { |field| "member.#{field.name}" }.join(', ') %>)
+    end
+  end
+  remaining
+end
+<% end -%>
 
 def filtered_crew(crew, query)
   needle = query.strip.downcase
@@ -57,6 +81,12 @@ Roster.run do |database|
   query = ''
   applied_query = ''
   active = ''
+<% if create -%>
+  creating = false
+<% end -%>
+<% if delete -%>
+  delete_target = 'Choose a saved crew member first.'
+<% end -%>
 <% fields.each do |field| -%>
   draft_<%= field.name %> = ''
   saved_<%= field.name %> = ''
@@ -65,15 +95,21 @@ Roster.run do |database|
 
   ratcn_panel do
     table <%= (fields + computed).map { |field| field.name.inspect }.join(', ') %>, id: :crew, records: visible_crew, selected: active, numeric: <%= (fields + computed).select { |field| field.type == :integer }.map(&:name).inspect %> do |member_id|
-      if !active.empty? && (<%= fields.map { |field| "draft_#{field.name} != saved_#{field.name}" }.join(' || ') %>)
+      if <%= has_draft %> && (<%= changed %>)
         status = 'Save or revert before switching'
       else
         crew.each do |member|
           if member.id == member_id
             active = member.id
+<% if create -%>
+            creating = false
+<% end -%>
 <% fields.each do |field| -%>
             draft_<%= field.name %> = <%= field.type == :integer ? '"#{member.' + field.name.to_s + '}"' : "member.#{field.name}" %>
             saved_<%= field.name %> = draft_<%= field.name %>
+<% end -%>
+<% if delete -%>
+            delete_target = "Delete #{saved_name} (ID #{active})?"
 <% end -%>
             status = "Editing #{active}: #{draft_name}"
           end
@@ -84,22 +120,56 @@ Roster.run do |database|
     input :search, value: query, placeholder: 'Search crew, then Enter', submit: 'filter'
 <% fields.each do |field| -%>
     text <%= field.label.dump %>
+<% if editable -%>
     input :<%= field.name %>, value: draft_<%= field.name %>, placeholder: <%= field.label.dump %>
+<% else -%>
+    text draft_<%= field.name %>
 <% end -%>
+<% end -%>
+<% unless buttons.empty? -%>
     mount actions()
+<% end -%>
     text status
+<% if confirm_delete -%>
+    confirm_dialog :removal, on: 'delete', title: 'Delete crew member?', description: delete_target
+<% end -%>
 
     on_action('filter') do
       applied_query = query
       visible_crew = filtered_crew(crew, applied_query)
     end
 
+<% if create -%>
+    on_action('new') do
+      if <%= has_draft %> && (<%= changed %>)
+        status = 'Save or revert before switching'
+      else
+        keep_initial_values = active.empty? && !creating
+        active = ''
+        creating = true
+<% if delete -%>
+        delete_target = 'Choose a saved crew member first.'
+<% end -%>
+<% fields.each do |field| -%>
+        draft_<%= field.name %> = '' unless keep_initial_values
+        saved_<%= field.name %> = ''
+<% end -%>
+        status = 'Creating crew member'
+      end
+    end
+<% end -%>
+
+<% if editable -%>
     on_action('save') do
 <% fields.each do |field| -%>
       value_<%= field.name %> = draft_<%= field.name %>.strip
 <% end -%>
-      if active.empty?
+      if active.empty?<%= ' && !creating' if create %>
         status = 'Choose a crew member first'
+<% if create && !update -%>
+      elsif !creating
+        status = 'Existing crew members are read-only'
+<% end -%>
 <% fields.each do |field| -%>
 <% if field.type == :string && field.required -%>
       elsif value_<%= field.name %>.empty?
@@ -110,15 +180,54 @@ Roster.run do |database|
 <% end -%>
 <% end -%>
       else
-        error = database.save(active, <%= fields.map { |field| "saved_#{field.name}#{'.to_i' if field.type == :integer}" }.join(', ') %>, <%= fields.map { |field| "value_#{field.name}#{'.to_i' if field.type == :integer}" }.join(', ') %>)
+<% args = fields.map { |field| "value_#{field.name}#{'.to_i' if field.type == :integer}" }.join(', ') -%>
+<% baseline = fields.map { |field| "saved_#{field.name}#{'.to_i' if field.type == :integer}" }.join(', ') -%>
+<% if create -%>
+        created = creating
+        error = ''
+<% if update -%>
+        if creating
+<% end -%>
+<%= update ? '  ' : '' %>        result = database.create(<%= args %>)
+<%= update ? '  ' : '' %>        error = result.error
+<%= update ? '  ' : '' %>        active = result.id if error.empty?
+<% if update -%>
+        else
+          error = database.save(active, <%= baseline %>, <%= args %>)
+        end
+<% end -%>
+<% else -%>
+        error = database.save(active, <%= baseline %>, <%= args %>)
+<% end -%>
         if error.empty?
-          crew = updated_crew(crew, active, <%= fields.map { |field| "value_#{field.name}#{'.to_i' if field.type == :integer}" }.join(', ') %>)
+<% if create && update -%>
+          if created
+            crew << saved_member(active, <%= args %>)
+          else
+            crew = updated_crew(crew, active, <%= args %>)
+          end
+<% elsif create -%>
+          crew << saved_member(active, <%= args %>)
+<% else -%>
+          crew = updated_crew(crew, active, <%= args %>)
+<% end -%>
+<% if create -%>
+          creating = false
+<% end -%>
           visible_crew = filtered_crew(crew, applied_query)
 <% fields.each do |field| -%>
           draft_<%= field.name %> = value_<%= field.name %>
           saved_<%= field.name %> = draft_<%= field.name %>
 <% end -%>
+<% if delete -%>
+          delete_target = "Delete #{saved_name} (ID #{active})?"
+<% end -%>
+<% if create -%>
+          status = "Created #{active}: #{draft_name}" if created
+          status = "Saved #{active}: #{draft_name}" unless created
+<% else -%>
           status = "Saved #{active}: #{draft_name}"
+<% end -%>
         else
           status = error
         end
@@ -131,5 +240,32 @@ Roster.run do |database|
 <% end -%>
       status = 'Draft reverted'
     end
+<% end -%>
+
+<% if confirm_delete -%>
+    on_action('removal.cancel') { status = 'Deletion cancelled' }
+    on_action('removal.confirm') do
+      if active.empty?
+        status = 'Choose a saved crew member first'
+      elsif <%= changed %>
+        status = 'Save or revert before deleting'
+      else
+        error = database.delete(active, <%= fields.map { |field| "saved_#{field.name}#{'.to_i' if field.type == :integer}" }.join(', ') %>)
+        if error.empty?
+          status = "Deleted #{active}: #{saved_name}"
+          crew = without_member(crew, active)
+          visible_crew = filtered_crew(crew, applied_query)
+          active = ''
+          delete_target = 'Choose a saved crew member first.'
+<% fields.each do |field| -%>
+          draft_<%= field.name %> = ''
+          saved_<%= field.name %> = ''
+<% end -%>
+        else
+          status = error
+        end
+      end
+    end
+<% end -%>
   end.run!
 end

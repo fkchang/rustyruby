@@ -61,6 +61,12 @@ the terminal sends those chords. The first sort is ascending and repeating it
 reverses the order. Hours compare as integers. Saving Hours can reorder
 a row while keeping its member ID selected and its editor open.
 
+Choose **New member** to begin a draft, or enter fields first and then choose
+**New member**. Save assigns the new member an ID. To remove a saved member,
+choose **Delete member** and review the name and ID shown in the confirmation.
+Cancel keeps the row. An external change blocks deletion until you reopen
+with the current record.
+
 The read-only Overtime hours and Overtime columns reflect saved Hours.
 They refresh when a save succeeds or the roster reopens.
 

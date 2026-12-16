@@ -80,6 +80,13 @@ native_surface 'ratcn::Panel', version: '=0.1.1', features: ['crossterm'] do
     RUST
   end
 
+  operation :confirmation_description, on: :session, args: [:string, :string], returns: :unit do |session, (id, description)|
+    <<~RUST
+      #{session}.2.confirmation_description(&(#{id}), #{description})
+        .map_err(|reason| std::io::Error::new(std::io::ErrorKind::InvalidInput, reason))?;
+    RUST
+  end
+
   operation :input, on: :rows, args: [:string, :string, :string, :string], returns: :unit do |rows, (id, value, placeholder, submit)|
     "#{rows}.rows.push(ratcn_viewport::Row::Input(#{id}, #{value}, #{placeholder}, #{submit}));"
   end

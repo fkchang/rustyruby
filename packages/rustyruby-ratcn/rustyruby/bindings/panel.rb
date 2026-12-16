@@ -15,12 +15,20 @@ module RatcnPanelConfirmations
       emit.reject(node, "duplicate confirmation dialog ID: #{id}") if dialogs.key?(id)
 
       values = {}
+      description_local = nil
       options.elements.each do |pair|
-        emit.reject(pair, 'confirm_dialog accepts on:, title: and description: as distinct literal strings') unless
+        emit.reject(pair, 'confirm_dialog accepts distinct on:, title: and description: options') unless
           pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode) &&
-          %w[on title description].include?(pair.key.unescaped) && !values.key?(pair.key.unescaped) &&
-          pair.value.is_a?(Prism::StringNode) && !pair.value.unescaped.match?(/[[:cntrl:]]/)
-        values[pair.key.unescaped] = pair.value.unescaped
+          %w[on title description].include?(pair.key.unescaped) && !values.key?(pair.key.unescaped)
+        key = pair.key.unescaped
+        if key == 'description' && pair.value.is_a?(Prism::LocalVariableReadNode)
+          description_local = pair.value.name.to_s
+          values[key] = ''
+        else
+          emit.reject(pair.value, "confirm_dialog #{key}: expects a single-line literal string") unless
+            pair.value.is_a?(Prism::StringNode) && !pair.value.unescaped.match?(/[[:cntrl:]]/)
+          values[key] = pair.value.unescaped
+        end
       end
       trigger = values['on']
       title = values['title']
@@ -28,7 +36,7 @@ module RatcnPanelConfirmations
         trigger.nil? || trigger.strip.empty? || trigger == 'quit' || trigger.start_with?(RatcnPanelInputs::EDIT_PREFIX, RatcnPanelTables::PICK_PREFIX) || title.nil? || title.strip.empty?
       emit.reject(node, "duplicate confirmation trigger: #{trigger}") if triggers.key?(trigger)
       triggers[trigger] = node
-      dialogs[id] = [node, trigger, title, values.fetch('description', '')]
+      dialogs[id] = [node, trigger, title, values.fetch('description', ''), description_local]
     end
 
     dialogs.each_key do |id|
@@ -72,6 +80,11 @@ rewrite_statement(:run!, receiver_call: :ratcn_panel) do |call, emit|
     emit.call(node, "#{session}.register_confirmation(#{args})")
   end
   emit.call(panel, "until #{done}")
+  dialogs.each do |id, (node, _, _, _, description_local)|
+    if description_local
+      emit.call(node, "#{session}.confirmation_description(#{id.dump}, #{description_local})")
+    end
+  end
   emit.call(panel, "#{session}.draw do |#{rows}|")
   body.each do |node|
     emit.reject(node, 'expected mount, text, input, textarea, searchable, table, confirm_dialog or on_action') unless node.is_a?(Prism::CallNode) &&

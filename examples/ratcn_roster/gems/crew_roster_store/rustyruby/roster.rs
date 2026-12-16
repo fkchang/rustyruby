@@ -1,6 +1,7 @@
 mod crew_roster {
     use rusqlite::{params_from_iter, types::Value, Connection, OpenFlags};
     use std::{
+        cell::Cell,
         ffi::OsString,
         path::{Path, PathBuf},
         time::Duration,
@@ -12,6 +13,7 @@ mod crew_roster {
     const INSERT: &str = "/* INSERT */";
     const SELECT: &str = "/* SELECT */";
     const UPDATE: &str = "/* UPDATE */";
+    const DELETE: &str = "/* DELETE */";
 
     fn sample() -> Vec<Vec<Value>> {
         vec![/* SAMPLE */]
@@ -42,6 +44,7 @@ mod crew_roster {
 
     pub struct Store {
         database: Option<Connection>,
+        next_memory_id: Cell<i64>,
         pub members: Vec<Member>,
     }
 
@@ -81,9 +84,10 @@ mod crew_roster {
                     id: (index + 1) as i64,
                     values,
                 })
-                .collect();
+                .collect::<Vec<_>>();
             return Ok(Some(Store {
                 database: None,
+                next_memory_id: Cell::new(members.len() as i64 + 1),
                 members,
             }));
         };
@@ -133,6 +137,7 @@ mod crew_roster {
             .map_err(|error| format!("Incompatible roster database {}: {error}", path.display()))?;
         Ok(Some(Store {
             database: Some(database),
+            next_memory_id: Cell::new(1),
             members,
         }))
     }
@@ -218,6 +223,43 @@ mod crew_roster {
     }
 
     impl Store {
+        pub fn create(&self, values: Vec<Value>) -> Result<i64, String> {
+            let Some(database) = &self.database else {
+                let id = self.next_memory_id.get();
+                self.next_memory_id.set(
+                    id.checked_add(1)
+                        .ok_or("Cannot allocate another crew member ID")?,
+                );
+                return Ok(id);
+            };
+            let changed = database
+                .execute(INSERT, params_from_iter(values))
+                .map_err(|error| format!("Could not create crew member: {error}"))?;
+            if changed != 1 {
+                return Err("Could not create crew member".into());
+            }
+            Ok(database.last_insert_rowid())
+        }
+
+        pub fn delete(&self, id: &str, before: Vec<Value>) -> Result<(), String> {
+            let Some(database) = &self.database else {
+                return Ok(());
+            };
+            let id: i64 = id
+                .parse()
+                .map_err(|_| String::from("Invalid crew member ID"))?;
+            let values = [Value::Integer(id)].into_iter().chain(before);
+            let changed = database
+                .execute(DELETE, params_from_iter(values))
+                .map_err(|error| format!("Could not delete crew member: {error}"))?;
+            if changed != 1 {
+                return Err(
+                    "Crew member changed or was removed. Reopen the roster to reload.".into(),
+                );
+            }
+            Ok(())
+        }
+
         pub fn save(&self, id: &str, before: Vec<Value>, after: Vec<Value>) -> Result<(), String> {
             let Some(database) = &self.database else {
                 return Ok(());

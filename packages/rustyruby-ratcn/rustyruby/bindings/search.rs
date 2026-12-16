@@ -74,6 +74,24 @@ mod ratcn_panel {
             Ok(())
         }
 
+        pub fn confirmation_description(
+            &mut self,
+            id: &str,
+            description: String,
+        ) -> Result<(), String> {
+            let modal_id = format!("$confirmation.{id}");
+            let dialog = self
+                .confirmations
+                .values_mut()
+                .find(|dialog| dialog.modal_id == modal_id)
+                .ok_or("Unknown confirmation dialog")?;
+            if description.chars().any(char::is_control) {
+                return Err("Confirmation description must be single-line text".into());
+            }
+            dialog.description = description;
+            Ok(())
+        }
+
         pub fn reserved_confirmation_ids(&self) -> HashSet<String> {
             self.confirmations
                 .values()

@@ -29,11 +29,13 @@ module RatcnRosterChecks
       verify_pty(native)
       verify_search(native)
       verify_persistence(native, root)
+      verify_crud(native, root)
       verify_upgraded(native, root)
       verify_overtime(native, root)
       RatcnPackageChecks.retain_binary(native, ENV["R2R_RATCN_ROSTER_BINARY"])
       verify_duplicate_id(root, app, environment)
       verify_extra_field(root, app, environment)
+      verify_read_only(root, app, environment)
     end
   end
 
@@ -129,6 +131,76 @@ module RatcnRosterChecks
     unless status.success? && output.include?("Database seeded:") && !output.include?("\e[?1049h")
       raise "explicit initialization failed: #{output}#{error}"
     end
+  end
+
+  def self.verify_crud(native, root)
+    path = File.join(root, "disposable CRUD.sqlite")
+    seed(native, path)
+    sql(path, "DELETE FROM crew_members")
+    terminal(native, "--database", path, columns: 110) do |app|
+      app.await("empty roster offers New member") { |screen, _| screen.include?("New member") && !screen.include?("Ada") }
+      app.key("\t\tNora")
+      app.await("unselected form can hold a draft") { |screen, _| screen.lines.any? { |line| line.strip == "Nora" } }
+      RatcnPackageChecks.click(app, "New member")
+      app.await("New preserves existing initial input") do |screen, _|
+        screen.include?("Creating crew member") && screen.lines.any? { |line| line.strip == "Nora" }
+      end
+      RatcnPackageChecks.click(app, "Save")
+      app.await("incomplete create is rejected without losing draft") do |screen, _|
+        screen.include?("Role is required") && screen.lines.any? { |line| line.strip == "Nora" }
+      end
+      app.key("\e[Z" * 3 + "Analyst\tOperations\t45\t\r")
+      app.await("empty roster creates Nora with computed overtime") do |screen, _|
+        screen.include?("Created 4: Nora") && screen.match?(/Nora.*Analyst.*Operations.*45.*5.*true/)
+      end
+      raise "wrong created row" unless rows(path) == [[4, "Nora", "Analyst", "Operations", 45]]
+
+      RatcnPackageChecks.click(app, "Delete member")
+      app.await("confirmation names the saved deletion target") { |screen, _| screen.include?("Delete Nora (ID 4)?") }
+      app.key("\r")
+      app.await("default Cancel preserves Nora") { |screen, _| screen.include?("Deletion cancelled") && screen.include?("Nora") }
+      raise "cancel deleted Nora" unless rows(path).length == 1
+
+      sql(path, "UPDATE crew_members SET role = 'Lead' WHERE id = 4")
+      app.key("\r")
+      app.await("exact focus restored on the Delete button") { |screen, _| screen.include?("Delete Nora (ID 4)?") }
+      app.key("\t\r")
+      app.await("stale delete retains the accepted row") do |screen, _|
+        screen.include?("Crew member changed or was removed.") && screen.match?(/Nora.*Analyst/)
+      end
+      raise "stale delete changed SQLite" unless rows(path) == [[4, "Nora", "Lead", "Operations", 45]]
+      RatcnPackageChecks.finish_mouse_pty(app)
+    end
+
+    terminal(native, "--database", path, columns: 110) do |app|
+      app.await("reopen sees the external change") { |screen, _| screen.match?(/Nora.*Lead.*Operations.*45/) }
+      app.key("\e[B\r")
+      app.await("accept current saved row") { |screen, _| screen.include?("Editing 4: Nora") }
+      RatcnPackageChecks.click(app, "Delete member")
+      app.await("reopened record still has stable ID") { |screen, _| screen.include?("Delete Nora (ID 4)?") }
+      app.key("\t\r")
+      app.await("confirmed delete removes Nora") { |screen, _| screen.include?("Deleted 4: Nora") && !screen.match?(/Nora.*Lead/) }
+      RatcnPackageChecks.finish_mouse_pty(app)
+    end
+    raise "confirmed delete did not remove the row" unless rows(path).empty?
+
+    terminal(native, columns: 110) do |app|
+      app.await("session roster starts at Ada") { |screen, _| screen.include?("Ada") }
+      RatcnPackageChecks.click(app, "New member")
+      app.await("session draft") { |screen, _| screen.include?("Creating crew member") }
+      app.key("\e[Z" * 6 + "Nora\tAnalyst\tOperations\t45\t\r")
+      app.await("session-only create assigns ID 4") { |screen, _| screen.include?("Created 4: Nora") }
+      RatcnPackageChecks.click(app, "Delete member")
+      app.await("session-only deletion target") { |screen, _| screen.include?("Delete Nora (ID 4)?") }
+      app.key("\t\r")
+      app.await("session-only delete") { |screen, _| screen.include?("Deleted 4: Nora") }
+      RatcnPackageChecks.click(app, "New member")
+      app.await("second session draft") { |screen, _| screen.include?("Creating crew member") }
+      app.key("\e[Z" * 6 + "Tia\tAnalyst\tOperations\t2\t\r")
+      app.await("session IDs are not reused") { |screen, _| screen.include?("Created 5: Tia") }
+      RatcnPackageChecks.finish_mouse_pty(app)
+    end
+    puts "Installed Ratcn passed empty creation, confirmation/cancel, stale delete, persistent and memory CRUD."
   end
 
   def self.verify_persistence(native, root)
@@ -277,6 +349,9 @@ module RatcnRosterChecks
     variant_dir = File.join(root, "variant")
     FileUtils.cp_r(app, variant_dir)
     generated = CrewRosterRatcn.render(variant)
+    if generated.fetch("app.rb").match?(/New member|Delete member|database\.create|database\.delete/)
+      raise "the default read/update resource must omit create and delete"
+    end
     if generated.fetch("crew_member.rb").include?("overtime") || generated.fetch("app.rb").include?("def overtime")
       raise "a resource without computed fields must generate no overtime helpers or columns"
     end
@@ -310,6 +385,31 @@ module RatcnRosterChecks
       RatcnPackageChecks.finish_mouse_pty(session)
     end
     raise "generated radio value overwritten" unless sql(path, "SELECT radio FROM crew_members WHERE id = 2") == [["Remote"]]
+  end
+
+  def self.verify_read_only(root, app, environment)
+    base = CrewRoster::RESOURCE
+    resource = CrewRoster::Resource.new(base.model, table: base.table) do
+      actions :read
+      base.fields.each do |item|
+        field(item.name, item.type, required: item.required, searchable: item.searchable,
+          sortable: item.sortable, min: item.min, label: item.label)
+      end
+      base.rows.each { |row| seed(**row.reject { |key, _| key == :id }) }
+    end
+    variant = File.join(root, "read-only")
+    FileUtils.cp_r(app, variant)
+    CrewRosterRatcn.render(resource).each { |name, data| File.binwrite(File.join(variant, name), data) }
+    build = File.join(root, "read-only-build")
+    FileUtils.mkdir_p(build)
+    native = RatcnPackageChecks.build_native(build, variant, environment, "app.rb")
+    terminal(native) do |session|
+      screen = session.await("read-only resource shows the roster") { |s, _| row_order(s) == %w[Ada Grace Matz] }
+      raise "read-only resource exposes a mutating control" if screen.match?(/Save|Revert|New member|Delete member/)
+      session.key("\e[B\r")
+      session.await("read-only resource can select a member") { |s, _| s.include?("Editing 1: Ada") }
+      RatcnPackageChecks.finish_mouse_pty(session)
+    end
   end
 
   def self.verify_pty(native, *args)

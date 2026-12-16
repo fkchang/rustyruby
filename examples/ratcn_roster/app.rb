@@ -5,7 +5,7 @@ require_relative 'crew_member'
 rust_import 'rusqlite::Roster', as: :Roster
 
 def actions()
-  [button('save', 'Save'), button('revert', 'Revert')]
+  [button('save', 'Save'), button('revert', 'Revert'), button('new', 'New member'), button('delete', 'Delete member')]
 end
 
 def overtime_hours(hours)
@@ -29,6 +29,16 @@ def updated_crew(crew, id, value_name, value_role, value_department, value_hours
       member
     end
   end
+end
+
+def without_member(crew, id)
+  remaining = []
+  crew.each do |member|
+    if member.id != id
+      remaining << saved_member(member.id, member.name, member.role, member.department, member.hours)
+    end
+  end
+  remaining
 end
 
 def filtered_crew(crew, query)
@@ -62,6 +72,8 @@ Roster.run do |database|
   query = ''
   applied_query = ''
   active = ''
+  creating = false
+  delete_target = 'Choose a saved crew member first.'
   draft_name = ''
   saved_name = ''
   draft_role = ''
@@ -74,12 +86,13 @@ Roster.run do |database|
 
   ratcn_panel do
     table :name, :role, :department, :hours, :overtime_hours, :overtime, id: :crew, records: visible_crew, selected: active, numeric: [:hours, :overtime_hours] do |member_id|
-      if !active.empty? && (draft_name != saved_name || draft_role != saved_role || draft_department != saved_department || draft_hours != saved_hours)
+      if (!active.empty? || creating) && (draft_name != saved_name || draft_role != saved_role || draft_department != saved_department || draft_hours != saved_hours)
         status = 'Save or revert before switching'
       else
         crew.each do |member|
           if member.id == member_id
             active = member.id
+            creating = false
             draft_name = member.name
             saved_name = draft_name
             draft_role = member.role
@@ -88,6 +101,7 @@ Roster.run do |database|
             saved_department = draft_department
             draft_hours = "#{member.hours}"
             saved_hours = draft_hours
+            delete_target = "Delete #{saved_name} (ID #{active})?"
             status = "Editing #{active}: #{draft_name}"
           end
         end
@@ -105,10 +119,31 @@ Roster.run do |database|
     input :hours, value: draft_hours, placeholder: "Hours"
     mount actions()
     text status
+    confirm_dialog :removal, on: 'delete', title: 'Delete crew member?', description: delete_target
 
     on_action('filter') do
       applied_query = query
       visible_crew = filtered_crew(crew, applied_query)
+    end
+
+    on_action('new') do
+      if (!active.empty? || creating) && (draft_name != saved_name || draft_role != saved_role || draft_department != saved_department || draft_hours != saved_hours)
+        status = 'Save or revert before switching'
+      else
+        keep_initial_values = active.empty? && !creating
+        active = ''
+        creating = true
+        delete_target = 'Choose a saved crew member first.'
+        draft_name = '' unless keep_initial_values
+        saved_name = ''
+        draft_role = '' unless keep_initial_values
+        saved_role = ''
+        draft_department = '' unless keep_initial_values
+        saved_department = ''
+        draft_hours = '' unless keep_initial_values
+        saved_hours = ''
+        status = 'Creating crew member'
+      end
     end
 
     on_action('save') do
@@ -116,7 +151,7 @@ Roster.run do |database|
       value_role = draft_role.strip
       value_department = draft_department.strip
       value_hours = draft_hours.strip
-      if active.empty?
+      if active.empty? && !creating
         status = 'Choose a crew member first'
       elsif value_name.empty?
         status = "Name is required"
@@ -127,9 +162,22 @@ Roster.run do |database|
       elsif !valid_integer(value_hours) || value_hours.to_i < 0
         status = "Hours must be a nonnegative whole number"
       else
-        error = database.save(active, saved_name, saved_role, saved_department, saved_hours.to_i, value_name, value_role, value_department, value_hours.to_i)
+        created = creating
+        error = ''
+        if creating
+          result = database.create(value_name, value_role, value_department, value_hours.to_i)
+          error = result.error
+          active = result.id if error.empty?
+        else
+          error = database.save(active, saved_name, saved_role, saved_department, saved_hours.to_i, value_name, value_role, value_department, value_hours.to_i)
+        end
         if error.empty?
-          crew = updated_crew(crew, active, value_name, value_role, value_department, value_hours.to_i)
+          if created
+            crew << saved_member(active, value_name, value_role, value_department, value_hours.to_i)
+          else
+            crew = updated_crew(crew, active, value_name, value_role, value_department, value_hours.to_i)
+          end
+          creating = false
           visible_crew = filtered_crew(crew, applied_query)
           draft_name = value_name
           saved_name = draft_name
@@ -139,7 +187,9 @@ Roster.run do |database|
           saved_department = draft_department
           draft_hours = value_hours
           saved_hours = draft_hours
-          status = "Saved #{active}: #{draft_name}"
+          delete_target = "Delete #{saved_name} (ID #{active})?"
+          status = "Created #{active}: #{draft_name}" if created
+          status = "Saved #{active}: #{draft_name}" unless created
         else
           status = error
         end
@@ -152,6 +202,34 @@ Roster.run do |database|
       draft_department = saved_department
       draft_hours = saved_hours
       status = 'Draft reverted'
+    end
+
+    on_action('removal.cancel') { status = 'Deletion cancelled' }
+    on_action('removal.confirm') do
+      if active.empty?
+        status = 'Choose a saved crew member first'
+      elsif draft_name != saved_name || draft_role != saved_role || draft_department != saved_department || draft_hours != saved_hours
+        status = 'Save or revert before deleting'
+      else
+        error = database.delete(active, saved_name, saved_role, saved_department, saved_hours.to_i)
+        if error.empty?
+          status = "Deleted #{active}: #{saved_name}"
+          crew = without_member(crew, active)
+          visible_crew = filtered_crew(crew, applied_query)
+          active = ''
+          delete_target = 'Choose a saved crew member first.'
+          draft_name = ''
+          saved_name = ''
+          draft_role = ''
+          saved_role = ''
+          draft_department = ''
+          saved_department = ''
+          draft_hours = ''
+          saved_hours = ''
+        else
+          status = error
+        end
+      end
     end
   end.run!
 end
