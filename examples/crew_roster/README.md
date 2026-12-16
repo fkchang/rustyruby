@@ -26,6 +26,7 @@ screen :crew, title: "Crew Roster" do
   section "Identity", :name, :role
   section "Assignment", :department, :hours
   summary
+  report "Shift report", filter: :overtime, group_by: :department, metrics: %i[count hours overtime_hours]
 end
 ```
 
@@ -45,6 +46,21 @@ and web adapters choose how to lay out controls for the space available.
 
 Run `ruby examples/crew_roster/sync.rb` and rebuild the examples after
 editing the layout. Use `--check` to detect stale generated files.
+
+## Filter and report on shifts
+
+Choose **All**, **Overtime** or **Regular** and apply a search. The list
+and report use the same matching saved records. **Group by Department**
+adds subtotals in department order. For example, set Grace to 45 hours and
+add Nora in Operations with 42 hours. With the other two original members,
+All shows 4 members, 106 hours and 7 overtime hours. Operations alone
+accounts for 2 members, 87 hours and all 7 overtime hours.
+
+The [report definition](report.rb) generates shared Rust helpers that
+reuse the existing overtime rules. Totals use 128-bit integers. No matching
+records gives zero totals. No report rows are stored in SQLite. To report
+by role, change `group_by: :department` to `group_by: :role` in the resource,
+regenerate and rebuild. Remove the report declaration to omit its controls.
 
 ## Share actions
 

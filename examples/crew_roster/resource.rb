@@ -109,6 +109,7 @@ module CrewRoster
       section "Identity", :name, :role
       section "Assignment", :department, :hours
       summary
+      report "Shift report", filter: :overtime, group_by: :department, metrics: %i[count hours overtime_hours]
     end
 
     seed name: "Ada", role: "Engineer", department: "Engineering", hours: 12

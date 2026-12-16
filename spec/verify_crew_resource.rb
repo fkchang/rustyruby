@@ -87,7 +87,26 @@ module CrewResourceChecks
       verify_threshold(dir, declaration, sync)
       verify_rule_changes(dir, declaration, sync)
       verify_layout_change(dir, declaration, sync)
+      verify_report_change(dir, declaration, sync)
       verify_restricted_actions(dir, declaration, sync)
+    end
+  end
+
+  def self.verify_report_change(dir, declaration, sync)
+    source = File.read(declaration)
+      .sub('report "Shift report"', 'report "Hours by role"')
+      .sub("group_by: :department", "group_by: :role")
+      .sub("metrics: %i[count hours overtime_hours]", "metrics: %i[hours count]")
+    File.write(declaration, source)
+    raise "report drift went undetected" if Open3.capture3(*sync, "--check").last.success?
+    output, error, status = Open3.capture3(*sync)
+    raise "#{output}#{error}" unless status.success?
+    %w[examples/gpui_roster examples/ratcn_roster packages/rustyruby-topcoat/examples].each do |folder|
+      app = File.read(File.join(dir, folder, folder.end_with?("examples") ? "roster.rb" : "app.rb"))
+      raise "#{folder} missed report grouping" unless app.include?("Hours by role") &&
+        app.match?(/group_label: "Role"|Group by Role/)
+      helpers = Dir.glob("#{dir}/#{folder}/**/*.rs").map { |path| File.read(path) }
+      raise "#{folder} missed metric order" unless helpers.any? { |text| text.include?('["Hours", "Members"]') }
     end
   end
 
@@ -120,11 +139,19 @@ module CrewResourceChecks
     raise "wrong sections" unless screen.sections.map(&:fields) == [%i[name role], %i[department hours]]
     raise "wrong search" unless screen.search_fields == %i[name role department]
     raise "missing computed details" unless screen.details == %i[overtime_hours overtime]
+    report = screen.report
+    raise "wrong report" unless report.filter == :overtime && report.group_by == :department &&
+      report.metrics == %i[count hours overtime_hours]
+    simple = CrewRoster::Screen.new(resource, :simple, title: "Simple")
+    raise "report must be opt-in" if simple.report
     invalid = [
       proc { section "One", :name; section "Two", :name },
       proc { table :missing },
       proc { search :hours, label: "Hours" },
-      proc { summary :department }
+      proc { summary :department },
+      proc { report "Bad", group_by: :hours, filter: :overtime, metrics: [:count] },
+      proc { report "Bad", group_by: :role, filter: :hours, metrics: [:count] },
+      proc { report "Bad", group_by: :role, filter: :overtime, metrics: [:department] }
     ]
     invalid.each do |layout|
       begin
@@ -190,14 +217,30 @@ module CrewResourceChecks
     Dir.mktmpdir("crew-rules-") do |dir|
       program = File.join(dir, "rules.rs")
       binary = File.join(dir, "rules")
-      File.write(program, helpers + <<~RUST)
+      File.write(program, helpers + "\n" + resource.screen.report.rust_source + <<~RUST)
         fn main() {
             for (hours, extra) in [(0, 0), (39, 0), (40, 0), (41, 1), (45, 5)] {
                 assert_eq!(overtime_hours(hours), extra);
                 assert_eq!(overtime(hours), extra > 0);
                 assert_eq!(unassigned_overtime(hours, "  UNASSIGNED "), extra > 0);
                 assert!(!unassigned_overtime(hours, "Operations"));
+                assert!(roster_includes("all", hours));
+                assert_eq!(roster_includes("regular", hours), extra == 0);
+                assert_eq!(roster_includes("overtime", hours), extra > 0);
             }
+            let rows = vec![("Engineering".into(), 12), ("Operations".into(), 45),
+                            ("Design".into(), 7), ("Operations".into(), 42)];
+            assert_eq!(roster_report(&rows, true), [
+                "Total · Members 4 · Hours 106 · Overtime hours 7",
+                "Design · Members 1 · Hours 7 · Overtime hours 0",
+                "Engineering · Members 1 · Hours 12 · Overtime hours 0",
+                "Operations · Members 2 · Hours 87 · Overtime hours 7",
+            ]);
+            let overtime_rows: Vec<_> = rows.into_iter().filter(|(_, h)| roster_includes("overtime", *h)).collect();
+            assert_eq!(roster_report(&overtime_rows, false), ["Total · Members 2 · Hours 87 · Overtime hours 7"]);
+            assert_eq!(roster_report(&[], true), ["Total · Members 0 · Hours 0 · Overtime hours 0"]);
+            let large = vec![("A".into(), i64::MAX), ("B".into(), i64::MAX)];
+            assert!(roster_report(&large, false)[0].contains("Hours 18446744073709551614"));
         }
       RUST
       system("rustc", "--edition", "2021", "-A", "unused", program, "-o", binary, exception: true)

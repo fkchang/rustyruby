@@ -1,3 +1,5 @@
+require_relative "report"
+
 module CrewRoster
   Section = Data.define(:title, :fields)
 
@@ -17,7 +19,9 @@ module CrewRoster
       @searchable = resource.fields.select(&:searchable).map(&:name)
       @computed = resource.computed_fields.map(&:name)
       @sections = []
+      @resource = resource
       instance_eval(&layout) if layout
+      @resource = nil
       search(label: "Search crew") unless @search_fields
       table unless @columns
       section("Member", *@stored) if sections.empty? && !@stored.empty?
@@ -27,6 +31,12 @@ module CrewRoster
       @sections.freeze
       @details ||= @computed.freeze
       freeze
+    end
+
+    def report(title = nil, **options)
+      return @report if title.nil? && options.empty?
+      raise ArgumentError, "duplicate report" if @report
+      @report = Report.new(@resource, title, **options)
     end
 
     private
