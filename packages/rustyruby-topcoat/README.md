@@ -111,14 +111,30 @@ The Ruby starter renders the results inside a keyed row.
 
 ```ruby
 computed_value :overtime_hours, :integer, "Overtime hours", member.hours
-computed_value :overtime, :boolean, "Overtime", member.hours
+computed_value :overtime, :boolean, "Overtime", member.hours, warning: "Overtime shift"
 ```
 
 The generated starter includes `app_computed.rs`. Keep it beside `app.rb`.
 If you rename the app, use the same stem for the `_computed.rs` file.
-The helper functions share a Rust module and run on each server render.
-They take stored 64-bit integers and return integers or booleans. They
-add no form inputs, database columns, migrations or sorting options.
+Computed values take stored 64-bit integers and return integers or booleans.
+They add no form inputs, database columns, migrations or sorting options.
+
+### Conditional presentation and validation
+
+**Overtime shift** appears only on saved rows whose overtime flag is true.
+The badge reflects the last successful save while you edit a draft.
+
+Try entering 41 hours and `Unassigned` in Department. On create or edit,
+the server returns “Choose a department for overtime.” Department is marked
+invalid and the draft stays open. Choosing a department or reducing the
+hours to 40 lets you save. Case and surrounding whitespace are ignored.
+
+The generator copies the resource's compiled validation functions after
+the computed helpers in the same module. Both the standalone and shared
+roster call those functions on parsed fields before writing to SQLite.
+The UI uses the returned message and the rule's field metadata. To check
+the stored rows during rejected browser submissions, set `ROSTER_SQLITE`
+to the absolute path of the disposable database used by the test server.
 
 ### Open the native Crew Roster database
 

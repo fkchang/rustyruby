@@ -17,6 +17,7 @@ async function verify() {
       assert.equal(await row.locator('[data-computed="overtime_hours"] strong').innerText(), extra)
       assert.equal(await row.locator('[data-computed="overtime"] strong').innerText(), flag)
       assert.equal(await row.locator("[data-computed] input").count(), 0)
+      assert.equal(await row.getByText("Overtime shift", {exact: true}).isVisible(), flag === "true")
     }
     const checkSaved = async () => {
       await checkOvertime(grace, "7", "true")

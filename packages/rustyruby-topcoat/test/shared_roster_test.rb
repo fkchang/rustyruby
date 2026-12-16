@@ -22,13 +22,37 @@ class SharedRosterTest < Minitest::Test
         assert_includes File.read(RosterContract::HELPERS), field.rust_source.rstrip
       end
       without = compiler.compile(plain, shared_roster: shared)
-      refute compiler.uses_computed
+      assert compiler.uses_computed, "validation still needs the compiled module"
       sql = /MigrationFile::new|const ROSTER_|sql::statement|toasty::update!/
       assert_equal without.lines.grep(sql), rust.lines.grep(sql)
       assert_equal without.lines.grep(/<input/), rust.lines.grep(/<input/)
     end
     assert_raises(ArgumentError) { RustyRuby::Topcoat.compile(source.sub("member.hours", "member.name")) }
     assert_raises(ArgumentError) { RustyRuby::Topcoat.compile(source.sub("computed_value :overtime_hours", "computed_value :hours")) }
+  end
+
+  def test_rules_use_compiled_helpers_and_only_stored_arguments
+    source = RosterContract.source
+    resource = RosterContract::RESOURCE
+    functions = resource.computed_fields + resource.validations
+    assert_equal functions.map { |f| f.rust_source.rstrip }.join("\n\n") + "\n",
+                 File.read(RosterContract::HELPERS)
+    [false, true].each do |shared|
+      rust = RustyRuby::Topcoat::Compiler.new.compile(source, shared_roster: shared)
+      assert_includes rust, 'if _result_overtime { <span class="record-warning">"Overtime shift"'
+      rule = resource.validations.first
+      args = rule.inputs.map do |key|
+        index = resource.fields.index { |f| f.name == key }
+        index.zero? ? "submitted" : "submitted_#{index}"
+      end
+      %w[create save].each do |action|
+        body = rust.split("async fn store_#{action}_member", 2).last.split("let changed =", 2).first
+        assert_includes body, "if computed::#{rule.name}(#{args.join(', ')})"
+        assert_includes body, rule.message
+      end
+    end
+    assert_raises(ArgumentError) { RustyRuby::Topcoat.compile(source.sub("inputs: [:hours", "inputs: [:overtime")) }
+    assert_raises(ArgumentError) { RustyRuby::Topcoat.compile(source.sub(":overtime, :boolean", ":overtime, :integer")) }
   end
 
   def test_new_required_text_field_flows_from_resource_to_both_backends

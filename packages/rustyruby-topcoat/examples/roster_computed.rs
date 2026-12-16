@@ -14,3 +14,8 @@ pub fn overtime(mut v_hours: i64) -> bool {
     let r2r_result = ((overtime_hours(v_hours)) > 0);
     r2r_result
 }
+
+pub fn unassigned_overtime(mut v_hours: i64, mut v_department: &str) -> bool {
+    let r2r_result = (overtime(v_hours) && ((&((v_department).trim_matches(|c: char| matches!(c, '\0' | '\t' | '\n' | '\x0b' | '\x0c' | '\r' | ' ')).to_owned())).chars().flat_map(char::to_lowercase).collect::<String>() == "unassigned".to_owned()));
+    r2r_result
+}

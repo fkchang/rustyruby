@@ -30,6 +30,10 @@ module RosterContract
     fields.each do |field|
       declarations << "  validates :#{field.name}, presence: true" if field.type == :string && field.required
     end
+    validations = resource.respond_to?(:validations) ? resource.validations : []
+    validations.each do |rule|
+      declarations << "  roster_validation :#{rule.name}, field: :#{rule.field}, message: #{rule.message.dump}, inputs: #{rule.inputs.inspect}"
+    end
     declarations << "  searchable #{search.map { |field| field.name.inspect }.join(', ')}"
     seeds = resource.rows.map do |row|
       "  seed " + [:id, *keys].map { |key| "#{key}: #{row.fetch(key).inspect}" }.join(", ")
@@ -37,8 +41,17 @@ module RosterContract
     query = "#{resource.model}.search(query)"
     query << ".sortable(#{sort.map { |f| "#{f.name}: :asc" }.join(', ')})" if sort.any?
     inputs = fields.map { |field| "        text_field :#{field.name}, #{field.label.dump}" }
+    highlights = resource.respond_to?(:highlights) ? resource.highlights : []
+    warnings = highlights.to_h do |highlight|
+      predicate = resource.computed_fields.find { |field| field.name == highlight.predicate }
+      unless predicate&.type == :boolean && highlight.tone == :warning
+        raise "Expected a warning on a boolean computed field"
+      end
+      [highlight.predicate, highlight.label]
+    end
     computed = resource.computed_fields.map do |field|
       args = field.inputs.map { |key| "member.#{key}" }
+      args << "warning: #{warnings[field.name].dump}" if warnings.key?(field.name)
       "      computed_value :#{field.name}, :#{field.type}, #{field.label.dump}, #{args.join(', ')}"
     end
     params = keys.map { |key| "#{key}: String" }.join(", ")
@@ -54,7 +67,8 @@ module RosterContract
   end
 
   def outputs
-    helpers = RESOURCE.computed_fields.map { |field| field.rust_source.rstrip }.join("\n\n")
+    rules = RESOURCE.respond_to?(:validations) ? RESOURCE.validations : []
+    helpers = (RESOURCE.computed_fields + rules).map { |field| field.rust_source.rstrip }.join("\n\n")
     {SOURCE => source, TEST => native_test, HELPERS => helpers.empty? ? "" : helpers + "\n"}
   end
 end

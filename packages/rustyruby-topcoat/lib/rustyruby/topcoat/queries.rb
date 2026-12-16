@@ -279,12 +279,19 @@ module RustyRuby::Topcoat::Queries
   # and participate in SQL, validation, and optimistic writes.
   def computed_value(node)
     name, type, label, *inputs = args(node)
+    options = inputs.last.is_a?(Prism::KeywordHashNode) ? keywords(inputs.pop, node) : {}
     unless @item && !node.block && label.is_a?(Prism::StringNode) && inputs.any?
       fail_at(node, "expected a computed value with a label and record inputs in a row")
     end
     helper = identifier(name)
     output = {integer: "i64", boolean: "bool"}[identifier(type)]
     fail_at(node, "expected an integer or boolean result") unless output
+    unless options.empty?
+      unless output == "bool" && options.keys == [:warning] && options[:warning].is_a?(Prism::StringNode)
+        fail_at(node, "expected a warning label on a boolean computed value")
+      end
+      badge = %Q(if _result_#{helper} { <span class="record-warning">#{literal(options[:warning])}</span> })
+    end
     fail_at(node, "computed value shadows a stored field") if @record.fields.key?(helper)
     values = inputs.map do |input|
       unless field?(input, *@record.fields.keys) && @record.fields[input.name].type == :nonnegative_integer
@@ -298,6 +305,7 @@ module RustyRuby::Topcoat::Queries
       <span class="computed-value" data-computed="#{helper}">
           #{literal(label)} " " <strong>(_result_#{helper}.to_string())</strong>
       </span>
+      #{badge}
     RUST
   end
 

@@ -22,6 +22,7 @@ module RustyRuby::Topcoat::Models
   def parse_models(nodes)
     @models = {}
     @roster_sql = {}
+    @roster_rules = {}
     nodes.each do |node|
       unless node.constant_path.is_a?(Prism::ConstantReadNode) && node.superclass.is_a?(Prism::ConstantReadNode) &&
           node.superclass.name == :ApplicationRecord && node.body.is_a?(Prism::StatementsNode)
@@ -62,6 +63,8 @@ module RustyRuby::Topcoat::Models
       fail_at(entry, "missing field") if values.empty?
       key = identifier(values.first)
       case entry.name
+      when :roster_validation
+        register_roster_rule(model, entry, key)
       when :roster_sql
         sql = values.last
         unless model.name == :CrewMember && %i[create read update delete].include?(key) &&

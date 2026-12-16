@@ -293,7 +293,7 @@ module RustyRuby::Topcoat::Procedures
         "let #{original} = #{@item}.#{key}.#{numeric ? 'to_string' : 'clone'}(); let #{draft} = signal(cx, String::new);",
         %Q(<span class="value-#{key}">(&#{@item}.#{key})</span>),
         "#{draft}.set(#{original}.clone());",
-        %Q(<label>#{labels[index]}<input type="text" #{'inputmode="numeric"' if numeric} :value=$(#{draft}.get()) :disabled=$(pending.get()) @input=$(|e: Event| #{draft}.set(e.target.value))></label>),
+        %Q(<label>#{labels[index]}<input type="text" #{'inputmode="numeric"' if numeric} #{invalid_attribute(key, "edit_error") if roster_write?(write)} :value=$(#{draft}.get()) :disabled=$(pending.get()) @input=$(|e: Event| #{draft}.set(e.target.value))></label>),
         "#{draft}.get()"
       ]
     end.transpose

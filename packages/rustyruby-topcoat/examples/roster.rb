@@ -7,6 +7,7 @@ class CrewMember < ApplicationRecord
   validates :name, presence: true
   validates :role, presence: true
   validates :department, presence: true
+  roster_validation :unassigned_overtime, field: :department, message: "Choose a department for overtime.", inputs: [:hours, :department]
   searchable :name, :role, :department
 
   roster_sql :create, "INSERT INTO \"crew_members\" (\"name\", \"role\", \"department\", \"hours\") VALUES (?, ?, ?, ?)"
@@ -54,7 +55,7 @@ fragment :members, query: String do
         submit "Save"
       end
       computed_value :overtime_hours, :integer, "Overtime hours", member.hours
-      computed_value :overtime, :boolean, "Overtime", member.hours
+      computed_value :overtime, :boolean, "Overtime", member.hours, warning: "Overtime shift"
       delete_record member, confirm: true, label: :name
     end
   end

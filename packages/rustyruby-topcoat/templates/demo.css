@@ -81,3 +81,5 @@ button:active { transform: translateY(1px); }
 #roster .delete-member { margin-left: auto; color: #85291b; background: #fcebe8; }
 #roster .delete-review { width: 100%; overflow-wrap: anywhere; }
 #roster .delete-review button:last-child { color: white; background: #902c1d; }
+#roster .record-warning { background: #fff1c4; color: #774008; border: 1px solid #e3bd68; border-radius: .4rem; font-weight: 650; padding: .15rem .5rem; white-space: normal; }
+#roster input[aria-invalid="true"] { border-color: #942e20; box-shadow: 0 0 0 1px #942e20; }

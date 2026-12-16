@@ -1,6 +1,42 @@
 module RustyRuby::Topcoat::RosterActions
   private
 
+  Rule = Data.define(:field, :message, :inputs)
+
+  def register_roster_rule(model, entry, name)
+    options = keywords(args(entry).last, entry)
+    inputs = options[:inputs]
+    message = options[:message]
+    unless model.name == :CrewMember && !@roster_rules.key?(name) && args(entry).size == 2 &&
+        options.keys.sort == %i[field inputs message] && inputs.is_a?(Prism::ArrayNode) &&
+        inputs.elements.any? && message.is_a?(Prism::StringNode) && !message.unescaped.strip.empty?
+      fail_at(entry, "expected a unique roster validation with field, inputs and message")
+    end
+    field = identifier(options[:field])
+    keys = inputs.elements.map { |input| identifier(input) }
+    unless ([field] + keys).all? { |key| %i[string nonnegative_integer].include?(model.fields[key]&.type) }
+      fail_at(entry, "validation requires stored roster fields")
+    end
+    @roster_rules[name] = Rule.new(field, literal(message), keys)
+    @uses_computed = true
+  end
+
+  def roster_validation(write)
+    @roster_rules.map do |name, rule|
+      inputs = rule.inputs.map { |key| write.values.fetch(key) }
+      "if computed::#{name}(#{inputs.join(', ')}) { return Ok(#{rule.message}.into()); }"
+    end.join("\n")
+  end
+
+  def invalid_attribute(key, error)
+    checks = @roster_rules.values.select { |rule| rule.field == key }
+    return if checks.empty?
+    expression = checks.reverse_each.reduce('"false".to_owned()') do |fallback, rule|
+      %Q(if #{error}.get() == #{rule.message}.to_owned() { "true".to_owned() } else { #{fallback} })
+    end
+    ":aria-invalid=$(#{expression})"
+  end
+
   def roster_write?(write)
     write.model.name == :CrewMember && @roster_sql.key?(write.operation)
   end
@@ -44,6 +80,7 @@ module RustyRuby::Topcoat::RosterActions
 
       async fn store_#{name}(store: &mut Db, #{store_params.join(", ")}) -> toasty::Result<String> {
           #{edit_validation(write)}
+          #{roster_validation(write)}
           let changed = toasty::sql::statement(#{rust_string(sql)})
               #{binds.map { |value| ".bind(#{value})" }.join("\n        ")}
               .exec(store).await?;
@@ -58,7 +95,7 @@ module RustyRuby::Topcoat::RosterActions
     fields = drafts.zip(labels, write.input).map do |draft, label, key|
       mode = 'inputmode="numeric"' if write.model.fields[key].type == :nonnegative_integer
       <<~RUST
-        <label>#{label}<input type="text" #{mode} :value=$(#{draft}.get()) :disabled=$(_creating.get())
+        <label>#{label}<input type="text" #{mode} #{invalid_attribute(key, "_new_error")} :value=$(#{draft}.get()) :disabled=$(_creating.get())
           @input=$(|e: Event| #{draft}.set(e.target.value))></label>
       RUST
     end
