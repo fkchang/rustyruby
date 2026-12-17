@@ -46,7 +46,8 @@ Dir.mktmpdir("rustyruby-diagnostics-") do |directory|
   commit.call("nested = {a: {x: 1}}\n")
   reject.call("nested[:a][:x] = 2", "Missing-value check", "Optional<Hash.of(Symbol, Integer)>")
   commit.call('text = "hello"')
-  reject.call("text.capitalize", "Unsupported feature", "unsupported call capitalize for String")
+  commit.call("text.capitalize")
+  reject.call("text.swapcase", "Unsupported feature", "unsupported call swapcase for String")
 
   reject.call("names[:missing].length", "Missing-value check", "Optional<String> may be nil")
   commit.call("def increment(amount)\n  amount + 1\nend\nincrement(1)\n")
