@@ -133,11 +133,11 @@ module RustyRuby
       @components = {}
       @records = {}
       @record_constructions = Hash.new { |calls, name| calls[name] = [] }
-      @nil_assigned_fields = Set.new
-      @nil_replaced_fields = Set.new
+      @record_nil_fields = RecordNilFields.new
       @deferred_code = []
       @record_inspectors = Set.new
       @final_rejections = Set.new.compare_by_identity
+      @record_field_reads = Set.new.compare_by_identity
       @compared_records = Set.new
       @hashed_records = Set.new
       @functions = {}

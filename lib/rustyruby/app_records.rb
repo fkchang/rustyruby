@@ -1,4 +1,5 @@
 require "prism"
+require_relative "record_nil_fields"
 
 module RustyRuby
   # Binds the arguments of a Struct or Data constructor call, or of Data#with
@@ -100,18 +101,16 @@ module RustyRuby
 
     # A field that is ever nil must be Optional from its first use, so every
     # constructor call, nil assignment and nil given to with is found before compiling.
-    def collect_record_uses(node)
-      if node.is_a?(Prism::CallNode)
-        if %i[new []].include?(node.name) && node.receiver.is_a?(Prism::ConstantReadNode)
-          @record_constructions[node.receiver.name] << node
-        elsif node.attribute_write? && args(node).one? && args(node).first.is_a?(Prism::NilNode)
-          @nil_assigned_fields << node.name.to_s.delete_suffix("=").to_sym
-        elsif node.name == :with && node.receiver
-          with = RecordArguments.new(kind: :with, fields: [], call: node)
-          with.values.each { |field, value| @nil_replaced_fields << field if value.is_a?(Prism::NilNode) }
-        end
+    def collect_record_uses(program)
+      collect_record_constructions(program)
+      @record_nil_fields.collect(program)
+    end
+
+    def collect_record_constructions(node)
+      if node.is_a?(Prism::CallNode) && %i[new []].include?(node.name) && node.receiver.is_a?(Prism::ConstantReadNode)
+        @record_constructions[node.receiver.name] << node
       end
-      node.compact_child_nodes.each { |child| collect_record_uses(child) }
+      node.compact_child_nodes.each { |child| collect_record_constructions(child) }
     end
 
     def record_expr(call, env)
@@ -157,7 +156,9 @@ module RustyRuby
     end
 
     # Ruby changes the Struct's own Array. A field read copies the value, so
-    # the change is made to the copy and stored back in the field.
+    # the change is made to the copy and stored back in the field. Only the
+    # change itself may run while the copy is out: the arguments run first, so
+    # a change they make to the field, even inside a method, is kept.
     def struct_field_mutation(call, env)
       read = call.receiver
       return unless read.is_a?(Prism::CallNode) && read.receiver && args(read).empty? && !read.block &&
@@ -167,14 +168,37 @@ module RustyRuby
       return unless @records[name]&.fetch(:kind) == :struct
       type = record_field_type(name, read.name)
       return unless type.is_a?(Array) && %i[vec set].include?(type.first) && mutates_copy?(type, call.name)
-      # The stored copy is taken before the arguments run, so a change they made to the field would be lost.
-      [call.arguments, call.block].compact.each do |part|
-        reject(part, "an argument cannot use #{read.name} while it is being changed; assign it to a local first") if calls?(part, read.name)
-      end
+      reject_field_replacement(call.arguments, read.name) if call.arguments
+      call, env, bindings = arguments_bound_first(call, env)
       local = fresh_owned_name("r2r_field").to_sym
       result, code = yield call_on_local(call, local), env.merge(local => type)
-      [result, "{ let r2r_owner = std::rc::Rc::clone(#{handle}); let mut #{var(local)} = r2r_owner.borrow().f_#{read.name}.clone(); " \
+      [result, "{ let r2r_owner = std::rc::Rc::clone(#{handle}); #{bindings}" \
+               "let mut #{var(local)} = r2r_owner.borrow().f_#{read.name}.clone(); " \
                "let r2r_result = #{code}; r2r_owner.borrow_mut().f_#{read.name} = #{var(local)}; r2r_result }"]
+    end
+
+    # Ruby would change the Array it read before the argument ran, not the
+    # one the argument stored, so the two programs would disagree.
+    def reject_field_replacement(arguments, field)
+      return unless calls?(arguments, :"#{field}=")
+      reject(arguments, "an argument cannot assign #{field} while it is being changed; assign it to a local first")
+    end
+
+    # Binds each argument to a local, in order, and returns the call that reads those locals.
+    def arguments_bound_first(call, env)
+      return [call, env, ""] unless call.arguments
+      bound_env = env.dup
+      bindings = +""
+      locals = call.arguments.arguments.map do |argument|
+        type, code = owned(argument, env)
+        name = fresh_owned_name("r2r_field_argument").to_sym
+        bound_env[name] = type
+        bindings << "let #{var(name)} = #{code}; "
+        local_read(name, argument)
+      end
+      bound_call = call.copy(arguments: call.arguments.copy(arguments: locals))
+      @source_origins[bound_call] = location_for(call)
+      [bound_call, bound_env, bindings]
     end
 
     def uses_record_self?(node, name)
@@ -397,14 +421,12 @@ module RustyRuby
     end
 
     def nilable_fields(name, record, values)
-      # Only a Struct field can be assigned nil, and only Data has with.
-      later_nil = record[:kind] == :struct ? @nil_assigned_fields : @nil_replaced_fields
       initialize = record[:methods][:initialize]
       constructions = initialize ? super_calls(initialize) : @record_constructions[name]
       calls = constructions.map { |call| RecordArguments.new(kind: record[:kind], fields: record[:fields], call: call) }
       record[:fields].select do |field|
         given = values.dig(field, 0)
-        given.nil? || given == :nil || later_nil.include?(field) ||
+        given.nil? || given == :nil || @record_nil_fields.include?(name, record[:kind], field) ||
           calls.any? { |call| !call.error && (call.omitted.include?(field) || call.values[field].is_a?(Prism::NilNode)) }
       end
     end
@@ -480,6 +502,7 @@ module RustyRuby
       name, receiver = record_receiver(call, env)
       type = record_field_type(name, call.name)
       return unless type
+      @record_field_reads.add(call)
       if @records.fetch(name)[:kind] == :struct
         # Copy the value out so the borrow ends before any later write.
         return [type, "{ let r2r_field = (#{receiver}).borrow().f_#{call.name}.clone(); r2r_field }"]

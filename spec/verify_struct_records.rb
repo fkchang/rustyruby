@@ -145,8 +145,6 @@ source = <<~'SOURCE'
   p wallet.owner.balance
   wallet.owner.balance += 1
   p account.balance
-  crew_names = ["Grace", "Lin"]
-  p crew_names.first.length
 
   shifted = badge.with(level: 9)
   p shifted
@@ -227,6 +225,15 @@ source = <<~'SOURCE'
   p bag.items.length
   p bag.items.pop
   p bag
+  def add_two(target)
+    target.items << 2
+    3
+  end
+  pile = Bag.new([1], "Bo")
+  pile.items << add_two(pile)
+  p pile.items
+  pile.items << (pile.items.pop || 0)
+  p pile.items
 
   Twin = Struct.new(:name, :peer)
   left_twin = Twin.new("twin", nil)
@@ -262,6 +269,21 @@ source = <<~'SOURCE'
   pets_by_owner = {owner.name => 1}
   p pets_by_owner
   p pet
+
+  Counter = Struct.new(:n)
+  Other = Struct.new(:n)
+  counter = Counter.new(1)
+  other = Other.new(2)
+  other.n = nil
+  counter.n += 2
+  p counter.n
+  Pin = Data.define(:x)
+  Score = Data.define(:x)
+  unpinned = Pin.new(1).with(x: nil)
+  score = Score.new(5)
+  scores = {score.x => "five"}
+  p unpinned
+  p scores
 
   Ticket = Data.define(:number, :holder)
   ticket = Ticket.new(1, nil)
@@ -334,7 +356,7 @@ Dir.mktmpdir("rustyruby-struct-") do |directory|
     "#{money}Money.new(1, \"A\", 3)" => 'wrong number of arguments (given 3, expected 0..2)',
     "Odd = Data.define(:a) do\n  def initialize(a:)\n    a\n  end\nend\nOdd.new(1)" => 'initialize must end by calling super',
     "Rate = Data.define(:value)\nrates = {Rate.new(1.5) => 1}" => 'hash key',
-    "Pile = Struct.new(:items)\npile = Pile.new([1, 2])\npile.items << (pile.items.pop || 0)" => 'main.rb:3: an argument cannot use items while it is being changed',
+    "Pile = Struct.new(:items)\npile = Pile.new([1, 2])\npile.items << (pile.items = [9]; 3)" => 'main.rb:3: an argument cannot assign items while it is being changed',
     "Spot = Struct.new(:x, :y)\nspot = Spot.new(1)\ndef get(record) = record.y\np get(spot)" => 'main.rb:3: a field that has only held nil has no type yet',
     "Spot = Struct.new(:x, :y)\nspot = Spot.new(1)\ndef count(list) = list.length\np count([spot.y])" => 'main.rb:4: a field that has only held nil has no type yet',
     "require \"parallel\"\nScale = Struct.new(:factor) do\n  def scaled(items) = Parallel.map(items, in_threads: 2) { |item| item * factor }\nend\np Scale.new(2).scaled([1, 2])" => 'cannot share a mutable Struct between threads',
@@ -390,5 +412,28 @@ Dir.mktmpdir("rustyruby-struct-") do |directory|
   output, error, status = Open3.capture3(*cli, "run", path)
   raise "nil receiver did not fail at run time:\n#{output}\n#{error}" unless
     !status.success? && output == "Jo, child of Jane\n" && error.include?("undefined method 'name' for nil")
+
+  File.write(path, <<~'CHAIN')
+    Person = Data.define(:name, :mom)
+    jane = Person.new("Jane", nil)
+    kid = Person.new("Kid", Person.new("Jo", jane))
+    puts kid.mom.mom.name
+  CHAIN
+  output, error, status = Open3.capture3(*cli, "run", path)
+  raise "a chain of record fields that may be nil was not checked at run time:\n#{output}\n#{error}" unless
+    status.success? && output == "Jane\n"
+
+  # Only record fields are checked at run time. Other values that may be nil
+  # keep the compile-time missing-value check.
+  {
+    "counts = {a: 1}\np counts[:missing] + 1\n" => "Optional<Integer> may be nil",
+    "crew_names = [\"Grace\", \"Lin\"]\np crew_names.first.length\n" => "Optional<String> may be nil",
+    "Item = Data.define(:count)\nitems = [Item.new(1)]\np items.first.count\n" => "Optional<Item> may be nil"
+  }.each do |program, message|
+    File.write(path, program)
+    _, error, status = Open3.capture3(*cli, "run", path)
+    raise "a value that may be nil compiled without a check:\n#{program}\n#{error}" unless
+      !status.success? && error.start_with?("rustyrb: ") && error.include?(message)
+  end
   puts "Struct and Data records matched CRuby; REPL inference, completion, and rejection passed."
 end

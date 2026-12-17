@@ -42,18 +42,13 @@ Dir.mktmpdir("rustyruby-diagnostics-") do |directory|
   commit.call("names\n")
   reject.call("puts \"é\"\n_.fetch(:alice) + 1\n", "session:2 (submission 8)", "String and Integer", "2 | _.fetch(:alice) + 1")
   commit.call("counts = Hash.of(Symbol, Integer).new\n")
-  # As in Ruby, a call on a value that may be nil fails only if it is nil when it runs.
-  checked = ->(input, method) do
-    rust = compiler.prepare(input).rust
-    raise "no run-time nil check for #{input}:\n#{rust}" unless rust.include?("undefined method '#{method}' for nil")
-  end
-  checked.call("counts[:missing] + 1", "+")
+  reject.call("counts[:missing] + 1", "Missing-value check", "Optional<Integer> may be nil", "fetch", "nil?")
   commit.call("nested = {a: {x: 1}}\n")
   reject.call("nested[:a][:x] = 2", "Missing-value check", "Optional<Hash.of(Symbol, Integer)>")
   commit.call('text = "hello"')
   reject.call("text.capitalize", "Unsupported feature", "unsupported call capitalize for String")
 
-  checked.call("names[:missing].length", "length")
+  reject.call("names[:missing].length", "Missing-value check", "Optional<String> may be nil")
   commit.call("def increment(amount)\n  amount + 1\nend\nincrement(1)\n")
   reject.call("increment(\n  \"wrong\"\n)", "session:2", "argument amount to increment", "received String", '2 |   "wrong"')
 

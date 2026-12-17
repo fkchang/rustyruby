@@ -572,9 +572,13 @@ and keywords after positional arguments are stored as a Hash.
 
 An Array or Set field changes in place when the call is made on the field,
 as in `bag.items << 3`. A copy taken first, as in `items = bag.items`, is
-separate: changing it leaves the Struct unchanged. An argument of the
-call cannot use the same field: assign it to a local first. Two Structs that refer
-to each other compare with `==` as they do in Ruby.
+separate: changing it leaves the Struct unchanged. The arguments run
+before the field changes, so a change they make to the field, even inside
+a method, is kept. An argument cannot assign the same field: assign it to a
+local first. A method called by an argument that assigns the field a new
+Array is not caught: Ruby changes the Array it read first, while rustyruby
+changes the new one. Two Structs that refer to each other compare with `==`
+as they do in Ruby.
 
 The first construction fixes the field types. A field that is omitted or
 given a literal `nil` in any constructor call is Optional, so a record
@@ -589,8 +593,14 @@ mother = Person.new("Jane", nil)
 puts Person.new("Jo", mother) # Jo, child of Jane
 ```
 
-Assigning a literal `nil` makes the field of that name Optional in every
-Struct that has it. In the REPL, making a field Optional after instances
+Assigning a literal `nil` to a Struct field, or passing one to `with` for a
+Data field, makes that record's field Optional. The compiler must know the
+record before it infers types, so it reads it from the receiver: a local
+first assigned from a constructor or from `with`, `self` in the record's
+methods, or a constructor call. When the receiver is anything else, such as
+a method parameter, a block parameter or an Array element, the field of
+that name becomes Optional in every Struct (for an assignment) or every Data
+record (for `with`) that has it. In the REPL, making a field Optional after instances
 exist requires `\reset`. So does giving a first value to a field that was
 `nil` in every earlier input. A field that has only held `nil` has no type
 yet: it can be printed and assigned, but not passed to or returned from
@@ -1039,11 +1049,13 @@ puts crew.dig(:scout, :name)&.strip&.upcase || "Unassigned"   # Unassigned
   where it is present. Bare `nil.nil?` also works. Optional scalars support
   `to_s`, which returns an empty string for a missing value.
 
-A call on an optional value needs no check first. As in Ruby, it fails
-only if the value is nil when the call runs, with
-`undefined method 'name' for nil`. This applies to methods nil does not
-have; the nil methods above keep their meaning. A method that changes a
-String, Array, Hash or Set in place still needs a present value.
+A call on a record field that may be nil needs no check first, as in
+`child.mom.name`. As in Ruby, it fails only if the field is nil when the
+call runs, with `undefined method 'name' for nil`. This applies to methods
+nil does not have; the nil methods above keep their meaning. A method that
+changes a String, Array, Hash or Set in place still needs a present value.
+Other optional values, such as Hash lookups and `Array#first`, must be
+checked before the call.
 
 An Integer local cannot later become nil. Arbitrary nil/value unions, general
 Ruby truthiness, and the full NilClass API are not implemented.
