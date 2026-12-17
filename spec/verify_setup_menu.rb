@@ -44,8 +44,12 @@ def interact(*steps)
   end
 end
 
-interact(["The Apprentice", "q"], ["\e[?1049l", ""])
-custom = interact(["The Apprentice", "\e[B\e[B\e[B\r"], ["Choose tools", " jj \r"], ["Continue with setup?", "n\n"])
+interact(["Omakase", "q"], ["\e[?1049l", ""])
+default = interact(["Omakase", "\r"], ["Continue with setup?", "n\n"])
+raise default unless default.include?("rustyruby-nobu") && !default.include?("Apprentice")
+minimal = interact(["Omakase", "j\r"], ["Continue with setup?", "n\n"])
+raise minimal if minimal.include?("rustyruby-")
+custom = interact(["Omakase", "\e[B\e[B\r"], ["Choose tools", " jj \r"], ["Continue with setup?", "n\n"])
 raise custom unless custom.include?("REPL skipped") && custom.include?("rustyruby-ratcn") && !custom.include?("rustyruby-gpui")
 _, err, status = Open3.capture3({"RUSTYRUBY_RELEASE_VERSION" => "0.0.0.menu.test"}, RbConfig.ruby, CLI, "setup", "--with", "resources",
   stdin_data: "")

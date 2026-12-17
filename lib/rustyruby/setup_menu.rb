@@ -72,6 +72,7 @@ module RustyRuby
       profile = @menu ? choose_profile : (@profile || "minimal")
       case profile
       when "minimal" then []
+      # Keep the original preview profile available to existing scripts.
       when "learn" then @mac ? %w[learn gpui] : %w[learn]
       when "nobu" then ["nobu"]
       when "custom" then choose_parts
@@ -80,12 +81,11 @@ module RustyRuby
 
     def choose_profile
       choices = {
-        "learn" => "The Apprentice  ·  Examples and University#{@mac ? ' (terminal + desktop)' : ' (terminal)'}",
-        "nobu" => "Nobu  ·  Omakase, the complete collection",
+        "nobu" => "Nobu  ·  Omakase, the complete collection (recommended)",
         "minimal" => "The Specialist  ·  Compiler, tests and REPL",
         "custom" => "À la carte  ·  Pick individual tools"
       }
-      index = pick("Choose your setup", choices.values, !source_package?("nobu") && installed?("nobu") ? 1 : 0)
+      index = pick("Choose your setup", choices.values, 0)
       choices.keys[index] if index
     end
 

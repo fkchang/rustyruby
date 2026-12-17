@@ -11,8 +11,7 @@ Press q or Escape to cancel. Setup adds packages and leaves existing ones in pla
 
 | Menu | Profile | What you get |
 | --- | --- | --- |
-| Apprentice (default) | learn | Terminal Examples and University, plus the desktop browser on macOS |
-| Nobu | nobu | All nine RustyRuby gems together via the tenth gem, rustyruby-nobu |
+| Nobu (default) | nobu | Examples, University, terminal, desktop, web, databases and shared app generation |
 | Specialist | minimal | Compiler, tests and REPL |
 | À la carte | --with | Only the named add-ons and their dependencies |
 
@@ -22,7 +21,8 @@ the previous toolchain-only behavior. `--dry-run` previews package selection
 without changing anything. Use `--yes` with an explicit selection for CI.
 
 ```sh
-rustyrb setup --profile learn --dry-run
+rustyrb setup --profile nobu --dry-run
+rustyrb setup --with learn --no-repl
 rustyrb setup --profile nobu --yes
 rustyrb setup --with ratcn,seaorm --no-repl
 rustyrb setup --with resources,topcoat --no-repl
@@ -37,7 +37,7 @@ prerelease collection. Run setup afterwards to verify the native tools.
 ## À la carte
 
 - `learn` installs the terminal browser with `ratatui` and `process-stream`.
-  Add `gpui` to run the desktop browser on macOS with Rust 1.100.1.
+  Use `--with learn,gpui` to run the desktop browser on macOS with Rust 1.100.1.
 - `ratcn` provides higher-level terminal controls. `ratatui` provides lower-level widgets.
 - `gpui` provides desktop components. Database-backed editors also need
   `seaorm` in their Gemfile. The desktop browser runs without the database gem.

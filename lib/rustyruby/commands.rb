@@ -18,7 +18,7 @@ module RustyRuby
       "generate" => "Usage: rustyrb generate gpui-kit-component NAME | ruby-feature NAME [--directory PATH] [--local]",
       "component" => "Usage: rustyrb component check|demo PATH | export PATH --out DIRECTORY",
       "feature" => "Usage: rustyrb feature check PATH | export PATH --out DIRECTORY",
-      "setup" => "Usage: rustyrb setup [--profile minimal|learn|nobu | --with LIST] [--yes] [--no-repl] [--local] [--dry-run]\nChoose tools interactively, or select learn, ratcn, gpui, seaorm, topcoat, resources, ratatui or process-stream. --local uses gems in the current directory.",
+      "setup" => "Usage: rustyrb setup [--profile nobu|minimal | --with LIST] [--yes] [--no-repl] [--local] [--dry-run]\nChoose tools interactively, or select learn, ratcn, gpui, seaorm, topcoat, resources, ratatui or process-stream. --local uses gems in the current directory.",
       "doctor" => "Usage: rustyrb doctor\nDiagnose tools with temporary build/run checks; never install or reconfigure them.",
       "repl" => "Usage: rustyrb repl [--evcxr PATH] [--rust-backtrace]\nExperimental Ruby prompt over Evcxr 0.23: scalars, collections, and one-time classes. Commands: \\rust, \\reset, \\quit.",
       "test" => "Usage: rustyrb test [--plugin PATH_OR_FEATURE ...] [--format documentation|native] [--name TEXT] [FILE_OR_DIRECTORY ...]\nDocumentation output is the default; both Minitest::Spec and Minitest::Test are supported.",

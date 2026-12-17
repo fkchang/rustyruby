@@ -4,9 +4,9 @@ Edit and run Ruby examples in a terminal or native macOS window. Both
 shells highlight Ruby syntax as you type. Their shared controller is compiled
 from `core.rb` with RustyRuby.
 
-With the compiler installed, use `rustyrb setup --profile learn` for the
-terminal browser and, on macOS, desktop support. For terminal only, use
-`rustyrb setup --with learn`. The desktop browser needs `rustyruby-gpui`.
+The default Nobu selection includes both browsers. For terminal learning
+tools alone, use `rustyrb setup --with learn`. For both browsers on macOS,
+use `rustyrb setup --with learn,gpui`.
 
 ## RustyRuby University
 

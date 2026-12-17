@@ -17,8 +17,9 @@ To install the full collection directly, replace the compiler install line
 with `gem install --local --no-document rustyruby-nobu-0.1.0.pre.2.gem`.
 Keep all ten archives together so RubyGems can resolve dependencies.
 
-Choose Apprentice for learning or Nobu for all frameworks. Run the picker
-from this directory so RubyGems can find the local archives. To skip the
+Choose Nobu (the default) for all frameworks, or pick individual tools
+under À la carte. Run the picker from this directory so RubyGems can find
+the local archives. To skip the
 REPL and install only terminal learning tools without prompts, use
 `rustyrb setup --with learn --no-repl --local --yes` instead of the picker.
 See the [menu guide](nobu.md) for additional profiles.
