@@ -113,6 +113,8 @@ module RustyRuby
         return [[:option, :bool], "if #{left} { Some(true) } else { #{right} }"] if result == [:option, :bool]
         type_mismatch(node, :bool, result, context: "boolean operand")
       end
+      # A Struct field that has only held nil takes its type from the fallback.
+      type[1] = optional_value?(result) ? result.last : result if unresolved_optional?(type) && result != :nil
       inner = type.last
       if result == :nil
         result = type

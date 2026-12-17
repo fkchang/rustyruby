@@ -47,6 +47,7 @@ module RustyRuby
     end
 
     def pretty_value(type, code)
+      return deferred { pretty_value(type, code) } if unresolved_optional?(type)
       if type.is_a?(Array)
         case type.first
         when :ref then return pretty_value(type.last, code)

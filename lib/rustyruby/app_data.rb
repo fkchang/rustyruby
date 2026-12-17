@@ -416,7 +416,7 @@ module RustyRuby
     end
 
     def array_uniq_expr(call, env, type)
-      reject(call.receiver, "uniq supports Array<Integer>, Array<String>, Array<Boolean>, or Array<UnsignedInteger>") unless %i[int string bool u64].include?(type.last)
+      reject(call.receiver, "uniq supports Array<Integer>, Array<String>, Array<Boolean>, or Array<UnsignedInteger>") unless %i[int string bool u64].include?(type.last) || hashable_record?(type.last)
       _, source = owned(call.receiver, env)
       [type, "{ let r2r_values = #{source}; let mut r2r_seen = std::collections::HashSet::new(); let mut r2r_unique = Vec::new(); for r2r_item in r2r_values.iter() { if r2r_seen.insert(r2r_item) { r2r_unique.push(r2r_item.clone()); } } r2r_unique }"]
     end

@@ -36,7 +36,7 @@ module RustyRuby
       fill_hash_type(vt, type[2])
       type_mismatch(key_node, type[1], kt, context: "hash key") if type[1] && type[1] != kt
       type_mismatch(value_node, type[2], vt, context: "hash value") if type[2] && type[2] != vt
-      reject(node, "expected String, Symbol or Integer hash key") unless [:string, :symbol, :int].include?(kt)
+      reject(node, "expected String, Symbol or Integer hash key") unless [:string, :symbol, :int].include?(kt) || hashable_record?(kt)
       reject(node, "expected scalar or fully typed nested hash value") unless hash_value_type?(vt)
       type[1] ||= kt
       type[2] ||= vt

@@ -70,11 +70,13 @@ module NativeImportChecks
       _, err, status = capture(*CLI, "emit", "--plugin", plugin, file)
       abort "unchecked RBS: #{err}" unless status != 0 && err.include?(signature)
       import = lines.first
-      [['version = Version.try_parse(42)', 2], ["version = Version.try_parse(\"1.0.0\")\nputs version.major", 3]].each do |body, line|
-        File.write(file, import + body + "\n")
-        _, err, status = capture(*CLI, "emit", "--plugin", PLUGIN, file)
-        abort "missing Ruby diagnostic: #{err}" unless status != 0 && err.include?("#{file}:#{line}:")
-      end
+      File.write(file, import + "version = Version.try_parse(42)\n")
+      _, err, status = capture(*CLI, "emit", "--plugin", PLUGIN, file)
+      abort "missing Ruby diagnostic: #{err}" unless status != 0 && err.include?("#{file}:2:")
+      # As in Ruby, a call on a value that may be nil fails only if it is nil when it runs.
+      File.write(file, import + "version = Version.try_parse(\"1.0.0\")\nputs version.major\n")
+      out = success(*CLI, "emit", "--plugin", PLUGIN, file)
+      abort "no run-time nil check" unless out.include?("undefined method 'major' for nil")
     end
     puts "RBS-backed semver import matched a hand-written Rust program, including invalid input and u64 boundaries."
   end

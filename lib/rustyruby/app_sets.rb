@@ -49,7 +49,7 @@ module RustyRuby
     RUST
 
     def set_element?(type)
-      [:int, :string, :symbol, :bool].include?(type)
+      [:int, :string, :symbol, :bool].include?(type) || hashable_record?(type)
     end
 
     def set_expr(call, env)

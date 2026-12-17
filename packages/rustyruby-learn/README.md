@@ -131,7 +131,7 @@ browser to jump between categories.
 | Start here | Run Hello, transform a collection, read a passing spec, then fix the greeting exercise. |
 | Everyday Ruby | Aggregate a collection, distinguish a missing value from `false` and `0`, handle a failed result, and map work in parallel. |
 | Rust interop | Test a Rust function with Ruby's `describe` and `it`, then call a Rust crate directly. |
-| Ruby idioms | Clean up names, rank scores, count shifts, step through ranges, try `case` and `loop`, experiment with method arguments and structs, and [format vault labels](examples/vault_labels.rb). |
+| Ruby idioms | Clean up names, rank scores, count shifts, step through ranges, try `case` and `loop`, experiment with method arguments, structs and Data records, and [format vault labels](examples/vault_labels.rb). |
 
 For a first exercise, select **Hello greeting exercise** and verify it before
 editing. Compare the expected greeting with the actual output, change the

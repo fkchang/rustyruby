@@ -45,12 +45,15 @@ module RustyRuby
         option.value.is_a?(Prism::IntegerNode) && (1..65535).cover?(option.value.value)
       type, source = borrowing(collection, env)
       reject(collection, "Parallel.map requires a typed Array") unless type.is_a?(Array) && type.first == :vec && type.last
+      reject_struct_across_threads(collection, type)
       names, body = block_parts(node, 1)
       reject(node, "expected one expression in Parallel.map block") unless body.one?
       reject_owned_native_capture(node.block, env)
+      reject_struct_capture(node.block, env)
       inner = env.merge(names.first => [:ref, type.last])
       result, value = result_iteration(node, env, inner, callback: true) { owned(body.first, inner) }
       reject(node, "Results and native errors cannot be collected into arrays yet") if affine_type?(result)
+      reject_struct_across_threads(node, result)
       @runtime[:parallel_map] ||= <<~RUST
         fn r2r_parallel_map<T: Sync, U: Send + Sync>(items: &[T], limit: usize, job: impl Fn(&T) -> U + Sync) -> Vec<U> {
             let cursor = std::sync::atomic::AtomicUsize::new(0);
