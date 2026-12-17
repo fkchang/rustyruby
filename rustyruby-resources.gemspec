@@ -16,6 +16,6 @@ Gem::Specification.new do |s|
         "examples/ratcn_roster/gems/crew_roster_store/{crew_roster_store.gemspec,rustyruby/{features.json,roster.rb,roster.rs}}",
         "packages/rustyruby-topcoat/script/{roster_contract.rb,roster.rb.erb,roster_test.rs.erb}"]
   s.add_dependency "rustyruby", "= #{ENV.fetch('RUSTYRUBY_RELEASE_VERSION', '0.0.1')}"
-  %w[gpui ratcn seaorm topcoat].each { |part| s.add_dependency "rustyruby-#{part}", "= #{s.version}" }
+  s.add_dependency "prism", "= 1.9.0"
   s.add_dependency "csv", "= 3.3.5"
 end

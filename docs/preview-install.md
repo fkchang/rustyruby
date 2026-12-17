@@ -1,26 +1,27 @@
-# Install the RustyRuby 0.1.0.pre.1 preview
+# Install the RustyRuby 0.1.0.pre.2 preview
 
 Use Ruby 3.4 with Bundler, a C compiler and Rust with Cargo. Run these
-commands in the directory containing the nine preview gems, preferably
+commands in the directory containing the ten preview gems, preferably
 in a fresh Ruby environment. Only the first command uses RubyGems.org.
 Cargo can download dependencies on the first build.
 
 ```sh
 gem install --no-document 'reline:0.7.0' 'prism:1.9.0' 'csv:3.3.5'
-gem install --local --no-document \
-  rustyruby-0.1.0.pre.1.gem \
-  rustyruby-process-stream-0.1.0.pre.1.gem \
-  rustyruby-ratatui-0.1.0.pre.1.gem \
-  rustyruby-ratcn-0.1.0.pre.1.gem \
-  rustyruby-seaorm-0.1.0.pre.1.gem \
-  rustyruby-gpui-0.1.0.pre.1.gem \
-  rustyruby-topcoat-0.1.0.pre.1.gem \
-  rustyruby-learn-0.1.0.pre.1.gem \
-  rustyruby-resources-0.1.0.pre.1.gem
+gem install --local --no-document rustyruby-0.1.0.pre.2.gem
 rustyrb --version
-rustyrb setup --no-repl
+rustyrb setup --local
 rustyrb doctor
 ```
+
+To install the full collection directly, replace the compiler install line
+with `gem install --local --no-document rustyruby-nobu-0.1.0.pre.2.gem`.
+Keep all ten archives together so RubyGems can resolve dependencies.
+
+Choose Apprentice for learning or Nobu for all frameworks. Run the picker
+from this directory so RubyGems can find the local archives. To skip the
+REPL and install only terminal learning tools without prompts, use
+`rustyrb setup --with learn --no-repl --local --yes` instead of the picker.
+See the [menu guide](nobu.md) for additional profiles.
 
 Try the compiler, then open the examples browser or University. Run
 `rustyrb setup` if you also want the interactive REPL.
@@ -35,7 +36,7 @@ rustyrb university --ui tui
 ```
 
 The program should print `Hello Scott`. On macOS, use `--ui desktop` for
-the native browser. For a three-interface project, run
+the native browser. With Nobu installed, for a three-interface project run
 `rustyrb-resource new tasks --example projects`, then `cd tasks` and
 `rustyrb-resource generate`. See the included RESOURCES.md for launch commands,
 or read the installed guide with the following command.

@@ -9,13 +9,13 @@ dependency extensions.
 ruby script/release_check.rb --offline --output /tmp/rustyruby-prerelease
 ```
 
-The check builds the nine release gems at `0.1.0.pre.1` from the Git index in a
+The check builds the ten release gems at `0.1.0.pre.2` from the Git index in a
 temporary directory. Stage any edits you intend to test. It installs the
 archives and their dependencies into a fresh gem directory, then exercises
 `rustyrb --version`, `doctor`, `setup --no-repl`, standalone and multi-file
 examples, and both Ruby and Rust-backed native specs outside the checkout. The
-full check builds the installed Learn TUI for Examples and University and reads
-their catalogs through the compiled core. It generates Crew Roster and Project
+full check installs the terminal learning package in isolation, then builds the Learn TUI for Examples and University and reads
+their catalogs through the compiled core. It verifies single-target generation without the full collection, installs Nobu and generates Crew Roster and Project
 Manager from the installed resource gem, resolves local Gemfiles and emits
 Rust for all six targets. Launching the generated apps remains a separate check.
 
@@ -37,7 +37,7 @@ ruby script/release_check.rb --gem-cache "$cache"
 
 `--offline` additionally requires cached Cargo dependencies. Run once without
 it to populate the Cargo cache. `--core-only` checks the compiler gem and skips
-the eight companion gems and Learn builds. By default the script removes the
+the nine companion gems and Learn builds. By default the script removes the
 temporary source, gems, and native artifacts. Supply `--output DIR` with a new
 directory to keep the tested release archives. Set `RUSTYRUBY_RELEASE_VERSION`
 to check a different coordinated version.

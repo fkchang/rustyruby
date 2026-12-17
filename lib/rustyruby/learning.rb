@@ -84,7 +84,7 @@ module RustyRuby
       return checkout if File.directory?(checkout)
       Gem::Specification.find_by_name(name).full_gem_path
     rescue Gem::LoadError
-      raise ArgumentError, "required package is missing: #{name}; install rustyruby-learn and its dependencies"
+      raise ArgumentError, "required package is missing: #{name}. Run rustyrb setup --with #{name.delete_prefix('rustyruby-')} --no-repl"
     end
 
     def check_tools(ui)

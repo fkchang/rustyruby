@@ -3,8 +3,6 @@ require 'digest'
 require_relative "parser"
 require_relative "database_generator"
 require "rustyruby/commands"
-require "rustyruby/seaorm/ruby_schema"
-require "rustyruby/seaorm/runtime"
 
 module RustyRuby::Desktop
   Compilation = Struct.new(:program, :title, :schema, :definitions, keyword_init: true)
@@ -14,8 +12,17 @@ module RustyRuby::Desktop
     'async-channel' => '=2.5.0'
   }.freeze
 
+  def self.load_schema(path)
+    require "rustyruby/seaorm/ruby_schema"
+    require "rustyruby/seaorm/runtime"
+    RustyRuby::SeaORM::RubySchema.load(path)
+  rescue LoadError => error
+    raise unless error.path == "rustyruby/seaorm/ruby_schema"
+    raise ArgumentError, "Database editors need rustyruby-seaorm. Add it to your Gemfile and run bundle install."
+  end
+
   def self.compile(path, schema_path: File.join(File.dirname(path), 'schema.rb'))
-    schema = RustyRuby::SeaORM::RubySchema.load(schema_path)
+    schema = load_schema(schema_path)
     registry = RustyRuby::Conversions.new
     parsed = nil
     registry.program_entry :desktop, dependencies: DEPENDENCIES do |nodes, compiler|

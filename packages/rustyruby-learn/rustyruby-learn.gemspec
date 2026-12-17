@@ -13,5 +13,4 @@ Gem::Specification.new do |spec|
   spec.add_dependency "rustyruby", "= #{ENV.fetch('RUSTYRUBY_RELEASE_VERSION', '0.0.1')}"
   spec.add_dependency "rustyruby-process-stream", "= #{ENV.fetch('RUSTYRUBY_RELEASE_VERSION', '0.1.0')}"
   spec.add_dependency "rustyruby-ratatui", "= #{ENV.fetch('RUSTYRUBY_RELEASE_VERSION', '0.1.0')}"
-  spec.add_dependency "rustyruby-gpui", "= #{ENV.fetch('RUSTYRUBY_RELEASE_VERSION', '0.1.0')}"
 end

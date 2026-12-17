@@ -12,6 +12,5 @@ Gem::Specification.new do |spec|
   spec.executables = ['rustyrb-desktop']
   spec.metadata['rustyruby.features'] = 'rustyruby/features.json'
   spec.add_dependency 'rustyruby', "= #{ENV.fetch('RUSTYRUBY_RELEASE_VERSION', '0.0.1')}"
-  spec.add_dependency 'rustyruby-seaorm', "= #{ENV.fetch('RUSTYRUBY_RELEASE_VERSION', '0.1.0')}"
   spec.add_dependency 'prism', '= 1.9.0'
 end

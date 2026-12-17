@@ -10,7 +10,6 @@ GEM
     rustyruby-gpui (0.1.0)
       prism (= 1.9.0)
       rustyruby (= 0.0.1)
-      rustyruby-seaorm (= 0.1.0)
     rustyruby-seaorm (0.1.0)
       rustyruby (= 0.0.1)
 
@@ -20,6 +19,7 @@ PLATFORMS
 
 DEPENDENCIES
   rustyruby-gpui (= 0.1.0)
+  rustyruby-seaorm (= 0.1.0)
 
 CHECKSUMS
   bundler (4.1.0) sha256=d7b7a797b988e544a0677a9c6ed78146f2f63d05ae1af8bc7d9426cf88b46377

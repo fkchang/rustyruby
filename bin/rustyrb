@@ -74,7 +74,7 @@ elsif ARGV.first == "--help" || ARGV.first == "-h"
     Usage: rustyrb FILE.rb [-- ARGS...]   Build ./FILE and run it
            rustyrb COMMAND [OPTIONS]
       --version                           Show the compiler gem version
-      setup [--yes] [--no-repl]            Prepare compilation and REPL tools; --no-repl skips REPL setup
+      setup [--profile NAME | --with LIST]  Choose tools and gems (see setup --help)
       doctor                              Diagnose tools without installing or configuring
       repl [--evcxr PATH]                  Experimental Ruby prompt with scalars and classes
       test [--format documentation] [--name TEXT] [--plugin PATH] [FILE_OR_DIRECTORY ...]

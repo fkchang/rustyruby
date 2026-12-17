@@ -4,6 +4,6 @@ require "rustyruby/resources"
 
 begin
   RustyRuby::Resources.run(ARGV)
-rescue ArgumentError, SystemCallError, SyntaxError, LoadError => error
+rescue OptionParser::ParseError, ArgumentError, SystemCallError, SyntaxError, LoadError => error
   abort "rustyrb-resource: #{error.message}"
 end

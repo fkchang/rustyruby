@@ -63,7 +63,8 @@ gem build rustyruby.gemspec --output target/desktop-gems/rustyruby-0.0.1.gem
 gem install --local --no-document target/desktop-gems/rustyruby-0.0.1.gem target/desktop-gems/rustyruby-seaorm-0.1.0.gem target/desktop-gems/rustyruby-gpui-0.1.0.gem
 ```
 
-Create a Gemfile with `gem 'rustyruby-gpui', '= 0.1.0'`, then:
+Database editors need both `gem 'rustyruby-gpui', '= 0.1.0'` and
+`gem 'rustyruby-seaorm', '= 0.1.0'` in the Gemfile. Then run
 
 ```sh
 bundle install --local

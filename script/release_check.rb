@@ -13,12 +13,12 @@ class ReleaseCheck
   RUBY = RbConfig.ruby
   PACKAGES = %w[rustyruby rustyruby-process-stream rustyruby-ratatui
                 rustyruby-ratcn rustyruby-seaorm rustyruby-gpui
-                rustyruby-topcoat rustyruby-learn rustyruby-resources].freeze
+                rustyruby-topcoat rustyruby-learn rustyruby-resources rustyruby-nobu].freeze
   COURSE = %w[uni-hello uni-collections uni-optional uni-result uni-parallel].freeze
 
   def initialize(work, core_only:, offline:, gem_cache:, output:)
     @packages = core_only ? PACKAGES.first(1) : PACKAGES
-    @release = ENV.fetch("RUSTYRUBY_RELEASE_VERSION", "0.1.0.pre.1")
+    @release = ENV.fetch("RUSTYRUBY_RELEASE_VERSION", "0.1.0.pre.2")
     @stage = File.join(work, "source")
     @app = File.join(work, "outside")
     @gems = File.join(work, "gems")
@@ -52,8 +52,15 @@ class ReleaseCheck
 
     check_core
     unless @packages.size == 1
-      check_resources
+      install_profile("--with", "learn")
+      check_installed(%w[rustyruby rustyruby-process-stream rustyruby-ratatui rustyruby-learn])
       check_learning
+      install_profile("--with", "gpui,resources")
+      check_installed(%w[rustyruby rustyruby-process-stream rustyruby-ratatui rustyruby-learn rustyruby-gpui rustyruby-resources])
+      check_single_targets
+      install_profile("--profile", "nobu")
+      check_installed(PACKAGES)
+      check_resources
     end
     retain_archives if @output
     puts "Release check passed for #{@packages.size} gem(s) at #{@release}."
@@ -90,9 +97,23 @@ class ReleaseCheck
     dependencies = [cached_dependency("io-console", reline.last.runtime_dependencies), reline]
     dependencies << cached_dependency("prism", requirements.fetch("prism")) if requirements.key?("prism")
     dependencies << cached_dependency("csv", requirements.fetch("csv")) if requirements.key?("csv")
-    package_archives = specifications.values.map { |spec| File.join(@archives, spec.file_name) }
+
     run(@app, RUBY, "-S", "gem", "install", "--local", "--no-document", *dependencies.map(&:first))
-    run(@archives, RUBY, "-S", "gem", "install", "--local", "--no-document", *package_archives.map { |file| File.basename(file) })
+    run(@archives, RUBY, "-S", "gem", "install", "--local", "--no-document", specifications.fetch("rustyruby").file_name)
+    check_installed(["rustyruby"])
+    return unless specifications.key?("rustyruby-nobu")
+    members = specifications.fetch("rustyruby-nobu").runtime_dependencies.map(&:name)
+    raise "Incomplete Nobu collection" unless members.sort == (PACKAGES - ["rustyruby-nobu"]).sort
+  end
+
+  def install_profile(*options)
+    run(@archives, @cli, "setup", *options, "--no-repl", "--yes", "--local")
+  end
+
+  def check_installed(expected)
+    files = Dir[File.join(@gems, "specifications", "rustyruby-*.gemspec")]
+    actual = files.map { |path| File.basename(path, "-#{@release}.gemspec") }
+    raise "Expected #{expected.inspect}, installed #{actual.inspect}" unless actual.sort == expected.sort
   end
 
   def cached_dependency(name, requirements)
@@ -139,6 +160,16 @@ class ReleaseCheck
     specs = File.join(@app, "spec_workflow")
     expect(run(specs, @cli, "test", "test"), "3 examples, 0 failures")
     expect(run(specs, @cli, "test", "--plugin", "binding.rb", "native"), "2 examples, 0 failures")
+  end
+
+  def check_single_targets
+    generator = File.join(@gems, "bin", "rustyrb-resource")
+    run(@app, generator, "new", "single", "--example", "projects")
+    directory = File.join(@app, "single")
+    %w[tui desktop web].each do |target|
+      run(directory, generator, "generate", "--ui", target, "--out", target)
+      raise "Unexpected adapters for #{target}" unless Dir.children(File.join(directory, target)) == [target]
+    end
   end
 
   def check_resources

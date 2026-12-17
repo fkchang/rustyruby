@@ -15,6 +15,12 @@ cd crew
 rustyrb-resource generate
 ```
 
+To generate just one interface, use `rustyrb-resource generate --ui web`,
+`--ui desktop` or `--ui tui`. The default is `--ui all`. The generator can
+write all three without installing their frameworks. Install `topcoat` for
+web, `gpui,seaorm` for desktop, or `ratcn,seaorm` for terminal apps with
+`rustyrb setup --with LIST`.
+
 For a task tracker, substitute `rustyrb-resource new tasks --example projects`
 and `cd tasks`. Keep the generated code separate from your application
 declaration. After a change use `rustyrb-resource generate --out next`
