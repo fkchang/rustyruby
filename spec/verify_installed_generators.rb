@@ -16,7 +16,7 @@ Dir.mktmpdir('installed-contributor-') do |directory|
   end
   run.call('g', 'gpui-kit-component', 'local_input')
   run.call('component', 'check', 'components/local_input')
-  File.write(File.join(directory, 'Gemfile'), "source 'https://rubygems.org'\ngem 'rustyruby-gpui', '= 0.1.0'\n")
+  File.write(File.join(directory, 'Gemfile'), "source 'https://rubygems.org'\ngem 'rustyruby-gpui', '= 0.1.0'\ngem 'rustyruby-seaorm', '= 0.1.0'\n")
   FileUtils.cp(File.join(directory, 'components/local_input/schema.rb'), File.join(directory, 'schema.rb'))
   example = File.read(File.join(directory, 'components/local_input/example.rb')).sub("from: '.'", "from: 'components/local_input'")
   File.write(File.join(directory, 'app.rb'), "require 'rustyruby/desktop'\n" + example)

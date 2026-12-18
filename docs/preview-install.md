@@ -1,4 +1,4 @@
-# Install the RustyRuby 0.1.0.pre.2 preview
+# Install the RustyRuby 0.1.0.pre.3 preview
 
 Use Ruby 3.4 with Bundler, a C compiler and Rust with Cargo. Run these
 commands in the directory containing the ten preview gems, preferably
@@ -7,14 +7,14 @@ Cargo can download dependencies on the first build.
 
 ```sh
 gem install --no-document 'reline:0.7.0' 'prism:1.9.0' 'csv:3.3.5'
-gem install --local --no-document rustyruby-0.1.0.pre.2.gem
+gem install --local --no-document rustyruby-0.1.0.pre.3.gem
 rustyrb --version
 rustyrb setup --local
 rustyrb doctor
 ```
 
 To install the full collection directly, replace the compiler install line
-with `gem install --local --no-document rustyruby-nobu-0.1.0.pre.2.gem`.
+with `gem install --local --no-document rustyruby-nobu-0.1.0.pre.3.gem`.
 Keep all ten archives together so RubyGems can resolve dependencies.
 
 Choose Nobu (the default) for all frameworks, or pick individual tools

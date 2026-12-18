@@ -182,15 +182,17 @@ change. Follow each package's guide for its supported scope.
 | Offering | Current entry point | Readiness |
 | --- | --- | --- |
 | Compiler and CLI | [`rustyruby`](rustyruby.gemspec), [install guide](docs/installed-workflow.md) | Local gem workflow documented. Public release is WIP. |
-| Terminal UI | [`rustyruby-ratatui`](packages/rustyruby-ratatui/README.md), [tutorials](docs/tutorials/README.md) | Packaged bindings and installed-gem examples. Higher-level component selection is WIP. |
+| Terminal UI | [`rustyruby-ratatui`](packages/rustyruby-ratatui/README.md), [tutorials](docs/tutorials/README.md) | Use [Ratcn](packages/rustyruby-ratcn/README.md) for higher-level terminal components. |
 | Native examples browser | [`rustyruby-learn`](packages/rustyruby-learn/README.md) | Explore Ruby idioms, guided exercises and Rust interop in the terminal or macOS app. |
 | Child-process streaming | [`rustyruby-process-stream`](packages/rustyruby-process-stream/README.md) | Packaged native and CRuby APIs; macOS/Linux scope. |
 | SQLite models / SeaORM | [`rustyruby-seaorm`](packages/rustyruby-seaorm/README.md), [callable models](examples/sqlite-models/README.md) | Experimental package with local-install examples. Schema/bootstrap contract is provisional; not a general migration system. |
 | Desktop UI / GPUI Kit | [`rustyruby-gpui`](packages/rustyruby-gpui/README.md), [Project Desk](examples/project_desk/app.rb), [DSL study](experiments/gpui_kit/README.md) | **WIP:** package, desktop examples, and installed-package verifier are present. Release polish remains unfinished; current walkthrough is macOS-focused. |
-| Web | [Warp](experiments/warp/README.md), [Loco](experiments/loco/README.md) | **WIP:** checkout prototypes with bounded route/model support. No curated web gem yet. |
+| Web | [Topcoat](packages/rustyruby-topcoat/README.md) | Preview web framework with Toasty persistence. |
+| Shared apps | [Resources](resources/README.md) | Generate terminal, desktop or web apps from a resource. |
+| Full collection | [Nobu](docs/nobu.md) | The recommended interactive setup selection. |
 | Interactive REPL | [REPL guide](experiments/repl/README.md) | **Experimental:** Evcxr-backed frontend with additional requirements and its own supported subset. |
 
-For local extensions, `rustyrb g gpui-kit-component NAME` and `rustyrb g ruby-feature NAME` generate portable contribution bundles. See the [check, demo, and PR-export workflow](packages/rustyruby-gpui/docs/contributing-components.md).
+[Add a Ruby feature or GPUI Kit component](#add-a-ruby-feature-or-gpui-kit-component) in your app, test it and submit the same files upstream.
 
 **[RustyRuby University](packages/rustyruby-learn/README.md#rustyruby-university)**
 resumes at the first unfinished step. Both University and the examples
@@ -202,11 +204,105 @@ Both shells use `$XDG_DATA_HOME/rustyruby/examples` or
 a different directory and `--build-only` to print the artifact and workspace
 paths.
 
-**Still on the menu board:** a convenient curated project-setup flow, the
-proposed `rustcn` terminal layer (exact upstream dependency to confirm), and the
-choice of a packaged web stack. These are plans, not installed features.
+**Good defaults. Open menu.** The [preview install guide](docs/preview-install.md)
+walks through the local archives. Run `rustyrb setup --local` from that
+directory to choose Nobu, the compiler and REPL, or individual tools.
+Native interfaces build on first use.
 
-**Good defaults. Open menu.**
+## Add a Ruby feature or GPUI Kit component
+
+If your app needs a missing Ruby method, you can implement it locally and
+contribute the same files. Start in your app with an installed `rustyrb`.
+From the RustyRuby checkout, use `bin/rustyrb` and add `--local` to the
+generator commands to get the paths shown here.
+
+### Teach the compiler a Ruby method
+
+```sh
+rustyrb new-ruby-feature integer_abs2
+```
+
+The generator gives you a working `Integer#itself` example. To try
+`Integer#abs2`, replace `rustyrb_features/integer_abs2/binding.rb` with this
+conversion for signed 64-bit integers. The square must fit in that range.
+
+```ruby
+expression(:abs2, receiver: :int, returns: :int) do |n|
+  %Q{(#{n}).checked_pow(2).expect("abs2 overflow")}
+end
+```
+
+Put the behavior you expect in `rustyrb_features/integer_abs2/example.rb`.
+
+```ruby
+puts (-7).abs2
+puts 0.abs2
+puts 42.abs2
+```
+
+```sh
+rustyrb feature check rustyrb_features/integer_abs2
+rustyrb run --plugin ./rustyrb_features/integer_abs2/binding.rb app.rb
+```
+
+The check runs the example under CRuby and as a compiled native program.
+Both must succeed and print the same output. Use the binding in your own
+app immediately. Changes to Ruby grammar or type inference still need
+compiler work. [Open an issue](https://github.com/fkchang/rustyruby/issues)
+if you're unsure where to start.
+
+### Build a desktop component
+
+With GPUI and SeaORM installed, generate a field adapter, edit its Rust
+implementation and tests, then try the sample on macOS with Rust 1.100.1.
+
+```sh
+rustyrb new-gpui-kit-component priority_picker
+rustyrb component demo components/priority_picker
+rustyrb component check components/priority_picker
+```
+
+Inside your app's `desktop` block, use
+`use_component :priority_picker, from: 'components/priority_picker'`.
+See the [component guide](packages/rustyruby-gpui/docs/contributing-components.md)
+for other kinds and the native test contract.
+
+### Send the same files upstream
+
+Update the bundle README and examples, then review the file list in
+`component.json`. Only check bundles you trust. Their code runs locally.
+
+```sh
+rustyrb makepr rustyrb_features/integer_abs2
+# Or use the component directory
+rustyrb makepr components/priority_picker
+```
+
+`makepr` runs the appropriate check and previews the files locally.
+When you're happy with the result, sign in with `gh auth login` and
+explicitly request a draft PR.
+
+```sh
+rustyrb makepr rustyrb_features/integer_abs2 --publish \
+  --summary "Support Integer#abs2 when the square fits in a signed 64-bit integer"
+```
+
+This checks again, creates a temporary clone of upstream main, and commits
+only the declared bundle files. It creates or uses your GitHub fork, pushes
+a new branch and opens a draft PR against `fkchang/rustyruby`. The owner
+pushes a new branch directly. Your app's remotes, history and staging area
+stay local. Git needs a configured author. Without GitHub CLI, use
+`rustyrb feature export PATH --out DIR` or `rustyrb component export PATH --out DIR`.
+
+Prefer Rake? Add `require "rustyruby/tasks"` to your app's Rakefile. The
+checkout includes these tasks. Use them in place of the CLI commands.
+
+```sh
+rake 'new:ruby_feature[integer_abs2]'
+rake 'new:gpui_kit_component[priority_picker]'
+rake 'makepr[rustyrb_features/integer_abs2]'
+rake 'makepr[rustyrb_features/integer_abs2]' PUBLISH=1 SUMMARY="Describe the behavior and limits"
+```
 
 ## Try the Ruby Koans
 

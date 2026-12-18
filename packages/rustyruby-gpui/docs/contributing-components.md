@@ -3,7 +3,7 @@
 From an application directory:
 
 ```sh
-rustyrb g gpui-kit-component date_picker
+rustyrb new-gpui-kit-component date_picker
 ```
 
 This copies the packaged DatePicker into `components/date_picker` for editing.
@@ -44,6 +44,15 @@ Inside the RustyRuby repository, generation defaults to
 `packages/rustyruby-gpui/lib/rustyruby/desktop/components/NAME`. Use `--local` for
 an app-local bundle, or `--directory experiments/components` for experiments.
 Existing directories are never overwritten.
+
+## Open a draft PR from the bundle
+
+Run `rustyrb makepr .` from a trusted component or feature directory to
+recheck and preview the declared files. With Git and an authenticated
+GitHub CLI, use `rustyrb makepr . --publish --summary "Describe your change"`
+to submit them from a temporary clone. Review the manifest before publishing.
+Your app stays local. For database-backed component demos and checks,
+install both GPUI and SeaORM.
 
 ## Version 1 contract
 
@@ -139,7 +148,7 @@ owns the matching records and validates the selected identity before opening it.
 The core gem also provides:
 
 ```sh
-rustyrb g ruby-feature integer_itself
+rustyrb new-ruby-feature integer_itself
 cd rustyrb_features/integer_itself
 rustyrb feature check .
 rustyrb feature export . --out /tmp/integer-itself-contribution

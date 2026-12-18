@@ -14,6 +14,9 @@ require_relative "repl"
 module RustyRuby
   module Commands
     HELP = {
+      "new-ruby-feature" => "Usage: rustyrb new-ruby-feature NAME [--directory PATH] [--local]",
+      "new-gpui-kit-component" => "Usage: rustyrb new-gpui-kit-component NAME [--kind KIND] [--directory PATH] [--local]",
+      "makepr" => "Usage: rustyrb makepr [PATH] [--summary TEXT] [--publish]\nCheck the bundle and preview its files locally. --publish requires --summary and uses git and gh to open a draft PR against fkchang/rustyruby.",
       "g" => "Usage: rustyrb g gpui-kit-component NAME | ruby-feature NAME [--directory PATH] [--local]",
       "generate" => "Usage: rustyrb generate gpui-kit-component NAME | ruby-feature NAME [--directory PATH] [--local]",
       "component" => "Usage: rustyrb component check|demo PATH | export PATH --out DIRECTORY",
@@ -42,9 +45,13 @@ module RustyRuby
       end
 
       case command
-      when "g", "generate"
+      when "g", "generate", "new-ruby-feature", "new-gpui-kit-component"
         require_relative "generators"
+        arguments.unshift(command.delete_prefix("new-")) if command.start_with?("new-")
         Generators.call(arguments)
+      when "makepr"
+        require_relative "contribution_pr"
+        ContributionPR.call(arguments)
       when "component", "feature"
         require_relative "generators"
         command == "component" ? Generators.component(arguments) : Generators.feature(arguments)

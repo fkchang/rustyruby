@@ -9,11 +9,12 @@ dependency extensions.
 ruby script/release_check.rb --offline --output /tmp/rustyruby-prerelease
 ```
 
-The check builds the ten release gems at `0.1.0.pre.2` from the Git index in a
+The check builds the ten release gems at `0.1.0.pre.3` from the Git index in a
 temporary directory. Stage any edits you intend to test. It installs the
 archives and their dependencies into a fresh gem directory, then exercises
 `rustyrb --version`, `doctor`, `setup --no-repl`, standalone and multi-file
 examples, and both Ruby and Rust-backed native specs outside the checkout. The
+compiler check generates a local Ruby extension and verifies its PR preview. The
 full check installs the terminal learning package in isolation, then builds the Learn TUI for Examples and University and reads
 their catalogs through the compiled core. It verifies single-target generation without the full collection, installs Nobu and generates Crew Roster and Project
 Manager from the installed resource gem, resolves local Gemfiles and emits

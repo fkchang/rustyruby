@@ -18,7 +18,7 @@ class ReleaseCheck
 
   def initialize(work, core_only:, offline:, gem_cache:, output:)
     @packages = core_only ? PACKAGES.first(1) : PACKAGES
-    @release = ENV.fetch("RUSTYRUBY_RELEASE_VERSION", "0.1.0.pre.2")
+    @release = ENV.fetch("RUSTYRUBY_RELEASE_VERSION", "0.1.0.pre.3")
     @stage = File.join(work, "source")
     @app = File.join(work, "outside")
     @gems = File.join(work, "gems")
@@ -30,7 +30,7 @@ class ReleaseCheck
     @environment = ENV.keys.grep(/\ABUNDLE_/).to_h { |key| [key, nil] }.merge(
       "GEM_HOME" => @gems, "GEM_PATH" => @gems, "RUBYLIB" => nil, "RUBYOPT" => nil,
       "PATH" => [File.join(@gems, "bin"), File.dirname(RUBY), ENV.fetch("PATH")].join(File::PATH_SEPARATOR),
-      "TMPDIR" => work, "XDG_CONFIG_HOME" => File.join(work, "config"),
+      "TMPDIR" => work, "XDG_CACHE_HOME" => File.join(work, "cache"), "XDG_CONFIG_HOME" => File.join(work, "config"),
       "R2R_LEARN_COMPILER" => nil, "R2R_LEARN_CACHE" => @learn_cache,
       "CARGO_PROFILE_DEV_DEBUG" => "0", "CARGO_INCREMENTAL" => "0",
       "RUSTYRUBY_RELEASE_VERSION" => nil
@@ -51,12 +51,16 @@ class ReleaseCheck
     FileUtils.remove_entry(@stage)
 
     check_core
+    run(@app, @cli, "new-ruby-feature", "integer_itself")
+    expect(run(@app, @cli, "makepr", "rustyrb_features/integer_itself"), "Local preview only", "lib/rustyruby/features/integer_itself/binding.rb")
     unless @packages.size == 1
       install_profile("--with", "learn")
       check_installed(%w[rustyruby rustyruby-process-stream rustyruby-ratatui rustyruby-learn])
       check_learning
       install_profile("--with", "gpui,resources")
       check_installed(%w[rustyruby rustyruby-process-stream rustyruby-ratatui rustyruby-learn rustyruby-gpui rustyruby-resources])
+      run(@app, @cli, "new-gpui-kit-component", "priority_picker")
+      raise "Missing GPUI component" unless File.file?(File.join(@app, "components/priority_picker/test.rs"))
       check_single_targets
       install_profile("--profile", "nobu")
       check_installed(PACKAGES)

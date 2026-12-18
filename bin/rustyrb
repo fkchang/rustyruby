@@ -66,7 +66,7 @@ if ARGV == ["--version"] || ARGV == ["-v"]
 elsif ARGV.first&.end_with?(".rb") && ARGV.take_while { |arg| arg != "--" }.none? { |arg| arg.split("=", 2).first == "--param" }
   require_relative "../lib/rustyruby/commands"
   RustyRuby::Commands.call(["script", *ARGV])
-elsif %w[setup doctor repl run build debug-build emit explain test examples university tutorial loco-controller g generate component feature].include?(ARGV.first)
+elsif %w[setup doctor repl run build debug-build emit explain test examples university tutorial loco-controller g generate component feature new-ruby-feature new-gpui-kit-component makepr].include?(ARGV.first)
   require_relative "../lib/rustyruby/commands"
   RustyRuby::Commands.call(ARGV)
 elsif ARGV.first == "--help" || ARGV.first == "-h"
@@ -94,8 +94,10 @@ elsif ARGV.first == "--help" || ARGV.first == "-h"
       explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE
                                            Explain generated Rust for a Ruby line
       loco-controller FILE.rb|APP_DIR      Print the generated Loco controller
-      g gpui-kit-component NAME           Generate a portable GPUI component bundle
-      g ruby-feature NAME                 Generate a Ruby/native compiler-extension fixture
+      new-ruby-feature NAME               Start a local Ruby conversion (alias: g ruby-feature)
+      new-gpui-kit-component NAME         Start a GPUI Kit adapter (alias: g gpui-kit-component)
+      makepr [PATH] [--publish --summary TEXT]
+                                           Check and preview a bundle or open a draft PR
       component check|demo PATH | export PATH --out DIRECTORY
       feature check PATH | export PATH --out DIRECTORY
 
