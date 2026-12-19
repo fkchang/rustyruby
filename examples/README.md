@@ -21,6 +21,7 @@ their fields, validation rules, sorting and sample records.
 | [Crew badges](programs/crew_badges.rb) | `rustyrb run examples/programs/crew_badges.rb` | Clean up names with `&:method`, assign roles with `case`, and stop the loop with `break`. |
 | [Method arguments](programs/method_arguments.rb) | `rustyrb run examples/programs/method_arguments.rb` | Mix a positional default with required and optional keywords. |
 | [Struct records](programs/struct_records.rb) | `rustyrb run examples/programs/struct_records.rb` | Declare a record and read its fields on two instances. |
+| [Data records](programs/data_records.rb) | `rustyrb run examples/programs/data_records.rb` | Build immutable records with defaults, copy them with `with`, compare them, use them as Hash keys and nest one inside another. |
 | [Vault labels](programs/vault_labels.rb) | `rustyrb run examples/programs/vault_labels.rb` | Replace text, parse a number and line up labels using custom padding. |
 | [Crew manifest](programs/crew_manifest.rb) | `rustyrb run examples/programs/crew_manifest.rb` | Flatten routes, join vault numbers, pair each vault with a lookout and number the checkpoints. |
 | [Vault log](programs/vault_log.rb) | `echo Rusty \| rustyrb run examples/programs/vault_log.rb` | Find and read a log, then read a name from stdin. Pass `-- PATH` instead to write a log, replacing that file. |

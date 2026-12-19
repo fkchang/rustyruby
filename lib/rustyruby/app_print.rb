@@ -1,6 +1,18 @@
 module RustyRuby
   module AppPrint
+    # An Optional Struct field has no value type until something non-nil is
+    # stored in it, which may come later in the source. Formatting waits.
+    def deferred(&code)
+      @deferred_code << code
+      "\u0003#{@deferred_code.size - 1}\u0004"
+    end
+
+    def resolve_deferred(text)
+      text.gsub(/\u0003(\d+)\u0004/) { resolve_deferred(@deferred_code.fetch(Integer($1)).call) }
+    end
+
     def inspect_value(type, code)
+      return deferred { inspect_value(type, code) } if unresolved_optional?(type)
       if type.is_a?(Array)
         case type.first
         when :enumerator then return %Q[{ let _ = #{code}; String::from("#<Enumerator>") }]
@@ -45,13 +57,7 @@ module RustyRuby
           return "{ let r2r_object = #{code}; let r2r_fields: Vec<Option<String>> = vec![#{parts.join(', ')}]; let r2r_fields = r2r_fields.into_iter().flatten().collect::<Vec<_>>(); format!(#{rust_string("#<#{type.last}{}>")}, if r2r_fields.is_empty() { String::new() } else { format!(\" {}\", r2r_fields.join(\" \")) }) }"
         end
       end
-      if (record = @records[type])
-        fields = record[:fields].zip(record[:types]).map do |field, field_type|
-          "format!(#{rust_string("#{field}={}")}, #{inspect_value(field_type, "&r2r_record.f_#{field}")})"
-        end
-        label = record[:kind] == :struct ? "struct" : "data"
-        return "{ let r2r_record = #{code}; let r2r_fields = vec![#{fields.join(', ')}]; format!(#{rust_string("#<#{label} #{type}{}>")}, if r2r_fields.is_empty() { String::new() } else { format!(\" {}\", r2r_fields.join(\", \")) }) }"
-      end
+      return inspect_record(type, code) if @records.key?(type)
       case type
       when :nil then "{ let _ = #{code}; \"nil\".to_owned() }"
       when :io_error then "format!(\"IOError({:?})\", (#{code}).to_string())"
@@ -70,6 +76,7 @@ module RustyRuby
     end
 
     def puts_value(type, code, stream)
+      return deferred { puts_value(type, code, stream) } if unresolved_optional?(type)
       if type.is_a?(Array)
         case type.first
         when :shared then return puts_value(type.last, "&*(#{code}).borrow()", stream)
@@ -87,6 +94,7 @@ module RustyRuby
     end
 
     def interpolation_value(type, code)
+      return deferred { interpolation_value(type, code) } if unresolved_optional?(type)
       if type.is_a?(Array)
         case type.first
         when :shared then return interpolation_value(type.last, "&*(#{code}).borrow()")
@@ -96,6 +104,7 @@ module RustyRuby
           return "match (#{code}).as_ref() { Some(r2r_some) => #{value}, None => String::new() }"
         end
       end
+      return interpolate_record(type, code) if @records.key?(type)
       case type
       when :string then "(#{code}).to_string()"
       when :symbol then "(#{code}).0.to_owned()"

@@ -29,6 +29,7 @@ module RustyRuby
     def helper_argument(argument, env, type, value)
       base = type.is_a?(Array) && type.first == :ref ? type.last : type
       reject(argument, "opaque native value cannot be passed to a helper") if base.is_a?(Array) && base.first == :surface
+      reject(argument, "a field that has only held nil has no type yet; assign it a value before passing it to a method") if holds_unresolved_optional?(base)
       if affine_type?(base)
         reject(argument, "cannot move a borrowed Result") if base != type
         consume_local(direct_local_reference(argument), env)
@@ -511,6 +512,7 @@ module RustyRuby
     def app_helper_return_type(node, type)
       type_mismatch(node, @declared_result, type, context: "declared Result return") if @declared_result && @declared_result != type
       reject(node, "opaque native value cannot be returned from a helper") if type.is_a?(Array) && type.first == :surface
+      reject(node, "a field that has only held nil has no type yet; assign it a value before returning it from a method") if holds_unresolved_optional?(type)
       if @app_active_return && @app_active_return != type
         reject(node, "conflicting helper return types")
       end
