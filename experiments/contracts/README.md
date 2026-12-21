@@ -164,8 +164,6 @@ policy matches business intent, that Ruby lowering preserves semantics,
 or that the native executable implements the verified Rust. The earlier
 differential tests remain separate evidence for those sampled calls.
 
-For mutable inputs, first test passing one array twice versus two equal
-arrays. Preserve the alias relationship when constructing each call, take
-a pre-call snapshot, then compare returned values, both post-call views
-and identity observations. Specify allowed writes explicitly. Independent
-copies of each argument could hide an observable aliasing bug.
+The [mutation and aliasing experiment](arrays/README.md) checks what
+happens when two arguments refer to the same array. It also illustrates a
+bug that leaves the correct final state but returns a stale value.
