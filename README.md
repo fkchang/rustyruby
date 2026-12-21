@@ -2,21 +2,22 @@
 
 <img align="right" src="assets/concepts/rustyruby-mascot-v1.png" alt="Rusty spots a ruby worth keeping" width="120">
 
-**Write the Ruby you want to read. Ship a native executable.**
+**An elaborate operation. A very short script.**
 
-RustyRuby compiles a statically checked [subset of Ruby](docs/differences-from-ruby.md)
-to Rust. Keep Ruby’s blocks, collections and expressive DSLs. Get Rust’s
-compiler checks, ahead-of-time optimization and access to Rust crates.
-The person running your binary doesn’t need Ruby installed.
+You want Ruby. The blocks. The beautiful syntax. The way a few lines can
+say exactly what you mean.
 
-[Run the script](#get-started) · [See three apps](#one-ruby-rule-three-interfaces) · [Build with an agent](#agent-skills) · [Add a feature](#add-a-ruby-feature-or-gpui-kit-component)
+You also want Rust. Native speed, memory safety, and an executable you can
+hand somebody without asking them to install Ruby.
+
+Expensive taste. **We know a guy.**
 
 ![The Ruby Job — Rusty finds the jewel with three lines of Ruby and has the getaway car waiting](assets/concepts/rustyruby-heist-v3.png)
 
 **Keep the Ruby. Rusty handles the getaway.**
 
-That’s [real code on Rusty’s card](examples/programs/ruby_job.rb). Run it with
-CRuby or compile it with `rustyrb`. Either way, the prize is Ruby.
+RustyRuby compiles a statically checked [subset of Ruby](docs/differences-from-ruby.md)
+to Rust. And yes, [the code on Rusty’s card](examples/programs/ruby_job.rb) runs.
 
 ```ruby
 gems = ["Ruby", "Diamond"]
@@ -24,42 +25,30 @@ prize = gems.find { |gem| gem == "Ruby" }
 puts prize
 ```
 
-## What would you take on the job?
+Run it with CRuby. Compile it with `rustyrb`. Either way, the prize is Ruby.
 
-**A tool you can hand to someone.** Take a report your team runs every
-Monday. Build it for your users’ platform and give them a single command.
-No Ruby version manager, Gemfile or Bundler on their machines.
-For a [multi-file example](docs/application-guide.md#write-package-and-test-a-three-class-app),
-see how a Ruby class calls a Rust crate through a typed binding. You can even
-[test hand-written Rust with Ruby specs](experiments/spec_workflow/README.md#test-hand-written-rust).
+[Run the card](#get-started) · [Build an app](docs/application-guide.md) · [Give your agent the playbook](#agent-skills) · [Join the crew](#add-a-ruby-feature-or-gpui-kit-component)
 
-**A way into Rust for a Ruby team.** Start with a small piece of code you
-already trust. Run the same cases under CRuby and RustyRuby. Keep familiar
-idioms like [Data records](docs/getting-started.md#try-a-data-record),
-pattern matching, keyword arguments and enumerable pipelines. Open
-`rustyrb examples` and move the cursor between Ruby and the generated Rust
-to see how a missing value becomes an `Option`.
+## Eleven people. Three casinos. One vault.
 
-**Less code for an agent to read and change.** Ask an agent to move the
-overtime threshold from 40 hours to 35. In the [Crew Roster](examples/crew_roster/resource.rb),
-one calculation feeds the warning, validation and shift report across three
-interfaces. You can review the change and test 35 and 36 hours without
-reading three implementations. On a metered AI plan, less code in the prompt
-and the reply can save time and money. [See what we counted](#counting-tokens).
+The clever part of *Ocean’s Eleven* is that Danny only has to get into
+one vault. Apparently Terry Benedict was a big believer in “Don’t Repeat Yourself.”
 
-## One Ruby rule, three interfaces
-
-“Ask before deleting a crew member.” Here’s the line that says it.
+Now Danny wants the crew roster on his Mac. Livingston lives in a terminal.
+Linus wants a browser. And nobody wants to find out halfway through the job
+that somebody accidentally deleted the getaway driver.
 
 ```ruby
 actions :create, :read, :update, :delete, confirm: [:delete]
 ```
 
-[StreamWeaver](https://github.com/fkchang/stream_weaver) inspired the idea of
-describing a screen in Ruby. The [same roster declaration](examples/crew_roster/README.md)
-drives three apps that can share one SQLite database.
+**Three interfaces. One place to change the rules.** That line comes from the
+[real Crew Roster](examples/crew_roster/resource.rb). Its
+[StreamWeaver](https://github.com/fkchang/stream_weaver)-inspired Ruby DSL
+describes the fields, screens, actions and validation for three apps that
+can share one SQLite database.
 
-| Terminal | Native macOS | Web |
+| Livingston’s terminal | Danny’s Mac | Linus’s browser |
 | --- | --- | --- |
 | [Ratcn](packages/rustyruby-ratcn/README.md) | [GPUI Kit](packages/rustyruby-gpui/README.md) | [Topcoat](packages/rustyruby-topcoat/README.md) |
 
@@ -84,14 +73,27 @@ Choose `tui`, `desktop` or `web` for a single interface.
 
 </details>
 
-## If the agent writes Rust, what do I want to read?
+## The part where Danny changes the plan
+
+Overtime starts at 35 hours now. Tell your agent. How many files does it
+have to read? How many changes do you have to review?
+
+In the [roster](examples/crew_roster/resource.rb), change `hours - 40` to
+`hours - 35`. Regenerate the apps. One calculation feeds the overtime warning,
+the validation and the shift report. Check 35 and 36 hours in all three.
+
+That’s where a small Ruby DSL earns its keep. There’s less code for an
+agent to read and write, which can save [time and tokens](#counting-tokens).
+There’s also less code for the next person to understand. That person might be you.
+
+## So who’s driving?
 
 At [Rails World 2026](https://www.youtube.com/watch?v=vDjW_dRyKXY&t=1804s),
 David Heinemeier Hansson described a division of labor he loves. He tells an
 agent what he wants, the agent writes Rust, and he never has to look at it.
 
-Here’s the part worth keeping in your hands. Six months from now, someone
-asks, “If the driver’s name is blank, do we still have a driver?”
+Fair enough. But six months from now, I’d still like to read the part
+where we decided whether a blank name counts as having a driver.
 
 ```ruby
 driver = crew.dig(:driver, :name)&.strip&.upcase
@@ -100,14 +102,35 @@ puts driver || "Unassigned"
 
 A missing name prints `Unassigned`. Three spaces produce a blank line.
 An empty string is truthy in Ruby. Now you know exactly which decision to
-revisit. [Try it and follow the Ruby into Rust](packages/rustyruby-learn/README.md#compare-ruby-with-generated-rust).
+revisit.
+
+<details>
+<summary>Make sure we have a driver before we leave.</summary>
+
+If missing and blank both mean unassigned, say so in the code.
+
+```ruby
+driver = crew.dig(:driver, :name).to_s.strip.upcase
+puts driver.empty? ? "Unassigned" : driver
+```
+
+Try three spaces, a missing entry and `" Rusty "`. The first two should print
+`Unassigned`. The last should print `RUSTY`.
+
+Of course he’s driving. He arranged the car while Danny was explaining the plan.
+
+</details>
+
+Curious about the Rust? Open **Look up the crew** in `rustyrb examples`.
+Press **g** and move the cursor between the two languages. Watch `&.`
+turn into operations on Rust’s `Option`. [Try the walkthrough](packages/rustyruby-learn/README.md#compare-ruby-with-generated-rust).
 
 <a id="counting-tokens"></a>
 
 <details>
 <summary>How many tokens does that save?</summary>
 
-The assignment above takes **17 tokens**. This hand-written Rust equivalent
+The original `driver = crew.dig(:driver, :name)&.strip&.upcase` assignment takes **17 tokens**. This hand-written Rust equivalent
 for the sample names takes **33**, starting with an existing nested map.
 
 ```rust
@@ -155,6 +178,12 @@ and arbitrary gems can require a different design or a binding.
 
 <!-- Link each published article beside its example. Keep unpublished drafts local. -->
 
+## Pick your next job
+
+- **Ship a tool.** Turn [a report](docs/application-guide.md#write-package-and-test-a-three-class-app) into a native command. Call Rust crates through typed bindings and [test Rust with Ruby specs](experiments/spec_workflow/README.md#test-hand-written-rust).
+- **Bring your Ruby.** Try [Data records](docs/getting-started.md#try-a-data-record), pattern matching and collection pipelines. Compare an existing method under both runtimes before porting more.
+- **Build with an agent.** Give it the [skills](#agent-skills), ask for a working change and review the behavior in Ruby.
+
 ## Get started
 
 Use Ruby 3.4+ on macOS or Linux with a C compiler and linker.
@@ -170,7 +199,8 @@ rustyrb setup
 rustyrb doctor
 ```
 
-Choose [Nobu](docs/nobu.md) for the full collection or pick individual tools.
+After the job, the crew eats at [Nobu](docs/nobu.md). Choose the full
+collection at setup or order à la carte.
 
 </details>
 
@@ -187,8 +217,7 @@ bin/rustyrb university
 
 The executable prints `Ruby`. University opens five guided exercises.
 The first build can take several minutes.
-[Build a binary and run native tests](docs/getting-started.md#start-with-one-file),
-[try a Data record](docs/getting-started.md#try-a-data-record) or
+[Build a binary and run native tests](docs/getting-started.md#start-with-one-file) or
 [explore Ruby and Rust side by side](docs/getting-started.md#see-the-rust-behind-the-ruby).
 
 ## Add a Ruby feature or GPUI Kit component
