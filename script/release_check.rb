@@ -18,7 +18,7 @@ class ReleaseCheck
 
   def initialize(work, core_only:, offline:, gem_cache:, output:)
     @packages = core_only ? PACKAGES.first(1) : PACKAGES
-    @release = ENV.fetch("RUSTYRUBY_RELEASE_VERSION", "0.1.0.pre.4")
+    @release = ENV.fetch("RUSTYRUBY_RELEASE_VERSION", "0.1.0.pre.5")
     @stage = File.join(work, "source")
     @app = File.join(work, "outside")
     @gems = File.join(work, "gems")
@@ -223,7 +223,10 @@ class ReleaseCheck
       raise "University did not reuse the installed examples build" unless examples.fetch(key) == university.fetch(key)
     end
     catalog = run(@app, examples.fetch("CORE"), "catalog", package)
-    expect(catalog, "item\thello\t", "item\tnative-spec\t")
+    expect(catalog, "item\thello\t", "item\tnative-spec\t", "item\tdata-records\t")
+    records = File.join(package, "examples", "data_records.rb")
+    expected = run(@app, RUBY, records)
+    raise "Installed data records example differs from CRuby" unless run(@app, @cli, "run", records) == expected
     course = run(@app, university.fetch("CORE"), "catalog", package, "university", @cli, university.fetch("WORKSPACE"))
     lessons = course.lines.grep(/\Alesson\t/).map { |line| line.split("\t")[1] }
     raise "Expected University lessons #{COURSE.inspect}, got #{lessons.inspect}" unless lessons == COURSE
