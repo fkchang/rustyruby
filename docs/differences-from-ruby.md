@@ -575,11 +575,12 @@ as in `bag.items << 3`. A copy taken first, as in `items = bag.items`, is
 separate: changing it leaves the Struct unchanged. The arguments run
 before the field changes, so a change they make to the field, even inside
 a method, is kept. An argument cannot assign the same field, directly or
-through a method it calls, because Ruby would change the Array it read
-first and drop the new one: assign the argument to a local first. Methods
-are matched by name, so a method that shares its name with one that
-assigns the field is refused too. Two Structs that refer to each other
-compare with `==` as they do in Ruby.
+through a method it calls. This includes `Record.new(...)` and `Record[...]`
+when the initializer can replace that field. Ruby would mutate the original
+Array while the field still points to its replacement. Separate the operations
+and make the intended target explicit. Methods are matched by name, so a
+method sharing a name with one that assigns the field can be refused too.
+Two Structs that refer to each other compare with `==` as they do in Ruby.
 
 The first construction fixes the field types. A field that is omitted or
 given a literal `nil` in any constructor call is Optional, so a record

@@ -333,6 +333,16 @@ Dir.mktmpdir("rustyruby-struct-") do |directory|
   badge = "Badge = Data.define(:label, :level)\n"
   money = "Money = Data.define(:amount, :currency) do\n  def initialize(amount:, currency: \"USD\")\n    super(amount: amount, currency: currency)\n  end\nend\n"
   point = "require \"parallel\"\nPoint = Struct.new(:x)\n"
+  bracket_swap = <<~'RUBY'
+    Bag = Struct.new(:items)
+    Swap = Struct.new(:value) do
+      def initialize(b)
+        b.items = [9]
+        super(3)
+      end
+    end
+    bag = Bag.new([1])
+  RUBY
   replace = "Pile = Struct.new(:items)\ndef replace(target)\n  target.items = [9]\n  3\nend\npile = Pile.new([1])\n"
   {
     'Agent = Struct.new()' => 'Struct.new requires at least one field symbol',
@@ -359,6 +369,8 @@ Dir.mktmpdir("rustyruby-struct-") do |directory|
     "Rate = Data.define(:value)\nrates = {Rate.new(1.5) => 1}" => 'hash key',
     "Pile = Struct.new(:items)\npile = Pile.new([1, 2])\npile.items << (pile.items = [9]; 3)" => 'main.rb:3: an argument cannot assign items while it is being changed',
     "Pile = Struct.new(:items)\npile = Pile.new([1, 2])\npile.items << (pile.items += [9]; 3)" => 'main.rb:3: an argument cannot assign items while it is being changed',
+    "#{bracket_swap}bag.items << Swap[bag].value" => "main.rb:9: an argument calls [], which can assign items while it is being changed",
+    "#{bracket_swap}bag.items << ([1][0] || 0) + Swap[bag].value" => "main.rb:9: an argument calls [], which can assign items while it is being changed",
     "#{replace}pile.items << replace(pile)" => 'main.rb:7: an argument calls replace, which can assign items while it is being changed',
     "#{replace}def outer(target) = replace(target) + 1\npile.items << outer(pile)" => 'main.rb:8: an argument calls outer, which can assign items while it is being changed',
     "#{replace}class Swap\n  def initialize(target)\n    target.items = []\n  end\nend\npile.items << Swap.new(pile).hash" => 'main.rb:12: an argument calls new, which can assign items while it is being changed',

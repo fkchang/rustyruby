@@ -199,9 +199,14 @@ module RustyRuby
     # that shares a name with an unsafe one is refused too.
     def field_assignment(node, setter, checked_methods)
       return node if writes_field?(node, setter)
-      if node.is_a?(Prism::CallNode) && checked_methods.add?(node.name) &&
-         methods_named(node.name).any? { |method| field_assignment(method, setter, checked_methods) }
-        return node
+      if node.is_a?(Prism::CallNode)
+        name = node.name
+        # Record[...] runs the same initializer as Record.new. Ordinary
+        # indexing must not mask that constructor in checked_methods.
+        name = :new if name == :[] && node.receiver.is_a?(Prism::ConstantReadNode) && @records.key?(node.receiver.name)
+        if checked_methods.add?(name) && methods_named(name).any? { |method| field_assignment(method, setter, checked_methods) }
+          return node
+        end
       end
       node.compact_child_nodes.each do |child|
         found = field_assignment(child, setter, checked_methods)

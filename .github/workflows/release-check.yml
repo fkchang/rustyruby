@@ -35,6 +35,8 @@ jobs:
           gem fetch --platform ruby --version 0.6.3 reline
           gem fetch --platform ruby --version 1.9.0 prism
           gem fetch --platform ruby --version 3.3.5 csv
+      - name: Check Struct and Data behavior against CRuby
+        run: ruby spec/verify_struct_records.rb
       - name: Check Cargo cache isolation and cleanup
         run: |
           ruby spec/verify_build_cache.rb
