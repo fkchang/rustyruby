@@ -227,6 +227,29 @@ rustyrb debug-build main.rb --out .rustyruby/debug-session
 lldb -s .rustyruby/debug-session/debug.lldb
 ```
 
+## Native build caches
+
+GPUI, Ratcn and Topcoat each reuse a separate Cargo build directory across
+projects. Executables and databases stay with their apps. The default cache
+root is `~/.cache/rustyruby/build-v1`, or `$XDG_CACHE_HOME/rustyruby/build-v1`
+when that variable is an absolute path. Each managed build checks for caches
+that have gone unused for seven days. It skips busy caches. There is no
+background process or fixed size limit.
+
+```sh
+rustyrb cache info   # Show location and approximate sizes
+rustyrb cache prune  # Remove idle intermediates now
+rustyrb cache clean  # Clear all inactive framework build intermediates
+```
+
+After a cleanup the next build recompiles dependencies. These commands leave
+older project-local targets, application files and Cargo's downloaded sources
+alone. Set `RUSTYRUBY_BUILD_CACHE=off` for an isolated build. An explicit
+`CARGO_BUILD_BUILD_DIR` takes precedence and remains outside automatic cleanup.
+Managed builds default to incremental compilation off and omit development
+and test debug symbols unless configured through Cargo environment variables.
+Use `rustyrb debug-build` for LLDB symbols.
+
 `test` discovers supported tests/specs under `test/` by default and prints grouped
 documentation. `--format native` selects normal Rust harness output. Use a fresh
 debug output directory per build; the executable and source map are a matched set.

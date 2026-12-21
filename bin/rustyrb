@@ -66,7 +66,7 @@ if ARGV == ["--version"] || ARGV == ["-v"]
 elsif ARGV.first&.end_with?(".rb") && ARGV.take_while { |arg| arg != "--" }.none? { |arg| arg.split("=", 2).first == "--param" }
   require_relative "../lib/rustyruby/commands"
   RustyRuby::Commands.call(["script", *ARGV])
-elsif %w[setup doctor repl run build debug-build emit explain test examples university tutorial loco-controller g generate component feature new-ruby-feature new-gpui-kit-component makepr].include?(ARGV.first)
+elsif %w[setup doctor cache repl run build debug-build emit explain test examples university tutorial loco-controller g generate component feature new-ruby-feature new-gpui-kit-component makepr].include?(ARGV.first)
   require_relative "../lib/rustyruby/commands"
   RustyRuby::Commands.call(ARGV)
 elsif ARGV.first == "--help" || ARGV.first == "-h"
@@ -75,6 +75,7 @@ elsif ARGV.first == "--help" || ARGV.first == "-h"
            rustyrb COMMAND [OPTIONS]
       --version                           Show the compiler gem version
       setup [--profile NAME | --with LIST]  Choose tools and gems (see setup --help)
+      cache [info|prune|clean]            Inspect or clear shared native build caches
       doctor                              Diagnose tools without installing or configuring
       repl [--evcxr PATH]                  Experimental Ruby prompt with scalars and classes
       test [--format documentation] [--name TEXT] [--plugin PATH] [FILE_OR_DIRECTORY ...]

@@ -5,6 +5,7 @@ require "optparse"
 require "tmpdir"
 require "rbconfig"
 
+require_relative "build_cache"
 require_relative "program"
 require_relative "conversions"
 require_relative "test_reporter"
@@ -17,6 +18,7 @@ module RustyRuby
       "new-ruby-feature" => "Usage: rustyrb new-ruby-feature NAME [--directory PATH] [--local]",
       "new-gpui-kit-component" => "Usage: rustyrb new-gpui-kit-component NAME [--kind KIND] [--directory PATH] [--local]",
       "makepr" => "Usage: rustyrb makepr [PATH] [--summary TEXT] [--publish]\nCheck the bundle and preview its files locally. --publish requires --summary and uses git and gh to open a draft PR against fkchang/rustyruby.",
+      "cache" => "Usage: rustyrb cache [info|prune|clean]",
       "g" => "Usage: rustyrb g gpui-kit-component NAME | ruby-feature NAME [--directory PATH] [--local]",
       "generate" => "Usage: rustyrb generate gpui-kit-component NAME | ruby-feature NAME [--directory PATH] [--local]",
       "component" => "Usage: rustyrb component check|demo PATH | export PATH --out DIRECTORY",
@@ -45,6 +47,7 @@ module RustyRuby
       end
 
       case command
+      when "cache" then BuildCache.call(arguments)
       when "g", "generate", "new-ruby-feature", "new-gpui-kit-component"
         require_relative "generators"
         arguments.unshift(command.delete_prefix("new-")) if command.start_with?("new-")
@@ -315,7 +318,8 @@ module RustyRuby
     def self.write_cargo_project(compiled, directory)
       source = File.join(directory, "src", "main.rs")
       FileUtils.mkdir_p(File.dirname(source))
-      File.write(source, compiled.source)
+      key = BuildCache.framework(compiled.dependencies) ? BuildCache::PROJECT_KEY : ""
+      File.write(source, compiled.source + key)
       dependencies = compiled.dependencies.map do |name, version|
         requirement = if version.is_a?(Hash)
           fields = version.key?(:path) ? ["path = #{JSON.generate(version.fetch(:path))}"] :
@@ -362,18 +366,32 @@ module RustyRuby
                            "CARGO_PROFILE_DEV_SPLIT_DEBUGINFO" => split, "CARGO_PROFILE_TEST_SPLIT_DEBUGINFO" => split)
       end
       warn "Building Rust dependencies and application with Cargo; the first build may take longer." if $stderr.tty?
-      stdout, stderr, status = Open3.capture3(environment, *command)
-      if lock && status.success? && !command.include?("--locked")
-        Dir.mktmpdir(".lock-", locks) do |tmp|
-          pending = File.join(tmp, "Cargo.lock")
-          FileUtils.cp(local, pending)
-          begin
-            File.link(pending, lock)
-          rescue Errno::EEXIST
-            raise ArgumentError, "Cargo resolution changed during build; retry" unless FileUtils.compare_file(pending, lock)
-          end
+      framework = BuildCache.framework(compiled.dependencies)
+      BuildCache.with(framework, directory, environment) do |env|
+        stdout, stderr, status = Open3.capture3(env, *command)
+        record_cargo_lock(local, lock) if lock && status.success? && !command.include?("--locked")
+        executable = cargo_executable(stdout, compiled, path, source, directory)
+        warn stderr.rstrip unless stderr.empty? || status.success?
+        propagate_status(status) unless status.success?
+        raise ArgumentError, "Cargo did not produce a native executable" unless executable && File.file?(executable)
+        FileUtils.cp(executable, binary, preserve: true)
+        FileUtils.cp_r("#{executable}.dSYM", "#{binary}.dSYM") if debug && File.directory?("#{executable}.dSYM")
+      end
+    end
+
+    def self.record_cargo_lock(local, lock)
+      Dir.mktmpdir(".lock-", File.dirname(lock)) do |tmp|
+        pending = File.join(tmp, "Cargo.lock")
+        FileUtils.cp(local, pending)
+        begin
+          File.link(pending, lock)
+        rescue Errno::EEXIST
+          raise ArgumentError, "Cargo resolution changed during build; retry" unless FileUtils.compare_file(pending, lock)
         end
       end
+    end
+
+    def self.cargo_executable(stdout, compiled, path, source, directory)
       executable = nil
       stdout.each_line do |line|
         begin
@@ -388,11 +406,7 @@ module RustyRuby
           warn line.chomp
         end
       end
-      warn stderr.rstrip unless stderr.empty? || status.success?
-      propagate_status(status) unless status.success?
-      raise ArgumentError, "Cargo did not produce a native executable" unless executable && File.file?(executable)
-      FileUtils.cp(executable, binary, preserve: true)
-      FileUtils.cp_r("#{executable}.dSYM", "#{binary}.dSYM") if debug && File.directory?("#{executable}.dSYM")
+      executable
     end
 
     def self.report_diagnostic(diagnostic, compiled, path, source, base: nil)

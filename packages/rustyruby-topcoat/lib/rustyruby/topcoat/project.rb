@@ -1,3 +1,5 @@
+require "rustyruby/build_cache"
+
 module RustyRuby::Topcoat
   class Project
     TEMPLATES = File.join(ROOT, "templates")
@@ -31,7 +33,9 @@ module RustyRuby::Topcoat
         lock.flock(File::LOCK_EX)
         prepare(generated, testing)
         cargo = [toolchain.cargo, testing ? "test" : "build", "--locked", "--target-dir", "target"]
-        success = system(toolchain.environment, *cargo, chdir: @directory, out: testing ? $stdout : $stderr)
+        success = RustyRuby::BuildCache.with("topcoat", @directory, toolchain.environment) do |env|
+          system(env, *cargo, chdir: @directory, out: testing ? $stdout : $stderr)
+        end
         exit($?.exitstatus || 1) unless success
       end
       return if testing
@@ -60,6 +64,7 @@ module RustyRuby::Topcoat
         copy(fixture, src) if File.file?(fixture)
         generated << "\n#[cfg(test)] include!(\"app_test.rs\");\n"
       end
+      generated += RustyRuby::BuildCache::PROJECT_KEY
       path = File.join(src, "main.rs")
       File.write(path, generated) unless File.file?(path) && File.read(path) == generated
     end

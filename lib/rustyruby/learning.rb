@@ -227,9 +227,12 @@ module RustyRuby
       events = File.join(staging, "cargo.jsonl")
       log = File.join(staging, "cargo.log")
       target = File.expand_path(ENV.fetch("LEARN_GPUI_TARGET_DIR", File.join(staging, "cargo-target")))
-      success = system(launch_environment, *desktop_command("cargo"), "build",
-        "--manifest-path", manifest, "--target-dir", target,
-        "--message-format=json-render-diagnostics", out: events, err: log)
+      framework = "gpui" unless ENV.key?("LEARN_GPUI_TARGET_DIR")
+      success = BuildCache.with(framework, cargo, launch_environment) do |env|
+        system(env, *desktop_command("cargo"), "build",
+          "--manifest-path", manifest, "--target-dir", target,
+          "--message-format=json-render-diagnostics", out: events, err: log)
+      end
       raise ArgumentError, "desktop build failed; see #{log}" unless success
       binary = File.foreach(events).filter_map do |line|
         event = JSON.parse(line)

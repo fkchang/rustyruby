@@ -112,17 +112,22 @@ module RustyRuby::Desktop
     def self.verify(bundle, demo: false)
       Components.new(bundle.root).load_bundle(bundle.root)
       compiled = RustyRuby::Desktop.compile(bundle.file('example.rb'), schema_path: bundle.file('schema.rb'))
-      target = ENV.fetch('RUSTYRUBY_COMPONENT_TARGET_DIR', File.join(Dir.home, '.cache/rustyruby/component-target'))
       Dir.mktmpdir('rustyrb-component-') do |directory|
+        target = ENV.fetch('RUSTYRUBY_COMPONENT_TARGET_DIR', File.join(directory, 'target'))
         RustyRuby::Commands.write_cargo_project(compiled.program, directory)
         File.open(File.join(directory, 'Cargo.toml'), 'a') do |file|
           file.puts "\n[dev-dependencies.gpui-kit]\nversion = \"=0.13.0\"\nfeatures = [\"test-support\"]\n\n[profile.dev]\ndebug = 0"
         end
         lock = File.expand_path('../../../rustyruby/Cargo.lock', __dir__)
         FileUtils.cp(lock, File.join(directory, 'Cargo.lock')) if File.file?(lock)
-        command = ['cargo', '+1.100.1', demo ? 'run' : 'test', '--manifest-path', File.join(directory, 'Cargo.toml'), '--target-dir', target]
-        command += ['--', '--database', File.join(directory, 'demo.sqlite')] if demo
-        raise ArgumentError, 'Native component verification failed' unless system(*command)
+        command = ['cargo', '+1.100.1', demo ? 'build' : 'test', '--manifest-path', File.join(directory, 'Cargo.toml'), '--target-dir', target]
+        framework = 'gpui' unless ENV.key?('RUSTYRUBY_COMPONENT_TARGET_DIR')
+        success = RustyRuby::BuildCache.with(framework, directory, {}) { |env| system(env, *command) }
+        if demo && success
+          binary = File.join(target, 'debug', "rustyruby_program#{RbConfig::CONFIG['EXEEXT']}")
+          success = system([binary, binary], '--database', File.join(directory, 'demo.sqlite'))
+        end
+        raise ArgumentError, 'Native component verification failed' unless success
       end
       unless demo
         summary = 'Component example compiled and native tests passed with Rust 1.100.1.'

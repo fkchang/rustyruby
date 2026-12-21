@@ -35,6 +35,10 @@ jobs:
           gem fetch --platform ruby --version 0.6.3 reline
           gem fetch --platform ruby --version 1.9.0 prism
           gem fetch --platform ruby --version 3.3.5 csv
+      - name: Check Cargo cache isolation and cleanup
+        run: |
+          ruby spec/verify_build_cache.rb
+          ruby spec/verify_target_cache.rb
       - name: Check setup menu and terminal controls
         run: ruby spec/verify_setup_menu.rb
       - name: Test local contribution workflow
