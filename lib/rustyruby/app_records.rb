@@ -178,10 +178,52 @@ module RustyRuby
     end
 
     # Ruby would change the Array it read before the argument ran, not the
-    # one the argument stored, so the two programs would disagree.
+    # one the argument stored, so the two programs would disagree. A field
+    # holds its Array by value, so the generated code cannot tell a
+    # replacement from an in-place change and must refuse the program.
     def reject_field_replacement(arguments, field)
-      return unless calls?(arguments, :"#{field}=")
-      reject(arguments, "an argument cannot assign #{field} while it is being changed; assign it to a local first")
+      setter = :"#{field}="
+      assignment = field_assignment(arguments, setter, Set.new)
+      return unless assignment
+      message = if writes_field?(assignment, setter)
+                  "an argument cannot assign #{field} while it is being changed; assign it to a local first"
+                else
+                  "an argument calls #{assignment.name}, which can assign #{field} while it is being changed; " \
+                    "assign its result to a local first"
+                end
+      reject(assignment, message)
+    end
+
+    # The first write to the field under node, or the first call to a method
+    # that can write it. Methods are matched by name alone, so a safe method
+    # that shares a name with an unsafe one is refused too.
+    def field_assignment(node, setter, checked_methods)
+      return node if writes_field?(node, setter)
+      if node.is_a?(Prism::CallNode) && checked_methods.add?(node.name) &&
+         methods_named(node.name).any? { |method| field_assignment(method, setter, checked_methods) }
+        return node
+      end
+      node.compact_child_nodes.each do |child|
+        found = field_assignment(child, setter, checked_methods)
+        return found if found
+      end
+      nil
+    end
+
+    def writes_field?(node, setter)
+      case node
+      when Prism::CallNode then node.name == setter
+      when Prism::CallOperatorWriteNode, Prism::CallOrWriteNode, Prism::CallAndWriteNode then node.write_name == setter
+      else false
+      end
+    end
+
+    # Every method a call of this name might run; new runs initialize.
+    def methods_named(name)
+      names = name == :new ? [name, :initialize] : [name]
+      owners = [@methods, *@records.each_value.map { |record| record[:methods] },
+                *@objects.each_value.map { |object| object[:methods] }]
+      owners.flat_map { |methods| methods.values_at(*names) }.compact
     end
 
     # Binds each argument to a local, in order, and returns the call that reads those locals.
@@ -205,10 +247,6 @@ module RustyRuby
       return true if node.is_a?(Prism::SelfNode)
       record = @records.fetch(name)
       node.is_a?(Prism::CallNode) && node.receiver.nil? && (record[:fields].include?(node.name) || record[:methods].key?(node.name))
-    end
-
-    def calls?(node, name)
-      (node.is_a?(Prism::CallNode) && node.name == name) || node.compact_child_nodes.any? { |child| calls?(child, name) }
     end
 
     # A Data record whose fields can all be hashed can be a Hash key, a Set

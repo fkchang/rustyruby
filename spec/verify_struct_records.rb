@@ -333,6 +333,7 @@ Dir.mktmpdir("rustyruby-struct-") do |directory|
   badge = "Badge = Data.define(:label, :level)\n"
   money = "Money = Data.define(:amount, :currency) do\n  def initialize(amount:, currency: \"USD\")\n    super(amount: amount, currency: currency)\n  end\nend\n"
   point = "require \"parallel\"\nPoint = Struct.new(:x)\n"
+  replace = "Pile = Struct.new(:items)\ndef replace(target)\n  target.items = [9]\n  3\nend\npile = Pile.new([1])\n"
   {
     'Agent = Struct.new()' => 'Struct.new requires at least one field symbol',
     'Agent = Struct.new("name")' => 'expected a simple field symbol',
@@ -357,6 +358,10 @@ Dir.mktmpdir("rustyruby-struct-") do |directory|
     "Odd = Data.define(:a) do\n  def initialize(a:)\n    a\n  end\nend\nOdd.new(1)" => 'initialize must end by calling super',
     "Rate = Data.define(:value)\nrates = {Rate.new(1.5) => 1}" => 'hash key',
     "Pile = Struct.new(:items)\npile = Pile.new([1, 2])\npile.items << (pile.items = [9]; 3)" => 'main.rb:3: an argument cannot assign items while it is being changed',
+    "Pile = Struct.new(:items)\npile = Pile.new([1, 2])\npile.items << (pile.items += [9]; 3)" => 'main.rb:3: an argument cannot assign items while it is being changed',
+    "#{replace}pile.items << replace(pile)" => 'main.rb:7: an argument calls replace, which can assign items while it is being changed',
+    "#{replace}def outer(target) = replace(target) + 1\npile.items << outer(pile)" => 'main.rb:8: an argument calls outer, which can assign items while it is being changed',
+    "#{replace}class Swap\n  def initialize(target)\n    target.items = []\n  end\nend\npile.items << Swap.new(pile).hash" => 'main.rb:12: an argument calls new, which can assign items while it is being changed',
     "Spot = Struct.new(:x, :y)\nspot = Spot.new(1)\ndef get(record) = record.y\np get(spot)" => 'main.rb:3: a field that has only held nil has no type yet',
     "Spot = Struct.new(:x, :y)\nspot = Spot.new(1)\ndef count(list) = list.length\np count([spot.y])" => 'main.rb:4: a field that has only held nil has no type yet',
     "require \"parallel\"\nScale = Struct.new(:factor) do\n  def scaled(items) = Parallel.map(items, in_threads: 2) { |item| item * factor }\nend\np Scale.new(2).scaled([1, 2])" => 'cannot share a mutable Struct between threads',
