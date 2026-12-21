@@ -28,6 +28,7 @@ module ProgramChecks
   def self.verify
     scores = "examples/programs/scores.rb"
     corpus = {
+      "examples/programs/ruby_job.rb" => [[]],
       "examples/programs/hello.rb" => [[], ["unused"]],
       "examples/programs/numbers.rb" => [[], %w[0 -2 +3], %w[0xff 0b10 0o10 1_000], [" 42 "], ["1", "oops"], ['#{bad}']],
       scores => [[], %w[72 91 85], %w[79 80], %w[1 2], ["oops"], ["99", "oops"], ["--release"],
@@ -73,7 +74,7 @@ module ProgramChecks
       abort "unsupported predicate did not fail at its Ruby line: #{err}" unless
         status != 0 && err.include?("#{variant}:2") && !File.exist?(failed_target)
     end
-    puts "Three native programs and a source variant matched CRuby stdout, stderr and status. CLI run and explain passed."
+    puts "Four native programs and a source variant matched CRuby stdout, stderr and status. CLI run and explain passed."
   end
 end
 

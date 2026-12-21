@@ -47,7 +47,9 @@ class ReleaseCheck
     %w[debug_workflow spec_workflow].each do |example|
       FileUtils.cp_r(File.join(@stage, "experiments", example), @app)
     end
-    FileUtils.cp(File.join(@stage, "examples/programs/aggregation.rb"), @app)
+    %w[aggregation ruby_job].each do |example|
+      FileUtils.cp(File.join(@stage, "examples/programs", "#{example}.rb"), @app)
+    end
     FileUtils.remove_entry(@stage)
 
     check_core
@@ -153,6 +155,7 @@ class ReleaseCheck
     raise "Installed compiler reported #{version.inspect}" unless version == "rustyruby #{@release}\n"
     expect(run(@app, @cli, "doctor"), "Passed: native program and spec.")
     expect(run(@app, @cli, "setup", "--no-repl"), "Ready: compile, run, and test")
+    expect(run(@app, @cli, "run", "ruby_job.rb"), "Ruby\n")
     expect(run(@app, @cli, "run", "aggregation.rb"), "Total: 248\nPassing: 2\n")
     File.write(File.join(@app, "strings.rb"), <<~'SOURCE')
       words = " grace\t ADA  ".split()
