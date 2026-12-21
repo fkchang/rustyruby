@@ -549,10 +549,110 @@ driver = Agent.new("Rusty", "Driver")
 puts driver.name
 ```
 
-Supply one positional argument per field. The first construction fixes
-the field types for subsequent instances. Fields are read-only here.
-Ruby's implicit `nil` for omitted fields, setters, custom Struct blocks
-and `keyword_init:` are unsupported.
+`Struct` and `Data.define` constructors bind arguments as CRuby does:
+
+```ruby
+Badge = Data.define(:label, :level)
+gold = Badge.new(level: 3, label: "Gold")
+
+scout = Agent.new(role: "Scout", name: "Linus")
+partner = scout
+partner.role = "Lead"
+puts scout.role # Lead
+```
+
+A Data record takes every field, positionally or by keyword, and is
+immutable. An invalid call is rejected at compile time with CRuby's
+message, such as `missing keyword: :level`.
+
+A Struct is mutable and shared by reference: a write through one name,
+array element, argument or field is visible through every other. `+=`
+and the other binary operators work on fields. Omitted fields are `nil`,
+and keywords after positional arguments are stored as a Hash.
+
+An Array or Set field changes in place when the call is made on the field,
+as in `bag.items << 3`. A copy taken first, as in `items = bag.items`, is
+separate: changing it leaves the Struct unchanged. The arguments run
+before the field changes, so a change they make to the field, even inside
+a method, is kept. An argument cannot assign the same field, directly or
+through a method it calls, because Ruby would change the Array it read
+first and drop the new one: assign the argument to a local first. Methods
+are matched by name, so a method that shares its name with one that
+assigns the field is refused too. Two Structs that refer to each other
+compare with `==` as they do in Ruby.
+
+The first construction fixes the field types. A field that is omitted or
+given a literal `nil` in any constructor call is Optional, so a record
+can hold another of its own type:
+
+```ruby
+Person = Data.define(:name, :mom) do
+  def to_s = "#{name}, child of #{mom.name}"
+end
+
+mother = Person.new("Jane", nil)
+puts Person.new("Jo", mother) # Jo, child of Jane
+```
+
+Assigning a literal `nil` to a Struct field, or passing one to `with` for a
+Data field, makes that record's field Optional. The compiler must know the
+record before it infers types, so it reads it from the receiver: a local
+first assigned from a constructor or from `with`, `self` in the record's
+methods, or a constructor call. When the receiver is anything else, such as
+a method parameter, a block parameter or an Array element, the field of
+that name becomes Optional in every Struct (for an assignment) or every Data
+record (for `with`) that has it. In the REPL, making a field Optional after instances
+exist requires `\reset`. So does giving a first value to a field that was
+`nil` in every earlier input. A field that has only held `nil` has no type
+yet: it can be printed and assigned, but not passed to or returned from
+a method.
+
+A `do ... end` block defines instance methods. They read fields by name,
+call each other, and may use `self`. A `to_s` or `inspect` defined there
+replaces the default text, as in Ruby. Each method has one inferred
+signature, cannot call itself, and cannot replace a field accessor.
+
+Records also have `==`, `!=`, `eql?`, `members`, `inspect`, `to_s` and
+the `Point[...]` constructor. Data has `with`, which copies a record with
+the given fields replaced:
+
+```ruby
+silver = gold.with(label: "Silver", level: 2)
+```
+
+`==` compares field by field. It is unavailable for a record holding a
+Hash, Set, class instance or native value.
+
+A Data record can be a Hash key, a Set member or a `uniq` item, and has
+`hash`, when every field is an Integer, String, Symbol, Boolean, Date, nil,
+or an Array, Optional or Data record of those. Floats and Structs are
+excluded. The number `hash` returns differs from CRuby's; equal records
+have equal hashes.
+
+A custom `initialize` supplies defaults and adjusts values. It must end
+by calling `super`, and `with` passes every field through it again:
+
+```ruby
+Money = Data.define(:amount, :currency) do
+  def initialize(amount:, currency: "USD")
+    super(amount: amount * 100, currency: currency)
+  end
+end
+
+Money.new(5) # #<data Money amount=500, currency="USD">
+```
+
+Try [Data records](../examples/programs/data_records.rb) for these together.
+
+A Data `initialize` takes keyword parameters, as in Ruby; a Struct one
+takes positional parameters. Defaults are scalar literals, so a `nil`
+default is unsupported. Each parameter has one type, so it cannot be
+`nil` in one call and a value in another.
+
+`to_h`, pattern matching, `dup`, `frozen?`, `&:field` blocks,
+`keyword_init:`, keyword splats, `||=` on a field and the Enumerable
+methods are unsupported. A Struct cannot enter a `Parallel.map` block;
+use Data for values that cross threads.
 
 ## Mutable objects and memoization
 
@@ -950,6 +1050,14 @@ puts crew.dig(:scout, :name)&.strip&.upcase || "Unassigned"   # Unassigned
   where it is present. Bare `nil.nil?` also works. Optional scalars support
   `to_s`, which returns an empty string for a missing value.
 
+A call on a record field that may be nil needs no check first, as in
+`child.mom.name`. As in Ruby, it fails only if the field is nil when the
+call runs, with `undefined method 'name' for nil`. This applies to methods
+nil does not have; the nil methods above keep their meaning. A method that
+changes a String, Array, Hash or Set in place still needs a present value.
+Other optional values, such as Hash lookups and `Array#first`, must be
+checked before the call.
+
 An Integer local cannot later become nil. Arbitrary nil/value unions, general
 Ruby truthiness, and the full NilClass API are not implemented.
 
@@ -1000,8 +1108,8 @@ nil checks in new code and must not expand this exception into general truthines
 
 ## Diagnostics
 
-Type mismatches show expected and received Ruby-facing types. Optional values used
-without an appropriate check receive a missing-value diagnostic. Unsupported
+Type mismatches show expected and received Ruby-facing types. An optional argument or
+operand that needs a present value receives a missing-value diagnostic. Unsupported
 syntax/calls are labeled separately from parse errors and type mismatches. File
 compilation retains original paths and lines; REPL diagnostics show original
 submission numbers, line numbers, and source excerpts, including deferred helper

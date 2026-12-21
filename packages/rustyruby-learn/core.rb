@@ -51,6 +51,7 @@ examples = [
   ["crew-badges", "crew_badges.rb", "Case and loop", "Ruby idioms", "program", "", "", ""],
   ["method-arguments", "method_arguments.rb", "Defaults and keywords", "Ruby idioms", "program", "", "", ""],
   ["struct-records", "struct_records.rb", "Struct records", "Ruby idioms", "program", "", "", ""],
+  ["data-records", "data_records.rb", "Data records", "Ruby idioms", "program", "", "", ""],
   ["vault-labels", "vault_labels.rb", "Format vault labels", "Ruby idioms", "program", "", "", ""],
   ["crew-manifest", "crew_manifest.rb", "Crew manifest", "Ruby idioms", "program", "", "", ""],
   ["vault-log", "vault_log.rb", "Read and write a log", "Ruby idioms", "program", "", "", ""],

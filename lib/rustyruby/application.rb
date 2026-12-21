@@ -3,6 +3,7 @@ require_relative "app_rules"
 require_relative "app_helper_blocks"
 require_relative "app_short_circuit"
 require_relative "app_objects"
+require_relative "app_records"
 require_relative "app_libraries"
 require_relative "app_calendar"
 require_relative "app_safe_navigation"
@@ -43,6 +44,7 @@ module RustyRuby
     include AppCalendar
     include AppSafeNavigation
     include AppObjects
+    include AppRecords
     include AppOwnedValues
     include AppResults
     include AppPatterns
@@ -130,6 +132,14 @@ module RustyRuby
       @methods = {}
       @components = {}
       @records = {}
+      @record_constructions = Hash.new { |calls, name| calls[name] = [] }
+      @record_nil_fields = RecordNilFields.new
+      @deferred_code = []
+      @record_inspectors = Set.new
+      @final_rejections = Set.new.compare_by_identity
+      @record_field_reads = Set.new.compare_by_identity
+      @compared_records = Set.new
+      @hashed_records = Set.new
       @functions = {}
       @views = {}
       @runtime = {}
@@ -198,11 +208,12 @@ module RustyRuby
         raise Unsupported, "#{@path}: native tests require declarations at top level" if main.any? { |code| !code.empty? }
         test_items = compile_tests
       end
+      settle_always_nil_fields
       records = @records.filter_map do |name, record|
         next if @persistent_locals && !record[:types]
         reject(record[:node], "cannot infer fields for #{name} without a constructor call") unless record[:types]
         fields = record[:fields].zip(record[:types]).map { |f, t| "f_#{f}: #{rust_type(t)}" }
-        "#[derive(Clone)]\nstruct R_#{name} { #{fields.join(', ')} }"
+        "#{record_derives(record)}\nstruct R_#{name} { #{fields.join(', ')} }#{struct_equality(name, record)}"
       end
       if @native_lifecycle
         main = [@native_lifecycle.call(main.join("\n"))]
@@ -225,14 +236,25 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         next if name.to_s.start_with?("__r2r_repl_result_") && name != @inspect_local
         type[2] if type.is_a?(Array) && type.first == :owned
       end.uniq
-      definitions = [*Array(items), *Array(test_items), *object_items, *records, *@runtime.values, *@functions.values, *@views.values]
+      main = main.map { |code| resolve_deferred(code) }
+      inspection = resolve_deferred(inspection) if inspection
+      definitions = inspectors = nil
+      # Formatting a record can compile another record's inspect method, so
+      # repeat until the functions to emit stop growing.
+      loop do
+        known = @functions.size
+        definitions = [*Array(items), *Array(test_items), *object_items, *records, *@runtime.values, *@functions.values, *@views.values].map { |item| resolve_deferred(item) }
+        inspectors = record_inspector_items
+        break if @functions.size == known
+      end
+      definitions.concat(inspectors)
       sources = ["#![forbid(unsafe_code)]", "#![allow(non_snake_case, non_camel_case_types, unused_variables, unused_parens, unused_mut)]",
                  *definitions, "fn main() {\n#{main.join("\n")}\n}"]
       class_members = @objects.transform_values do |klass|
         writers = klass[:writers].map { |field| "#{field}=" }
         (klass[:methods].keys.map(&:to_s) + klass[:readers] + writers).uniq - ["initialize"]
       end
-      @records.each { |name, record| class_members[name] = record[:fields].map(&:to_s) }
+      @records.each { |name, record| class_members[name] = (record[:fields] + record[:methods].keys - [:initialize]).map(&:to_s) }
       result(sources.join("\n\n"), definitions: definitions, inspection: inspection,
              local_types: env.dup, class_members: class_members, live_owned: live_owned)
     end
@@ -290,6 +312,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       locate.call(parsed.value)
       reserve_source_names(parsed.value)
       collect_aliases(parsed.value, @top_level_aliases)
+      collect_record_uses(parsed.value)
       parsed.value.statements.body.each do |node|
         if node.is_a?(Prism::CallNode) && !node.receiver && %i[require require_relative].include?(node.name)
           arg = args(node).first
@@ -334,22 +357,6 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     rescue Errno::ENOENT => error
       raise unless cause
       reject(cause, error.message)
-    end
-
-    def declare_record(node)
-      call = node.value
-      reject(node, "expected Data.define or Struct.new with literal fields") unless
-        call.is_a?(Prism::CallNode) && call.receiver.is_a?(Prism::ConstantReadNode) && !call.block &&
-        ((call.receiver.name == :Data && call.name == :define) || (call.receiver.name == :Struct && call.name == :new))
-      kind = call.receiver.name == :Struct ? :struct : :data
-      reject(call, "Struct.new requires at least one field symbol") if kind == :struct && args(call).empty?
-      fields = args(call).map do |arg|
-        reject(arg, "expected a simple field symbol") unless arg.is_a?(Prism::SymbolNode) && arg.unescaped.match?(/\A[a-z_][a-z0-9_]*\z/)
-        arg.unescaped.to_sym
-      end
-      reject(node, "duplicate record or field") if fields.uniq != fields || @records.key?(node.name) || @objects.key?(node.name) ||
-        @components.key?(node.name) || @native_imports.key?(node.name) || %i[Struct Data].include?(node.name)
-      @records[node.name] = {node: node, fields: fields, kind: kind}
     end
 
     def args(node) = node.arguments&.arguments || []
@@ -554,7 +561,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         end
       else
         raise Unsupported, "unresolved type #{t.inspect}" unless @records.key?(t)
-        "R_#{t}"
+        record_rust_type(t)
       end
     end
 
@@ -630,13 +637,14 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       when Prism::LocalVariableOperatorWriteNode then compound_local(node, env)
       when Prism::InstanceVariableReadNode then instance_field_read(node, env) || app_reader_expr(node,env) || reject(node, "unknown instance variable")
       when Prism::SelfNode
-        type = env[OBJECT_TYPE]
+        type = env[RECORD_SELF] || env[OBJECT_TYPE]
         reject(node, "self requires an instance method") unless type
         [[:ref, type], "this"]
+      when Prism::SuperNode, Prism::ForwardingSuperNode then record_super(node, env)
       when Prism::YieldNode then invoke_helper_block(node, env, env[HELPER_BLOCK])
       when Prism::InstanceVariableWriteNode, Prism::InstanceVariableOrWriteNode, Prism::InstanceVariableAndWriteNode, Prism::InstanceVariableOperatorWriteNode,
            Prism::CallOrWriteNode, Prism::CallAndWriteNode, Prism::CallOperatorWriteNode
-        object_field_write(node, env)
+        record_compound_assignment(node, env) || object_field_write(node, env)
       when Prism::TrueNode then [:bool, "true"]
       when Prism::FalseNode then [:bool, "false"]
       when Prism::RangeNode
@@ -649,8 +657,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         [[:range, kind], "{ let r2r_start = #{first}; let r2r_end = #{last}; r2r_start#{operator}r2r_end }"]
       when Prism::NilNode then [:nil, "()"]
       when Prism::SymbolNode
-        @runtime[:symbol] ||= "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)] struct R2rSymbol(&'static str);"
-        [:symbol, "R2rSymbol(#{rust_string(node.unescaped)})"]
+        symbol_value(node.unescaped)
       when Prism::StringNode then [:string, "#{rust_string(node.unescaped)}.to_owned()"]
       when Prism::RegularExpressionNode, Prism::InterpolatedRegularExpressionNode
         reject(node, "regular expression literals are only supported as operands of match?, =~, !~, scan, sub, gsub, or split")
@@ -700,14 +707,12 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         type, value = raw_expr(body.first, env)
         [type, "(#{value})"]
       when Prism::CallNode
-        return safe_navigation_expr(node, env) if node.safe_navigation?
-        return loop_call(node, env, value: true) if loop_call?(node)
-        reject_callback_break(node)
-        if (lowered = helper_block_expr(node, env))
-          return lowered
+        stored = struct_field_mutation(node, env) { |call, scope| owned(call, scope) }
+        return stored if stored
+        checking_receiver(node, env) do |call, scope, binding|
+          type, code = binding ? owned(call, scope) : call_expr(call, scope)
+          binding ? [type, "{ #{binding} #{code} }"] : [type, code]
         end
-        output_expr(node, env) || inspection_expr(node, env) || result_expr(node, env) || hash_assignment_expr(node, env) || calendar_expr(node, env) || library_expr(node, env) || object_expr(node, env) || hash_expr(node, env) || set_expr(node, env) || parallel_map(node, env) || native_expr(node,env) || view_expr(node,env) || app_reader_expr(node,env) || record_expr(node,env) || enumerator_expr(node, env) || pipeline_expr(node, env) || data_expr(node,env) ||
-          operator_expr(node,env) || helper_call(node,env) || conversion_expr(node,env) || unsupported_call(node,env)
       when Prism::BeginNode then rescued_fetch(node, env)
       when Prism::IndexOperatorWriteNode then hash_assignment_expr(node, env) || reject(node, "unsupported indexed assignment")
       when Prism::IfNode, Prism::UnlessNode then rule_expr(node,env)
@@ -715,30 +720,22 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       end
     end
 
-    def record_expr(call, env)
-      if call.receiver && call.name.to_s.end_with?("=") && !call.receiver.is_a?(Prism::ConstantReadNode)
-        type, = borrowing(call.receiver, env)
-        field = call.name.to_s.delete_suffix("=").to_sym
-        reject(call, "record fields are read-only; #{field} mutation is not supported") if @records[type]&.dig(:fields)&.include?(field)
+    def symbol_value(text)
+      @runtime[:symbol] ||= "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)] struct R2rSymbol(&'static str);"
+      [:symbol, "R2rSymbol(#{rust_string(text)})"]
+    end
+
+    def call_expr(node, env)
+      record_class = record_class_expr(node, env)
+      return record_class if record_class
+      return safe_navigation_expr(node, env) if node.safe_navigation?
+      return loop_call(node, env, value: true) if loop_call?(node)
+      reject_callback_break(node)
+      if (lowered = helper_block_expr(node, env))
+        return lowered
       end
-      if call.name == :new && call.receiver.is_a?(Prism::ConstantReadNode) && (rec = @records[call.receiver.name])
-        reject(call, "wrong record constructor arguments") if call.block || args(call).size != rec[:fields].size
-        values = args(call).map { |arg| owned(arg, env) }
-        types = values.map(&:first)
-        reject(call, "Results and native errors cannot be stored in records yet") if types.any? { |type| affine_type?(type) }
-        rec[:types] ||= types
-        reject(call, "inconsistent record field types") unless rec[:types] == types
-        fields = rec[:fields].zip(values).map { |f, (_,v)| "f_#{f}: #{v}" }
-        return [call.receiver.name, "R_#{call.receiver.name} { #{fields.join(', ')} }"]
-      end
-      return unless call.receiver && !call.block && args(call).empty? && @records.values.any? { |r| r[:fields].include?(call.name) }
-      t, receiver = borrowing(call.receiver, env)
-      rec = @records[t]
-      index = rec && rec[:fields].index(call.name)
-      return unless index
-      field_type = rec[:types].fetch(index)
-      field = "(#{receiver}).f_#{call.name}"
-      [:int,:float,:u64,:bool].include?(field_type) ? [field_type,field] : [[:ref,field_type],"&#{field}"]
+      output_expr(node, env) || inspection_expr(node, env) || result_expr(node, env) || hash_assignment_expr(node, env) || calendar_expr(node, env) || library_expr(node, env) || object_expr(node, env) || hash_expr(node, env) || set_expr(node, env) || parallel_map(node, env) || native_expr(node,env) || view_expr(node,env) || app_reader_expr(node,env) || record_expr(node,env) || enumerator_expr(node, env) || pipeline_expr(node, env) || data_expr(node,env) ||
+        operator_expr(node,env) || helper_call(node,env) || conversion_expr(node,env) || unsupported_call(node,env)
     end
 
     def operator_expr(call, env)
@@ -804,6 +801,8 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
           target = a == :nil ? "r2r_right" : "r2r_left"
           return [:bool, "{ let r2r_left = #{left}; let r2r_right = #{right}; #{target}.#{check}() }"]
         end
+        records = record_equality(operator, [a, left], [b, right])
+        return [:bool, records] if records
         (a, left), (b, right) = equality_terms([[a, left], [b, right]])
         return [:bool, "(#{left} #{operator} #{right})"] if a == b && (a == :json || (a.is_a?(Array) && a.first == :option))
       end
@@ -914,6 +913,15 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     end
 
     def statement(node, env)
+      return plain_statement(node, env) unless node.is_a?(Prism::CallNode) && node.receiver
+      stored = struct_field_mutation(node, env) { |call, scope| [:nil, "{ #{plain_statement(call, scope)} }"] }
+      return mark(node, "#{stored.last};") if stored
+      checking_receiver(node, env) do |call, scope, binding|
+        binding ? mark(node, "{ #{binding} #{statement(call, scope)} }") : plain_statement(call, scope)
+      end
+    end
+
+    def plain_statement(node, env)
       return mark(node, "#{discarded_expr(node, env)};") if node.is_a?(Prism::CallNode) && node.safe_navigation?
       return mark(node, loop_call(node, env, value: false).last) if loop_call?(node)
       reject_callback_break(node) if node.is_a?(Prism::CallNode)

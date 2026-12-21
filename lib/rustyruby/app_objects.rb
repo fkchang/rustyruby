@@ -102,6 +102,13 @@ module RustyRuby
         return block_helper_call(call, env, method, key: [type.last, call.name], function: "obj_#{type.last}_#{app_helper_name(method)}",
           receiver: instance, extra_env: {OBJECT_TYPE => type})
       end
+      instance_method_call(call, env, owner: type.last, method: method, instance: instance,
+        receiver: "this: &#{rust_type(type)}", extra_env: {OBJECT_TYPE => type})
+    end
+
+    # Compiles an instance method of a class or record once per signature and calls it.
+    # A record's initialize has no instance yet.
+    def instance_method_call(call, env, owner:, method:, instance:, receiver:, extra_env:)
       parameters = helper_parameters(method)
       assignment = call.attribute_write?
       prefix = ""
@@ -117,25 +124,24 @@ module RustyRuby
       else
         values, argument_bindings = bound_helper_arguments(call, parameters, env)
       end
-      key = [type.last, call.name]
+      key = [owner, method.name]
       reject(call, "recursive method #{call.name}") if @helper_compiling&.include?(key)
       signature = values.map(&:first)
       @helper_signatures ||= {}
       @helper_compiling ||= []
-      function = "obj_#{type.last}_#{app_helper_name(method)}"
+      function = "obj_#{owner}_#{app_helper_name(method)}"
       if @helper_signatures.key?(key)
         helper_argument_mismatch(call, parameters, @helper_signatures[key], values) unless @helper_signatures[key] == signature
       else
         @helper_signatures[key] = signature
-        compile_app_helper(method, parameters, signature, key: key, function: function,
-          extra_env: {OBJECT_TYPE => type}, receiver: "this: &#{rust_type(type)}")
+        compile_app_helper(method, parameters, signature, key: key, function: function, extra_env: extra_env, receiver: receiver)
       end
       receiver_name = instance
-      unless argument_bindings.empty?
+      if instance && argument_bindings.any?
         receiver_name = fresh_owned_name("r2r_receiver")
         argument_bindings.unshift([receiver_name, instance])
       end
-      invocation = "#{function}(#{([receiver_name] + values.map { |value| value[1] }).join(', ')})"
+      invocation = "#{function}(#{[receiver_name, *values.map { |value| value[1] }].compact.join(', ')})"
       invocation = with_argument_bindings(argument_bindings, invocation)
       return [@helper_returns.fetch(key), invocation] unless assignment
       [assigned_type, "{ #{prefix} #{invocation}; r2r_assigned }"]
