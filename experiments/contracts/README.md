@@ -79,7 +79,7 @@ clauses fail. The checker prints the first witness per category.
   Agreement provides evidence about these translations. It cannot establish
   the policy or prove compiler correctness.
 
-## Optional verification direction
+## Optional Kani proof
 
 [Rattle's overview and Vec example](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/README.md#overview)
 put caller obligations and result guarantees beside a function. Reuse that
@@ -90,18 +90,79 @@ Its verified backends do not cover RustyRuby's ordinary Rust output. Using
 that stack would require another translation and a justification of how
 it preserves Ruby semantics. No Rattle code or toolchain is used here.
 
-For this finite integer example, try [Kani](https://model-checking.github.io/kani/)
-first. It analyzes Rust and can check assertions, panics and overflow.
-Inspecting `bin/rustyrb emit` with a literal call showed `rule_discount`
-using checked multiplication and addition and `r2r_integer_division`.
-Append a proof harness to that same emitted unit so the real helper is
-included. Choose symbolic i64 arguments, assume the two bounds, call the
-emitted function and assert the range and error interval using widened
-i128 arithmetic. Check reachability of the tie and require the truncating
-variant to produce a witness. Reject unsupported predicates during lowering.
-A successful check would still depend on faithful policy translation,
-the verifier's model and applicable bounds. Ruby-to-Rust lowering and the
-final executable would remain outside it. No verifier was run here.
+[proof.rb](proof.rb) generates two [Kani](https://model-checking.github.io/kani/)
+harnesses from the same policy. Run from this directory with Ruby 3.4+
+and Kani 0.68.0. For a checkout-local installation with rustup, follow
+the [installation guide](https://model-checking.github.io/kani/install-guide.html)
+using a private prefix. Skip installation if the local tool is already set up.
+
+```sh
+export KANI_HOME="$(cd ../.. && pwd)/target/contracts-kani"
+cargo install --locked --root "$KANI_HOME" kani-verifier --version 0.68.0
+RUSTUP_HOME="$KANI_HOME/rustup" "$KANI_HOME/bin/kani" setup
+```
+
+For that installation, run the following in a subshell. With an existing
+system Kani on PATH, omit the two exports.
+
+```sh
+(
+  export RUSTUP_HOME="$KANI_HOME/rustup" PATH="$KANI_HOME/bin:$PATH"
+  ruby test_proof.rb --seed 42
+)
+```
+
+To inspect either generated unit with the same environment, run
+
+```sh
+out=$(mktemp -d)
+ruby proof.rb discount.rb > "$out/discount.rs"
+ruby proof.rb truncating.rb > "$out/truncating.rs"
+kani "$out/discount.rs" --solver kissat
+kani "$out/truncating.rs" --solver kissat -Z concrete-playback --concrete-playback print
+```
+
+The last command should exit 1. Look for the assertion witness in
+`verify_discount`. The separate `tie_reachable` harness also prints a
+coverage witness, which only shows the assumptions admit (1, 50).
+
+### What was proved
+
+The generator appends a literal call to force method emission, then
+appends the harnesses to the **unchanged stdout** of `bin/rustyrb emit`.
+The proof calls `rule_discount` with two symbolic i64s. It includes the
+emitted checked arithmetic and `r2r_integer_division`. The example main
+and its printing code are outside the proof.
+
+Prism translates each requirement into an assumption and each guarantee
+into an assertion labeled with the policy line. The current translator
+targets only `discount(cents, percent)`, integer literals and locals,
+fresh local assignments, inclusive `between?`, comparisons, addition,
+subtraction, multiplication and conjunction. It rejects other expressions.
+Predicates use i128 with overflow checks. The implementation remains i64.
+The DSL still executes as trusted Ruby for binding checks.
+
+On arm64 macOS with Kani 0.68.0, Kissat and nightly-2026-08-21, the
+loop-free correct implementation satisfied both assertions for all
+**101,000,101** integer pairs in the declared domain. Kani reported
+0 of 21 checks failed. One check was unreachable in the division helper's
+negative rounding adjustment. Both policy checks were reachable and the
+tie cover succeeded for both programs.
+
+The truncating version failed 1 of 19 checks at `policy.rb:6`. Its range
+guarantee passed. Kani's assertion playback gave 912,241 cents at 94%,
+exactly 857,506.54 cents. [test_proof.rb](test_proof.rb) decodes the
+little-endian i64 playback bytes from Kani's printed Rust test and replays
+the pair through the existing checker. CRuby and compiled RustyRuby both
+returned 857,506 for truncation and passed the correct version (857,507).
+The proof suite passed 4 tests and 25 assertions. Witnesses can vary.
+The decoder and diagnostic checks depend on Kani's output format.
+
+The result trusts the policy translation, the selected emitted function,
+Kani's Rust model, CBMC and the SAT solver. It does not establish that the
+policy matches business intent, that Ruby lowering preserves semantics,
+or that the native executable implements the verified Rust. The earlier
+differential tests remain separate evidence for those sampled calls.
 
 For mutable inputs, first test passing one array twice versus two equal
 arrays. Preserve the alias relationship when constructing each call, take
