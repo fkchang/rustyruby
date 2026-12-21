@@ -5,6 +5,14 @@ For compiler/REPL method-length review, use the narrowly scoped decisions in
 They apply only to length-only findings on the named methods. All other quality
 checks remain in force; do not treat this as a blanket compiler exemption.
 
+## Working with RustyRuby
+
+For application code and CRuby comparisons, use [rustyruby](.agents/skills/rustyruby/SKILL.md).
+For a missing Ruby method, use [rustyruby-feature](.agents/skills/rustyruby-feature/SKILL.md).
+For a desktop adapter, use [rustyruby-gpui-component](.agents/skills/rustyruby-gpui-component/SKILL.md).
+Run the local check before proposing upstream changes. A preview is local.
+Publishing a draft PR requires explicit authorization.
+
 ## Build artifacts
 
 Let RustyRuby manage GPUI, Ratcn and Topcoat build caches by default.

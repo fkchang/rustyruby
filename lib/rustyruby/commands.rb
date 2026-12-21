@@ -15,9 +15,10 @@ require_relative "repl"
 module RustyRuby
   module Commands
     HELP = {
-      "new-ruby-feature" => "Usage: rustyrb new-ruby-feature NAME [--directory PATH] [--local]",
-      "new-gpui-kit-component" => "Usage: rustyrb new-gpui-kit-component NAME [--kind KIND] [--directory PATH] [--local]",
+      "new-ruby-feature" => "Usage: rustyrb new-ruby-feature NAME [--directory PATH] [--local]\nEdit binding.rb and example.rb. Run rustyrb feature check PATH, then rustyrb makepr PATH for a local preview.",
+      "new-gpui-kit-component" => "Usage: rustyrb new-gpui-kit-component NAME [--kind KIND] [--directory PATH] [--local]\nEdit component.rs and test.rs. Run rustyrb component check PATH, then rustyrb makepr PATH for a local preview.",
       "makepr" => "Usage: rustyrb makepr [PATH] [--summary TEXT] [--publish]\nCheck the bundle and preview its files locally. --publish requires --summary and uses git and gh to open a draft PR against fkchang/rustyruby.",
+      "skills" => "Usage: rustyrb skills [list | install [--to DIRECTORY]]\nList bundled skill paths or copy to .agents/skills. Existing edits are preserved.",
       "cache" => "Usage: rustyrb cache [info|prune|clean]",
       "g" => "Usage: rustyrb g gpui-kit-component NAME | ruby-feature NAME [--directory PATH] [--local]",
       "generate" => "Usage: rustyrb generate gpui-kit-component NAME | ruby-feature NAME [--directory PATH] [--local]",
@@ -47,6 +48,9 @@ module RustyRuby
       end
 
       case command
+      when "skills"
+        require_relative "skills"
+        Skills.call(arguments)
       when "cache" then BuildCache.call(arguments)
       when "g", "generate", "new-ruby-feature", "new-gpui-kit-component"
         require_relative "generators"

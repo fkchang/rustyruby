@@ -1,8 +1,8 @@
 # RustyRuby
 
-**[Try RustyRuby from GitHub](#try-rustyruby-from-github)** ·
-[Examples and University](packages/rustyruby-learn/README.md) ·
-[Differences from Ruby](docs/differences-from-ruby.md)
+[Get started](#get-started) · [Examples and University](packages/rustyruby-learn/README.md) ·
+[Extend Ruby or GPUI Kit](#add-a-ruby-feature-or-gpui-kit-component) ·
+[Agent skills](#agent-skills) · [Ruby compatibility](docs/differences-from-ruby.md)
 
 <p align="center">
   <img src="assets/concepts/rustyruby-mascot-v1.png" alt="Rusty spots a ruby worth keeping" width="160">
@@ -31,73 +31,92 @@ plan in clear, expressive code. Rust supplies the native machinery.
 Written by you or your agents, the code still needs to be understood. Clear intent
 and concise programs mean less to generate, less to review, and less to maintain.
 
-> **Pre-release / WIP:** Try the GitHub checkout before the first public
-> RubyGems release. The gem is `rustyruby`, the command is
-> `rustyrb`, and native bindings use the `RustyRuby` namespace.
-> This is a bounded Ruby dialect: arbitrary Ruby applications and gems will not
-> automatically compile. See [Differences from Ruby](docs/differences-from-ruby.md).
+## Get started
 
-## Try RustyRuby from GitHub
+RustyRuby supports a [statically checked subset of Ruby](docs/differences-from-ruby.md).
+Use **Ruby 3.4+** on macOS or Linux with a C compiler and linker. On macOS,
+install the Command Line Tools with `xcode-select --install` if needed.
 
-Start with **Ruby 3.4+** and Git. On macOS, install Apple's Command Line
-Tools with `xcode-select --install` if needed. On Linux, install a C compiler
-and linker. macOS is the tested preview path. Linux terminal testing is
-welcome.
+**Preview status.** Until the gems are published, [try the GitHub checkout](#try-rustyruby-from-github)
+or [install the local preview archives](docs/preview-install.md).
+
+### Install the RubyGems prerelease
+
+Once the prerelease is on RubyGems, install the compiler and choose your tools.
+
+```sh
+gem install rustyruby --pre
+rustyrb setup
+rustyrb doctor
+```
+
+Press Enter to review **[Nobu](docs/nobu.md)**, the full collection.
+It includes Examples, University, and tools for building terminal, desktop
+and web apps. Pick **The Specialist** for just the compiler, tests and REPL,
+or **À la carte** to select add-ons. To install the collection directly,
+use `gem install rustyruby-nobu --pre` instead of the first command.
+
+Setup checks the Rust toolchain and offers to install missing tools.
+Use `rustyrb setup --no-repl` for compilation alone or
+`rustyrb setup --with learn --no-repl` for terminal learning without Evcxr.
+The first native build can take several minutes. See
+[build caches](docs/installed-workflow.md#native-build-caches) for reuse and cleanup.
+
+### Try RustyRuby from GitHub
 
 ```sh
 git clone https://github.com/fkchang/rustyruby.git
 cd rustyruby
-ruby -v
 bin/rustyrb setup --no-repl
 bin/rustyrb university
 ```
 
-**University** opens five guided exercises. Press **h** for a hint, **Tab**
-to edit, **Esc** to return, **v** to verify and **n** to continue. Press
-**q** to quit. For examples you can edit and run in any order, use
-`bin/rustyrb examples` from the same directory.
+Use `bin/rustyrb` in place of `rustyrb` from the checkout. The learning
+tools are included. Press **h** for a hint, **v** to verify and **q** to quit.
 
-Setup checks Rust and Cargo and offers to install missing tools. The first
-launch needs internet access to download crates and can take several
-minutes to compile. Later launches reuse the build. Neither learning mode
-needs Evcxr or a local gem install.
+### See the Rust behind the Ruby
 
-### Native desktop on macOS
+Open `rustyrb examples` with the learning tools installed. Choose **Look up
+the crew**, press **g** to see generated Rust and **Tab** to edit the Ruby.
+Follow the highlighted statement across panes. Remove `&.upcase`, leave
+edit mode with **Esc** and refresh with **G**. Which call to `map` disappeared?
 
-The desktop build needs Rust **1.100.1** in addition to the normal setup.
-With rustup available, install that toolchain once. Then launch either mode
-from the checkout.
+For the native browser on macOS, install Rust 1.100.1 with
+`rustup toolchain install 1.100.1 --profile minimal` and use
+`rustyrb examples --ui desktop` with GPUI installed.
+
+### A missing method or control?
+
+| I want to… | Start in the app | Check the result |
+| --- | --- | --- |
+| [Add a Ruby method](#teach-the-compiler-a-ruby-method) | `rustyrb new-ruby-feature integer_abs2` | `rustyrb feature check rustyrb_features/integer_abs2` |
+| [Build a GPUI Kit control](#build-a-desktop-component) | `rustyrb new-gpui-kit-component priority_picker` | `rustyrb component check components/priority_picker` |
+| [Contribute either](#send-the-same-files-upstream) | `rustyrb makepr PATH` | Review the local preview before using `--publish` |
+
+These commands generate editable starters. Their names choose the destination.
+You supply the behavior. Inside the compiler checkout add `--local` to the
+generator commands to use the app paths above.
+
+## Agent skills
+
+The core gem includes the same guides we use in this repository.
+Run `rustyrb skills` to list the files. To copy them into an app, choose
+the directory your agent reads. Existing edits are preserved.
 
 ```sh
-rustup toolchain install 1.100.1 --profile minimal
-bin/rustyrb university --ui desktop
-bin/rustyrb examples --ui desktop
+rustyrb skills install                       # .agents/skills
+rustyrb skills install --to .claude/skills   # Claude Code
 ```
 
-Quit one app before running the next command in the same terminal. Both
-interfaces share your progress and working copies. See the
-[learning guide](packages/rustyruby-learn/README.md) for shortcuts and
-how to start fresh.
+| Skill | A request to try |
+| --- | --- |
+| [rustyruby](.agents/skills/rustyruby/SKILL.md) | “Port this script to RustyRuby. Compare its behavior with CRuby on empty and missing input.” |
+| [rustyruby-feature](.agents/skills/rustyruby-feature/SKILL.md) | “Add Integer#abs2 to my app. Test its supported range and preview the contribution.” |
+| [rustyruby-gpui-component](.agents/skills/rustyruby-gpui-component/SKILL.md) | “Generate a priority picker, test disabled and reset states, and wire it into my desktop editor.” |
 
-### Optional compiler gem and REPL
-
-To use `rustyrb` outside the checkout, install the compiler gem locally.
-The learning tools live in separate gems. Keep using `bin/rustyrb` from
-the checkout for **examples** and **university** during the preview.
-
-```sh
-gem build rustyruby.gemspec --output rustyruby-0.0.1.gem
-gem install ./rustyruby-0.0.1.gem --no-document
-rustyrb setup
-```
-
-On macOS and Linux, setup checks compilation and the REPL, offering to install
-missing Rust tools, Rust sources, and Evcxr with your consent. The first Evcxr
-build can take several minutes; progress is shown. Then start `rustyrb repl`,
-enter `6 * 7` (result: `=> 42`), and leave with `\quit`. See the
-[installed-gem walkthrough](docs/installed-workflow.md) for PATH help, platform
-requirements, and the first standalone build. Extra packages can require newer
-toolchains.
+A compiler check, a CRuby comparison and a UI test answer different questions.
+Ask the agent to show which cases it checked. Example comparisons cover the
+inputs exercised. They do not prove equivalence for all Ruby programs.
 
 ## Know the vault
 
@@ -163,51 +182,37 @@ The default reporter prints `Addition`, `adds two numbers`, then
 source line. See the [first-test walkthrough](docs/installed-workflow.md#first-native-spec)
 for limits and the optional Minitest-compatible forms.
 
-## Rusty's usual — the house selection (WIP)
+## Rusty's usual — the house selection
 
-You came to build something. The house selection is where we're assembling the
-tools, examples, and conventions to help you get there.
-
-**One monorepo, separately installable gems.** The compiler lives at the root;
-integrations live under [`packages/`](packages/). Choose the packages your
-application needs. Custom native bindings remain available when your job needs
-a specialist we haven't put on the menu; the
-[binding example](examples/vote_report/gems/vote_label/rustyruby/itoa.rb) and
-[authoring guide](docs/for_llms.md) show the extension path.
-
-The table describes the code and guides currently in this checkout. A package
-directory or verifier is not a stable-release guarantee; experimental APIs can
-change. Follow each package's guide for its supported scope.
+[Nobu](docs/nobu.md) is our take on David Heinemeier Hansson’s
+[“The menu is omakase”](https://rubyonrails.org/doctrine#omakase).
+Install the collection for development and declare only the gems your app
+uses. For your own native bindings, see the [binding example](examples/vote_report/gems/vote_label/rustyruby/itoa.rb)
+and [authoring guide](docs/for_llms.md).
 
 | Offering | Current entry point | Readiness |
 | --- | --- | --- |
-| Compiler and CLI | [`rustyruby`](rustyruby.gemspec), [install guide](docs/installed-workflow.md) | Local gem workflow documented. Public release is WIP. |
+| Compiler and CLI | [`rustyruby`](rustyruby.gemspec), [install guide](docs/installed-workflow.md) | Compile, run, explain and test Ruby programs. |
 | Terminal UI | [`rustyruby-ratatui`](packages/rustyruby-ratatui/README.md), [tutorials](docs/tutorials/README.md) | Use [Ratcn](packages/rustyruby-ratcn/README.md) for higher-level terminal components. |
 | Native examples browser | [`rustyruby-learn`](packages/rustyruby-learn/README.md) | Explore Ruby idioms, guided exercises and Rust interop in the terminal or macOS app. |
 | Child-process streaming | [`rustyruby-process-stream`](packages/rustyruby-process-stream/README.md) | Packaged native and CRuby APIs; macOS/Linux scope. |
 | SQLite models / SeaORM | [`rustyruby-seaorm`](packages/rustyruby-seaorm/README.md), [callable models](examples/sqlite-models/README.md) | Experimental package with local-install examples. Schema/bootstrap contract is provisional; not a general migration system. |
-| Desktop UI / GPUI Kit | [`rustyruby-gpui`](packages/rustyruby-gpui/README.md), [Project Desk](examples/project_desk/app.rb), [DSL study](experiments/gpui_kit/README.md) | **WIP:** package, desktop examples, and installed-package verifier are present. Release polish remains unfinished; current walkthrough is macOS-focused. |
+| Desktop UI / GPUI Kit | [`rustyruby-gpui`](packages/rustyruby-gpui/README.md), [Project Desk](examples/project_desk/app.rb), [DSL study](experiments/gpui_kit/README.md) | macOS preview. Database editors also require SeaORM. |
 | Web | [Topcoat](packages/rustyruby-topcoat/README.md) | Preview web framework with Toasty persistence. |
 | Shared apps | [Resources](resources/README.md) | Generate terminal, desktop or web apps from a resource. |
 | Full collection | [Nobu](docs/nobu.md) | The recommended interactive setup selection. |
 | Interactive REPL | [REPL guide](experiments/repl/README.md) | **Experimental:** Evcxr-backed frontend with additional requirements and its own supported subset. |
 
-[Add a Ruby feature or GPUI Kit component](#add-a-ruby-feature-or-gpui-kit-component) in your app, test it and submit the same files upstream.
-
 **[RustyRuby University](packages/rustyruby-learn/README.md#rustyruby-university)**
-resumes at the first unfinished step. Both University and the examples
-browser let you edit highlighted Ruby source in a learner copy. Save keeps the draft, and
+walks you through five exercises and resumes at the first unfinished step.
+The [examples browser](packages/rustyruby-learn/README.md) shares the editor.
+Edit highlighted Ruby source in a learner copy. Save keeps the draft, and
 Reset restores that copy from the shipped example. Run, Run specs, and Verify
 exercise save the draft before starting. Stop cancels an active job.
 Both shells use `$XDG_DATA_HOME/rustyruby/examples` or
 `~/.local/share/rustyruby/examples` by default. Use `--workspace PATH` to choose
 a different directory and `--build-only` to print the artifact and workspace
 paths.
-
-**Good defaults. Open menu.** The [preview install guide](docs/preview-install.md)
-walks through the local archives. Run `rustyrb setup --local` from that
-directory to choose Nobu, the compiler and REPL, or individual tools.
-Native interfaces build on first use.
 
 ## Add a Ruby feature or GPUI Kit component
 
@@ -242,12 +247,11 @@ puts 42.abs2
 
 ```sh
 rustyrb feature check rustyrb_features/integer_abs2
-rustyrb run --plugin ./rustyrb_features/integer_abs2/binding.rb app.rb
+rustyrb run --plugin ./rustyrb_features/integer_abs2/binding.rb rustyrb_features/integer_abs2/example.rb
 ```
 
 The check runs the example under CRuby and as a compiled native program.
-Both must succeed and print the same output. Use the binding in your own
-app immediately. Changes to Ruby grammar or type inference still need
+Both must succeed and print the same output. Expect `49`, `0` and `1764` on separate lines. Replace the last path with your own entry point to use the binding in your app. Changes to Ruby grammar or type inference still need
 compiler work. [Open an issue](https://github.com/fkchang/rustyruby/issues)
 if you're unsure where to start.
 

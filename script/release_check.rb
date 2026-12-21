@@ -18,7 +18,7 @@ class ReleaseCheck
 
   def initialize(work, core_only:, offline:, gem_cache:, output:)
     @packages = core_only ? PACKAGES.first(1) : PACKAGES
-    @release = ENV.fetch("RUSTYRUBY_RELEASE_VERSION", "0.1.0.pre.3")
+    @release = ENV.fetch("RUSTYRUBY_RELEASE_VERSION", "0.1.0.pre.4")
     @stage = File.join(work, "source")
     @app = File.join(work, "outside")
     @gems = File.join(work, "gems")
@@ -51,6 +51,7 @@ class ReleaseCheck
     FileUtils.remove_entry(@stage)
 
     check_core
+    check_skills
     run(@app, @cli, "new-ruby-feature", "integer_itself")
     expect(run(@app, @cli, "makepr", "rustyrb_features/integer_itself"), "Local preview only", "lib/rustyruby/features/integer_itself/binding.rb")
     unless @packages.size == 1
@@ -164,6 +165,26 @@ class ReleaseCheck
     specs = File.join(@app, "spec_workflow")
     expect(run(specs, @cli, "test", "test"), "3 examples, 0 failures")
     expect(run(specs, @cli, "test", "--plugin", "binding.rb", "native"), "2 examples, 0 failures")
+  end
+
+  def check_skills
+    paths = run(@app, @cli, "skills").lines.map(&:chomp)
+    names = %w[rustyruby rustyruby-feature rustyruby-gpui-component]
+    raise "Incomplete agent skills" unless paths.map { |p| File.basename(File.dirname(p)) }.sort == names
+    2.times { run(@app, @cli, "skills", "install") }
+    paths.each do |source|
+      name = File.basename(File.dirname(source))
+      copy = File.join(@app, ".agents/skills", name, "SKILL.md")
+      raise "Incorrect installed skill #{name}" unless FileUtils.compare_file(source, copy)
+    end
+    guide = File.read(File.join(@app, ".agents/skills/rustyruby-feature/SKILL.md"))
+    run(@app, @cli, "new-ruby-feature", "integer_abs2")
+    directory = File.join(@app, "rustyrb_features/integer_abs2")
+    File.write(File.join(directory, "binding.rb"), guide.match(/```ruby\n(.*?)```/m)[1])
+    File.write(File.join(directory, "example.rb"), "puts (-7).abs2\nputs 0.abs2\nputs 42.abs2\n")
+    expect(run(@app, @cli, "feature", "check", directory), "stdout match")
+    expect(run(directory, @cli, "run", "--plugin", "./binding.rb", "example.rb"), "49\n0\n1764\n")
+    expect(run(@app, @cli, "cache", "info"), @environment.fetch("XDG_CACHE_HOME"))
   end
 
   def check_single_targets

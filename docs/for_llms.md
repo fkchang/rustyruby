@@ -1,5 +1,10 @@
 # Writing applications with rustyruby
 
+Run `rustyrb skills` for the paths to three short guides in the compiler gem.
+Use `rustyruby` for application work, `rustyruby-feature` for a local method
+binding and `rustyruby-gpui-component` for a desktop component. In an app,
+`rustyrb skills install` copies these into `.agents/skills` on request.
+
 Read [Differences from Ruby](differences-from-ruby.md) before assuming a Ruby idiom
 is supported. `Hash.of(...).new` and nested typed hashes work; `Value.wrap` remains a proposal.
 
@@ -136,4 +141,4 @@ with a concrete native error. Assignment/matching/propagation consume Results;
 predicates/display borrow. Consult the guide for move and callback limits.
 
 
-Try the simplest natural Ruby version first. Keep a small failing Ruby example, the command, the diagnostic, the expected CRuby behavior, and any workaround. Mark behavioral differences explicitly. Application acceptance tests should run with an installed compiler. Keep compiler edits, custom plugins and generated Rust patches out of the application. If a workaround changes behavior, report the gap so it can be fixed in the compiler.
+Try the simplest natural Ruby version first. Keep a small failing Ruby example, the command, the diagnostic, the expected CRuby behavior, and any workaround. Mark behavioral differences explicitly. Application acceptance tests should run with an installed compiler. Keep compiler changes upstream. For a requested app-local extension, generate a checked bundle with `rustyrb new-ruby-feature NAME` or `rustyrb new-gpui-kit-component NAME` and edit its source files. Generated Rust output is disposable. If a workaround changes behavior, report the gap so it can be fixed in the compiler.

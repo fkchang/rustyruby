@@ -12,10 +12,8 @@ file is read. New writes use the new location and leave the old file intact.
 `RUBY2RUST_EVCXR` are also accepted, in that order.
 
 
-The current gem can be built and installed locally. A clean-install verification
-exercises standalone programs, RustyRuby's native spec DSL, a hand-written Rust crate, and LLDB
-outside the source checkout. This does not mean that the gem has been published
-to RubyGems or that arbitrary Ruby programs are supported.
+See the [preview archive instructions](preview-install.md) for local installs
+and [the setup menu](nobu.md) for optional tools.
 
 ## Requirements and installation
 
@@ -28,23 +26,20 @@ to RubyGems or that arbitrary Ruby programs are supported.
 - LLDB with Python scripting for the optional source-debugging adapter.
 - The ordinary Minitest gem only if you also run specs directly under CRuby.
 
-For University and the examples browser, follow the
-[GitHub quick start](../README.md#try-rustyruby-from-github). The checkout
-includes the learning packages. Installing the compiler gem alone does
-not install them.
-
-To install the compiler and REPL from source with Ruby 3.4 or newer,
-run the following commands. Skip the first two if you're already in the
-checkout. RubyGems can fetch missing dependencies such as Reline.
+Once the preview is published on RubyGems, run the following commands.
+The default Nobu selection includes the examples browser and University.
 
 ```sh
-git clone https://github.com/fkchang/rustyruby.git
-cd rustyruby
-ruby -v
-gem build rustyruby.gemspec --output rustyruby-0.0.1.gem
-gem install ./rustyruby-0.0.1.gem --no-document
+gem install rustyruby --pre
 rustyrb setup
+rustyrb doctor
 ```
+
+To try the source checkout before publication, run `bin/rustyrb setup --no-repl`
+and `bin/rustyrb examples` from the repository. For an installed-gem preview
+use `rustyrb setup --local` from the directory of release archives.
+Use `rustyrb skills` to find guides for agents and `rustyrb skills install`
+to copy them into the current project's `.agents/skills` directory.
 
 If `rustyrb` is not found after installation, check that `ruby`, `gem`, and
 the gem executable directory belong to the same Ruby installation:
@@ -227,13 +222,20 @@ rustyrb debug-build main.rb --out .rustyruby/debug-session
 lldb -s .rustyruby/debug-session/debug.lldb
 ```
 
+`test` discovers supported tests/specs under `test/` by default and prints grouped
+documentation. `--format native` selects normal Rust harness output. Use a fresh
+debug output directory per build; the executable and source map are a matched set.
+The [authoring guide](for_llms.md) defines supported source constructs and bindings.
+Advanced native bindings that use RBS need that optional Ruby tooling installed;
+the clean-install proof uses the primitive native-surface API without RBS.
+
 ## Native build caches
 
 GPUI, Ratcn and Topcoat each reuse a separate Cargo build directory across
 projects. Executables and databases stay with their apps. The default cache
 root is `~/.cache/rustyruby/build-v1`, or `$XDG_CACHE_HOME/rustyruby/build-v1`
 when that variable is an absolute path. Each managed build checks for caches
-that have gone unused for seven days. It skips busy caches. There is no
+that have gone unused for seven days. It skips busy caches and preserves intermediates containing a database, repository or app bundle. There is no
 background process or fixed size limit.
 
 ```sh
@@ -249,13 +251,6 @@ alone. Set `RUSTYRUBY_BUILD_CACHE=off` for an isolated build. An explicit
 Managed builds default to incremental compilation off and omit development
 and test debug symbols unless configured through Cargo environment variables.
 Use `rustyrb debug-build` for LLDB symbols.
-
-`test` discovers supported tests/specs under `test/` by default and prints grouped
-documentation. `--format native` selects normal Rust harness output. Use a fresh
-debug output directory per build; the executable and source map are a matched set.
-The [authoring guide](for_llms.md) defines supported source constructs and bindings.
-Advanced native bindings that use RBS need that optional Ruby tooling installed;
-the clean-install proof uses the primitive native-surface API without RBS.
 
 ## Experimental REPL
 

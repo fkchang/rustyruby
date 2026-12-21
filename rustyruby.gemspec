@@ -9,6 +9,7 @@ Gem::Specification.new do |s|
   s.email = "fkc_email-ruby@yahoo.com"
   s.required_ruby_version = ">= 3.4"
   s.files = Dir["lib/**/*.rb", "lib/**/*.py"] + ["bin/rustyrb", "bin/ruby2rust", "LICENSE", "README.md", "docs/for_llms.md", "docs/differences-from-ruby.md", "docs/runtime-errors-and-recovery.md", "docs/result-model.md", "docs/installed-workflow.md"]
+  s.files += Dir[".agents/skills/rustyruby*/SKILL.md"]
   s.executables = ["rustyrb", "ruby2rust"]
   s.files += Dir["lib/rustyruby/features/**/*"].select { |path| File.file?(path) }
   s.add_runtime_dependency "reline", ">= 0.6", "< 1.0"

@@ -38,13 +38,22 @@ module RustyRuby::Desktop
 
           This bundle starts with a working #{SCAFFOLDS.fetch(kind)}. Update component.rs and test.rs for the intended behavior.
 
-          From this directory:
+          Update the example, schema and README to describe the control.
+          List all files in `component.json`. Run `rustyrb skills` for the
+          `rustyruby-gpui-component` agent guide. Checks and demos need
+          GPUI, SeaORM and Rust 1.100.1 on macOS.
+
+          From this directory run
 
           ```sh
           rustyrb component check .
           rustyrb component demo .
-          rustyrb component export . --out /tmp/#{name}-contribution
+          rustyrb makepr .
           ```
+
+          Review the file list before adding `--publish --summary "Describe the change"`
+          to `makepr` for a draft PR. For a local export instead, run
+          `rustyrb component export . --out /tmp/#{name}-contribution`.
 
           In an app, load the bundle explicitly with `use_component :#{name}, from: 'components/#{name}'` inside `desktop`. A packaged upstream component can be referenced by name without a local import.
 

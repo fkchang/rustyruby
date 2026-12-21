@@ -17,7 +17,31 @@ module RustyRuby
         'binding.rb' => "expression(:itself, receiver: :int, returns: :int) { |receiver| \"(\#{receiver})\" }\n",
         'example.rb' => "puts (-7).itself\nputs 0.itself\nputs 42.itself\n",
         'verify.rb' => "require 'rustyruby/generators'\nRustyRuby::Generators.check_feature(__dir__)\n",
-        'README.md' => "# #{name.tr('_', ' ')}\n\nThis is a working Integer#itself conversion-plugin seed. Replace the binding and fixture with the intended Ruby behavior. It is not an implementation of a feature inferred from its directory name.\n\nFrom this bundle directory, run `rustyrb feature check .`. The checker compares CRuby stdout with compiled native stdout. Add boundary and failure cases appropriate to the feature. Grammar/type-system changes still need a compiler patch and repository acceptance tests.\n\nTry the plugin with `rustyrb run --plugin binding.rb example.rb`. After promotion the installed path is `rustyruby/features/#{name}/binding`.\n\nRun `rustyrb makepr .` to check and preview the files. To open a draft PR, use `rustyrb makepr . --publish --summary 'Describe the behavior and limits'`. Run `rustyrb feature export . --out /tmp/#{name}-contribution` for a reviewable upstream layout and PR description. Export does not push or publish.\n"
+        'README.md' => <<~MD
+          # #{name.tr('_', ' ')}
+
+          The starter implements `Integer#itself`. Replace `binding.rb` and
+          `example.rb` with your method and examples. Document the receiver,
+          return type, limits and expected failures here. Add new files to
+          `component.json`. For the agent guide, run `rustyrb skills` and
+          open `rustyruby-feature`.
+
+          From this directory run
+
+          ```sh
+          rustyrb run --plugin ./binding.rb example.rb
+          rustyrb feature check .
+          rustyrb makepr .
+          ```
+
+          The check compares stdout and requires successful exits under CRuby
+          and the native compiler. Test failure cases separately. Grammar and
+          type-system changes require compiler work.
+
+          Review the file list before adding `--publish --summary "Describe the change"`
+          to `makepr` for a draft PR. For a local export instead, run
+          `rustyrb feature export . --out /tmp/#{name}-contribution`.
+        MD
       }
       manifest = {api_version: 1, kind: kind, name: name, files: ['component.json', *files.keys]}
       files['component.json'] = JSON.pretty_generate(manifest) + "\n"
