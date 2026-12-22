@@ -4,20 +4,20 @@
 
 **An elaborate operation. A very short script.**
 
-You want Ruby. The blocks. The beautiful syntax. The way a few lines can
-say exactly what you mean.
+RustyRuby compiles a statically checked [subset of Ruby](docs/differences-from-ruby.md)
+to Rust. Write the Ruby you want to read. Ship a native executable that
+runs without Ruby installed.
 
-You also want Rust. Native speed, memory safety, and an executable you can
-hand somebody without asking them to install Ruby.
+[Run the card](#get-started) · [Three apps, one rule](docs/field-guides/one-rule.org) · [Agent skills](#agent-skills) · [Join the crew](#add-a-ruby-feature-or-gpui-kit-component)
 
+Ruby’s blocks and expressive DSLs. Rust’s memory safety and native performance.
 Expensive taste. **We know a guy.**
 
 ![The Ruby Job — Rusty finds the jewel with three lines of Ruby and has the getaway car waiting](assets/concepts/rustyruby-heist-v3.png)
 
 **Keep the Ruby. Rusty handles the getaway.**
 
-RustyRuby compiles a statically checked [subset of Ruby](docs/differences-from-ruby.md)
-to Rust. And yes, [the code on Rusty’s card](examples/programs/ruby_job.rb) runs.
+And yes, [the code on Rusty’s card](examples/programs/ruby_job.rb) runs.
 
 ```ruby
 gems = ["Ruby", "Diamond"]
@@ -27,7 +27,17 @@ puts prize
 
 Run it with CRuby. Compile it with `rustyrb`. Either way, the prize is Ruby.
 
-[Run the card](#get-started) · [Build an app](docs/application-guide.md) · [Give your agent the playbook](#agent-skills) · [Join the crew](#add-a-ruby-feature-or-gpui-kit-component)
+## Field guides
+
+| Take the job | What you’ll do |
+| --- | --- |
+| [01 · The Ruby Job](docs/field-guides/the-ruby-job.org) | Compile the card, inspect the Rust and catch a missing driver. |
+| [02 · Where did the extra hour come from?](docs/field-guides/one-rule.org) | Keep Grace’s time card at 36 hours. Change one rule and follow it into three apps. |
+
+Read either Org guide directly on GitHub. For a sidebar, highlighted code,
+side-by-side comparisons and diagrams, install the optional
+[StreamWeaver Doc Viewer for Chrome](https://chromewebstore.google.com/detail/streamweaver-doc-viewer/odjjednfpfiagefgpcfdlelldphmpcgj)
+and click **View rendered** on the file. [How the guides work](docs/field-guides/README.md).
 
 ## Eleven people. Three casinos. One vault.
 
@@ -75,16 +85,13 @@ Choose `tui`, `desktop` or `web` for a single interface.
 
 ## The part where Danny changes the plan
 
-Overtime starts at 35 hours now. Tell your agent. How many files does it
-have to read? How many changes do you have to review?
+Grace worked 36 hours. Yesterday that meant no overtime. Today it means
+one hour of overtime. Her time card hasn’t changed. What did?
 
-In the [roster](examples/crew_roster/resource.rb), change `hours - 40` to
-`hours - 35`. Regenerate the apps. One calculation feeds the overtime warning,
-the validation and the shift report. Check 35 and 36 hours in all three.
-
-That’s where a small Ruby DSL earns its keep. There’s less code for an
-agent to read and write, which can save [time and tokens](#counting-tokens).
-There’s also less code for the next person to understand. That person might be you.
+[Follow the edit](docs/field-guides/one-rule.org) from `hours - 40` to
+`hours - 35`. One calculation feeds the warning, validation and shift report.
+That’s less code for an agent to [read and write](#counting-tokens), and one
+decision for you to review. You’ll still want to test all three interfaces.
 
 ## So who’s driving?
 
@@ -104,26 +111,10 @@ A missing name prints `Unassigned`. Three spaces produce a blank line.
 An empty string is truthy in Ruby. Now you know exactly which decision to
 revisit.
 
-<details>
-<summary>Make sure we have a driver before we leave.</summary>
+[Fix the driver check](docs/field-guides/the-ruby-job.org), then put the cursor
+on the Ruby and see the corresponding Rust in [Examples](packages/rustyruby-learn/README.md#compare-ruby-with-generated-rust).
 
-If missing and blank both mean unassigned, say so in the code.
-
-```ruby
-driver = crew.dig(:driver, :name).to_s.strip.upcase
-puts driver.empty? ? "Unassigned" : driver
-```
-
-Try three spaces, a missing entry and `" Rusty "`. The first two should print
-`Unassigned`. The last should print `RUSTY`.
-
-Of course he’s driving. He arranged the car while Danny was explaining the plan.
-
-</details>
-
-Curious about the Rust? Open **Look up the crew** in `rustyrb examples`.
-Press **g** and move the cursor between the two languages. Watch `&.`
-turn into operations on Rust’s `Option`. [Try the walkthrough](packages/rustyruby-learn/README.md#compare-ruby-with-generated-rust).
+Of course Rusty’s driving. He arranged the car while Danny was explaining the plan.
 
 <a id="counting-tokens"></a>
 

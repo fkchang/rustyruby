@@ -1,0 +1,107 @@
+#+STREAMWEAVER_DSL: 1
+#+TITLE: The Ruby Job
+
+#+begin_quote
+/RustyRuby  /  Field guide 01/
+Ruby 3.4+ · Terminal · macOS and Linux
+#+end_quote
+
+
+* 01 What fits on an index card?
+:PROPERTIES:
+:CUSTOM_ID: card
+:TOC_LABEL: The card
+:END:
+
+Danny wants a plan. Rusty gives him [[https://github.com/fkchang/rustyruby/blob/main/examples/programs/ruby_job.rb][three lines of Ruby]]. What would you expect this program to print?
+
+#+begin_src ruby
+gems = ["Ruby", "Diamond"]
+prize = gems.find { |gem| gem == "Ruby" }
+puts prize
+#+end_src
+
+#+begin_quote
+*💡 Try the negative case too*
+Change only the comparison to look for a sapphire. Ruby’s find returns nil when nothing matches. What will puts do with that?
+#+end_quote
+
+* 02 Run the same file two ways
+:PROPERTIES:
+:CUSTOM_ID: binary
+:TOC_LABEL: Build it
+:END:
+
+Use a fresh checkout with Ruby 3.4 or later, Git and a C compiler and linker. Setup checks Rust and Cargo and offers to install missing tools. The first build can take a few minutes.
+
+#+begin_src bash
+git clone https://github.com/fkchang/rustyruby.git
+cd rustyruby
+bin/rustyrb setup --no-repl
+ruby examples/programs/ruby_job.rb
+bin/rustyrb build --release examples/programs/ruby_job.rb
+./ruby_job
+#+end_src
+
+#+begin_quote
+*◀ Before — CRuby*
+Ruby reads the source and prints *Ruby*.
+#+end_quote
+#+begin_quote
+*▶ After — RustyRuby*
+The executable prints *Ruby*. You can run it on a compatible machine without installing Ruby.
+#+end_quote
+
+For the negative case, copy the script to a new file, change the comparison and use *run* for a temporary build. A blank line is the expected result. Keep the original file for the next exercise.
+
+* 03 The car is waiting. Who’s driving?
+:PROPERTIES:
+:CUSTOM_ID: driver
+:TOC_LABEL: The driver
+:END:
+
+Open the terminal browser from the checkout. Choose *Look up the crew* under *Ruby idioms*. You’ll edit a working copy.
+
+#+begin_src bash
+bin/rustyrb examples
+#+end_src
+
+#+begin_src ruby
+crew = {driver: {name: " Rusty "}, scout: {name: "Linus"}}
+driver = crew.dig(:driver, :name)&.strip&.upcase
+puts driver || "Unassigned"
+#+end_src
+
+This shortened example prints RUSTY. The browser example also labels the output and looks up the missing lookout. Press *g* for generated Rust and *Tab* to edit the Ruby. Move to the driver assignment to find the matching Rust statement. Remove the uppercasing call, press *Esc*, then *G* to refresh. Which operation went away?
+
+#+begin_quote
+*⚠️ The detail worth catching*
+Replace the driver’s name with three spaces. Run it again. A missing name and an empty string give different answers, even though neither gets you a driver.
+#+end_quote
+
+* 04 Decide what counts as a name
+:PROPERTIES:
+:CUSTOM_ID: decision
+:TOC_LABEL: The decision
+:END:
+
+Suppose the rule is that a missing or blank name means the seat is open. Keep the crew hash and replace the last two lines.
+
+#+begin_src ruby
+driver = crew.dig(:driver, :name).to_s.strip.upcase
+puts driver.empty? ? "Unassigned" : driver
+#+end_src
+
+#+ATTR_STREAMWEAVER: :markdown nil
+| Input             | First version | Revised rule |
+|-------------------|---------------|--------------|
+| Rusty with spaces | RUSTY         | RUSTY        |
+| Three spaces      | Blank line    | Unassigned   |
+| Missing driver    | Unassigned    | Unassigned   |
+
+#+begin_quote
+*✅ The review question*
+The compiler can check the types in both versions. Your team decides which output is correct. Run all three inputs under CRuby and RustyRuby before handing over the keys.
+#+end_quote
+
+Next, see [[https://github.com/fkchang/rustyruby/blob/main/docs/field-guides/one-rule.org][one rule drive three apps]], or explore the [[https://github.com/fkchang/rustyruby/blob/main/docs/differences-from-ruby.md][supported Ruby subset]].

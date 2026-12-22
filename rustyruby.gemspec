@@ -11,7 +11,7 @@ Gem::Specification.new do |s|
   s.files = Dir["lib/**/*.rb", "lib/**/*.py"] + ["bin/rustyrb", "bin/ruby2rust", "LICENSE", "README.md", "docs/for_llms.md", "docs/differences-from-ruby.md", "docs/runtime-errors-and-recovery.md", "docs/result-model.md", "docs/installed-workflow.md"]
   s.files += %w[docs/getting-started.md docs/extensions.md docs/application-guide.md docs/compiler-guide.md
                 docs/preview-install.md docs/nobu.md]
-  s.files += Dir[".agents/skills/rustyruby*/SKILL.md"]
+  s.files += Dir["docs/field-guides/*.{org,rb,md}", ".agents/skills/rustyruby*/SKILL.md"]
   s.executables = ["rustyrb", "ruby2rust"]
   s.files += Dir["lib/rustyruby/features/**/*"].select { |path| File.file?(path) }
   s.add_runtime_dependency "reline", ">= 0.6", "< 1.0"

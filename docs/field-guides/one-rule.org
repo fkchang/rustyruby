@@ -1,0 +1,110 @@
+#+STREAMWEAVER_DSL: 1
+#+TITLE: Where did the extra hour come from?
+
+#+begin_quote
+/RustyRuby  /  The Ruby Job  /  Field guide 02/
+Crew Roster · One SQLite file · Three interfaces
+#+end_quote
+
+
+* 01 Keep your eye on the 36
+:PROPERTIES:
+:CUSTOM_ID: timecard
+:TOC_LABEL: The time card
+:END:
+
+Grace worked *36 hours*. Livingston checks the terminal. Danny opens the Mac app. Linus refreshes the browser. They agree. Then payroll changes the overtime policy.
+
+#+begin_quote
+*◀ Before — Original policy*
+*36 hours worked* · 0 hours of overtime
+
+Overtime starts after 40 hours.
+#+end_quote
+#+begin_quote
+*▶ After — Revised policy*
+*36 hours worked* · 1 hour of overtime
+
+Overtime starts after 35 hours.
+#+end_quote
+
+#+begin_quote
+*💡 Same row, different answer*
+Nobody edited Grace’s time card. All three apps read 36 from SQLite. They calculate the overtime themselves.
+#+end_quote
+
+* 02 Two things the crew shares
+:PROPERTIES:
+:CUSTOM_ID: wiring
+:TOC_LABEL: Data and rules
+:END:
+
+The database holds the facts. The Ruby declaration holds the policy. CRuby runs the generator, which translates the computed rule into Rust for each app. The generated apps read the same stored hours when you point them at one database.
+
+#+begin_src mermaid
+flowchart LR
+  R["resource.rb"] --> G["Generate and build"]
+  G --> T["Ratcn · terminal"]
+  G --> M["GPUI Kit · Mac"]
+  G --> W["Topcoat · web"]
+  D[("SQLite · 36 hours")] --> T
+  D --> M
+  D --> W
+  style R fill:#ffe4e6,stroke:#be123c,color:#881337
+  style D fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+#+end_src
+
+* 03 Change one number
+:PROPERTIES:
+:CUSTOM_ID: edit
+:TOC_LABEL: Change the rule
+:END:
+
+With the full [[https://github.com/fkchang/rustyruby/blob/main/docs/nobu.md][Nobu collection]] installed, start in a fresh directory. The first command creates your editable resource declaration.
+
+#+begin_src bash
+rustyrb-resource new crew --example crew
+cd crew
+rustyrb-resource generate --out before
+#+end_src
+
+Open *resource.rb*. Inside the computed field below, replace =hours - 40= with =hours - 35=. Leave the stored hours alone.
+
+#+begin_src ruby
+computed :overtime_hours, :integer, label: "Overtime hours" do |hours|
+  extra = hours - 40
+  extra.positive? ? extra : 0
+end
+#+end_src
+
+Generate a second tree. The generator refuses to overwrite the first one.
+
+#+begin_src bash
+rustyrb-resource generate --out after
+diff -ru before after
+#+end_src
+
+A diff exit status of 1 means it found differences. Look for the threshold in the terminal, desktop and web output. The database schema should be unchanged.
+
+* 04 Try the two sides of the boundary
+:PROPERTIES:
+:CUSTOM_ID: check
+:TOC_LABEL: Test the boundary
+:END:
+
+#+ATTR_STREAMWEAVER: :markdown nil
+| Grace’s hours | Overtime after 40 | Overtime after 35 |
+|---------------|-------------------|-------------------|
+| 35            | 0                 | 0                 |
+| 36            | 0                 | 1                 |
+| 40            | 0                 | 5                 |
+| 41            | 1                 | 6                 |
+
+Follow [[https://github.com/fkchang/rustyruby/blob/main/resources/README.md#share-one-database][Share one database]] using *before* in place of *generated*. Seed once. Set Grace’s hours to 36, save, then reopen the apps from *after* with the same database. Skip initialization the second time.
+
+#+begin_quote
+*⚖️ What would you review?*
+At 35 hours, Grace has no overtime. At 36, she has one hour. Try department *Unassigned* at both values. The revised rule should require a department only in the second case. Check the shift report after saving a valid department.
+#+end_quote
+
+Read the [[https://github.com/fkchang/rustyruby/blob/main/examples/crew_roster/resource.rb][full declaration]] to see how the warning, validation and report depend on the same calculation.
