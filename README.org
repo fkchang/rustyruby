@@ -1,0 +1,130 @@
+#+STREAMWEAVER_DSL: 1
+#+TITLE: RustyRuby
+
+#+begin_quote
+/The Ruby Job/
+Ruby 3.4+ · Native executables · Preview
+#+end_quote
+
+*An elaborate operation. A very short script.*
+
+RustyRuby compiles a statically checked [[docs/differences-from-ruby.md][subset of Ruby]] to Rust. Write the Ruby you want to read. Ship a native executable that runs without Ruby installed.
+
+[[docs/getting-started.md][Try it]] · [[docs/field-guides/one-rule.org][Three apps, one rule]] · [[docs/extensions.md][Add a feature]] · [[docs/for_llms.md][Build with an agent]]
+
+Ruby’s blocks and expressive DSLs. Rust’s memory safety and native performance. Expensive taste. *We know a guy.*
+
+[[file:assets/concepts/rustyruby-heist-v3.png]]
+
+*Keep the Ruby. Rusty handles the getaway.*
+
+* 01 Run the card
+:PROPERTIES:
+:CUSTOM_ID: get-started
+:TOC_LABEL: Run the card
+:END:
+
+Yes, [[examples/programs/ruby_job.rb][the code on Rusty’s card]] runs.
+
+#+begin_src ruby
+gems = ["Ruby", "Diamond"]
+prize = gems.find { |gem| gem == "Ruby" }
+puts prize
+#+end_src
+
+Run it with CRuby. Compile it with =rustyrb=. Either way, the prize is Ruby.
+
+From this checkout on macOS or Linux with Ruby 3.4+ and a C compiler, try
+
+#+begin_src bash
+bin/rustyrb setup --no-repl
+bin/rustyrb build --release examples/programs/ruby_job.rb
+./ruby_job
+bin/rustyrb university
+#+end_src
+
+The program prints =Ruby=. University opens five guided exercises. See the [[docs/preview-install.md][local preview instructions]] if you have the gems.
+
+* 02 Eleven people. Three casinos. One vault.
+:PROPERTIES:
+:CUSTOM_ID: roster
+:TOC_LABEL: Three interfaces
+:END:
+
+The clever part of /Ocean’s Eleven/ is that Danny only has to get into one vault. Apparently Terry Benedict was a big believer in “Don’t Repeat Yourself.”
+
+Danny wants the crew roster on his Mac. Livingston lives in a terminal. Linus wants a browser. Nobody wants to discover halfway through the job that somebody deleted the getaway driver.
+
+#+begin_src ruby
+actions :create, :read, :update, :delete, confirm: [:delete]
+#+end_src
+
+That line comes from the [[examples/crew_roster/resource.rb][Crew Roster]]. Its StreamWeaver-inspired Ruby DSL describes fields, screens, actions and validation. CRuby runs the generator. The resulting apps compile to Rust and can share one SQLite file.
+
+| Crew member | Interface  | Toolkit  |
+|-------------+------------+----------|
+| Livingston  | Terminal   | Ratcn    |
+| Danny       | Native Mac | GPUI Kit |
+| Linus       | Browser    | Topcoat  |
+
+* 03 Danny changes the plan
+:PROPERTIES:
+:CUSTOM_ID: policy
+:TOC_LABEL: Change one rule
+:END:
+
+Grace worked 36 hours. Yesterday she had no overtime. Today she has one hour of overtime. Nobody touched her time card.
+
+#+begin_quote
+*◀ Before — Original policy*
+Overtime starts after 40 hours.
+#+end_quote
+#+begin_quote
+*▶ After — Revised policy*
+Overtime starts after 35 hours.
+#+end_quote
+
+Change =hours - 40= to =hours - 35= in one calculation. Regenerate the apps. The warning, validation and shift report all use the revised rule. An agent can edit one declaration. You can review that one change, then test all three views.
+
+[[docs/field-guides/one-rule.org][Follow Grace’s shift]] · [[resources/README.md][Generate your own apps]]
+
+* 04 So who’s driving?
+:PROPERTIES:
+:CUSTOM_ID: driver
+:TOC_LABEL: Review the Ruby
+:END:
+
+In his [[https://www.youtube.com/watch?v=vDjW_dRyKXY&t=1804s][Rails World keynote]], DHH describes having an agent write Rust so he never has to look at it. Fair enough. Six months later, I’d still like to read the part where we decided whether a blank name counts as having a driver.
+
+#+begin_src ruby
+driver = crew.dig(:driver, :name)&.strip&.upcase
+puts driver || "Unassigned"
+#+end_src
+
+Try three spaces. An empty string is truthy in Ruby. The result is a blank line. [[docs/field-guides/the-ruby-job.org][Fix the check]] and follow it into the generated Rust.
+
+* 05 Join the crew
+:PROPERTIES:
+:CUSTOM_ID: add-a-ruby-feature-or-gpui-kit-component
+:TOC_LABEL: Join the crew
+:END:
+
+With the compiler installed, start a Ruby binding or desktop control in your own app. Edit the generated files and preview a draft contribution locally.
+
+#+begin_src bash
+rustyrb new-ruby-feature integer_abs2
+rustyrb new-gpui-kit-component priority_picker
+rustyrb makepr rustyrb_features/integer_abs2
+#+end_src
+
+Read [[docs/extensions.md][the contribution guide]]. Run =rustyrb skills install= to give agents the same playbook.
+
+* 06 Read the field guides
+:PROPERTIES:
+:CUSTOM_ID: guides
+:TOC_LABEL: Read the guides
+:END:
+
+GitHub renders the Org files directly. To see the guides in their full glory, try the optional [[https://chromewebstore.google.com/detail/streamweaver-doc-viewer/odjjednfpfiagefgpcfdlelldphmpcgj][StreamWeaver Doc Viewer for Chrome]]. Open [[docs/field-guides/one-rule.org][Grace’s shift]], click *View rendered*, then choose *Replay Friday* and press *Play*.
+
+[[file:assets/guides/friday-at-the-vault.png]]

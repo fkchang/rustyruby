@@ -1,6 +1,6 @@
 # Getting started with RustyRuby
 
-[← RustyRuby](../README.md) · [Illustrated field guides](field-guides/README.md)
+[← RustyRuby](../README.org) · [Illustrated field guides](field-guides/README.md)
 
 RustyRuby supports a [statically checked subset of Ruby](differences-from-ruby.md).
 Use **Ruby 3.4+** on macOS or Linux with a C compiler and linker. On macOS,

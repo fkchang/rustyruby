@@ -1,6 +1,6 @@
 # Building applications with RustyRuby
 
-[← RustyRuby](../README.md)
+[← RustyRuby](../README.org)
 
 ## Rusty's usual — the house selection
 

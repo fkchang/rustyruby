@@ -1,6 +1,6 @@
 # From Ruby to Rust
 
-[← RustyRuby](../README.md)
+[← RustyRuby](../README.org)
 
 ## How compilation works
 

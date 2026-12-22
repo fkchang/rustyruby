@@ -1,6 +1,6 @@
 # Extend RustyRuby from your app
 
-[← RustyRuby](../README.md)
+[← RustyRuby](../README.org)
 
 ## A missing method or control?
 
