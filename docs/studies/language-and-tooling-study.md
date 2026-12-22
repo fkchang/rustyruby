@@ -6,7 +6,7 @@ next practical experiment: standalone SeaORM access with an ActiveRecord-style A
 
 **Current decision (December 8, 2026): IDE debugger expansion is on hold.**
 Forrest wants the findings and existing proof retained, but has not committed
-to further debugger development. See the [resume checkpoint](../experiments/debug_workflow/NEXT_STEPS.md)
+to further debugger development. See the [resume checkpoint](../../experiments/debug_workflow/NEXT_STEPS.md)
 for verified behavior, implementation entry points, the proposed IDE work, and
 rough estimates. Earlier recommendations below are research context, not an
 instruction to resume automatically.
@@ -34,7 +34,7 @@ Developer tooling is part of the language, not a final layer to add after syntax
 and code generation. Successful compilation alone does not establish readiness
 for ordinary application development.
 
-The first [rustyruby development-loop proof](../experiments/debug_workflow/README.md)
+The first [rustyruby development-loop proof](../../experiments/debug_workflow/README.md)
 now provides persistent `debug-build` artifacts and Ruby-aware LLDB commands.
 Its executed verifier covers a multi-file native program, passing and failing
 tests, an original-source assertion breakpoint, helper stepping, scalar locals,
@@ -52,21 +52,21 @@ steps for rustyruby. Native source debugging remains unverified.
 Inspected local reference commit `7e73ab520`, dated December 3, 2026. These are
 source/documentation findings, not a fresh execution of its debugger or tests.
 
-- Its [language-server client](../reference/roundhouse/editors/vscode/README.md)
+- Its language-server client (`reference/roundhouse/editors/vscode/README.md`)
   documents inferred-type hovers, inlay hints, diagnostics, references,
   definitions, and controller request-chain traces. Request traces are static
   explanations, not paused runtime debugging.
-- Its [TypeScript source maps](../reference/roundhouse/src/emit/typescript/sourcemap.rs)
+- Its TypeScript source maps (`reference/roundhouse/src/emit/typescript/sourcemap.rs`)
   serialize generated positions and original spans as Source Map v3, including
   Ruby/ERB source content.
-- Its [Spinel source markers](../reference/roundhouse/src/emit/ruby/source_markers.rs)
+- Its Spinel source markers (`reference/roundhouse/src/emit/ruby/source_markers.rs`)
   preserve original Ruby/ERB positions through lowered Ruby. The documented
   Spinel path uses C line directives for native source locations. This is a
   useful multi-stage mapping precedent, not a Rust debugging implementation.
-- Its [browser Studio](../reference/roundhouse/wasm/studio/README.md) documents
+- Its browser Studio (`reference/roundhouse/wasm/studio/README.md`) documents
   an edit/recompile/run loop and translated Minitest results that navigate to
   original test declarations. Exact failing-assertion navigation is deferred.
-- Its [compare oracle](../reference/roundhouse/docs/guide/verifying.md) compares
+- Its compare oracle (`reference/roundhouse/docs/guide/verifying.md`) compares
   live Rails responses with the translated application independently of
   translated tests.
 
@@ -169,7 +169,7 @@ Proposed path:
 5. Keep generated Rust available as an explicit inspection/stepping destination.
 
 The synchronous LLDB command-adapter experiment has now passed; see the
-[walkthrough](../experiments/debug_workflow/README.md). IDE/DAP integration remains
+[walkthrough](../../experiments/debug_workflow/README.md). IDE/DAP integration remains
 proposed and is currently on hold. A line
 map alone does not implement source-language expression evaluation, variable
 reconstruction, async stepping, or optimized-away locals. CodeLLDB's `sourceMap`

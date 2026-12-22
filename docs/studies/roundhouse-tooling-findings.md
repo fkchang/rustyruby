@@ -13,22 +13,22 @@ shared compiler capability, then implement editor and debugger consumers over it
 
 ## How source identity survives
 
-1. [span.rs](../reference/roundhouse/src/span.rs) defines `FileId` and byte-range
+1. `reference/roundhouse/src/span.rs` defines `FileId` and byte-range
    `Span { file, start, end }`. A source registry stores both paths and the text
    those offsets address. File zero marks synthetic input. Line indexes avoid
    rescanning entire files for every emitted mapping.
-2. [expr.rs](../reference/roundhouse/src/expr.rs), `Expr::inherit_span`, gives
+2. `reference/roundhouse/src/expr.rs`, `Expr::inherit_span`, gives
    synthesized nodes the nearest enclosing real span, while preserving real
    child spans. Lowering therefore retains attribution when wrapping source
    expressions in generated operations.
-3. [erb.rs](../reference/roundhouse/src/erb.rs), `translate_spans`, converts
+3. `reference/roundhouse/src/erb.rs`, `translate_spans`, converts
    compiled-template Ruby offsets back to original ERB immediately after ingest.
    Tag code maps by offset; generated glue and escaped text use clamped positions.
    Mapping precision is therefore not uniformly exact.
-4. The [TypeScript printer](../reference/roundhouse/src/emit/typescript/printer.rs)
+4. The TypeScript printer (`reference/roundhouse/src/emit/typescript/printer.rs`)
    records generated line/column positions as it writes spanned nodes. Mapping is
    produced during emission rather than reconstructed by searching output text.
-5. The [serializer](../reference/roundhouse/src/emit/typescript/sourcemap.rs)
+5. The serializer (`reference/roundhouse/src/emit/typescript/sourcemap.rs`)
    emits Source Map v3 with embedded source text. At duplicate generated
    positions, the last/innermost span wins. Synthetic and out-of-range file IDs
    are skipped. The map's `names` array is empty: this is location mapping, not
@@ -42,13 +42,13 @@ should stop there. This is a proposed improvement, not Roundhouse behavior.
 
 ## Editor architecture
 
-[ide.rs](../reference/roundhouse/src/ide.rs) exposes protocol-independent queries
+`reference/roundhouse/src/ide.rs` exposes protocol-independent queries
 over typed, pre-lowering analysis. Its callers include LSP and agent-facing
 interfaces. Queries find the tightest typed node at a position; the module
 explicitly cautions against querying a lowered tree as though it were the user's
 buffer. LSP position conversion uses UTF-16 code units.
 
-[lsp.rs](../reference/roundhouse/src/lsp.rs) overlays unsaved buffers on disk
+`reference/roundhouse/src/lsp.rs` overlays unsaved buffers on disk
 input. It retains the last good analysis while a debounced background worker
 re-analyzes the app. This enables responsive queries with an explicitly stale
 snapshot tradeoff. It supports hover, hints, completion, definitions, references,
@@ -68,7 +68,7 @@ This study did not execute a browser Unicode source-map test.
 
 ## Testing and runtime navigation
 
-[Studio's resolver](../reference/roundhouse/wasm/studio/studio.js),
+Studio's resolver (`reference/roundhouse/wasm/studio/studio.js`),
 `rubyLocForResult`, takes the test map's first source file and searches its Ruby
 text for a declaration matching the generated test name. It falls back to the
 generated method's first mapped location. This is useful test navigation but not
@@ -77,20 +77,20 @@ is therefore supported by the implementation, not merely a roadmap statement.
 
 For rustyruby: emit stable test IDs, declaration spans, and assertion spans
 directly. Avoid reverse-engineering locations from lossy test names. Our
-[test emitter](../lib/rustyruby/test_program.rb) already marks assertions and
+[test emitter](../../lib/rustyruby/test_program.rb) already marks assertions and
 embeds their source location in failure messages; build on that foundation.
 
-Roundhouse's independent [response comparison oracle](../reference/roundhouse/docs/guide/verifying.md)
+Roundhouse's independent response comparison oracle (`reference/roundhouse/docs/guide/verifying.md`)
 also matters: translated tests alone can agree with incorrectly translated code.
 Use CRuby comparisons where compatible, and independent expected results or
 native reference implementations for language extensions.
 
 ## Native mapping: useful precedent, different backend
 
-[source_markers.rs](../reference/roundhouse/src/emit/ruby/source_markers.rs) emits
+`reference/roundhouse/src/emit/ruby/source_markers.rs` emits
 `#<SPINEL_SOURCE>path:line` before methods/statements; `finish` normalizes markers
 to column zero and removes repeats, superseded markers, and trailing markers.
-[project.rs](../reference/roundhouse/src/project.rs),
+`reference/roundhouse/src/project.rs`,
 `spinel_files_with_source_markers`, wires this into packaged Spinel output.
 
 The documented continuation is lowered Ruby to Spinel to C line directives and

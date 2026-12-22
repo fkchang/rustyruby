@@ -12,16 +12,16 @@ its compile/test workflow. No new IDE integration is required by this checkpoint
 
 ## What is preserved
 
-- [Language direction and study index](../../docs/language-and-tooling-study.md): Ruby-inspired
+- [Language direction and study index](../../docs/studies/language-and-tooling-study.md): Ruby-inspired
   native authoring, compatibility as an entry path, and the unmeasured hypothesis
   that Ruby familiarity reduces total agent development cost.
-- [Roundhouse](../../docs/roundhouse-tooling-findings.md): source provenance, editor queries,
+- [Roundhouse](../../docs/studies/roundhouse-tooling-findings.md): source provenance, editor queries,
   test navigation, and the distinction between mapping and native debugging.
-- [Crisp](../../docs/crisp-tooling-findings.md): executed inference, testing, diagnostic,
+- [Crisp](../../docs/studies/crisp-tooling-findings.md): executed inference, testing, diagnostic,
   editor, and LLDB experiments, including the failures encountered.
-- [Ipê](../../docs/ipe-tooling-findings.md): executed development loop and hot-swap checks,
+- [Ipê](../../docs/studies/ipe-tooling-findings.md): executed development loop and hot-swap checks,
   runtime tradeoffs, and application-state replay versus native debugging.
-- [Fable](../../docs/fable-tooling-findings.md): reference semantics, runtime representation,
+- [Fable](../../docs/studies/fable-tooling-findings.md): reference semantics, runtime representation,
   executed tests/interop, and original-source debugging limitations.
 - [Our working walkthrough](README.md): commands,
   requirements, examples, and limitations of the synchronous LLDB prototype.
@@ -49,7 +49,7 @@ Verified on macOS arm64:
 - A Cargo-backed JSON example stopped at a Ruby line and exposed `number = 12`.
 - Existing developer workflow specs: two examples, zero failures.
 
-The automated proof lives in [verify_debug_workflow.rb](../../experiments/debug_workflow/verify.rb).
+The automated proof lives in [verify_debug_workflow.rb](verify.rb).
 Run it with Ruby 3.4+ and an LLDB installation with Python scripting. The Cargo
 JSON smoke check was separate; it is not part of that verifier.
 

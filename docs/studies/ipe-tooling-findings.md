@@ -30,7 +30,7 @@ invoked there; subsequent study builds explicitly selected it with
 The optional source-index helper built but could not open its absent index DB;
 source investigation continued with direct searches and reads. No Ipê source was
 modified. The study did not run `ipe health`, which can change global Cargo
-settings. [Execution receipts](studies/ipe/receipts.txt) preserve the bounded runs.
+settings. [Execution receipts](ipe/receipts.txt) preserve the bounded runs.
 
 To recreate the starting points with that release:
 
@@ -126,10 +126,10 @@ in performance to a direct Rust field assignment, or as arbitrary Rust hot reloa
 
 Relevant inspected sources under the optional reference checkout:
 
-- [watch loop](../reference/ipe/src/ipe-cli/src/watch.rs)
-- [patch classifier](../reference/ipe/src/ipe-cli/src/hot_classify.rs)
-- [literal tables](../reference/ipe/src/runtime/rust/src/literal_table.rs)
-- [transition evaluator](../reference/ipe/src/runtime/rust/src/web/transition.rs)
+- watch loop (`reference/ipe/src/ipe-cli/src/watch.rs`)
+- patch classifier (`reference/ipe/src/ipe-cli/src/hot_classify.rs`)
+- literal tables (`reference/ipe/src/runtime/rust/src/literal_table.rs`)
+- transition evaluator (`reference/ipe/src/runtime/rust/src/web/transition.rs`)
 
 The patch classifier matched the release tag in the inspected diff. The watch
 loop and some runtime code differed between main and the release; executed
@@ -138,7 +138,7 @@ behavior in this report refers to the release binary and its bundled runtime.
 ## Debugging means two different things here
 
 `--debugger` enables an in-app model/message history interface. The inspected
-[core](../reference/ipe/src/runtime/rust/src/debugger/mod.rs) stores a bounded
+core (`reference/ipe/src/runtime/rust/src/debugger/mod.rs`) stores a bounded
 message history and a base model; it reconstructs previous state by applying
 `update` while discarding commands so effects are not fired again. UI overlays,
 recording, and replay build on this architecture.

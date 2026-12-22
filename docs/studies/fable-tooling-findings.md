@@ -27,7 +27,7 @@ ignored `reference/fable-tools`, rather than adding them to the system PATH.
 creating an HTTPS development certificate, which this study did not trust.
 No Fable compiler source was modified.
 
-The [fixture](studies/fable/fable-study.fsproj) contains two F# modules:
+The [fixture](fable/fable-study.fsproj) contains two F# modules:
 
 - An array mutation helper and a second reference to the same array.
 - A record, a list transformation, and a discriminated union.
@@ -52,7 +52,7 @@ cargo test aliasTest
 dotnet run
 ```
 
-Use the versions above to reproduce this experiment. [Receipts](studies/fable/receipts.txt)
+Use the versions above to reproduce this experiment. [Receipts](fable/receipts.txt)
 preserve outputs, including deliberately failing variants. The final fixture is
 restored to the passing form. The full upstream regression suite was not run.
 
@@ -103,9 +103,9 @@ ordinary Rust borrow checking. Do not infer source-language ownership or
 concurrency guarantees merely because its generated program compiles with rustc.
 
 Sources in the optional checkout:
-[NativeArray](../reference/fable/src/fable-library-rust/src/NativeArray.rs),
-[Native](../reference/fable/src/fable-library-rust/src/Native.rs),
-[Mutable](../reference/fable/src/fable-library-rust/src/Mutable.rs).
+NativeArray (`reference/fable/src/fable-library-rust/src/NativeArray.rs`),
+Native (`reference/fable/src/fable-library-rust/src/Native.rs`),
+Mutable (`reference/fable/src/fable-library-rust/src/Mutable.rs`).
 These representation details were also checked in the installed package's runtime.
 
 ## Rust interoperability: explicit escape hatches
@@ -127,9 +127,9 @@ the source call but does not validate arbitrary embedded Rust. rustyruby should
 include native binding validation in its compile workflow and map failures back
 to the binding declaration or call where possible.
 
-Sources: [Rust attributes](../reference/fable/src/Fable.Core/Fable.Core.Rust.fs),
-[interop helpers](../reference/fable/src/Fable.Core/Fable.Core.RustInterop.fs),
-[upstream interop examples](../reference/fable/tests/Rust/tests/src/InteropTests.fs).
+Sources: Rust attributes (`reference/fable/src/Fable.Core/Fable.Core.Rust.fs`),
+interop helpers (`reference/fable/src/Fable.Core/Fable.Core.RustInterop.fs`),
+upstream interop examples (`reference/fable/tests/Rust/tests/src/InteropTests.fs`).
 
 ## Diagnostics and tests
 
@@ -160,10 +160,10 @@ The repository's VS Code configuration named "Quicktest - Rust" launches the
 .NET Fable compiler using `coreclr`. It is useful for compiler development,
 not evidence of an F#-source debugger for the emitted Rust executable.
 
-Sources: [Rust writer](../reference/fable/src/Fable.Cli/Pipeline.fs),
-[Rust printer](../reference/fable/src/Fable.Transforms/Rust/RustPrinter.fs),
-[AST state](../reference/fable/src/Fable.Transforms/Rust/AST/Rust.AST.State.fs),
-[launch configurations](../reference/fable/.vscode/launch.json).
+Sources: Rust writer (`reference/fable/src/Fable.Cli/Pipeline.fs`),
+Rust printer (`reference/fable/src/Fable.Transforms/Rust/RustPrinter.fs`),
+AST state (`reference/fable/src/Fable.Transforms/Rust/AST/Rust.AST.State.fs`),
+launch configurations (`reference/fable/.vscode/launch.json`).
 
 Executed LLDB against the native executable: the breakpoint at `Domain.fs:9`
 remained pending with zero locations. The breakpoint at `Domain.fs.rs:58`

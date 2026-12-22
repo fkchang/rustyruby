@@ -89,7 +89,7 @@ and testing RustyRuby.
 
 - [Ruby2JS](https://github.com/ruby2js/ruby2js) translates Ruby to JavaScript.
 - [Roundhouse](https://github.com/rubys/roundhouse) compiles Rails applications
-  to several targets. Our [tooling study](roundhouse-tooling-findings.md)
+  to several targets. Our [tooling study](studies/roundhouse-tooling-findings.md)
   looks at how it maps generated code back to Ruby source.
 
 To follow the studies locally, run these commands from the RustyRuby checkout.

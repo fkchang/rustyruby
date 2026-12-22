@@ -11,7 +11,7 @@ remain work. IRust's inspected replay model is not the selected state contract.
 
 ## Method-level Ruby acceleration
 
-The [Rusby study](docs/rusby-method-compilation-study.md) explores opt-in native
+The [Rusby study](docs/studies/rusby-method-compilation-study.md) explores opt-in native
 methods with unchanged Ruby callers, a possible Rails-acceleration path. It
 records useful syntax candidates and native-boundary requirements. A method
 marker, shared-library/CRuby bridge, and explicit Ruby/native execution modes
@@ -31,7 +31,7 @@ protects these fixes; the study does not claim performance parity with upstream.
 
 Next practical experiment: SeaORM behind an ActiveRecord-style API, usable by
 standalone scripts and terminal applications as well as web handlers. The
-[async, concurrency, and database design note](docs/async-concurrency-and-database-direction.md)
+[async, concurrency, and database design note](docs/studies/async-concurrency-and-database-direction.md)
 records the agreed readability goal, proposed `.await` / `concurrently` /
 `parallel_map` vocabulary, open execution contracts, and a bounded database
 proof covering queries, persistence, updates, transactions, and failure tests.
@@ -43,7 +43,7 @@ not required. The syntax and standalone database implementation remain proposed.
 IDE debugger expansion is currently on hold. The working LLDB proof and
 [resume checkpoint](experiments/debug_workflow/NEXT_STEPS.md) are preserved for a future decision.
 
-The [language and tooling study](docs/language-and-tooling-study.md) records the
+The [language and tooling study](docs/studies/language-and-tooling-study.md) records the
 goal of authoring new rustyruby applications with compile, test, and source-level
 debugging support. Ruby syntax is not a ceiling: preserve a familiar compatible
 core and explore explicit Rust-oriented extensions. The study order is
@@ -52,7 +52,7 @@ the open question of whether Ruby familiarity reduces total agent task cost.
 
 ## Project-local and gem-provided conversions
 
-The first implementation supports opt-in expression and iteration conversions for zero-argument receiver calls. The score report exercises integer-array `sum` and array `each_with_index`. See the [usage and examples](README.md#opt-in-conversions). Future candidates include conversions with positional arguments and `find_index` with an optional result.
+The first implementation supports opt-in expression and iteration conversions for zero-argument receiver calls. The score report exercises integer-array `sum` and array `each_with_index`. See the [usage and examples](docs/extensions.org#03-teach-the-compiler-a-ruby-method). Future candidates include conversions with positional arguments and `find_index` with an optional result.
 
 ## Ruby wrappers for native libraries
 
@@ -98,7 +98,7 @@ Once echo works, benchmark it against the equivalent Crystal/Kemal application. 
 
 ## Loco experiment
 
-The [posts experiment](README.md#a-rails-style-resource-on-loco) uses a SQLite-backed `Post` with a title to test a Rails-style resource declaration. First run Loco's generated scaffold as a reference. Then express the create and show actions in Ruby, keeping the Loco scaffold and migration as the host. Run the same request tests against both versions for create, persisted lookup, and missing ID. Add a Ruby validation for a blank title to test whether changing a Ruby rule changes the compiled app. [Loco tutorial](https://loco.rs/docs/tutorials/your-first-app/)
+The [posts experiment](experiments/loco/README.md) uses a SQLite-backed `Post` with a title to test a Rails-style resource declaration. First run Loco's generated scaffold as a reference. Then express the create and show actions in Ruby, keeping the Loco scaffold and migration as the host. Run the same request tests against both versions for create, persisted lookup, and missing ID. Add a Ruby validation for a blank title to test whether changing a Ruby rule changes the compiled app. [Loco tutorial](https://loco.rs/docs/tutorials/your-first-app/)
 
 ## Rust Repl
 - A long time ago there was a C repl called Saber, could we do the same idea as that to provide a rust2ruby repl.  Does rust have a repl?

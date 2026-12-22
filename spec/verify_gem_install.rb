@@ -3,6 +3,7 @@
 # From the checkout: ruby spec/verify_gem_install.rb (requires Ruby 3.4+ and Rust).
 # Builds the distribution, not the sample apps in this checkout.
 require "fileutils"
+require_relative "support/compiler_package"
 require "tmpdir"
 require "open3"
 require "rbconfig"
@@ -10,11 +11,7 @@ source = File.expand_path("..", __dir__)
 Dir.mktmpdir("rustyruby-clean-install-") do |tmp|
   pkg=File.join(tmp,"package"); apps=File.join(tmp,"apps"); gemhome=File.join(tmp,"gems")
   FileUtils.mkdir_p([pkg,apps,gemhome])
-  %w[lib bin LICENSE README.md rustyruby.gemspec].each { |file| FileUtils.cp_r(File.join(source, file), pkg) }
-  FileUtils.mkdir_p(File.join(pkg, "docs"))
-  %w[for_llms differences-from-ruby runtime-errors-and-recovery result-model installed-workflow].each do |name|
-    FileUtils.cp(File.join(source, "docs/#{name}.md"), File.join(pkg, "docs"))
-  end
+  CompilerPackage.stage(source, pkg)
   rubybin=File.dirname(RbConfig.ruby)
   env={"PATH"=>[File.join(gemhome,"bin"),rubybin,File.expand_path("~/.cargo/bin"),"/usr/bin","/bin","/usr/sbin","/sbin"].join(":"),"GEM_HOME"=>gemhome,"GEM_PATH"=>gemhome,"RUBYLIB"=>nil,"RUBYOPT"=>nil,"BUNDLE_GEMFILE"=>nil,"BUNDLE_USER_HOME"=>File.join(tmp,"bundle"),"CARGO_NET_OFFLINE"=>"true"}
   run=lambda do |dir,*argv|

@@ -18,10 +18,10 @@ to hide increasingly complex Rust behavior.
 
 ## Reproducible fixture and environment
 
-The [fixture](studies/crisp/crisp.toml) has two source modules, a vector of scores,
+The [fixture](crisp/crisp.toml) has two source modules, a vector of scores,
 a function mutating the first element, a read-only helper, and Rust `serde_json`
 calls. The final version has two runtime tests and one expected typecheck-failure
-test. [Captured receipts](studies/crisp/receipts.txt) include successes and failures.
+test. [Captured receipts](crisp/receipts.txt) include successes and failures.
 
 Built with local `rustc 1.92.0` and `cargo 1.92.0` on macOS arm64. Neither Crisp
 nor reveal was already installed. Cloned upstream into ignored `reference/crisp`.
@@ -113,7 +113,7 @@ The original test created a vector, called `adjust(xs)`, and asserted its first
 element. Application compilation inferred a mutable local, but test compilation
 emitted `let xs` followed by `adjust(&mut xs)` and failed with E0596. Explicit
 `xs mut:= ...` in the test did not repair the output. The failing source is
-preserved in [mutation-test-failure.crp.txt](studies/crisp/mutation-test-failure.crp.txt).
+preserved in [mutation-test-failure.crp.txt](crisp/mutation-test-failure.crp.txt).
 
 Moving setup/mutation into an ordinary `adjusted_first()` helper and asserting
 its return value succeeded: **two runtime tests and one compile-fail test passed**.

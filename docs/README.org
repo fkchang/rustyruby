@@ -1,0 +1,89 @@
+#+STREAMWEAVER_DSL: 1
+#+TITLE: RustyRuby guides
+
+#+begin_quote
+/The Ruby Job/
+Start here · Ruby 3.4+ · macOS and Linux
+#+end_quote
+
+What do you want to have working by the time you put this down?
+
+* 01 Run your first program
+:PROPERTIES:
+:CUSTOM_ID: 01-run-your-first-program
+:TOC_LABEL: First run
+:END:
+
+#+begin_quote
+*◀ Before — I have the checkout*
+Run [[field-guides/the-ruby-job.org][the three lines on Rusty’s card]] with CRuby. Compile the same file and run the binary without Ruby.
+#+end_quote
+#+begin_quote
+*▶ After — I have the preview gems*
+Use the [[preview-install.md][archive instructions]]. Pick [[nobu.md][Nobu]] for everything or choose individual tools. Then open =rustyrb university=.
+#+end_quote
+
+For a full walkthrough, see [[getting-started.org][Getting started]]. For toolchain issues, see [[installed-workflow.md][installation, debugging and build caches]].
+
+* 02 Build an application
+:PROPERTIES:
+:CUSTOM_ID: 02-build-an-application
+:TOC_LABEL: Build an app
+:END:
+
+[[field-guides/one-rule.org][Where did the extra hour come from?]] Keep Grace’s time card at 36 hours. Change one calculation. Check the result in a terminal, on a Mac and in a browser.
+
+#+begin_src mermaid :zoom t
+flowchart LR
+  A["Ruby resource"] --> G["Generate and build"]
+  G --> T["Ratcn · Terminal"]
+  G --> M["GPUI Kit · Mac"]
+  G --> W["Topcoat · Web"]
+#+end_src
+
+#+ATTR_STREAMWEAVER: :markdown t
+| I want to build | Start with |
+|---+---|
+| A command and its tests | [[application-guide.org][Build and package a Ruby program]] |
+| A terminal UI | [[tutorials/README.md][Ratatui tutorials]] |
+| A native Mac editor | [[../packages/rustyruby-gpui/README.md][GPUI Kit]] |
+| A web app | [[../packages/rustyruby-topcoat/README.md][Topcoat]] |
+| Multiple interfaces | [[../resources/README.md][Generate one or all three]] |
+
+* 03 Understand the compiler
+:PROPERTIES:
+:CUSTOM_ID: 03-understand-the-compiler
+:TOC_LABEL: Ruby and Rust
+:END:
+
+- [[differences-from-ruby.md][Ruby compatibility]] covers types, collections, optional values and records.
+- [[compiler-guide.md][From Ruby to Rust]] explains how to emit Rust and generate a crate.
+- [[result-model.md][Result and ownership]] and [[runtime-errors-and-recovery.md][runtime failures]] explain how to handle errors.
+- [[../koans/README.md][Ruby Koans]] compare the same examples under CRuby and the native compiler.
+
+* 04 Extend RustyRuby
+:PROPERTIES:
+:CUSTOM_ID: 04-extend-rustyruby
+:TOC_LABEL: Extend it
+:END:
+
+[[extensions.org][Generate a Ruby binding or desktop component]]. Test it in your own app and preview a contribution with the same files. The [[for_llms.md][agent guide]] covers compiler-specific conventions.
+
+#+begin_src bash
+rustyrb skills
+rustyrb new-ruby-feature integer_abs2
+rustyrb new-gpui-kit-component priority_picker
+#+end_src
+
+* 05 Maintain the project
+:PROPERTIES:
+:CUSTOM_ID: 05-maintain-the-project
+:TOC_LABEL: Maintainers
+:END:
+
+[[release-checks.md][Release checks]] · [[field-guides/README.md][Authoring field guides]] · [[ruby-idioms-roadmap.md][Language roadmap]] · [[studies/README.md][Research archive]]
+
+#+begin_quote
+*💡 Reading on GitHub*
+Open an Org file and click *View rendered* with the optional [[https://chromewebstore.google.com/detail/streamweaver-doc-viewer/odjjednfpfiagefgpcfdlelldphmpcgj][StreamWeaver Doc Viewer]]. To try a replay, open the guide about Grace’s shift and press Play. All instructions are also readable directly on GitHub.
+#+end_quote

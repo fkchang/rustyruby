@@ -1,4 +1,5 @@
 require "fileutils"
+require_relative "support/compiler_package"
 require "open3"
 require "rbconfig"
 require "tmpdir"
@@ -13,13 +14,7 @@ artifacts = File.join(root, "artifacts")
 frames = File.join(root, "frames")
 [compiler, wrapper, app, gems, artifacts, frames].each { |path| FileUtils.mkdir_p(path) }
 
-%w[lib bin LICENSE README.md rustyruby.gemspec].each do |path|
-  FileUtils.cp_r(File.join(source, path), compiler)
-end
-FileUtils.mkdir_p(File.join(compiler, "docs"))
-%w[for_llms installed-workflow differences-from-ruby runtime-errors-and-recovery result-model].each do |name|
-  FileUtils.cp(File.join(source, "docs/#{name}.md"), File.join(compiler, "docs"))
-end
+CompilerPackage.stage(source, compiler)
 FileUtils.cp_r(File.join(source, "packages/rustyruby-ratatui/."), wrapper)
 
 ruby = RbConfig.ruby

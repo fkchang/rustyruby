@@ -19,11 +19,11 @@ extension path. It needs an additional native-library target and Ruby-call bridg
 Rusby also supplies a compact source of realistic subset candidates: its examples
 include Levenshtein distance, quicksort, weighted selection, numeric addition, and
 string interpolation. The Levenshtein example is especially relevant to our
-[existing experiment](../experiments/strsim_spec/STUDY.md).
+[existing experiment](../../experiments/strsim_spec/STUDY.md).
 
 ## Actual execution path
 
-The inspected [Core](../reference/rusby/lib/rusby/core.rb) hooks `method_added` and
+The inspected Core (`reference/rusby/lib/rusby/core.rb`) hooks `method_added` and
 wraps methods. On a first invocation it:
 
 1. Executes the Ruby method and records argument/result classes.
@@ -34,8 +34,8 @@ wraps methods. On a first invocation it:
 5. Repeatedly executes the original and native implementations with the supplied
    arguments for timing, then replaces the method.
 
-The [builder](../reference/rusby/lib/rusby/builder.rb) invokes rustc directly and
-the [profiler](../reference/rusby/lib/rusby/profiler.rb) includes the Ruby-facing
+The builder (`reference/rusby/lib/rusby/builder.rb`) invokes rustc directly and
+the profiler (`reference/rusby/lib/rusby/profiler.rb`) includes the Ruby-facing
 FFI wrapper in the native timing path. Including conversion overhead is a good
 idea for measuring end-to-end benefit. Its configured `BOOST_THRESHOLD = -1e6`
 does not enforce a meaningful requirement that native execution be faster.
@@ -64,7 +64,7 @@ before execution or restrict fallback to clearly defined pre-execution failures.
 
 ## Concrete FFI lifetime defect
 
-The [type templates](../reference/rusby/rust.yaml) return strings using:
+The type templates (`reference/rusby/rust.yaml`) return strings using:
 
 ```rust
 CString::new(result).unwrap().as_ptr()
@@ -102,14 +102,14 @@ These are candidates for future supported-subset work, not new support claims.
 | Recursion and private helpers | Compile a selected algorithm's call graph | Type signatures, reachability, and appropriate ownership of arguments. |
 | Convenient string indexing | Familiar string algorithms | Character versus byte semantics, negative indexes, and missing values. |
 
-Rusby's matrix [preprocessor](../reference/rusby/lib/rusby/preprocessor.rb)
+Rusby's matrix preprocessor (`reference/rusby/lib/rusby/preprocessor.rb`)
 rewrites nested `Array.new` to a zero-filled Rust matrix. Ordinary `Array.new(n)`
 contains nil, so this is not a generally valid translation merely because it
 works for an algorithm that overwrites every read cell. Our lowering should
 model the source semantics or accept explicit initialization, not adopt that
 rewrite globally.
 
-Its string [postprocessor](../reference/rusby/lib/rusby/postprocessor.rb) rewrites
+Its string postprocessor (`reference/rusby/lib/rusby/postprocessor.rb`) rewrites
 index access to `.chars().nth(index)`. That requires semantic care and can make
 repeated indexing expensive. Our explicit character-array port is another point
 in the design space, not an automatic performance winner.

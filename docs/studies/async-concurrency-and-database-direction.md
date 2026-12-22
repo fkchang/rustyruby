@@ -16,7 +16,7 @@ the next proposed practical experiment. Syntax sketches are not implemented APIs
   terminal UI work uses Ratatui. Database access should also be usable by a CLI,
   script, background worker, or terminal application.
 - This does not resume IDE debugger development. That work remains on hold as
-  recorded in the [debugger checkpoint](../experiments/debug_workflow/NEXT_STEPS.md).
+  recorded in the [debugger checkpoint](../../experiments/debug_workflow/NEXT_STEPS.md).
 
 ## Execution model we want to communicate
 
@@ -167,7 +167,7 @@ Count binding/runtime code as well as application code when evaluating the resul
 - [SeaORM runtime configuration](https://www.sea-ql.org/SeaORM/docs/install-and-config/database-and-async-runtime/)
 - [diesel-async](https://docs.rs/diesel-async/latest/diesel_async/)
 - [TideORM configuration](https://tideorm.com/getting-started.html)
-- [Existing Loco generator](../lib/rustyruby/loco.rb)
+- [Existing Loco generator](../../lib/rustyruby/loco.rb)
 
 These sources were consulted in the discussion; verify selected library versions
 and APIs before implementation. This document records intent and proposed scope,

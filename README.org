@@ -10,9 +10,11 @@ Ruby 3.4+ · Native executables · Preview
 
 RustyRuby compiles a statically checked [[docs/differences-from-ruby.md][subset of Ruby]] to Rust. Write the Ruby you want to read. Ship a native executable that runs without Ruby installed.
 
-[[docs/getting-started.md][Try it]] · [[docs/field-guides/one-rule.org][Three apps, one rule]] · [[docs/extensions.md][Add a feature]] · [[docs/for_llms.md][Build with an agent]]
+[[docs/README.org][All guides]] · [[docs/getting-started.org][Try it]] · [[docs/field-guides/one-rule.org][Three apps, one rule]] · [[docs/extensions.org][Add a feature]] · [[docs/for_llms.md][Build with an agent]]
 
 Ruby’s blocks and expressive DSLs. Rust’s memory safety and native performance. Expensive taste. *We know a guy.*
+
+With the [[https://chromewebstore.google.com/detail/streamweaver-doc-viewer/odjjednfpfiagefgpcfdlelldphmpcgj][StreamWeaver Doc Viewer]] installed, [[README.org][open this file]] and click *View rendered* in the toolbar.
 
 [[file:assets/concepts/rustyruby-heist-v3.png]]
 
@@ -34,9 +36,11 @@ puts prize
 
 Run it with CRuby. Compile it with =rustyrb=. Either way, the prize is Ruby.
 
-From this checkout on macOS or Linux with Ruby 3.4+ and a C compiler, try
+This preview needs Ruby 3.4+, a C compiler and linker on macOS or Linux. Try it from a fresh checkout.
 
 #+begin_src bash
+git clone --branch codex/org-docs-preview https://github.com/fkchang/rustyruby.git
+cd rustyruby
 bin/rustyrb setup --no-repl
 bin/rustyrb build --release examples/programs/ruby_job.rb
 ./ruby_job
@@ -103,7 +107,28 @@ puts driver || "Unassigned"
 
 Try three spaces. An empty string is truthy in Ruby. The result is a blank line. [[docs/field-guides/the-ruby-job.org][Fix the check]] and follow it into the generated Rust.
 
-* 05 Join the crew
+The assignment above takes *17 tokens*. A hand-written Rust equivalent for these sample inputs takes *33* with the same tokenizer, starting from a nested map.
+
+#+begin_src rust
+let driver = crew.get("driver")
+    .and_then(|person| person.get("name"))
+    .map(|name| name.trim().to_uppercase());
+#+end_src
+
+Both counts use =o200k_base= and exclude the final newline. The two languages tie at four tokens for =priority >= 0=. Ruby’s strip and Rust’s trim differ for some whitespace. Actual agent costs depend on context, retries and how much generated code gets read.
+
+* 05 Pick your next job
+:PROPERTIES:
+:CUSTOM_ID: next
+:TOC_LABEL: Next steps
+:END:
+
+- *Ship a tool.* [[docs/application-guide.org][Build a multi-file app]] or [[experiments/spec_workflow/README.md#test-hand-written-rust][test hand-written Rust with Ruby specs]].
+- *Bring your Ruby.* Try [[packages/rustyruby-learn/examples/data_records.rb][Data records]], pattern matching and collection pipelines. Use [[koans/README.md][the Ruby Koans]] to compare behavior.
+- *Learn Rust.* Open =bin/rustyrb examples=, select “Look up the crew” and press =g=. Follow the highlighted Ruby into the generated Rust.
+- *Choose your tools.* After the job, the crew eats at [[docs/nobu.md][Nobu]]. Pick the collection or order à la carte.
+
+* 06 Join the crew
 :PROPERTIES:
 :CUSTOM_ID: add-a-ruby-feature-or-gpui-kit-component
 :TOC_LABEL: Join the crew
@@ -117,9 +142,9 @@ rustyrb new-gpui-kit-component priority_picker
 rustyrb makepr rustyrb_features/integer_abs2
 #+end_src
 
-Read [[docs/extensions.md][the contribution guide]]. Run =rustyrb skills install= to give agents the same playbook.
+Read [[docs/extensions.org][the contribution guide]]. Run =rustyrb skills install= to give agents the same playbook.
 
-* 06 Read the field guides
+* 07 Read the field guides
 :PROPERTIES:
 :CUSTOM_ID: guides
 :TOC_LABEL: Read the guides
