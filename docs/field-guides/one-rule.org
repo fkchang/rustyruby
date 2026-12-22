@@ -33,28 +33,65 @@ Overtime starts after 35 hours.
 Nobody edited Grace’s time card. All three apps read 36 from SQLite. They calculate the overtime themselves.
 #+end_quote
 
-* 02 Two things the crew shares
+* 02 The hour that changed the pay slip
+:PROPERTIES:
+:CUSTOM_ID: replay
+:TOC_LABEL: Replay Friday
+:END:
+
+Grace starts Friday with 32 hours. At noon she reaches 35. At 1 pm she reaches 36. *Only the new policy counts that last hour as overtime.* Follow the table below or press Play in the viewer to watch the same shift under both policies.
+
+#+NAME: lanes
+| id       | name            | sub                  | color   |
+|----------|-----------------|----------------------|---------|
+| time     | Time card       | Grace · weekly total | cyan    |
+| original | Original policy | Overtime after 40 h  | yellow  |
+| revised  | Revised policy  | Overtime after 35 h  | magenta |
+
+#+NAME: events
+| at        | lane     | text              | hours | old | new | milestone |
+|-----------|----------|-------------------|-------|-----|-----|-----------|
+| Fri 09:00 | time     | 32 h carried in   | 32    |     |     |           |
+| Fri 09:00 | original | 8 h to threshold  |       |     |     |           |
+| Fri 09:00 | revised  | 3 h to threshold  |       |     |     |           |
+| Fri 10:00 | time     | 33 h              | 1     |     |     |           |
+| Fri 11:00 | time     | 34 h              | 1     |     |     |           |
+| Fri 12:00 | time     | 35 h              | 1     |     |     |           |
+| Fri 12:00 | original | 5 h to go         |       |     |     |           |
+| Fri 12:00 | revised  | Threshold reached |       |     |     |           |
+| Fri 13:00 | time     | 36 h              | 1     |     |     |           |
+| Fri 13:00 | original | 0 h overtime      |       |     |     |           |
+| Fri 13:00 | revised  | 1 h overtime      |       |     | 1   | t         |
+
+#+begin_src replay :title "Friday at the vault" :lanes lanes :events events :subtitle "Grace · Operations" :footnote "Illustrated shift · The same 36 hours under both rules" :ms-per-minute 40 :max-visible 3 :height "27rem" :autoplay nil :counters "hours:Hours worked, old:OT after 40 h, new:OT after 35 h"
+#+WINDOW: Fri 09:00 .. Fri 13:30
+#+end_src
+
+* 03 Two things the crew shares
 :PROPERTIES:
 :CUSTOM_ID: wiring
 :TOC_LABEL: Data and rules
 :END:
 
-The database holds the facts. The Ruby declaration holds the policy. CRuby runs the generator, which translates the computed rule into Rust for each app. The generated apps read the same stored hours when you point them at one database.
+Follow the *solid lines* from the Ruby rule through the build. Each app gets the same calculation. The *dashed lines* show where each app gets the same 36 hours at runtime.
 
-#+begin_src mermaid
+#+begin_src mermaid :zoom t :file one-rule.svg :exports results
 flowchart LR
-  R["resource.rb"] --> G["Generate and build"]
+  R["resource.rb · After 35 h"] --> G["Generate and build"]
   G --> T["Ratcn · terminal"]
   G --> M["GPUI Kit · Mac"]
   G --> W["Topcoat · web"]
-  D[("SQLite · 36 hours")] --> T
-  D --> M
-  D --> W
+  D[("SQLite · 36 hours")] -.-> T
+  D -.-> M
+  D -.-> W
   style R fill:#ffe4e6,stroke:#be123c,color:#881337
   style D fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
 #+end_src
 
-* 03 Change one number
+#+RESULTS:
+[[file:one-rule.svg]]
+
+* 04 Change one number
 :PROPERTIES:
 :CUSTOM_ID: edit
 :TOC_LABEL: Change the rule
@@ -86,7 +123,7 @@ diff -ru before after
 
 A diff exit status of 1 means it found differences. Look for the threshold in the terminal, desktop and web output. The database schema should be unchanged.
 
-* 04 Try the two sides of the boundary
+* 05 Try the two sides of the boundary
 :PROPERTIES:
 :CUSTOM_ID: check
 :TOC_LABEL: Test the boundary

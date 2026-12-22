@@ -34,10 +34,8 @@ Run it with CRuby. Compile it with `rustyrb`. Either way, the prize is Ruby.
 | [01 · The Ruby Job](docs/field-guides/the-ruby-job.org) | Compile the card, inspect the Rust and catch a missing driver. |
 | [02 · Where did the extra hour come from?](docs/field-guides/one-rule.org) | Keep Grace’s time card at 36 hours. Change one rule and follow it into three apps. |
 
-Read either Org guide directly on GitHub. For a sidebar, highlighted code,
-side-by-side comparisons and diagrams, install the optional
-[StreamWeaver Doc Viewer for Chrome](https://chromewebstore.google.com/detail/streamweaver-doc-viewer/odjjednfpfiagefgpcfdlelldphmpcgj)
-and click **View rendered** on the file. [How the guides work](docs/field-guides/README.md).
+GitHub renders both Org guides with headings, code, tables and diagrams.
+[See what the optional viewer adds](#replay-friday-at-the-vault).
 
 ## Eleven people. Three casinos. One vault.
 
@@ -92,6 +90,17 @@ one hour of overtime. Her time card hasn’t changed. What did?
 `hours - 35`. One calculation feeds the warning, validation and shift report.
 That’s less code for an agent to [read and write](#counting-tokens), and one
 decision for you to review. You’ll still want to test all three interfaces.
+
+### Replay Friday at the vault
+
+**Want to see the field guides in their full glory?** Try the
+[StreamWeaver Doc Viewer for Chrome](https://chromewebstore.google.com/detail/streamweaver-doc-viewer/odjjednfpfiagefgpcfdlelldphmpcgj).
+Open [Grace’s shift](docs/field-guides/one-rule.org) on GitHub, click **View rendered**,
+then choose **Replay Friday** and press **Play**.
+
+Watch the clock hit 1 pm. Same time card. Two different answers.
+
+[![StreamWeaver Doc Viewer paused after Grace’s 36th hour, with zero overtime hours under the old policy and one under the new policy. Below, a zoomable diagram connects the rule and database to all three apps.](assets/guides/friday-at-the-vault.png)](docs/field-guides/one-rule.org)
 
 ## So who’s driving?
 

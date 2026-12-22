@@ -4,6 +4,7 @@ use_layout :fluid
 
 sidebar_toc sections: [
   { id: "timecard", label: "The time card" },
+  { id: "replay", label: "Replay Friday" },
   { id: "wiring", label: "Data and rules" },
   { id: "edit", label: "Change the rule" },
   { id: "check", label: "Test the boundary" }
@@ -25,22 +26,47 @@ callout(variant: :tip, title: "Same row, different answer") do
   md "Nobody edited Grace’s time card. All three apps read 36 from SQLite. They calculate the overtime themselves."
 end
 
-doc_section_header "02", "Two things the crew shares", id: "wiring"
-md "The database holds the facts. The Ruby declaration holds the policy. CRuby runs the generator, which translates the computed rule into Rust for each app. The generated apps read the same stored hours when you point them at one database."
-mermaid <<~FLOW
+doc_section_header "02", "The hour that changed the pay slip", id: "replay"
+md "Grace starts Friday with 32 hours. At noon she reaches 35. At 1 pm she reaches 36. **Only the new policy counts that last hour as overtime.** Follow the table below or press Play in the viewer to watch the same shift under both policies."
+replay title: "Friday at the vault", subtitle: "Grace · Operations", autoplay: false,
+       footnote: "Illustrated shift · The same 36 hours under both rules", height: "27rem",
+       ms_per_minute: 40, max_visible: 3 do
+  counter :hours, "Hours worked"
+  counter :old, "OT after 40 h"
+  counter :new, "OT after 35 h"
+  lane :time, "Time card", sub: "Grace · weekly total", color: :cyan
+  lane :original, "Original policy", sub: "Overtime after 40 h", color: :yellow
+  lane :revised, "Revised policy", sub: "Overtime after 35 h", color: :magenta
+  window "Fri 09:00".."Fri 13:30"
+  event "Fri 09:00", :time, "32 h carried in", hours: 32
+  event "Fri 09:00", :original, "8 h to threshold"
+  event "Fri 09:00", :revised, "3 h to threshold"
+  event "Fri 10:00", :time, "33 h", hours: 1
+  event "Fri 11:00", :time, "34 h", hours: 1
+  event "Fri 12:00", :time, "35 h", hours: 1
+  event "Fri 12:00", :original, "5 h to go"
+  event "Fri 12:00", :revised, "Threshold reached"
+  event "Fri 13:00", :time, "36 h", hours: 1
+  event "Fri 13:00", :original, "0 h overtime"
+  milestone "Fri 13:00", :revised, "1 h overtime", new: 1
+end
+
+doc_section_header "03", "Two things the crew shares", id: "wiring"
+md "Follow the **solid lines** from the Ruby rule through the build. Each app gets the same calculation. The **dashed lines** show where each app gets the same 36 hours at runtime."
+mermaid <<~FLOW, zoom: true
   flowchart LR
-    R["resource.rb"] --> G["Generate and build"]
+    R["resource.rb · After 35 h"] --> G["Generate and build"]
     G --> T["Ratcn · terminal"]
     G --> M["GPUI Kit · Mac"]
     G --> W["Topcoat · web"]
-    D[("SQLite · 36 hours")] --> T
-    D --> M
-    D --> W
+    D[("SQLite · 36 hours")] -.-> T
+    D -.-> M
+    D -.-> W
     style R fill:#ffe4e6,stroke:#be123c,color:#881337
     style D fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
 FLOW
 
-doc_section_header "03", "Change one number", id: "edit"
+doc_section_header "04", "Change one number", id: "edit"
 md "With the full [Nobu collection](https://github.com/fkchang/rustyruby/blob/main/docs/nobu.md) installed, start in a fresh directory. The first command creates your editable resource declaration."
 code_block(<<~SHELL, lang: "bash")
   rustyrb-resource new crew --example crew
@@ -61,7 +87,7 @@ code_block(<<~SHELL, lang: "bash")
 SHELL
 md "A diff exit status of 1 means it found differences. Look for the threshold in the terminal, desktop and web output. The database schema should be unchanged."
 
-doc_section_header "04", "Try the two sides of the boundary", id: "check"
+doc_section_header "05", "Try the two sides of the boundary", id: "check"
 table headers: ["Grace’s hours", "Overtime after 40", "Overtime after 35"], rows: [
   ["35", "0", "0"], ["36", "0", "1"], ["40", "0", "5"], ["41", "1", "6"]
 ]
