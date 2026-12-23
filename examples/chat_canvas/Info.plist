@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>dev.rustyruby.canvas-spike</string>
+<key>CFBundleIconFile</key><string>RustyCanvas.icns</string>
+<key>CFBundleName</key><string>RustyCanvas</string>
+<key>CFBundleExecutable</key><string>RustyCanvas</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>

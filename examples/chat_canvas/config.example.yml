@@ -1,0 +1,11 @@
+# Optional ~/.config/rustycanvas/config.yml. Never read from a project.
+# workspace:
+#   default_directory: ~/work
+# development:
+#   stream_weaver: ~/src/stream_weaver
+# guidance: ~/reports/guidance.json
+plugins:
+  cultiv:
+    enabled: false
+    # root: ~/src/cultiv-ai
+    # fleet: ~/data/fleet

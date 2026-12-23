@@ -1,0 +1,23 @@
+#!/bin/bash
+set -eu
+if [[ ${1:-} =~ ^--(claude|codex|pi|shell)$ && $# == 2 ]]; then
+  RUSTYCANVAS_PROJECT="$(cd "$2" && pwd -P)"
+  export RUSTYCANVAS_PROJECT
+  [[ -n $RUSTYCANVAS_PROJECT ]] || exit 1
+  set -- "$1"
+fi
+export PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin:$HOME/.local/bin"
+export RUSTYCANVAS_LAUNCH_DIR="$PWD"
+cd "$(dirname "$0")"
+"${BUILD_RUBY:-ruby}" build.rb
+cargo build --release --quiet --manifest-path .build/turn/Cargo.toml
+cargo build --release --quiet --manifest-path .build/match/Cargo.toml
+CARGO_PROFILE_DEV_DEBUG=0 cargo build --manifest-path .build/Cargo.toml
+app=.build/RustyCanvas.app/Contents
+mkdir -p "$app/MacOS" "$app/Resources"
+cp RustyCanvas.icns "$app/Resources/"
+cp Info.plist "$app/"
+cp .build/target/debug/rustyruby_program "$app/MacOS/RustyCanvas.$$"
+mv -f "$app/MacOS/RustyCanvas.$$" "$app/MacOS/RustyCanvas"
+if [[ ${1:-} == --build-only ]]; then exit 0; fi
+exec "${SW_RUBY:-ruby}" -EUTF-8 -r ./activate.rb server.rb "$@"

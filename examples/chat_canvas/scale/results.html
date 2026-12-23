@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>RustyRuby · Session scaling</title>
+<meta name="viewport" content="width=device-width">
+<style>
+body{margin:4% auto;padding:0 3%;max-width:1100px;background:#f5f7f4;color:#1b3837;font:16px/1.55 system-ui}
+h1{font-size:clamp(30px,5vw,54px);letter-spacing:-.04em;line-height:1.1;margin:12px 0}
+h2{font-size:20px;margin:0 0 6px}p{max-width:85ch}small{color:#576d69}select{font:inherit;border:1px solid #b0c7be;background:white;color:inherit;padding:6px 10px;border-radius:7px}
+header,.legend{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:16px;margin:20px 0}
+article,.scroll{background:white;padding:20px;border-radius:14px;border:1px solid #dce5df}
+svg{display:block;width:100%;overflow:visible}text{font:13px system-ui;fill:#506962}.legend{justify-content:flex-start;font-size:14px}
+i{display:inline-block;height:10px;width:10px;border-radius:50%;margin-right:6px}
+.scroll{overflow:auto}table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;text-align:right}td,th{padding:9px 12px;border-bottom:1px solid #dce5df}
+th{font-size:13px}td:first-child,th:first-child{text-align:left}td{white-space:nowrap}
+aside{border-left:4px solid #d19440;padding:4px 15px;margin-top:24px;background:#fbf4e6}
+</style>
+<small>RUSTYRUBY &nbsp; / &nbsp; SPIKE 3.5 &nbsp; / &nbsp; MACOS ARM64</small>
+<h1>From 5 to 80 live terminals</h1>
+<p>Each session ran a real Herdr terminal with a lightweight stand-in for Claude. The desktop kept the three most recently used panes mounted. The last reading follows a visit to every tab.</p>
+<header><label>Processes <select id=part><option value="">Whole stack</option><option value="viewer">GPUI + WebKit</option><option value="host">Ruby host + clients</option><option value="herdr">Herdr + terminals</option></select></label>
+<label>Memory <select id=metric><option value="footprint">Physical footprint</option><option value="rss">Resident set (RSS)</option></select></label></header>
+<section><article><h2>Memory · MiB</h2><div id=memory></div></article><article><h2>CPU · % of one core</h2><div id=cpu></div></article></section>
+<div class=legend><span><i style="background:#207567"></i>Idle</span><span><i style="background:#4053b1"></i>Search + updates</span><span><i style="background:#b55d1d"></i>Idle after visiting all tabs</span></div>
+<p id=summary></p><div class=scroll><table><thead><tr><th>Sessions</th><th>Idle<br>MiB</th><th>Active<br>MiB</th><th>After<br>MiB</th><th>Idle<br>CPU</th><th>Active<br>CPU</th><th>After<br>CPU</th><th>Jump<br>median</th><th>Jump<br>p95</th></tr></thead><tbody></tbody></table></div>
+<aside><p>Jump timings always cover the complete search path. No model inference, Claude processes, MCP servers, real user transcripts or external GEA queries ran in this test. Actual agent sessions will cost more.</p></aside>
+<p><small>One fresh launch per size. Eight seconds idle, then about ten seconds of one background event per session per second and two searches per second. After switching through every tab, two seconds to settle, then five seconds idle. CPU uses cumulative process time. Memory averages samples about 200 ms apart. Summed RSS can count shared pages repeatedly. These are short samples, not peak measurements or a leak test.</small></p>
+<script>
+const rows=[{"sessions":5,"processes":{"viewer":4,"host":5,"herdr":7},"frames":3,"idle":{"viewer":{"cpu":3.01,"rss":302.67,"footprint":224.39},"host":{"cpu":0.96,"rss":47.11,"footprint":33.3},"herdr":{"cpu":0.24,"rss":36.83,"footprint":23.4},"cpu":4.21,"rss":386.61,"footprint":281.09,"samples":40,"seconds":8.0},"active":{"viewer":{"cpu":12.7,"rss":317.58,"footprint":437.23},"host":{"cpu":3.28,"rss":48.25,"footprint":33.93},"herdr":{"cpu":0.36,"rss":36.91,"footprint":23.37},"cpu":16.34,"rss":402.74,"footprint":494.53,"samples":51,"seconds":10.06},"retained_host_processes":5,"return":{"viewer":{"cpu":2.08,"rss":297.18,"footprint":426.03},"host":{"cpu":0.49,"rss":43.58,"footprint":33.99},"herdr":{"cpu":0.19,"rss":33.25,"footprint":23.37},"cpu":2.76,"rss":374.01,"footprint":483.39,"samples":25,"seconds":5.0},"jump_ms":{"median":16.0,"p95":21}},{"sessions":10,"processes":{"viewer":4,"host":5,"herdr":12},"frames":3,"idle":{"viewer":{"cpu":2.93,"rss":303.16,"footprint":217.49},"host":{"cpu":0.91,"rss":52.68,"footprint":33.0},"herdr":{"cpu":0.33,"rss":53.87,"footprint":28.24},"cpu":4.17,"rss":409.71,"footprint":278.73,"samples":40,"seconds":8.01},"active":{"viewer":{"cpu":12.53,"rss":319.04,"footprint":431.33},"host":{"cpu":3.37,"rss":50.2,"footprint":34.53},"herdr":{"cpu":0.44,"rss":46.97,"footprint":28.18},"cpu":16.34,"rss":416.21,"footprint":494.04,"samples":50,"seconds":10.07},"retained_host_processes":5,"return":{"viewer":{"cpu":2.54,"rss":364.72,"footprint":241.93},"host":{"cpu":0.94,"rss":49.53,"footprint":35.52},"herdr":{"cpu":0.42,"rss":47.55,"footprint":30.22},"cpu":3.9,"rss":461.8,"footprint":307.67,"samples":25,"seconds":5.01},"jump_ms":{"median":16.0,"p95":20}},{"sessions":20,"processes":{"viewer":4,"host":5,"herdr":22},"frames":3,"idle":{"viewer":{"cpu":1.81,"rss":286.99,"footprint":224.31},"host":{"cpu":0.68,"rss":46.93,"footprint":34.13},"herdr":{"cpu":0.62,"rss":47.57,"footprint":39.35},"cpu":3.11,"rss":381.49,"footprint":297.79,"samples":39,"seconds":8.0},"active":{"viewer":{"cpu":8.2,"rss":292.88,"footprint":444.31},"host":{"cpu":2.05,"rss":42.89,"footprint":35.13},"herdr":{"cpu":0.64,"rss":42.31,"footprint":39.31},"cpu":10.89,"rss":378.08,"footprint":518.75,"samples":51,"seconds":10.06},"retained_host_processes":5,"return":{"viewer":{"cpu":2.1,"rss":344.17,"footprint":226.77},"host":{"cpu":0.8,"rss":48.4,"footprint":35.4},"herdr":{"cpu":0.62,"rss":53.16,"footprint":43.97},"cpu":3.52,"rss":445.73,"footprint":306.14,"samples":25,"seconds":5.01},"jump_ms":{"median":10.0,"p95":16}},{"sessions":40,"processes":{"viewer":4,"host":5,"herdr":42},"frames":3,"idle":{"viewer":{"cpu":2.65,"rss":309.06,"footprint":219.35},"host":{"cpu":1.1,"rss":51.93,"footprint":35.12},"herdr":{"cpu":1.11,"rss":68.39,"footprint":62.88},"cpu":4.86,"rss":429.38,"footprint":317.35,"samples":39,"seconds":8.01},"active":{"viewer":{"cpu":12.13,"rss":299.29,"footprint":447.07},"host":{"cpu":3.91,"rss":45.77,"footprint":38.29},"herdr":{"cpu":1.1,"rss":49.63,"footprint":62.82},"cpu":17.14,"rss":394.69,"footprint":548.18,"samples":51,"seconds":10.08},"retained_host_processes":5,"return":{"viewer":{"cpu":3.85,"rss":381.93,"footprint":453.68},"host":{"cpu":0.97,"rss":52.9,"footprint":39.22},"herdr":{"cpu":1.23,"rss":77.83,"footprint":74.92},"cpu":6.05,"rss":512.66,"footprint":567.82,"samples":25,"seconds":5.01},"jump_ms":{"median":20.0,"p95":25}},{"sessions":80,"processes":{"viewer":4,"host":5,"herdr":82},"frames":3,"idle":{"viewer":{"cpu":2.75,"rss":313.68,"footprint":224.39},"host":{"cpu":1.0,"rss":53.48,"footprint":35.12},"herdr":{"cpu":2.12,"rss":121.98,"footprint":111.18},"cpu":5.87,"rss":489.14,"footprint":370.69,"samples":39,"seconds":8.01},"active":{"viewer":{"cpu":11.67,"rss":299.69,"footprint":451.77},"host":{"cpu":4.69,"rss":47.46,"footprint":38.58},"herdr":{"cpu":2.13,"rss":71.45,"footprint":111.18},"cpu":18.49,"rss":418.6,"footprint":601.53,"samples":50,"seconds":10.08},"retained_host_processes":5,"return":{"viewer":{"cpu":1.94,"rss":374.24,"footprint":303.06},"host":{"cpu":0.83,"rss":51.6,"footprint":42.19},"herdr":{"cpu":1.69,"rss":85.21,"footprint":138.47},"cpu":4.46,"rss":511.05,"footprint":483.72,"samples":25,"seconds":5.0},"jump_ms":{"median":20.5,"p95":34}}]
+const stages=['idle','active','return']
+const colors=['#207567','#4053b1','#b55d1d']
+const part=document.querySelector('#part'),metric=document.querySelector('#metric')
+const value=(r,s,m)=>(part.value?r[s][part.value]:r[s])[m]
+function chart(field,id){
+ const max=Math.max(...rows.flatMap(r=>stages.map(k=>value(r,k,field))))
+ const unit=10**Math.floor(Math.log10(max/4))
+ const top=Math.ceil(max/4/unit)*unit*4
+ const x=r=>48+(r.sessions-5)*385/75,y=n=>209-185*n/top
+ let body=''
+ for(let i=0;i<=4;i++){
+   let v=i*top/4
+   body+='<path stroke="#dae4e1" d="M48 '+y(v)+'h385"/><text x="39" y="'+(y(v)+4)+'" text-anchor="end">'+Number(v.toFixed(2))+'</text>'
+ }
+ for(const r of rows)body+='<text text-anchor="middle" x="'+x(r)+'" y="232">'+r.sessions+'</text>'
+ for(const [i,s] of stages.entries()){
+   body+='<polyline stroke="'+colors[i]+'" stroke-width="2.5" fill="none" points="'+rows.map(r=>x(r)+','+y(value(r,s,field))).join(' ')+'"/>'
+   for(const r of rows)body+='<circle cx="'+x(r)+'" cy="'+y(value(r,s,field))+'" r="4" fill="'+colors[i]+'"><title>'+r.sessions+' sessions · '+s+' · '+value(r,s,field)+'</title></circle>'
+ }
+ document.querySelector(id).innerHTML='<svg viewBox="0 0 454 262">'+body+'<text x="240" y="256" text-anchor="middle">Sessions</text></svg>'
+}
+function show(){
+ chart(metric.value,'#memory');chart('cpu','#cpu')
+ const data=(r,m)=>stages.map(s=>value(r,s,m).toFixed(1)+(m==='cpu'?'%':''))
+ document.querySelector('tbody').innerHTML=rows.map(r=>'<tr>'+[r.sessions,...data(r,metric.value),...data(r,'cpu'),r.jump_ms.median+' ms',r.jump_ms.p95+' ms'].map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')
+ document.querySelector('#summary').textContent='At 80 sessions, '+part.selectedOptions[0].text.toLowerCase()+' memory averaged '+value(rows[4],'idle',metric.value).toFixed(1)+' MiB at idle and '+value(rows[4],'return',metric.value).toFixed(1)+' MiB after visiting every tab.'
+}
+part.onchange=metric.onchange=show;show()
+</script></html>

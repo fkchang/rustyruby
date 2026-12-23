@@ -1,0 +1,252 @@
+'use strict'
+const $=id=>document.getElementById(id)
+const headers={'X-Workspace':document.currentScript.dataset.token,'Content-Type':'application/json'}
+const saved=new Map(), panes=new Map(), folded=new Set()
+let model, active, pending=false, sequence=0, mode, groupId, editing
+function node(tag,cls,text){
+  const el=document.createElement(tag)
+  el.className=cls
+  if(text)el.textContent=text
+  return el
+}
+function button(text,fn,title=text){
+  const b=node('button','',text)
+  b.title=title;b.onclick=fn
+  return b
+}
+const provider=t=>({shell:'Shell',pi:'Pi',codex:'Codex'})[t.kind]||'Claude'
+const title=t=>t.name||(t.restricted?'Canvas demo':t.goal)||provider(t)+' '+t.address
+const groupOf=id=>model.groups.find(g=>g.id===id)
+const groupTabs=g=>model.tabs.filter(t=>t.group===g.id)
+function status(t){
+  if(!t.key||t.status==='Session ended')return ['ended','Ended']
+  if(t.reason)return ['attention',t.blocked?'Needs input':'Check session']
+  if(t.status==='Status unavailable')return ['','Unknown']
+  return t.status==='Ready'?['','Ready']:['working','Working']
+}
+function sessionButton(t,rail){
+  const [tone,label]=status(t)
+  const b=button('',()=>select(t),title(t)+' · '+t.path+' · '+t.address)
+  b.dataset.id=t.id
+  b.classList.toggle('active',t.id===model.selected)
+  const name=node('span','cut',title(t))
+  name.prepend(node('span','dot '+tone))
+  b.append(name)
+  if(rail){
+    b.classList.add('session')
+    b.append(node('small','',label+' · '+provider(t)+(t.questions?' · '+t.questions+' open':'')+' · '+t.address+(t.restricted?' · Restricted':'')))
+  }
+  return b
+}
+function select(tab,attention=false){
+  folded.delete(tab.group)
+  return change({action:'select',id:tab.id,reveal:attention && !tab.blocked && !!tab.questions},attention)
+}
+function paint(){
+  const t=model.tabs.find(tab=>tab.id===model.selected)
+  const needs=model.tabs.filter(tab=>tab.reason).sort((a,b)=>Number(b.blocked)-Number(a.blocked))
+  $('count').textContent='Needs you · '+needs.length
+  const scroll=$('attention').scrollTop
+  $('attention').replaceChildren()
+  if(!needs.length)$('attention').append(node('small','','Nothing waiting on you'))
+  for(const item of needs){
+    const b=button('',()=>select(item,true),title(item)+' · '+item.reason)
+    b.dataset.id=item.id
+    b.append(node('span','cut',title(item)+' · '+item.address),node('small','',item.reason))
+    $('attention').append(b)
+  }
+  $('attention').scrollTop=scroll
+  const pending=model.tabs.filter(item=>item.decision && item.status!=='Session ended')
+  $('decision-count').textContent='Decisions · '+pending.reduce((n,item)=>n+item.questions,0)
+  $('outstanding').replaceChildren(...pending.map(item=>{
+    const b=button('',()=>select(item,true),item.decision)
+    b.append(node('span','cut',title(item)),node('small','',item.decision))
+    return b
+  }))
+  $('groups').replaceChildren()
+  for(const g of model.groups){
+    const group=node('div','group')
+    const row=node('div','row'), list=groupTabs(g)
+    const choose=button((folded.has(g.id)?'▸ ':'▾ ')+g.name,()=>{
+      const target=list.find(item=>item.id===g.last&&item.key)||list.find(item=>item.key)
+      if(target&&t?.group!==g.id)return select(target)
+      if(folded.has(g.id))folded.delete(g.id);else folded.add(g.id)
+      paint()
+    },g.path)
+    choose.className='grow cut'
+    row.append(choose,button('＋',()=>edit('new',g),'New tab in '+g.name),button('•••',()=>edit('rename',g),'Edit '+g.name))
+    group.append(row)
+    if(!folded.has(g.id))for(const item of list){
+      if(item.key)group.append(sessionButton(item,true))
+      else group.append(button('Remove ended · '+title(item),()=>change({action:'forget',id:item.id})))
+    }
+    $('groups').append(group)
+  }
+  const tabs=$('tabs'),offset=tabs.scrollLeft
+  tabs.replaceChildren()
+  if(t)for(const item of groupTabs(groupOf(t.group)).filter(s=>s.key))tabs.append(sessionButton(item,false))
+  tabs.scrollLeft=offset
+  $('summary').textContent=model.tabs.filter(item=>status(item)[0]!=='ended').length+' live · '+model.groups.length+(model.groups.length===1?' workspace':' workspaces')
+  $('add').disabled=!t;$('edit').disabled=!t
+  $('add').onclick=()=>edit('new',groupOf(t.group))
+  $('edit').onclick=()=>edit('edit',groupOf(t.group),t)
+}
+function focusPane(t,attention){
+  const frame=panes.get(t.id)
+  frame.contentWindow.postMessage({type:'activate',decide:!!(attention && !t.blocked && t.questions)},location.origin)
+}
+function display(attention){
+  for(const [id,frame] of panes){
+    if(!model.mounted.includes(id)){
+      const checkpoint=frame.contentWindow.checkpoint?.()
+      if(checkpoint&&model.tabs.some(tab=>tab.id===id))saved.set(id,structuredClone(checkpoint))
+      frame.remove();panes.delete(id)
+    }
+    else frame.hidden=id!==model.selected
+  }
+  const t=model.tabs.find(tab=>tab.id===model.selected)
+  $('empty').hidden=!!t
+  if(!t){$('empty').textContent='Start a new tab from a workspace or create a workspace.';active=null;return}
+  if(!panes.has(t.id)){
+    const frame=node('iframe','')
+    frame.preferences=model.preferences
+    frame.kind=t.kind
+    frame.title=title(t)
+    frame.checkpoint=saved.get(t.id);saved.delete(t.id)
+    frame.onload=()=>{if(!frame.hidden)focusPane(t,attention)}
+    frame.src='/pane/'+t.key
+    panes.set(t.id,frame)
+    $('panes').append(frame)
+  }else if(active!==t.id||attention)focusPane(t,attention)
+  if(active!==t.id)$('tabs').querySelector('.active')?.scrollIntoView({block:'nearest',inline:'nearest'})
+  active=t.id
+}
+async function refresh(payload,attention){
+  const serial=++sequence
+  const response=await fetch('/desk',{method:payload?'POST':'GET',headers,body:JSON.stringify(payload)})
+  if(serial!==sequence)return
+  if(!response.ok)throw Error((await response.json()).error||'Workspace request failed')
+  const next=await response.json()
+  if(serial!==sequence)return
+  $('notice').textContent=''
+  if(!payload&&JSON.stringify(next)===JSON.stringify(model))return
+  const changed=JSON.stringify(model?.preferences)!==JSON.stringify(next.preferences)
+  model=next
+  if(changed){
+    document.body.classList.toggle('compact',model.preferences.compact)
+    $('right').setAttribute('aria-expanded',!model.preferences.rightHidden)
+    $('toggle').setAttribute('aria-expanded',!model.preferences.compact)
+    for(const frame of panes.values()){
+      frame.preferences=model.preferences
+      frame.contentWindow.postMessage({type:'preferences',value:model.preferences},location.origin)
+    }
+  }
+  paint()
+  display(attention)
+}
+async function change(payload,attention=false){
+  if(pending)return
+  pending=true
+  $('save').disabled=true
+  try{
+    await refresh(payload,attention)
+    $('editor').close()
+    $('settings').close()
+  }catch(e){$($('editor').open?'problem':'notice').textContent=e.message}
+  finally{pending=false;$('save').disabled=false}
+}
+// Starting another session is optional when a live one covers the same work.
+let reuseTimer
+$('name').oninput=()=>{
+  clearTimeout(reuseTimer)
+  const q=$('name').value.trim()
+  $('reuse').replaceChildren()
+  if(!['new','create'].includes(mode)||q.length<3)return
+  reuseTimer=setTimeout(async()=>{
+    try{
+      const res=await fetch('/jump',{method:'POST',headers,body:JSON.stringify({q,scope:'default'})})
+      if(!res.ok)return
+      const rows=await res.json()
+      if(q!==$('name').value.trim()||!$('editor').open||!['new','create'].includes(mode))return
+      for(const row of rows.slice(0,3)){
+        const b=button('Continue '+row.name+' · '+row.group,()=>jumpExisting(row.id))
+        b.type='button';b.className='cut'
+        $('reuse').append(b)
+      }
+    }catch{/* Starting a session remains available offline. */}
+  },160)
+}
+function jumpExisting(id){
+  const t=model.tabs.find(t=>t.id===id)
+  if(t)select(t,!!t.reason)
+}
+function edit(action,group,tab){
+  $('reuse').replaceChildren()
+  mode=action;groupId=group?.id;editing=tab?.id
+  $('problem').textContent=''
+  $('title').textContent={create:'New workspace',new:'New tab',rename:'Edit workspace',edit:'Edit tab'}[mode]
+  $('kindLabel').hidden=!['create','new'].includes(mode)
+  $('kind').value='claude'
+  $('save').textContent=['create','new'].includes(mode)?'Start':'Save'
+  $('directory').hidden=mode!=='create'
+  $('path').required=mode==='create'
+  $('path').value=group?.path||groupOf(model.tabs.find(t=>t.id===model.selected)?.group)?.path||''
+  $('destination').hidden=mode!=='edit'
+  $('target').replaceChildren(...model.groups.map(g=>new Option(g.name,g.id)))
+  $('target').value=groupId||''
+  $('name').value=tab?title(tab).slice(0,80):mode==='rename'?group.name:''
+  $('name').placeholder=mode==='new'?'e.g. Review tests':''
+  $('description').textContent=mode==='edit'?'Moving a tab keeps its current process and folder.':mode==='create'?'Starts a new session in this folder.':group.path
+  const removeGroup=mode==='rename'&&!groupTabs(group).length
+  $('remove').hidden=!removeGroup&&!(tab&&status(tab)[0]==='ended')
+  $('remove').textContent=removeGroup?'Remove empty group':'Remove ended tab'
+  $('editor').showModal()
+  $('name').select()
+}
+$('remove').onclick=()=>change({action:mode==='rename'?'remove':'forget',group:groupId,id:editing})
+$('cancel').onclick=()=>$('editor').close()
+$('form').onsubmit=e=>{
+  e.preventDefault()
+  const group=mode==='edit'?$('target').value:groupId
+  folded.delete(group)
+  change({action:mode,group,id:editing,kind:$('kind').value,name:$('name').value.trim(),path:$('path').value.trim()})
+}
+$('create').onclick=()=>edit('create')
+$('right').onclick=()=>{
+  if(model.tabs.find(tab=>tab.id===active)?.kind==='shell'){
+    $('notice').textContent='Shell tabs have no agent panels.'
+    return
+  }
+  change({action:'preferences',preferences:{rightHidden:!model.preferences.rightHidden}})
+}
+$('toggle').onclick=()=>change({action:'preferences',preferences:{compact:!model.preferences.compact}})
+$('prefs').onclick=()=>{
+  const prefs=model.preferences
+  $('family').value=prefs.font
+  $('point').value=prefs.size
+  $('meta').checked=prefs.meta
+  $('reopen').value=prefs.reopen
+  $('settings').showModal()
+}
+$('prefCancel').onclick=()=>$('settings').close()
+$('preferences').onsubmit=e=>{
+  e.preventDefault()
+  change({action:'preferences',preferences:{font:$('family').value,size:$('point').valueAsNumber,
+    meta:$('meta').checked,reopen:$('reopen').value}})
+}
+window.addEventListener('message',e=>{
+  if(e.origin!==location.origin||e.source!==panes.get(active)?.contentWindow)return
+  if(e.data?.type==='split'){
+    const {key,value}=e.data
+    if(['columns','rows'].includes(key))change({action:'preferences',preferences:{[key]:value}})
+    return
+  }
+  if(e.data?.type!=='open-session')return
+  const tab=model.tabs.find(t=>t.id===e.data.id&&t.key)
+  if(tab)select(tab,true)
+})
+async function poll(){
+  if(!pending)try{await refresh()}catch(e){$('notice').textContent='Workspace unavailable. Reconnecting…'}
+  setTimeout(poll,1000)
+}
+poll()

@@ -1,0 +1,11 @@
+[package]
+name = "canvas-webkit"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+raw-window-handle = "=0.6.2"
+gpui-kit = "=0.13.0"
+
+[build-dependencies]
+cc = "1"

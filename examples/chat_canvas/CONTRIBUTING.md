@@ -1,0 +1,71 @@
+# Build RustyCanvas from RustyRuby
+
+Use the RustyRuby checkout on an Apple Silicon Mac. Select Ruby 3.4 or
+newer with your normal Ruby manager. The build uses the compiler in this
+repository. Start at the repository root.
+
+```sh
+bin/rustycanvas doctor
+bin/rustycanvas install
+bin/rustycanvas test
+bin/rustycanvas --fixture
+bin/rustycanvas .
+```
+
+**Doctor** reports missing tools and exits nonzero if the default Claude
+workspace needs setup. It never starts an installer. **Install** prompts
+for each missing dependency, checks again, then builds the app. Declining
+a component leaves it listed as missing. Repeating install reuses existing
+tools and rebuilds. Use `install --yes` only when you intend to accept all
+the listed installs. First builds need GitHub, crates.io and RubyGems.
+After pulling changes, rerun install if dependency pins changed.
+
+* macOS may open the Command Line Tools installer. Finish that and rerun.
+* RustyRuby checks Rust and Cargo. A missing Rust toolchain can be installed
+  with rustup using the minimal profile pinned in rust-toolchain.toml.
+  The launcher includes the user Cargo and local bin directories on PATH.
+* Runtime gems live in the ignored .build/gems tree per Ruby ABI. Until
+  both gems are published, [dependencies.rb](dependencies.rb) builds
+  SlimGraphR 0.30.0 and a local StreamWeaver 0.4.0 candidate from the exact
+  [Git revisions](source_gems.rb). This keeps development checkouts out
+  of the installation. The old public StreamWeaver 0.3.2 lacks the fragment
+  renderer. On older Apple clang with a Ruby built using C23, native gems
+  may require Homebrew LLVM or a Ruby built with the current Xcode tools.
+* The optional installer steps use the official [Herdr Core installer](https://github.com/herdrdev/herdr-core)
+  and [Claude Code installer](https://code.claude.com/docs/en/setup).
+  The app never logs you in. Use your own account and review project trust
+  prompts in the CLI. No Cultiv, Kiln or npm setup is required by the app.
+  Individual CLI installations may have their own requirements.
+
+## Try one real session
+
+From the repo root use `bin/rustycanvas /path/to/project`. With no path
+it restores the last live tab. Use New tab to choose Claude Code, Codex, Pi or
+a plain interactive shell. Close the viewer and launch again to reattach
+to living terminals. Exit a process inside its terminal to stop it.
+
+Ask the agent to compare two options in a chart and ask which to pursue.
+Check for a brief and a question in Session Tabs, and a real chart in
+Working Canvas. Answer in Decide or in chat, then inspect Decided and Trail.
+Try a second prompt that changes the chart. Report the CLI version, what
+you expected and which surface diverged. Use synthetic data. The journal
+stores plaintext locally and the renderer is experimental.
+
+| Command | Behavior |
+| --- | --- |
+| `bin/rustycanvas --shell .` | Opens the interactive shell in this folder. No model, canvas hooks or approval bridge. |
+| `bin/rustycanvas --pi .` | Experimental Pi tab. Requires a Pi installation with session-scoped MCP registration, plus your own configured provider. |
+| `bin/rustycanvas --codex .` | Codex CLI in the current project with its own Session Tabs and Working Canvas. Sign in with ChatGPT using `codex login` first. |
+| `bin/rustycanvas --codex-chat` | Standalone structured chat experiment with project tools disabled. |
+| `bin/rustycanvas build` | Recompile without opening a window. |
+| `CANVAS_SMOKE=1 bin/rustycanvas --fixture` | Exercise decisions, diagrams and canvas revisions in WebKit without an account. |
+| `ruby -EUTF-8 -r ./examples/chat_canvas/activate examples/chat_canvas/pi_smoke.rb` | Run the real Pi CLI with a temporary home and local model fixture. |
+
+Pi's extension loads only for that process. It supplies the shared canvas
+guide, registers the two existing MCP tools, and reports prompts and completed
+turns. A Pi server named rustycanvas in an existing MCP config can override
+the registered server. Starting a CLI inside a plain shell does not inject
+the integration. Codex and Pi are optional. The doctor reports their paths.
+
+See [the workspace guide](hosted/README.md) for persistence, shortcuts and
+the optional user config. The application ignores project config files.
