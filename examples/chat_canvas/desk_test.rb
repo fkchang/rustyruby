@@ -87,6 +87,137 @@ class DeskTest < Minitest::Test
     assert_equal false, snapshot['preferences']['ligatures']
   end
 
+  def test_themes_default_to_the_original_look_and_reject_unknown_names
+    assert_equal ['light','Default'], snapshot['preferences'].values_at('theme','terminalTheme')
+    update('preferences', preferences: {'theme'=>'dark','terminalTheme'=>'Dracula'})
+    [{'theme'=>'neon'}, {'theme'=>nil}, {'terminalTheme'=>'neon'}, {'terminalTheme'=>'"><script>'}].each do |bad|
+      assert_raises(ArgumentError, bad.inspect) { update('preferences', preferences: bad) }
+    end
+    @desk.close
+    @desk = Desk.new(@dir, @origin, core: @core, launcher: TestHost)
+    assert_equal ['dark','Dracula'], snapshot['preferences'].values_at('theme','terminalTheme')
+  end
+
+  def test_the_default_terminal_follows_the_app_theme
+    page = desk_request('GET', '/canvas', 'root')
+    assert_includes page, '<option value="light" data-terminal="Red Leader">Light (default)</option>'
+    assert_includes page, '<option value="ink" data-terminal="Ink">Ink</option>'
+    assert_includes page, '<option value="Default">Default</option><option value="Red Leader">'
+    update('preferences', preferences: {'terminalTheme'=>'Dracula'})
+    update('preferences', preferences: {'terminalTheme'=>'Default', 'theme'=>'ink'})
+    assert_equal ['ink', 'Default'], snapshot['preferences'].values_at('theme', 'terminalTheme')
+  end
+
+  def test_every_app_theme_names_a_listed_terminal
+    Themes::APP.each do |name, theme|
+      assert Themes::TERMINAL.key?(theme[:terminal]), name
+      next if %w[system light].include?(name) # These keep the original dark terminal.
+      terminal = Themes::TERMINAL[theme[:terminal]]
+      assert_equal Themes.scheme(theme[:palette]), Themes.scheme('page'=>terminal['background']), name
+    end
+  end
+
+  def test_themes_saved_by_another_version_fall_back
+    update('preferences', preferences: {'terminalTheme'=>'Dracula'})
+    @desk.instance_eval do
+      layout = JSON.parse(File.read(@path))
+      layout['preferences'].merge!('theme'=>'retired', 'terminalTheme'=>'Retired')
+      File.write(@path, JSON.generate(layout))
+      load_layout(false)
+    end
+    assert_equal ['light', 'Default'], snapshot['preferences'].values_at('theme', 'terminalTheme')
+    update('preferences', preferences: {'compact'=>true})
+  end
+
+  def test_diagram_areas_differ_from_the_paper_behind_them
+    names = Themes::DIAGRAM.flat_map { |color, uses| uses.map { |use| [use, color] } }.to_h
+    Themes::PALETTES.each do |name, palette|
+      refute_equal palette[names['paper']], palette[names['secondary']], name
+    end
+  end
+
+  def test_every_theme_defines_the_same_valid_colors
+    Themes::PALETTES.each do |name, palette|
+      assert_equal Themes::LIGHT.keys, palette.keys, name
+      palette.each_value { |color| assert_match(/\A#\h{6}(\h\h)?\z/, color) }
+    end
+    Themes::TERMINAL.each_value do |palette|
+      palette.each_value { |color| assert_match(/\A#\h{6}\z/, color) }
+    end
+  end
+
+  READABLE = {
+    'text'=>%w[page chrome sunken hover tint active], 'muted'=>%w[page chrome sunken active tint],
+    'accent'=>%w[page chrome sunken tint], 'active-text'=>%w[tint active page hover],
+    'on-primary'=>%w[primary primary-hover danger], 'warn-text'=>%w[warn-bg warn-hover sunken page],
+    'danger-text'=>%w[danger-bg page], 'masthead-text'=>%w[masthead masthead-hover],
+    'fleet-text'=>%w[sunken hover]
+  }.freeze
+  def test_every_theme_keeps_text_readable
+    # Light diagrams keep SlimGraphR's own colors.
+    Themes::PALETTES.except('light').each_value do |palette|
+      assert_operator contrast(palette, 'attention', 'warn-bg'), :>=, 4.5
+      concerns = palette.merge(Themes::CONCERNS.fetch(Themes.scheme(palette)))
+      %w[security quality product analysis].each { |name| assert_operator contrast(concerns, name, 'figure'), :>=, 4.5, name }
+    end
+    Themes::PALETTES.each do |name, palette|
+      READABLE.each do |text, surfaces|
+        surfaces.each do |surface|
+          ratio = contrast(palette, text, surface)
+          assert_operator ratio, :>=, 4.5, "#{name}: #{text} on #{surface} is #{ratio.round(2)}:1"
+        end
+      end
+    end
+  end
+  def test_canvas_receives_the_theme_and_library_colors
+    update('preferences', preferences: {'theme'=>'dark'})
+    key = snapshot['tabs'].first['key']
+    Report.append(@host.journal, 'published', data: Fixture.new.call(chat: []).except('reply', 'resolved'))
+    update('select', id: @host.id)
+    wait_until { JSON.parse(desk_request('GET', '/state', key))['artifacts'].any? }
+    id = JSON.parse(desk_request('GET', '/state', key))['artifacts'].first['id']
+    view = desk_request('GET', "/view/#{key}?id=#{id}", '')
+    assert_includes view, 'data-theme="dark"'
+    assert_includes view, '--sw-text:var(--text)'
+    assert_includes view, '--sgr-ink:var(--text)'
+    refute_includes view, '/* CANVAS THEMES */'
+  end
+
+  def test_code_stays_readable_in_every_added_theme
+    replaced = /\.(c|ch|cd|cm|cp|cpf|c1|cs|gl|gt|gh|gu|gr)\b/
+    Themes::PALETTES.except('light').each do |name, palette|
+      css = Rouge::Themes::Github.mode(Themes.scheme(palette).to_sym).render(scope: 'code')
+      css.scan(/([^{}]+)\{([^}]*)\}/m).each do |selector, body|
+        color = body[/(?<!-)color: (#\h{6})/, 1]
+        next if !color || selector.match?(replaced) || (body.include?('background-color') && selector.include?(' .'))
+
+        colors = {'code'=>color, 'page'=>palette['page']}
+        assert_operator contrast(colors, 'code', 'page'), :>=, 4.5, "#{name}: #{selector.strip}"
+      end
+    end
+  end
+
+  def contrast(palette, text, surface)
+    dark, light = palette.values_at(text, surface).map { |color| luminance(color) }.sort
+    (light + 0.05) / (dark + 0.05)
+  end
+
+  def luminance(color)
+    red, green, blue = color.scan(/\h\h/).map do |part|
+      value = part.hex / 255.0
+      value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055)**2.4
+    end
+    0.2126 * red + 0.7152 * green + 0.0722 * blue
+  end
+
+  def test_pages_open_in_the_saved_theme
+    update('preferences', preferences: {'theme'=>'dark'})
+    key = snapshot['tabs'].first['key']
+    assert_includes desk_request('GET', '/canvas', 'root'), 'data-theme="dark"'
+    assert_includes desk_request('GET', "/pane/#{key}", key), 'data-theme="dark"'
+    assert_equal 'light', Themes.name('"><script>')
+  end
+
   def test_unselected_decision_and_scoped_routes
     other = update('new', group: @group, name: 'Separate')
     Report.append(@host.journal, 'prompt', text: 'Build a diagram')

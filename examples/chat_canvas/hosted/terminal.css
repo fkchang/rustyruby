@@ -1,19 +1,19 @@
 .hosted{grid-template-columns:minmax(350px,53%) 7px 1fr}
 .hosted #intro,.hosted #messages,.hosted footer{display:none!important}
 /* FitAddon measures its parent. Keep the inset outside that box. */
-.hosted .terminal-frame{display:flex;flex:1;min-height:0;background:#142426;padding:10px 6px 8px 12px}
+.hosted .terminal-frame{display:flex;flex:1;min-height:0;background:var(--terminal);padding:10px 6px 8px 12px}
 .hosted #terminal{flex:1;min-width:0;min-height:0;overflow:hidden}
 .hosted #terminal .xterm{height:100%}
 .hosted #terminal textarea{padding:0;border:0;resize:none}
 .hosted #terminal button{font:inherit}
-.hosted #connection{font-size:12px;color:#456961}
-.gea{width:min(720px,90vw);padding:0;color:#173531}
-.gea::backdrop{background:#102d2c66}
-.gea header{position:sticky;top:0;background:white;z-index:1}
+.hosted #connection{font-size:12px;color:var(--muted)}
+.gea{width:min(720px,90vw);padding:0;color:var(--text)}
+.gea::backdrop{background:var(--backdrop)}
+.gea header{position:sticky;top:0;background:var(--page);z-index:1}
 .gea .row{margin:12px 0 20px}
 .gea p{margin:3px 0 6px;font-size:14px}
 .gea small{overflow-wrap:anywhere}
-.gea summary{font-weight:600;color:#126352;padding:10px 0}
+.gea summary{font-weight:600;color:var(--accent);padding:10px 0}
 .gea .entry{border-top:1px solid var(--line);padding:10px 0}
 .gea .tag{margin-top:8px}
 
@@ -26,3 +26,6 @@
   .hosted aside{grid-template-rows:minmax(160px,43%) 7px 1fr}
   .hosted .decision p{margin:5px 0}
 }
+/* xterm paints this black and gives it a second scrollbar. Both show below
+   the last whole row. The terminal keeps its own scrollbar. */
+.terminal-frame .xterm .xterm-viewport{background:transparent;scrollbar-width:none}

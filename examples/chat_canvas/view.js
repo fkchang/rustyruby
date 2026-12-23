@@ -6,7 +6,7 @@ const page=document.querySelector('main')
 // A text page should never have to load a diagram engine. Keep the source
 // paths fixed and use the same nonce as this trusted local bootstrap.
 const nonce=document.currentScript.nonce
-let charts,diagrams
+let charts,diagrams,drawnTheme
 function library(src){
   return new Promise((resolve,reject)=>{
     const script=document.createElement('script')
@@ -17,6 +17,128 @@ function library(src){
     document.head.append(script)
   })
 }
+// Chart.js and Mermaid take colors when they draw, so a theme change redraws.
+// Light keeps the colors those libraries ship with.
+const root=document.documentElement
+const systemDark=matchMedia('(prefers-color-scheme:dark)')
+const color=name=>getComputedStyle(root).getPropertyValue('--'+name).trim()
+const theme=()=>root.dataset.theme==='system'?(systemDark.matches?'dark':'light'):root.dataset.theme
+let shown=theme()
+function chartConfig(box){
+  if(theme()==='light'){
+    Chart.defaults.color='#666'
+    Chart.defaults.borderColor='rgba(0,0,0,0.1)'
+    return JSON.parse(box.dataset.chart)
+  }
+  Chart.defaults.color=color('muted')
+  Chart.defaults.borderColor=color('line')
+  // StreamWeaver writes this faint black grid into every chart.
+  return JSON.parse(box.dataset.chart.replaceAll('"rgba(0,0,0,0.05)"',JSON.stringify(color('line'))))
+}
+function diagramColors(){
+  if(drawnTheme===theme())return
+  drawnTheme=theme()
+  const settings={startOnLoad:false,securityLevel:'strict',theme:'neutral',maxTextSize:18000}
+  if(drawnTheme!=='light')Object.assign(settings,{theme:'base',themeVariables:{
+    darkMode:getComputedStyle(root).colorScheme==='dark',background:color('page'),
+    primaryColor:color('sunken'),primaryTextColor:color('text'),primaryBorderColor:color('field-line'),
+    secondaryColor:color('tint'),tertiaryColor:color('chrome'),lineColor:color('muted'),textColor:color('text'),
+    titleColor:color('text'),signalColor:color('muted'),
+    edgeLabelBackground:color('page'),noteBkgColor:color('warn-bg'),noteTextColor:color('warn-text'),noteBorderColor:color('warn-line')
+  }})
+  mermaid.initialize(settings)
+}
+// An agent can set a background without a text color. Text that still has the
+// theme's color then needs a dark or white one. Colors it did set stay.
+const channels=value=>value.startsWith('rgb')?value.match(/[\d.]+/g).map(Number):null
+const blend=([r,g,b,a=1],under)=>[r,g,b].map((v,i)=>v*a+under[i]*(1-a))
+const luminance=rgb=>rgb.map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+  .reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0)
+function contrast(a,b){
+  const [low,high]=[luminance(a),luminance(b)].sort((x,y)=>x-y)
+  return (high+.05)/(low+.05)
+}
+const ownText=el=>Array.from(el.childNodes).some(node=>node.nodeType===3&&node.data.trim())
+// Use a gradient's average color. Canvases are written for a light page, so
+// treat a picture, or a gradient in other color formats, as light.
+function imageColor(image){
+  const stops=(image.match(/rgba?\([^)]*\)/g)||[]).map(channels)
+  if(!stops.length||image.includes('url('))return [255,255,255]
+  return [0,1,2,3].map(i=>stops.reduce((sum,stop)=>sum+(stop[i]??1),0)/stops.length)
+}
+function backdrop(el){
+  const layers=[]
+  for(let at=el;at&&at!==page;at=at.parentElement){
+    const style=getComputedStyle(at),layer=channels(style.backgroundColor)
+    if(style.backgroundImage!=='none')layers.unshift(imageColor(style.backgroundImage))
+    if(layer)layers.unshift(layer)
+  }
+  return layers.reduce((under,layer)=>blend(layer,under),channels(getComputedStyle(document.body).backgroundColor))
+}
+const textColors=['text','muted','accent','active-text','on-primary','warn-text','danger-text','working']
+const ownColors=new Map()
+function setText(el,property,value){
+  if(!ownColors.has(el))ownColors.set(el,[property,el.style.getPropertyValue(property),el.style.getPropertyPriority(property)])
+  el.style.setProperty(property,value,'important')
+}
+function fixText(el,behind,property,now=channels(getComputedStyle(el)[property])){
+  const themed=textColors.some(name=>{
+    const hex=color(name)
+    return now&&[1,3,5].every((at,i)=>parseInt(hex.slice(at,at+2),16)===now[i])
+  })
+  if(!themed||contrast(now.slice(0,3),behind)>=4.5)return
+  const dark=[23,33,31],white=[255,255,255]
+  const best=contrast(dark,behind)>contrast(white,behind)?dark:white
+  setText(el,property,`rgb(${best})`)
+  return true
+}
+function readableText(){
+  for(const [el,own] of ownColors)el.style.setProperty(...own)
+  ownColors.clear()
+  if(theme()==='light')return
+  // Read every color first. A changed color is inherited, so text inside that
+  // was already right needs its own color back.
+  const texts=all(page,'[style*=background],[style*=background] *')
+    .filter(el=>!el.closest('svg')&&ownText(el))
+    .map(el=>({el,behind:backdrop(el),was:getComputedStyle(el).color}))
+  for(const {el,behind,was} of texts)
+    if(!fixText(el,behind,'color',channels(was))&&getComputedStyle(el).color!==was)setText(el,'color',was)
+}
+// SVG text has no parent background, so find the last shape drawn behind it.
+function readableDiagram(svg){
+  if(theme()==='light')return
+  const base=channels(getComputedStyle(document.body).backgroundColor)
+  const shapes=[]
+  for(const el of all(svg,'rect,polygon,circle,ellipse,.node path,text,tspan,foreignObject *')){
+    if(el.closest('defs,.edgeLabel'))continue
+    const box=el.getBoundingClientRect()
+    if(el.matches('rect,polygon,circle,ellipse,path')){
+      const style=getComputedStyle(el),fill=channels(style.fill)
+      if(fill)shapes.push({box,fill:[...fill.slice(0,3),(fill[3]??1)*style.fillOpacity*style.opacity]})
+    }else if(ownText(el)){
+      const x=box.x+box.width/2,y=box.y+box.height/2
+      const behind=shapes.filter(({box:b})=>x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom)
+        .reduce((under,shape)=>blend(shape.fill,under),base)
+      fixText(el,behind,el.closest('foreignObject')?'color':'fill')
+    }
+  }
+}
+function repaint(){
+  if(shown===theme())return
+  shown=theme()
+  for(const box of all(page,'[data-drawn]')){
+    if(box.tagName==='CANVAS')window.Chart?.getChart(box)?.destroy()
+    delete box.dataset.drawn
+  }
+  readableText()
+  draw()
+}
+systemDark.addEventListener('change',repaint)
+window.addEventListener('message',event=>{
+  if(event.source!==parent||event.data?.type!=='theme')return
+  root.dataset.theme=event.data.value
+  repaint()
+})
 let sequence=0
 new ResizeObserver(()=>draw()).observe(page)
 async function draw(){
@@ -26,16 +148,17 @@ async function draw(){
     try{
       if(box.tagName==='CANVAS'){
         await (charts??=library('/chart.js'))
-        if(!box.isConnected)continue
-        new Chart(box,JSON.parse(box.dataset.chart))
+        // A theme change while the library loads can ask for the same chart twice.
+        if(!box.isConnected||Chart.getChart(box))continue
+        new Chart(box,chartConfig(box))
         parent.postMessage({type:'chart-ready'},'*')
       }else{
-        await (diagrams??=library('/mermaid.js').then(()=>mermaid.initialize({
-          startOnLoad:false,securityLevel:'strict',theme:'neutral',maxTextSize:18000
-        })))
+        await (diagrams??=library('/mermaid.js'))
         if(!box.isConnected)continue
+        diagramColors()
         const {svg}=await mermaid.render('graph'+(++sequence),box.dataset.swMermaidCode)
         box.innerHTML=svg
+        readableDiagram(box.firstElementChild)
       }
     }catch(e){
       const issue=document.createElement('p')
@@ -45,6 +168,7 @@ async function draw(){
   }
 }
 function hydrate(active=[]){
+readableText()
 for(const link of all(page,'.sw-sidebar-toc__link[data-sw-toc-target]')){
   link.tabIndex=0
   link.setAttribute('role','link')

@@ -1,6 +1,6 @@
 #import <WebKit/WebKit.h>
 
-@interface Canvas : WKWebView <WKNavigationDelegate>
+@interface Canvas : WKWebView <WKNavigationDelegate, WKScriptMessageHandler>
 @property(copy) NSURL *page;
 @end
 
@@ -11,6 +11,16 @@
     NSString *script = button.tag == 1 ? @"document.getElementById('toggle')?.click()"
                                         : @"document.getElementById('right')?.click()";
     [self evaluateJavaScript:script completionHandler:nil];
+}
+
+// The desk can pick the title bar's appearance and nothing else. Session panels
+// and generated canvases are frames, so their messages are ignored.
+- (void)userContentController:(WKUserContentController *)controller
+      didReceiveScriptMessage:(WKScriptMessage *)message {
+    NSDictionary *names = @{@"light": NSAppearanceNameAqua, @"dark": NSAppearanceNameDarkAqua};
+    if (!message.frameInfo.isMainFrame || ![message.body isKindOfClass:NSString.class]) return;
+    if ([message.body isEqual:@"system"]) self.window.appearance = nil;
+    else if (names[message.body]) self.window.appearance = [NSAppearance appearanceNamed:names[message.body]];
 }
 
 - (void)closeTab:(id)sender {
@@ -116,6 +126,7 @@ void attach_canvas(void *parent, const char *url, const char *left, const char *
     Canvas *canvas = [[Canvas alloc] initWithFrame:host.bounds configuration:config];
     if (getenv("RUSTYCANVAS_DESK")) {
         add_monospaced_fonts(canvas.configuration.userContentController);
+        [canvas.configuration.userContentController addScriptMessageHandler:canvas name:@"appearance"];
         if (@available(macOS 11.0, *)) {
             if (host.window) {
                 add_sidebar(host.window, canvas, YES, @(left));

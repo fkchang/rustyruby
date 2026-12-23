@@ -20,7 +20,13 @@ in the center and a separate six-tab panel and StreamWeaver canvas for each conv
   Click a workspace heading to return to its last tab. Use the menu at the
   top left to hide the rail. **Edit tab** renames or moves an existing
   session without changing its process or working directory.
-* **Settings** changes the font, size and ligatures in every terminal tab.
+* **Settings** has separate themes for the app and the terminal. Match system
+  follows macOS between Light and Dark. Colors that an agent writes into a
+  canvas, or a program writes to the terminal, stay as written. If a canvas sets
+  only a background, its text turns dark or white to stay readable. The
+  Default terminal theme changes with the app theme. Pick any other to keep it.
+  Light (default) with Default is the original look.
+* **Settings** also changes the font, size and ligatures in every terminal tab.
   The list shows installed fonts that macOS marks as monospaced, plus SF Mono.
   Restart Red Leader after installing a font.
 * **Jump** (⌘K) searches across hosted sessions, including unloaded ones.
@@ -236,6 +242,16 @@ rejects quotes and other CSS punctuation. WebKit draws user-installed fonts in
 page text but ignores them in canvas text measurement. The terminal page hides
 OffscreenCanvas so xterm measures page text instead. A hidden terminal cannot
 be measured, so new font settings wait until it is visible.
+
+`themes.rb` holds every app theme. Pages use its color names, never literal
+colors. To add a theme, define the same names and list it in `APP` with its
+matching terminal theme. A test requires text contrast of at least 4.5:1.
+The server writes the saved theme into each page, and later changes arrive as
+messages. The working canvas is sandboxed, so it receives only the theme name.
+Terminal palettes are in `vendor/assets/terminal-themes.json`, with credits
+beside it. On light terminal themes xterm adjusts program colors that would be
+hard to read. The page can ask the native window for a light, dark or system
+title bar only. Fleet keeps its own night colors in every theme.
 
 Session files are local plaintext beside workspaces.json.
 Herdr and Claude maintain their own normal session state too. A live session

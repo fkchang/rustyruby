@@ -2,6 +2,7 @@ require_relative 'workspace'
 require_relative 'index'
 require_relative 'jump'
 require_relative 'history'
+require_relative 'themes'
 
 # The layout is local to the viewer. A live session belongs to Herdr. Keep
 # both the terminal and the panel bound to their conversation, never to focus.
@@ -12,7 +13,7 @@ class Desk
   # The terminal places this name in a quoted CSS value. Any installed family
   # is allowed, but nothing that could end the quote or the declaration.
   FONT = /\A[^\p{Cntrl}"'\\;{}<>]{1,100}\z/
-  DEFAULTS = {'font'=>'Menlo', 'size'=>13, 'meta'=>true, 'ligatures'=>true, 'reopen'=>'important', 'compact'=>false, 'rightHidden'=>false, 'columns'=>nil, 'rows'=>nil}.freeze
+  DEFAULTS = {'font'=>'Menlo', 'size'=>13, 'meta'=>true, 'ligatures'=>true, 'theme'=>'light', 'terminalTheme'=>'Default', 'reopen'=>'important', 'compact'=>false, 'rightHidden'=>false, 'columns'=>nil, 'rows'=>nil}.freeze
 
   def initialize(home, origin, project: nil, kind: nil, core: HostedTerminal.core, launcher: HostedTerminal, jump: Jump.new)
     @jump = jump
@@ -35,7 +36,10 @@ class Desk
 
   def load_layout(first_launch)
     @layout = first_launch ? {'groups'=>[], 'tabs'=>{}} : JSON.parse(File.read(@path))
-    @layout['preferences'] = DEFAULTS.merge(@layout.fetch('preferences',{}))
+    prefs = @layout['preferences'] = DEFAULTS.merge(@layout.fetch('preferences',{}))
+    # Another version may have saved a theme that this one does not have.
+    prefs['theme'] = Themes.name(prefs['theme'])
+    prefs['terminalTheme'] = DEFAULTS['terminalTheme'] unless Themes.terminal?(prefs['terminalTheme'])
     @history = (@layout['history'] ||= {})
   end
 
@@ -94,6 +98,8 @@ class Desk
     @needs_sync = true
   end
 
+  def theme = Themes.name(@mutex.synchronize { @layout['preferences']['theme'] })
+
   def snapshot
     @mutex.synchronize do
       sync_exits
@@ -134,6 +140,8 @@ class Desk
       when 'preferences'
         prefs = @layout['preferences'].merge(request.fetch('preferences').slice(*DEFAULTS.keys))
         raise ArgumentError, 'Choose a terminal font.' unless prefs['font'].is_a?(String) && FONT.match?(prefs['font'])
+        raise ArgumentError, 'Choose a listed app theme.' unless Themes::APP.key?(prefs['theme'])
+        raise ArgumentError, 'Choose a listed terminal theme.' unless Themes.terminal?(prefs['terminalTheme'])
         raise ArgumentError, 'Use a size from 11 to 24.' unless prefs['size'].is_a?(Integer) && prefs['size'].between?(11,24)
         raise ArgumentError unless %w[important any manual].include?(prefs['reopen'])
         raise ArgumentError unless %w[meta ligatures compact rightHidden].all? { |key| [true,false].include?(prefs[key]) }
