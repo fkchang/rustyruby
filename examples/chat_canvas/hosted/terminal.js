@@ -4,15 +4,36 @@
     const font=prefs.font==='SF Mono'?'ui-monospace':'"'+prefs.font+'"'
     return {fontFamily:font+', Menlo, monospace',fontSize:prefs.size,macOptionIsMeta:prefs.meta}
   }
+  // xterm draws a run of text as one span, so the font's ligatures apply unless
+  // CSS turns them off. Each keeps the width of the characters it replaces.
+  function ligatures(prefs){
+    $('terminal').style.fontVariantLigatures=prefs?.ligatures===false?'none':'normal'
+  }
+  ligatures(window.frameElement?.preferences)
+  // WebKit draws user-installed fonts in page text but its canvas ignores them.
+  // Without OffscreenCanvas, xterm measures cells from page text instead.
+  window.OffscreenCanvas=undefined
   const term=new Terminal({cursorBlink:false,...appearance(window.frameElement?.preferences||{font:'Menlo',size:13,meta:true}),scrollback:5000,
     theme:{background:'#142426',foreground:'#e9f2f1',cursor:'#a6e1cd'}, allowProposedApi:false})
   const fit=new FitAddon.FitAddon()
   term.loadAddon(fit)
   term.open($('terminal'))
+  // A hidden terminal has no page text to measure. Hold new settings until an
+  // expanded panel is restored, or xterm keeps the old cell size.
+  let waiting=null
+  function resize(){
+    if($('terminal').clientWidth<=50)return
+    if(waiting){
+      term.options=appearance(waiting)
+      ligatures(waiting)
+      waiting=null
+    }
+    fit.fit()
+  }
   window.addEventListener('message',event=>{
     if(event.origin!==location.origin||event.source!==parent||event.data?.type!=='preferences')return
-    term.options=appearance(event.data.value)
-    if($('terminal').clientWidth>50)fit.fit()
+    waiting=event.data.value
+    resize()
   })
   const connection=element('small','Attaching…')
   connection.id='connection'
@@ -56,7 +77,7 @@
     for(let i=0;i<bytes.length;i+=16384)push({bytes:btoa(String.fromCharCode(...bytes.subarray(i,i+16384)))})
   }
   term.onResize(({cols,rows})=>push({size:[cols,rows]}))
-  new ResizeObserver(()=>{if($('terminal').clientWidth>50)fit.fit()}).observe($('terminal'))
+  new ResizeObserver(resize).observe($('terminal'))
   window.addEventListener('message',event=>{
     if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='activate')return
     requestAnimationFrame(()=>{
