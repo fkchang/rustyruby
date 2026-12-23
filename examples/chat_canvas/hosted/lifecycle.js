@@ -71,6 +71,8 @@ function reviewFrame(item){
   frame.dataset.key=item.key
   frame.kind=item.kind
   frame.title='Read-only review of '+item.name
+  frame.className='loading'
+  frame.onload=()=>{frame.className='';sendTheme(frame)}
   frame.src='/pane/'+item.key
   $('reviewFrame').replaceChildren(frame)
 }

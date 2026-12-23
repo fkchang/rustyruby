@@ -2,7 +2,15 @@
 ;(()=>{
   function appearance(prefs){
     const font=prefs.font==='SF Mono'?'ui-monospace':'"'+prefs.font+'"'
-    return {fontFamily:font+', Menlo, monospace',fontSize:prefs.size,macOptionIsMeta:prefs.meta}
+    const theme=terminalThemes[prefs.terminalTheme]||terminalThemes['Red Leader']
+    // Programs often pick colors for a dark terminal. Keep those readable on a
+    // light one, and leave dark themes exactly as their authors chose them.
+    const light=parseInt(theme.background.slice(1,3),16)>128
+    return {fontFamily:font+', Menlo, monospace',fontSize:prefs.size,macOptionIsMeta:prefs.meta,
+      theme,minimumContrastRatio:light?4.5:1}
+  }
+  function frame(prefs){
+    $('terminal').parentElement.style.setProperty('--terminal',appearance(prefs).theme.background)
   }
   // xterm draws a run of text as one span, so the font's ligatures apply unless
   // CSS turns them off. Each keeps the width of the characters it replaces.
@@ -13,8 +21,9 @@
   // WebKit draws user-installed fonts in page text but its canvas ignores them.
   // Without OffscreenCanvas, xterm measures cells from page text instead.
   window.OffscreenCanvas=undefined
-  const term=new Terminal({cursorBlink:false,...appearance(window.frameElement?.preferences||{font:'Menlo',size:13,meta:true}),scrollback:5000,
-    theme:{background:'#142426',foreground:'#e9f2f1',cursor:'#a6e1cd'}, allowProposedApi:false})
+  const initial=window.frameElement?.preferences||{font:'Menlo',size:13,meta:true}
+  frame(initial)
+  const term=new Terminal({cursorBlink:false,...appearance(initial),scrollback:5000,allowProposedApi:false})
   const fit=new FitAddon.FitAddon()
   term.loadAddon(fit)
   term.open($('terminal'))
@@ -26,6 +35,7 @@
     if(waiting){
       term.options=appearance(waiting)
       ligatures(waiting)
+      frame(waiting)
       waiting=null
     }
     fit.fit()

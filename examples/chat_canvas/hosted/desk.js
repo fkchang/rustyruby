@@ -116,17 +116,37 @@ function display(attention){
   }
   if(!panes.has(t.id)){
     const frame=node('iframe','')
-    frame.preferences=model.preferences
+    frame.preferences=panePreferences()
     frame.kind=t.kind
     frame.title=title(t)
     frame.checkpoint=saved.get(t.id);saved.delete(t.id)
-    frame.onload=()=>{if(!frame.hidden)focusPane(t,attention)}
+    frame.className='loading'
+    frame.onload=()=>{frame.className='';sendTheme(frame);if(!frame.hidden)focusPane(t,attention)}
     frame.src='/pane/'+t.key
     panes.set(t.id,frame)
     $('panes').append(frame)
   }else if(active!==t.id||attention)focusPane(t,attention)
   if(active!==t.id)$('tabs').querySelector('.active')?.scrollIntoView({block:'nearest',inline:'nearest'})
   active=t.id
+}
+// Each app theme names the terminal theme that goes with it.
+function matchingTerminal(theme){
+  return [...$('theme').options].find(option=>option.value===theme).dataset.terminal
+}
+// Terminals get the theme to show. The saved choice stays in the preferences.
+function panePreferences(){
+  const prefs=model.preferences
+  return prefs.terminalTheme==='Default'?{...prefs,terminalTheme:matchingTerminal(prefs.theme)}:prefs
+}
+function sendPreferences(){
+  for(const frame of panes.values()){
+    frame.preferences=panePreferences()
+    frame.contentWindow.postMessage({type:'preferences',value:frame.preferences},location.origin)
+  }
+}
+// Sent again after a page loads, in case the theme changed on the way.
+function sendTheme(frame){
+  frame.contentWindow?.postMessage({type:'theme',value:model.preferences.theme},location.origin)
 }
 async function refresh(payload,attention){
   const serial=++sequence
@@ -143,10 +163,13 @@ async function refresh(payload,attention){
     document.body.classList.toggle('compact',model.preferences.compact)
     $('right').setAttribute('aria-expanded',!model.preferences.rightHidden)
     $('toggle').setAttribute('aria-expanded',!model.preferences.compact)
-    for(const frame of panes.values()){
-      frame.preferences=model.preferences
-      frame.contentWindow.postMessage({type:'preferences',value:model.preferences},location.origin)
-    }
+    const root=document.documentElement
+    root.dataset.theme=model.preferences.theme
+    // Only the native window has this. It accepts light, dark or system.
+    window.webkit?.messageHandlers?.appearance?.postMessage(
+      root.dataset.theme==='system'?'system':getComputedStyle(root).colorScheme)
+    document.querySelectorAll('iframe').forEach(sendTheme)
+    sendPreferences()
   }
   if(payload && ['select','new','create','review','resume'].includes(payload.action))hideFleet()
   paint()
@@ -247,12 +270,19 @@ function listFonts(selected){
   $('family').replaceChildren(...names.map(name=>new Option(name,name)))
   $('family').value=selected
 }
+function nameDefaultTerminal(){
+  $('terminalTheme').options[0].textContent=`Default (${matchingTerminal($('theme').value)})`
+}
+$('theme').onchange=nameDefaultTerminal
 $('prefs').onclick=()=>{
   const prefs=model.preferences
   listFonts(prefs.font)
   $('point').value=prefs.size
   $('meta').checked=prefs.meta
   $('ligatures').checked=prefs.ligatures
+  $('theme').value=prefs.theme
+  nameDefaultTerminal()
+  $('terminalTheme').value=prefs.terminalTheme
   $('reopen').value=prefs.reopen
   $('settings').showModal()
 }
@@ -260,7 +290,8 @@ $('prefCancel').onclick=()=>$('settings').close()
 $('preferences').onsubmit=e=>{
   e.preventDefault()
   change({action:'preferences',preferences:{font:$('family').value,size:$('point').valueAsNumber,
-    meta:$('meta').checked,ligatures:$('ligatures').checked,reopen:$('reopen').value}})
+    meta:$('meta').checked,ligatures:$('ligatures').checked,theme:$('theme').value,
+    terminalTheme:$('terminalTheme').value,reopen:$('reopen').value}})
 }
 window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==panes.get(active)?.contentWindow)return

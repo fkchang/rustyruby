@@ -52,7 +52,7 @@ function trailEntry(item){
       const older=target.closest('details')
       if(older)older.open=true
       target.scrollIntoView({block:'nearest'})
-      target.animate([{background:'#ffedbf'},{background:'transparent'}],1700)
+      target.animate([{background:getComputedStyle(document.documentElement).getPropertyValue('--flash')},{background:'transparent'}],1700)
     },'source'))
   }else if(item.kind==='canvas'){
     row.append(button('View revision',()=>{

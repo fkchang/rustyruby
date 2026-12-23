@@ -38,9 +38,19 @@ function jump(turn) {
     return
   }
   line.scrollIntoView({block:'center'})
-  line.animate([{background:'#ffedbf'}, {background:'transparent'}], 1700)
+  line.animate([{background:getComputedStyle(document.documentElement).getPropertyValue('--flash')}, {background:'transparent'}], 1700)
 }
 const link = turn => button('In chat ↗', () => jump(turn), 'source')
+// The canvas has no access to this page, so it is told the theme by name.
+function sendTheme(){
+  frame.contentWindow.postMessage({type:'theme',value:document.documentElement.dataset.theme},'*')
+}
+frame.addEventListener('load',()=>{frame.className='';sendTheme()})
+window.addEventListener('message',event=>{
+  if(event.origin!==location.origin||event.source!==parent||event.data?.type!=='theme')return
+  document.documentElement.dataset.theme=event.data.value
+  sendTheme()
+})
 function display(a) {
   if (!a || selected?.id === a.id) return
   selected = a
@@ -48,6 +58,7 @@ function display(a) {
   $('placeholder').hidden = true
   $('source').disabled = false
   frame.hidden = false
+  frame.className = 'loading'
   frame.src = '/view/'+token+'?id='+a.id
   $('latest').hidden = !state.artifacts.length||a.id === state.artifacts.at(-1).id
 }
