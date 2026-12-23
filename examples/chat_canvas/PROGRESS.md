@@ -4,7 +4,7 @@
 the Ruby version. Once real use settles the behavior, move a stable part to
 RustyRuby when there is a specific benefit to prove.
 
-Red Leader is the first case study. Reusing Herdr, WebKit, xterm.js and
+Red Leader is the first case study. Reusing Herdr, WebKit, libghostty-vt and
 StreamWeaver let us test a real workflow before building a terminal or a UI
 toolkit. Keep those dependencies while they serve the application. A useful
 result can be a decision to keep the Ruby implementation.
@@ -29,7 +29,7 @@ authored, what is compiled and what actually runs.
 | Desktop window | RustyRuby declaration compiled to Rust with a handwritten GPUI and AppKit/WebKit adapter | [Declaration](app.rb), [conversion](build.rb), [window](window.rs), [WebKit](webkit/canvas.m). The declaration alone does not measure the implementation cost. |
 | Jump | RustyRuby compiles fuzzy scoring. Ruby assembles and ranks the candidates. | [Scorer](hosted/match.rb), [caller](hosted/jump.rb). Count subprocess startup in latency. |
 | Standalone Codex chat | RustyRuby compiles the structured turn reader | [Reader](turn.rb), [parity tests](test.rb). Hosted Codex tabs use the [CLI adapter](hosted/codex.rb). |
-| Terminal processes | Herdr Core owns the PTYs. Ruby connects to them. WebKit runs xterm.js. | [Transport](hosted/stream.rb), [terminal](hosted/terminal.js). See the [native comparison plan](ROADMAP.md#terminal-rendering-experiment). |
+| Terminal processes | Herdr Core owns the PTYs. Ruby connects to them. A native view draws the terminal with libghostty-vt. | [Transport](hosted/stream.rb), [page side](hosted/terminal.js), [native view](webkit/terminal.m). See the [remaining measurements](ROADMAP.md#terminal-rendering-experiment). |
 | Workspace and Session Tabs | CRuby maintains the journal, decisions and desktop state. JavaScript displays them. | [Decisions](hosted/decisions.rb), [index](hosted/index.rb), [desktop](hosted/desk.rb). A replay fixture can test a future port. |
 | Working Canvas | A short-lived CRuby process evaluates StreamWeaver, then the host filters the output for WebKit. | [Worker](render_ui.rb), [sandbox](isolate.rb), [filter](renderer.rb). Keep this path for now. |
 | Context | The host teaches panel use. Jump accepts optional guidance and the Cultiv review reads session evidence. | [Guide](hosted/canvas-guide.md), [guidance](hosted/guidance.md), [review](hosted/gea.rb). A common provider interface is deferred. |
@@ -50,7 +50,7 @@ defines which processes are included and how Jump is timed.
 A separate Mac sample on December 22 measured 217.8 MiB for the native
 viewer (60.6), WebKit (100.2), Ruby host (53.3) and two Herdr clients (3.7).
 It excluded the Herdr server and agents. This one sample cannot isolate the
-cost of xterm.js or predict the savings from replacing Ruby. We have no
+cost of xterm.js, which the app used then, or predict the savings from replacing Ruby. We have no
 equivalent Ruby, Python or TypeScript application comparison.
 
 ## Next experiments, when a real use case calls for them

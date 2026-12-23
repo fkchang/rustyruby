@@ -43,11 +43,12 @@ class HostedWorkspace < Workspace
 
   def review? = @review
 
-  def terminal
+  # The first caller attaches, so it should pass the size of its screen.
+  def terminal(size = TerminalStream::SIZE)
     raise ArgumentError if review?
     @stream_lock.synchronize do
       raise IOError, 'Detached' if @detached
-      @terminal ||= TerminalStream.new(@host.core, @host.address)
+      @terminal ||= TerminalStream.new(@host.core, @host.address, size)
     end
   end
 

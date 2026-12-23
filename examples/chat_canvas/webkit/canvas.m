@@ -1,5 +1,7 @@
 #import <WebKit/WebKit.h>
 
+void attach_terminals(WKWebView *web);
+
 @interface Canvas : WKWebView <WKNavigationDelegate, WKScriptMessageHandler>
 @property(copy) NSURL *page;
 @end
@@ -163,6 +165,7 @@ void attach_canvas(void *parent, const char *url, const char *left, const char *
         [target keyDown:event];
         return nil;
     }];
+    if (getenv("RUSTYCANVAS_DESK")) attach_terminals(canvas);
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:canvas.page];
     [request setValue:@(getenv("CANVAS_TOKEN")) forHTTPHeaderField:@"X-Workspace"];
     [canvas loadRequest:request];

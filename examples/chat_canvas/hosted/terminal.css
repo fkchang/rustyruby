@@ -1,11 +1,8 @@
 .hosted{grid-template-columns:minmax(350px,53%) 7px 1fr}
 .hosted #intro,.hosted #messages,.hosted footer{display:none!important}
-/* FitAddon measures its parent. Keep the inset outside that box. */
+/* The native view covers #terminal exactly. Keep the inset outside that box. */
 .hosted .terminal-frame{display:flex;flex:1;min-height:0;background:var(--terminal);padding:10px 6px 8px 12px}
 .hosted #terminal{flex:1;min-width:0;min-height:0;overflow:hidden}
-.hosted #terminal .xterm{height:100%}
-.hosted #terminal textarea{padding:0;border:0;resize:none}
-.hosted #terminal button{font:inherit}
 .hosted #connection{font-size:12px;color:var(--muted)}
 .gea{width:min(720px,90vw);padding:0;color:var(--text)}
 .gea::backdrop{background:var(--backdrop)}
@@ -26,6 +23,3 @@
   .hosted aside{grid-template-rows:minmax(160px,43%) 7px 1fr}
   .hosted .decision p{margin:5px 0}
 }
-/* xterm paints this black and gives it a second scrollbar. Both show below
-   the last whole row. The terminal keeps its own scrollbar. */
-.terminal-frame .xterm .xterm-viewport{background:transparent;scrollbar-width:none}

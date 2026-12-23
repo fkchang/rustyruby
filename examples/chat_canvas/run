@@ -10,6 +10,7 @@ export PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin:$HOME/.local/bin"
 export RUSTYCANVAS_LAUNCH_DIR="$PWD"
 cd "$(dirname "$0")"
 "${BUILD_RUBY:-ruby}" build.rb
+"${BUILD_RUBY:-ruby}" webkit/fetch_ghostty.rb
 cargo build --release --quiet --manifest-path .build/turn/Cargo.toml
 cargo build --release --quiet --manifest-path .build/match/Cargo.toml
 CARGO_PROFILE_DEV_DEBUG=0 cargo build --manifest-path .build/Cargo.toml

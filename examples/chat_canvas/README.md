@@ -109,7 +109,7 @@ PATH. Set BUILD_RUBY or SW_RUBY to a specific executable to use different
 build and runtime Rubies. Use SW_ROOT for a StreamWeaver development tree
 or install the preview gem. Runtime dependencies are declared in package.rb.
 There is no Kiln, npm or Cultiv prerequisite. Browser assets and license files
-are in vendor/assets. package-lock.json records the xterm and Chart.js versions.
+are in vendor/assets. package-lock.json records the Chart.js version.
 
 ### Private preview build
 

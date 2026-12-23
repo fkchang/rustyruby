@@ -29,6 +29,9 @@ After pulling changes, rerun install if dependency pins changed.
 * RustyRuby checks Rust and Cargo. A missing Rust toolchain can be installed
   with rustup using the minimal profile pinned in rust-toolchain.toml.
   The launcher includes the user Cargo and local bin directories on PATH.
+* The build downloads a pinned [libghostty-vt](webkit/fetch_ghostty.rb) once
+  into .build/ghostty-vt. The terminal is built on it, so a failed download
+  stops the build. To upgrade, change the version and checksum in that file.
 * Runtime gems live in the ignored .build/gems tree per Ruby ABI.
   For each [pinned version](source_gems.rb), install checks RubyGems
   first. If a version is unpublished, it builds that gem at the pinned

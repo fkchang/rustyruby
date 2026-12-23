@@ -1,6 +1,6 @@
 # Red Leader · Agent workspaces
 
-Follow the [source guide](../CONTRIBUTING.md), then run `bin/redleader` from the checkout. One viewer holds the saved layout. The desktop uses GPUI and WKWebView, with a local xterm.js view
+Follow the [source guide](../CONTRIBUTING.md), then run `bin/redleader` from the checkout. One viewer holds the saved layout. The desktop uses GPUI and WKWebView, with a native terminal view
 in the center and a separate six-tab panel and StreamWeaver canvas for each conversation.
 
 ## Using the desktop
@@ -237,11 +237,16 @@ Rich findings, questions and new diagrams require Claude to call publish.
 The six tabs update separately from the terminal, which remains interactive.
 
 The native window reads the monospaced families at launch and injects their
-names into the settings page. Font names go into terminal CSS, so the server
-rejects quotes and other CSS punctuation. WebKit draws user-installed fonts in
-page text but ignores them in canvas text measurement. The terminal page hides
-OffscreenCanvas so xterm measures page text instead. A hidden terminal cannot
-be measured, so new font settings wait until it is visible.
+names into the settings page. The server rejects quotes and other punctuation
+in font names.
+
+The terminal is an AppKit view that floats above the page. libghostty-vt keeps
+the screen state and `webkit/terminal.m` draws it. The page owns the session:
+`native.js` sends output, settings and a rectangle, and gets input and sizes
+back. A dialog cannot cover a native view, so the page shows a picture of the
+terminal and hides the view while one is open. New output refreshes the picture
+up to four times a second. Only `/pane/` pages on this server may use the view,
+never a generated canvas.
 
 `themes.rb` holds every app theme. Pages use its color names, never literal
 colors. To add a theme, define the same names and list it in `APP` with its
@@ -249,7 +254,7 @@ matching terminal theme. A test requires text contrast of at least 4.5:1.
 The server writes the saved theme into each page, and later changes arrive as
 messages. The working canvas is sandboxed, so it receives only the theme name.
 Terminal palettes are in `vendor/assets/terminal-themes.json`, with credits
-beside it. On light terminal themes xterm adjusts program colors that would be
+beside it. On light terminal themes the terminal adjusts program colors that would be
 hard to read. The page can ask the native window for a light, dark or system
 title bar only. Fleet keeps its own night colors in every theme.
 

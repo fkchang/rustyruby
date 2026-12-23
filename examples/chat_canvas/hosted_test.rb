@@ -86,6 +86,26 @@ class HostedTest < Minitest::Test
     assert_empty receipt.acknowledge('text'=>'My answers — Q — B please wait','at'=>24)
   end
 
+  # Herdr sends history, scrolls it off, then clears and redraws the screen.
+  # Too few line feeds before the clear would erase the newest history.
+  def test_attaching_keeps_history_on_a_tall_screen
+    program = '300.times { |i| puts "row #{i}." }; $stdout.flush; sleep'
+    address = @host.core.connect { |c| c.start(RbConfig.ruby, '-e', program, cwd: @dir) }
+    sleep 1
+    view = HostedWorkspace.new(Host.new(@host.core, address, File.join(@dir,'tall.jsonl'), 'tall'))
+    buffer = ''.b
+    wait_until do
+      buffer << Base64.decode64(view.terminal([100,60]).pull[:bytes].to_s)
+      buffer.include?('row 299.')
+    end
+    history, _, screen = buffer.rpartition("\e[H\e[2J")
+    assert_equal (0..299).to_a, (history + screen).scan(/row (\d+)\./).flatten.map(&:to_i)
+    assert_operator history[/[\r\n]*\z/].count("\n"), :>=, 60
+    assert_raises(ArgumentError) { TerminalStream.new(@host.core, address, [100]) }
+  ensure
+    view&.close
+  end
+
   def test_terminal_and_session
     screen_includes('Ready for test')
     @view.terminal.push('size'=>[92,31])

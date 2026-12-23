@@ -64,15 +64,11 @@ The [existing benchmark](scale/README.md) measured simulated sessions, with
 three mounted panes. At 5 and 80 sessions the idle viewer footprint was
 about 224 MiB in both runs. It did not measure sustained terminal output.
 
-Compare the existing Herdr → Ruby → HTTP/base64 → xterm.js path with Herdr
-→ Rust → alacritty_terminal → GPUI. Keep the same PTYs, pane limit, input
-and StreamWeaver workload. Measure key-to-paint latency, output throughput,
-scrollback responsiveness, tab switching, CPU and memory at 5, 20 and 80
-sessions. Check IME, selection, clipboard, Unicode, Option-as-Meta, Shift-Return
-and resize. The [Alacritty crate](https://docs.rs/alacritty_terminal/latest/alacritty_terminal/)
-supplies terminal state. We would own drawing and input. Reuse a compatible
-GPUI implementation if possible. Keep xterm.js until measurements justify
-the work. Express the view and actions in RustyRuby where practical.
+The terminal is now a native view. [libghostty-vt](https://lib.ghostty.org/vt/)
+keeps the screen state, and we own drawing and input in webkit/terminal.m. It
+replaced xterm.js. Bytes still travel Herdr → Ruby → HTTP/base64 → page →
+native view. Measure key-to-paint latency, output throughput, tab switching,
+CPU and memory at 5, 20 and 80 sessions before changing that path.
 
 ## Keyboard design to try later
 

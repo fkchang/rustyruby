@@ -23,8 +23,7 @@ class CanvasPage
       @assets['/jump.js'] = File.join(__dir__,'hosted/jump.js')
       @assets['/gea.js'] = File.join(__dir__,'hosted/gea.js')
       @assets['/terminal.js'] = File.join(__dir__,'hosted/terminal.js')
-      @assets['/xterm.js'] = File.join(__dir__,'vendor/assets/xterm.js')
-      @assets['/fit.js'] = File.join(__dir__,'vendor/assets/addon-fit.js')
+      @assets['/native.js'] = File.join(__dir__,'hosted/native.js')
     end
     if workspace.is_a?(Desk)
       @fleet = Fleet.new
@@ -62,7 +61,7 @@ class CanvasPage
       res['Content-Type'] = 'application/javascript; charset=utf-8'
       # Public dependency files are immutable for this process. Keep all
       # authenticated pages and state responses no-store.
-      res['Cache-Control'] = 'private, max-age=3600' if %w[/mermaid.js /chart.js /xterm.js /fit.js].include?(req.path)
+      res['Cache-Control'] = 'private, max-age=3600' if %w[/mermaid.js /chart.js].include?(req.path)
       res.body = File.binread(@assets.fetch(req.path))
       res.body += ";\n" + File.binread('smoke.js') if ENV['CANVAS_SMOKE'] && req.path == '/view.js'
     elsif req.request_method == 'GET' && req.path == '/canvas' && req['x-workspace'] == @token && @workspace.is_a?(Desk)
@@ -108,12 +107,11 @@ class CanvasPage
       if @review
         res.body = res.body.sub('<main>', '<main class="archive">')
       elsif @workspace.respond_to?(:terminal)
-        css = File.read(File.join(__dir__, 'vendor/assets/xterm.css'))
-        names = %w[xterm fit terminal]
+        names = %w[native terminal]
         names << 'gea' if CanvasConfig.cultiv? && @workspace.agent_name == 'Claude'
         scripts = %(<script nonce="#{nonce}">const terminalThemes=#{JSON.generate(Themes::TERMINAL)}</script>) +
                   names.map { |name| %(<script nonce="#{nonce}" src="/#{name}.js"></script>) }.join
-        res.body = res.body.sub('</style>') { css + File.read(File.join(__dir__,'hosted/terminal.css')) + '</style>' }
+        res.body = res.body.sub('</style>') { File.read(File.join(__dir__,'hosted/terminal.css')) + '</style>' }
                            .sub('<main>','<main class="hosted">')
                            .sub('<div id=intro>', '<div class="terminal-frame"><div id="terminal"></div></div><div id=intro>')
                            .sub('</html>') { scripts + '</html>' }
@@ -138,7 +136,8 @@ class CanvasPage
         @workspace.terminal.push(JSON.parse(req.body))
         res.body = '{}'
       elsif req.request_method == 'GET'
-        res.body = JSON.generate(@workspace.terminal.pull)
+        size = req.query.values_at('cols','rows').compact.map { |n| Integer(n, 10) }
+        res.body = JSON.generate((size.empty? ? @workspace.terminal : @workspace.terminal(size)).pull)
       else
         raise WEBrick::HTTPStatus::MethodNotAllowed
       end
