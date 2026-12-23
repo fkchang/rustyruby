@@ -118,6 +118,11 @@ fields.forEach((input,i)=>{
   else if(input.type==='radio')input.checked=value===input.value
   else if(input.tagName!=='SELECT'||value)input.value=value
 })
+if(document.body.classList.contains('archive')){
+  all(page,'input,textarea,select,.sw-button').forEach(control=>control.disabled=true)
+  draw()
+  return
+}
 const buttons=all(page,'.sw-button')
 if(fields.length&&!buttons.length){
   const apply=document.createElement('button')

@@ -77,17 +77,16 @@ function paint(){
     row.append(choose,button('＋',()=>edit('new',g),'New tab in '+g.name),button('•••',()=>edit('rename',g),'Edit '+g.name))
     group.append(row)
     if(!folded.has(g.id))for(const item of list){
-      if(item.key)group.append(sessionButton(item,true))
-      else group.append(button('Remove ended · '+title(item),()=>change({action:'forget',id:item.id})))
+      group.append(closeControl(item,true))
     }
     $('groups').append(group)
   }
   const tabs=$('tabs'),offset=tabs.scrollLeft
   tabs.replaceChildren()
-  if(t)for(const item of groupTabs(groupOf(t.group)).filter(s=>s.key))tabs.append(sessionButton(item,false))
+  if(t)for(const item of groupTabs(groupOf(t.group)).filter(s=>s.key))tabs.append(closeControl(item,false))
   tabs.scrollLeft=offset
   $('summary').textContent=model.tabs.filter(item=>status(item)[0]!=='ended').length+' live · '+model.groups.length+(model.groups.length===1?' workspace':' workspaces')
-  $('add').disabled=!t;$('edit').disabled=!t
+  $('add').disabled=!t||!!model.review;$('edit').disabled=!t||!!model.review
   $('add').onclick=()=>edit('new',groupOf(t.group))
   $('edit').onclick=()=>edit('edit',groupOf(t.group),t)
 }
@@ -96,17 +95,24 @@ function focusPane(t,attention){
   frame.contentWindow.postMessage({type:'activate',decide:!!(attention && !t.blocked && t.questions)},location.origin)
 }
 function display(attention){
+  reviewFrame(model.review)
+  for(const id of saved.keys())if(!model.tabs.some(tab=>tab.id===id))saved.delete(id)
   for(const [id,frame] of panes){
     if(!model.mounted.includes(id)){
       const checkpoint=frame.contentWindow.checkpoint?.()
       if(checkpoint&&model.tabs.some(tab=>tab.id===id))saved.set(id,structuredClone(checkpoint))
       frame.remove();panes.delete(id)
     }
-    else frame.hidden=id!==model.selected
+    else frame.hidden=!!model.review||id!==model.selected
   }
   const t=model.tabs.find(tab=>tab.id===model.selected)
-  $('empty').hidden=!!t
-  if(!t){$('empty').textContent='Start a new tab from a workspace or create a workspace.';active=null;return}
+  $('empty').hidden=!!t||!!model.review
+  if(model.review){active=null;return}
+  if(!t){
+    $('empty').replaceChildren(node('h2','','No open sessions'),button('New workspace',()=>edit('create')),button('Review History',()=>openPicker('history')))
+    active=null
+    return
+  }
   if(!panes.has(t.id)){
     const frame=node('iframe','')
     frame.preferences=model.preferences
@@ -128,8 +134,8 @@ async function refresh(payload,attention){
   if(!response.ok)throw Error((await response.json()).error||'Workspace request failed')
   const next=await response.json()
   if(serial!==sequence)return
-  $('notice').textContent=''
   if(!payload&&JSON.stringify(next)===JSON.stringify(model))return
+  if(payload)$('notice').textContent=''
   const changed=JSON.stringify(model?.preferences)!==JSON.stringify(next.preferences)
   model=next
   if(changed){
@@ -147,6 +153,8 @@ async function refresh(payload,attention){
 async function change(payload,attention=false){
   if(pending)return
   pending=true
+  if(payload.action==='close')$('notice').textContent='Closing and saving to History…'
+  if(payload.action==='resume')$('notice').textContent='Reopening session…'
   $('save').disabled=true
   try{
     await refresh(payload,attention)
@@ -168,8 +176,13 @@ $('name').oninput=()=>{
       if(!res.ok)return
       const rows=await res.json()
       if(q!==$('name').value.trim()||!$('editor').open||!['new','create'].includes(mode))return
-      for(const row of rows.slice(0,3)){
-        const b=button('Continue '+row.name+' · '+row.group,()=>jumpExisting(row.id))
+      const recent=rows.find(row=>row.history)
+      const suggestions=rows.filter(row=>!row.history).slice(0,recent?2:3)
+      if(recent)suggestions.push(recent)
+      for(const row of suggestions){
+        const b=row.history
+          ?button('Review in History · '+row.name+' · '+row.group,()=>change({action:'review',id:row.id}))
+          :button('Continue '+row.name+' · '+row.group,()=>jumpExisting(row.id))
         b.type='button';b.className='cut'
         $('reuse').append(b)
       }
@@ -198,12 +211,13 @@ function edit(action,group,tab){
   $('name').placeholder=mode==='new'?'e.g. Review tests':''
   $('description').textContent=mode==='edit'?'Moving a tab keeps its current process and folder.':mode==='create'?'Starts a new session in this folder.':group.path
   const removeGroup=mode==='rename'&&!groupTabs(group).length
-  $('remove').hidden=!removeGroup&&!(tab&&status(tab)[0]==='ended')
-  $('remove').textContent=removeGroup?'Remove empty group':'Remove ended tab'
+  $('closeWorkspace').hidden=mode!=='rename'||removeGroup
+  $('remove').hidden=!removeGroup
+  $('remove').textContent='Remove empty group'
   $('editor').showModal()
   $('name').select()
 }
-$('remove').onclick=()=>change({action:mode==='rename'?'remove':'forget',group:groupId,id:editing})
+$('remove').onclick=()=>change({action:'remove',group:groupId,id:editing})
 $('cancel').onclick=()=>$('editor').close()
 $('form').onsubmit=e=>{
   e.preventDefault()
@@ -213,8 +227,8 @@ $('form').onsubmit=e=>{
 }
 $('create').onclick=()=>edit('create')
 $('right').onclick=()=>{
-  if(model.tabs.find(tab=>tab.id===active)?.kind==='shell'){
-    $('notice').textContent='Shell tabs have no agent panels.'
+  if(model.review||model.tabs.find(tab=>tab.id===active)?.kind==='shell'){
+    $('notice').textContent=model.review?'Review keeps both panels available.':'Shell tabs have no agent panels.'
     return
   }
   change({action:'preferences',preferences:{rightHidden:!model.preferences.rightHidden}})
@@ -249,4 +263,3 @@ async function poll(){
   if(!pending)try{await refresh()}catch(e){$('notice').textContent='Workspace unavailable. Reconnecting…'}
   setTimeout(poll,1000)
 }
-poll()

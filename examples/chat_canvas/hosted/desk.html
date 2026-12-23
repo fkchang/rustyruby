@@ -69,6 +69,27 @@ form .row{justify-content:flex-end;margin-top:18px}
 #decisions summary{cursor:pointer}
 #outstanding{max-height:26vh;overflow:auto}
 .native #toggle,.native #right{display:none}
+.tab-wrap{position:relative;display:flex;align-items:center;min-width:0}
+nav .tab-wrap{flex-shrink:0}
+.tab-wrap>button:first-child{padding-right:29px}
+.rail-tab>button:first-child{width:100%}
+.tab-close,nav .tab-close{position:absolute;right:3px;opacity:0;padding:1px 6px;font-size:17px;color:#536864}
+.tab-wrap:hover .tab-close,.tab-close:focus-visible,nav .active+.tab-close{opacity:1}
+.tab-close:hover,#closeWorkspace:hover{background:#f9e7dd;color:#8a391a}
+#history{color:#195d50;display:flex;justify-content:space-between}
+#history:after{content:'⇧⌘T';font-weight:400}
+#review{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #c6dcd1;background:#e5f1ec}
+#review small{display:block}
+#reviewFrame{position:absolute;inset:0;background:white}
+#stopList{max-height:32vh;overflow:auto}
+.stop-row{border-top:1px solid #e0e6e3;padding:8px 0}
+.stop-row small{display:block}
+#closing input{display:inline;width:auto;margin-right:6px}
+#stopWarning,#closeWorkspace{color:#974223}
+#closing .row{justify-content:flex-end;margin-top:16px}
+#closing p{line-height:1.5}
+#finish{background:#984522;color:white}
+#closeWorkspace{margin-right:auto}
 </style>
 <aside>
 <header><strong>RustyCanvas</strong><button id=jump>Jump ⌘K</button></header>
@@ -77,7 +98,7 @@ form .row{justify-content:flex-end;margin-top:18px}
 <details id=decisions><summary class=caption id=decision-count>Decisions</summary><div id=outstanding></div></details>
 <div class=caption>Workspaces</div><div id=groups></div>
 </div>
-<footer><button id=create>＋ New workspace</button><small id=summary>Connecting to Herdr…</small></footer>
+<footer><button id=history>History</button><button id=create>＋ New workspace</button><small id=summary>Connecting to Herdr…</small></footer>
 </aside>
 <main>
 <header><button id=toggle title="Toggle sidebar" aria-label="Toggle sidebar">◧</button>
@@ -85,8 +106,16 @@ form .row{justify-content:flex-end;margin-top:18px}
 <button id=edit title="Rename or move this tab">Edit tab</button><button id=prefs title="Terminal font, Option key and panel behavior">Settings</button>
 <button id=right title="Toggle StreamWeaver sidebar" aria-label="Toggle StreamWeaver sidebar">◨</button></header>
 <div id=notice role=status></div>
-<div id=panes><div id=empty>Connecting to workspace…</div></div>
+<div id=review hidden>
+<button id=back>← Back</button><div class="grow cut"><strong id=reviewName></strong><small class=cut id=reviewInfo></small></div>
+<small>Read only</small><button class=primary id=resume></button></div>
+<div id=panes><div id=reviewFrame hidden></div><div id=empty>Connecting to workspace…</div></div>
 </main>
+<dialog id=closing aria-labelledby=closeTitle>
+<h2 id=closeTitle></h2><div id=stopList></div>
+<p>This ends the terminal process and can interrupt unsaved work. History keeps the session record and saved canvases. Your project files stay on disk.</p>
+<label id=stopWarning><input type=checkbox id=acceptStop>Stop even if work is running or activity is uncertain.</label>
+<div class=row><button id=cancelClose>Cancel</button><button id=finish>Close tab</button></div></dialog>
 <dialog id=settings>
 <form id=preferences>
 <h2>Workspace settings</h2>
@@ -106,7 +135,7 @@ form .row{justify-content:flex-end;margin-top:18px}
 </form></dialog>
 <dialog id=picker aria-label="Jump to session">
 <header><input id=query type=search placeholder="Find a session, workspace or canvas…" maxlength=128 autocomplete=off aria-label="Search sessions">
-<select id=scope aria-label="Search scope"><option value="default">Sessions</option><option value="effort">Effort</option><option value="all">All fields</option></select>
+<select id=scope aria-label="Search scope"><option value="default">Sessions</option><option value="history">History</option><option value="effort">Effort</option><option value="all">All fields</option></select>
 <button id=dismiss>Esc</button></header>
 <div id=results><div id=choices role=listbox></div><div id=peek></div></div>
 <footer><small id=matches role=status></small><small>↑ ↓ Navigate · ↵ Open · Ctrl E / S / D scope</small></footer></dialog>
@@ -116,7 +145,8 @@ form .row{justify-content:flex-end;margin-top:18px}
 <label id=directory>Project folder<input id=path placeholder="~/work/project" autocomplete=off></label>
 <label id=destination>Workspace<select id=target></select></label>
 <div id=reuse></div><p id=description class=small></p><div id=problem role=alert></div>
-<div class=row><button type=button id=remove>Remove empty group</button><button type=button id=cancel>Cancel</button><button id=save class=primary>Save</button></div>
+<div class=row><button type=button id=closeWorkspace>Close workspace…</button><button type=button id=remove>Remove empty group</button><button type=button id=cancel>Cancel</button><button id=save class=primary>Save</button></div>
 </form></dialog>
 <script nonce="NONCE" data-token="APP_TOKEN" src="/desk.js"></script>
+<script nonce="NONCE" src="/lifecycle.js"></script>
 <script nonce="NONCE" src="/jump.js"></script></html>

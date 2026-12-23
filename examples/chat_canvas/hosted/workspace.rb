@@ -11,7 +11,8 @@ require_relative 'gea'
 class HostedWorkspace < Workspace
   attr_reader :gea
 
-  def initialize(host, renderer: Renderer.new, monitor: true)
+  def initialize(host, renderer: Renderer.new, monitor: true, review: false)
+    @review = review
     @host = host
     @gea = Gea.new(host)
     @decisions = Decisions.new
@@ -19,16 +20,29 @@ class HostedWorkspace < Workspace
     @cursor = 0
     @pending = {}
     @reported = nil
-    super(host, renderer: renderer, id: "view-#{host.id}", resume_live: true)
+    super(host, renderer: renderer, id: "view-#{host.id}", resume_live: true, review: review)
     @open = @decisions.open
     @stream_lock = Mutex.new
+    if review
+      # Include the tail even if a tab exited while unmounted. Never execute
+      # historical Ruby. Only saved, sanitized render results are displayed.
+      Journal::Lines.new(host.journal,strict:true).more.drop(@cursor).each do |row|
+        apply('type'=>'host','row'=>row,'ts'=>Time.at(row['at']).utc.iso8601(3))
+      end
+      @status = 'History'
+      @error = nil
+      return
+    end
     @thread = Thread.new { follow }
     @monitor = Thread.new { monitor_terminal } if monitor
   end
 
   def agent_name = HostedTerminal.name_for(@host)
 
+  def review? = @review
+
   def terminal
+    raise ArgumentError if review?
     @stream_lock.synchronize do
       raise IOError, 'Detached' if @detached
       @terminal ||= TerminalStream.new(@host.core, @host.address)
@@ -62,7 +76,7 @@ class HostedWorkspace < Workspace
   end
 
   def submit(request)
-    return false if agent_name == 'Shell'
+    return false if review? || agent_name == 'Shell'
     if request.key?('decision')
       return @mutex.synchronize do
         action = request.fetch('action')
@@ -236,6 +250,10 @@ class HostedWorkspace < Workspace
       @status = "#{agent_name} working"
       if row['html']
         super(data.fetch('canvas').slice('title','dsl').merge('type'=>'canvas','html'=>row['html'],'ts'=>event['ts']))
+      elsif review? && data['canvas'] && !row['failed']
+        source = data.fetch('canvas').slice('title','dsl')
+        html = '<p>No rendering was saved for this revision. Choose Ruby to review its source.</p>'
+        super(source.merge('type'=>'canvas','html'=>html,'ts'=>event['ts']))
       elsif row['failed']
         @error = "The canvas could not render. Ask #{agent_name} to revise it."
       end
@@ -248,7 +266,8 @@ class HostedWorkspace < Workspace
       super('type'=>'done', 'message'=>@error, 'ts'=>event['ts'])
       @pending = {}
     when 'ended'
-      super('type'=>'error', 'message'=>"#{agent_name} reported #{row['reason']}. Check the terminal.", 'ts'=>event['ts'])
+      message = "#{agent_name} reported #{row['reason']}. Check the terminal." unless row['reason']=='SessionEnd'
+      super('type'=>'done', 'message'=>message, 'ts'=>event['ts'])
     end
   end
 end

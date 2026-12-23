@@ -9,6 +9,16 @@ StreamWeaver let us test a real workflow before building a terminal or a UI
 toolkit. Keep those dependencies while they serve the application. A useful
 result can be a decision to keep the Ruby implementation.
 
+## Session lifecycle spike
+
+Extended the existing [RustyRuby matcher](hosted/match.rb) to choose up to
+four topic tags, preferring repeated words. [Ruby](hosted/jump.rb) bounds
+the input to 80 terms, handles file and journal access, and calls the same
+native program for fuzzy History searches. No new background process.
+The [lifecycle policy](hosted/history.rb) stays in Ruby while we test it.
+Measure close latency and search cost with a large archive before claiming
+a performance gain or moving more of the policy.
+
 ## Current architecture
 
 Baseline at RustyRuby commit `4cf35d8`. Follow the links to see what is

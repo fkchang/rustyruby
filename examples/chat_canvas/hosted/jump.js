@@ -15,6 +15,10 @@ function preview(index){
   const row=found[cursor]
   $('peek').replaceChildren(node('div','',row.preview))
   $('peek').scrollTop=0
+  if(row.history){
+    $('peek').prepend(node('strong','','History · '+new Date(row.closed*1000).toLocaleString()+'\n'+row.tags.join(' · ')+'\n\n'))
+    $('peek').append(node('p','','Return to review · No agent starts'))
+  }
   if(row.artifacts.length)$('peek').append(node('p','','Canvases · '+row.artifacts.join(', ')))
   if(row.advice){
     const hint=node('div','')
@@ -26,6 +30,11 @@ function preview(index){
 }
 function jumpTo(index){
   if(!found[index])return
+  if(found[index].history){
+    picker.close()
+    change({action:'review',id:found[index].id})
+    return
+  }
   const tab=model.tabs.find(t=>t.id===found[index].id)
   if(tab){picker.close();select(tab,!!tab.reason)}
 }
@@ -46,21 +55,23 @@ async function search(){
       const item=button('',()=>jumpTo(i),row.path)
       item.setAttribute('role','option')
       const label=node('span','cut',row.name)
-      label.prepend(node('span','dot '+(row.needs?'attention':row.status==='Ready'?'':'working')))
-      item.append(label,node('small','cut',[row.group,row.effort==='-'?null:row.effort,row.status,row.address].filter(Boolean).join(' · ')))
+      label.prepend(node('span','dot '+(row.history?'ended':row.needs?'attention':row.status==='Ready'?'':'working')))
+      item.append(label,node('small','cut',[row.group,row.effort==='-'?null:row.effort,row.status,row.history?new Date(row.closed*1000).toLocaleDateString():row.address].filter(Boolean).join(' · ')))
       item.onfocus=()=>preview(i)
       $('choices').append(item)
     }
-    $('matches').textContent=rows.length+' matches · '+rows.filter(row=>row.needs).length+' need you'
+    const archived=rows.filter(row=>row.history).length
+    $('matches').textContent=rows.length+' matches · '+(archived?archived+' in History':rows.filter(row=>row.needs).length+' need you')
     if(!rows.length)$('peek').textContent='No matching sessions. Try a shorter query or All fields.'
     else preview(0)
     if(requestedOpen)jumpTo(0)
   }catch(e){if(number===searchNumber)$('matches').textContent='Search unavailable. Use the sidebar.'}
 }
-$('jump').onclick=()=>{
-  if($('editor').open||$('settings').open)return
+$('jump').onclick=()=>openPicker('default')
+function openPicker(scope){
+  if($('editor').open||$('settings').open||$('closing').open)return
   if(!picker.open){
-    query.value='';$('scope').value='default'
+    query.value='';$('scope').value=scope
     picker.showModal()
     search()
   }
@@ -88,3 +99,5 @@ picker.onkeydown=e=>{
     if(key==='escape'){e.preventDefault();picker.close()}
   }
 }
+
+poll()

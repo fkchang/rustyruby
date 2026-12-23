@@ -10,6 +10,7 @@ function decision(q) {
   const heading = element('div',null,'row')
   heading.append(element('small',q.snoozed?'Until next turn':q.review?'Review · chat continued':q.blocking?'Decision requested':'Whenever','tag'),link(q.turn))
   card.append(heading,element('h3',q.question),element('strong',q.options[0]),element('p',q.why))
+  if(reviewing)return card
   for(const option of q.snoozed?[]:q.options) {
     const label = element('label'), input = element('input')
     input.type = 'radio'; input.name = 'choice'+q.id; input.checked = draft.choice === option
@@ -71,10 +72,10 @@ function details() {
   if(current===0 && questions.length) {
     questions.forEach(q=>body.append(decision(q)))
     const active=questions.filter(q=>!q.snoozed)
-    if(active.length>1)body.append(button('Send all answers',()=>answer(active),'primary'))
+    if(!reviewing&&active.length>1)body.append(button('Send all answers',()=>answer(active),'primary'))
   } else if(current<2) {
     if(!current)body.append(element('h3','Nothing needs you'))
-    if(!brief)body.append(element('p',hosted?'Check '+terminalName+' on the left. After your first turn, the brief and decisions appear here.':'Your first message starts the session.'))
+    if(!brief)body.append(element('p',reviewing?'No brief was recorded.':hosted?'Check '+terminalName+' on the left. After your first turn, the brief and decisions appear here.':'Your first message starts the session.'))
     else for(const key of ['changed','goal','now','next']) {
       const row = element('p')
       row.append(element('strong',key[0].toUpperCase()+key.slice(1)+'  '),brief[key])
@@ -83,7 +84,7 @@ function details() {
   } else if(current===4) {
     const actions=element('div',null,'row')
     actions.append(button('Design note',openDesign),button('Open .rb, .md or .org…',()=>$('file').click()))
-    body.append(actions)
+    if(!reviewing)body.append(actions)
     for(const [index,a] of [...artifacts].reverse().entries()) {
       const row=element('p')
       row.append(button('v'+(artifacts.length-index)+' · '+a.title,()=>{panels.show('canvas');display(a)}),button('Ruby',()=>source(a),'source'))

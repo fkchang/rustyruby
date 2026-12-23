@@ -36,12 +36,38 @@ in the center and a separate six-tab panel and StreamWeaver canvas for each conv
 * The desktop restores workspace names, group membership and last selected
   tab from `~/Library/Application Support/RustyCanvas/workspaces.json`.
   Existing installations keep their RustyRuby Claude directory and terminal labels.
-  Unsaved field edits and scroll positions are in-memory only. Removing an
-  ended tab forgets the layout entry and does not delete its journal.
+  Unsaved field edits and scroll positions are in-memory only. Closed sessions live in History alongside this layout.
 * This viewer discovers labelled RustyRuby Claude terminals in the
   `rustyruby-claude` Herdr session. Other iTerm or standalone CLI sessions
   can appear in GEA but are not adopted. A legacy demo tab is marked
   Restricted. New tabs use the normal profile.
+
+## Close, find and resume
+
+* **×** on a tab or **⌘W** asks before ending the process. The workspace
+  menu offers **Close workspace** with a list of affected tabs. Check for
+  running work and unsaved changes. Herdr can force a process to stop.
+  Working, waiting, uncertain or unanswered sessions require an extra
+  acknowledgement. RustyCanvas never deletes the working directory, Git
+  worktree, journal or CLI transcript.
+* Exiting the CLI directly also moves the session to **History**. The
+  viewer reconciles Herdr's live terminals on activity, periodically and at
+  startup. An exit while detached appears on the next launch. The last
+  exit removes the empty group. Launch without a project to keep it closed.
+* Search **History** or type in **⌘K**. **⌘⇧T** reviews the latest closure.
+  Review shows recorded prompts, replies, decisions and saved canvas views.
+  It starts no agent and offers no terminal input. Coverage depends on what
+  the CLI recorded. Terminal scrollback and unsaved edits are unavailable.
+* **Resume** reopens one conversation in its previous workspace. Claude
+  needs a local transcript, Codex needs a thread ID from a completion
+  notification and Pi needs its saved session file. The CLI controls
+  whether it can restore that conversation. A shell opens a fresh process
+  in the same folder. Missing projects and restricted sessions stay
+  review-only. A resumed conversation leaves History until it exits again.
+* The viewer derives local search terms and a description from the
+  session name, brief, canvas titles and recorded messages when available.
+  This can include private text in the layout file. There is no additional
+  model request, task completion or notification to an external service.
 
 ## Launch details
 
@@ -59,10 +85,9 @@ in the center and a separate six-tab panel and StreamWeaver canvas for each conv
 * Try “Show me StreamWeaver architecture
   and timing in two tabs with Mermaid diagrams. Ask me which to expand.”
   Answer the question from Decide. Permission dialogs belong in Claude.
-* Closing the window detaches the client. Run the same command to reattach
-  to the same living terminal. To end the Claude session, exit Claude from
-  its terminal. If no normal Claude remains, the next launch starts one.
-  Surviving a reboot or a lost Herdr server is outside this experiment.
+* Closing the window (⌘⇧W) or quitting the viewer detaches it. Relaunch to
+  reattach to surviving terminals. A reboot can end processes. History can
+  help recover a saved conversation after that.
 
 ## Codex
 
@@ -214,7 +239,7 @@ and blocking while a program reports a permission prompt. No model is called.
 Run `ruby -EUTF-8 desk_test.rb` from examples/chat_canvas
 for isolated multi-session checks. Two disposable PTYs exercise session-specific
 state and artifact URLs, an inactive session receiving a decision, layout
-editing, guarded removal and viewer restart without a model call.
+editing, guarded closure, read-only review and viewer restart without a model call.
 
 Run `ruby -EUTF-8 jump_test.rb` after building with the launcher to check search and the optional guidance input.
 

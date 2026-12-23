@@ -7,6 +7,7 @@ require_relative 'hosted/desk'
 class CanvasPage
   def initialize(workspace, token, origin, hosted: workspace.respond_to?(:terminal))
     @workspace, @token, @origin = workspace, token, origin
+    @review = workspace.respond_to?(:review?) && workspace.review?
     @assets = {
       '/panels.js'=>File.join(__dir__,'panels.js'),
       '/details.js'=>File.join(__dir__, 'details.js'),
@@ -16,6 +17,7 @@ class CanvasPage
       '/chart.js'=>File.join(__dir__, 'vendor/assets/chart.umd.min.js')
     }
     if hosted
+      @assets['/lifecycle.js'] = File.join(__dir__,'hosted/lifecycle.js')
       @assets['/jump.js'] = File.join(__dir__,'hosted/jump.js')
       @assets['/gea.js'] = File.join(__dir__,'hosted/gea.js')
       @assets['/terminal.js'] = File.join(__dir__,'hosted/terminal.js')
@@ -35,6 +37,11 @@ class CanvasPage
     nonce = SecureRandom.hex(24)
     policy = "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-#{nonce}'; base-uri 'none'; form-action 'none';"
     res['Content-Security-Policy'] = policy + " connect-src 'self'; frame-src 'self'; frame-ancestors 'none'"
+    if @review
+      allowed = req.request_method=='GET' && ["/pane/#{@token}", "/view/#{@token}", '/state'].include?(req.path)
+      allowed ||= req.request_method=='POST' && req.path=='/preview'
+      raise WEBrick::HTTPStatus::Forbidden unless allowed
+    end
     if req.request_method == 'GET' && @assets.key?(req.path)
       res['Content-Type'] = 'application/javascript; charset=utf-8'
       # Public dependency files are immutable for this process. Keep all
@@ -57,7 +64,7 @@ class CanvasPage
         raise WEBrick::HTTPStatus::BadRequest if req.body.to_s.bytesize > 8192
         begin
           @workspace.update(JSON.parse(req.body))
-        rescue ArgumentError, Errno::ENOENT, HerdrCore::Error => e
+        rescue ArgumentError, KeyError, Errno::ENOENT, HerdrCore::Error, Timeout::Error, IOError => e
           res.status = 422
           res.body = JSON.generate(error: e.message)
           return
@@ -76,7 +83,9 @@ class CanvasPage
       res['Content-Security-Policy'] = policy + " connect-src 'self'; frame-src 'self'; frame-ancestors 'self'" if req.path.start_with?('/pane/')
       res.body = File.read(File.join(__dir__, 'workspace.html')).sub('APP_TOKEN', @token).gsub('NONCE', nonce)
       res.body = res.body.sub('/* SYNTAX */') { Rouge::Themes::Github.render(scope: '.highlight') }
-      if @workspace.respond_to?(:terminal)
+      if @review
+        res.body = res.body.sub('<main>', '<main class="archive">')
+      elsif @workspace.respond_to?(:terminal)
         css = File.read(File.join(__dir__, 'vendor/assets/xterm.css'))
         names = %w[xterm fit terminal]
         names << 'gea' if CanvasConfig.cultiv? && @workspace.agent_name == 'Claude'
@@ -112,11 +121,13 @@ class CanvasPage
       end
     elsif req.request_method == 'GET' && req.path.start_with?('/view/') && req.path == "/view/#{@token}"
       id = req.query.fetch('id')
+      raise WEBrick::HTTPStatus::Forbidden if @review && id == 'direction'
       html = id == 'direction' ? (@design ||= Renderer.new.call(design_source)) : @workspace.artifact(Integer(id))
       raise WEBrick::HTTPStatus::NotFound unless html
       res['Content-Security-Policy'] = policy + " sandbox allow-scripts; frame-ancestors 'self'"
       res.body = File.read(File.join(__dir__, 'view.html')).gsub('NONCE', nonce)
       res.body = res.body.sub('/* DIAGRAMS */') { Renderer.diagram_css } if html.include?('sgr-diagram')
+      res.body = res.body.sub('<body>', '<body class="archive">') if @review
       res.body = res.body.sub('WORKING_CANVAS') { html }
     elsif req.path == '/interact' && req['x-workspace'] == @token
       raise WEBrick::HTTPStatus::Forbidden unless req.request_method == 'POST' && req['origin'] == @origin

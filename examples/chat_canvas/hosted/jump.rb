@@ -54,6 +54,34 @@ class Jump
       else [row[:name],row[:group],row[:effort],row[:status],row[:address],row[:path],row[:artifacts]]
       end
     end
+    match(ordered,fields,query,scope)
+  end
+
+  # Only bounded metadata reaches the native matcher. The full transcript
+  # stays out of the search index, including terminal output and tool calls.
+  NOISE = %w[about after also agent before brief canvas changed claude code codex
+             done from have into just more next please ready request review saved
+             session should show that their then these this updated using what when
+             where which will with work working would].freeze
+
+  def self.topics(*fields)
+    words = fields.flatten.compact.join(' ').downcase.scan(/[[:alpha:]][[:alnum:]_-]{3,}/)
+    words = words.reject { |w| w.length>32 || NOISE.include?(w) }.first(80)
+    return [] if words.empty?
+    result, status = Open3.capture2(MATCHER,stdin_data:"\t#{words.join(' ')}\n")
+    status.success? ? result.split : []
+  rescue SystemCallError
+    [] # History remains usable if the optional native scorer is unavailable.
+  end
+
+  def history(rows, query)
+    fields = rows.map { |r| r.values_at(:name,:group,:tags,:preview,:artifacts,:path) }
+    match(rows,fields,query,'history')
+  end
+
+  private
+
+  def match(ordered,fields,query,scope)
     words = normalize(query[0,128])
     return ordered if words.empty? || ordered.empty?
     input = fields.map { |values| "#{words}\t#{normalize(values.flatten.compact.join(' '))[0,4096]}\n" }.join
@@ -67,8 +95,6 @@ class Jump
       [exact ? 0 : 1, scores[i], i]
     end.map { |i| ordered[i] }
   end
-
-  private
 
   def normalize(value) = value.downcase.gsub(/[[:space:]]+/, ' ').strip
 

@@ -13,6 +13,14 @@
     [self evaluateJavaScript:script completionHandler:nil];
 }
 
+- (void)closeTab:(id)sender {
+    [self evaluateJavaScript:@"closeActive()" completionHandler:nil];
+}
+
+- (void)reviewLast:(id)sender {
+    [self evaluateJavaScript:@"reopenLast()" completionHandler:nil];
+}
+
 - (void)jumpToSession:(id)sender {
     (void)sender;
     [self evaluateJavaScript:@"document.getElementById('jump')?.click()" completionHandler:nil];
@@ -101,6 +109,15 @@ void attach_canvas(void *parent, const char *url, const char *left, const char *
         NSMenu *edit = [NSApp.mainMenu itemWithTitle:@"Edit"].submenu;
         NSMenuItem *jump = [edit addItemWithTitle:@"Jump to Session" action:@selector(jumpToSession:) keyEquivalent:@"k"];
         jump.target = canvas;
+        NSMenu *window = [NSApp.mainMenu itemWithTitle:@"Window"].submenu;
+        NSMenuItem *close = [window itemWithTitle:@"Close"];
+        close.title = @"Close Window";
+        close.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+        NSMenuItem *tab = [window addItemWithTitle:@"Close Tab…" action:@selector(closeTab:) keyEquivalent:@"w"];
+        tab.target = canvas;
+        NSMenuItem *last = [window addItemWithTitle:@"Review Last Closed Tab" action:@selector(reviewLast:) keyEquivalent:@"t"];
+        last.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+        last.target = canvas;
     }
     canvas.page = [NSURL URLWithString:[NSString stringWithUTF8String:url]];
     canvas.navigationDelegate = canvas;

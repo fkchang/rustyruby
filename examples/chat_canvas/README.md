@@ -8,7 +8,7 @@ inside the workspace. Use `bin/rustycanvas --codex-chat` for the standalone
 structured chat experiment described below. The low-level `examples/chat_canvas/run` script retains its original Codex default.
 The rest of this page describes the Codex mode and the developer build.
 
-[Claude workspace and Jump](hosted/README.md) · [Design direction](direction.html) · [StreamWeaver source](direction.rb)
+[Close, find and resume](hosted/README.md#close-find-and-resume) · [Agent workspaces and Jump](hosted/README.md) · [Design direction](direction.html) · [StreamWeaver source](direction.rb)
 
 The design note records what real use taught us and which experiments can wait.
 Regenerate it with `streamweaver export direction.rb -o direction.html` and remove

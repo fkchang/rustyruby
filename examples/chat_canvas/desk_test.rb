@@ -122,8 +122,10 @@ class DeskTest < Minitest::Test
     @core.connect do |control|
       control.call('terminal.kill', terminal: @host.address)
     end
-    wait_until { snapshot['tabs'].first['status'] == 'Session ended' }
-    assert_empty @desk.search('missing','default')
+    wait_until { snapshot['historyCount'] == 1 }
+    assert_equal 3,snapshot['tabs'].size
+    assert_equal @host.id,@desk.search('','history').first[:id]
+    assert_empty @desk.search('very-unlikely-label-9999','default')
     assert_equal 3,@desk.search('','default').size
   end
 
@@ -145,5 +147,77 @@ class DeskTest
     assert_equal pid,@core.connect { |client| client.get(host.address).fetch('pid') }
     refute File.exist?(host.journal)
     assert_raises(ArgumentError) { update('new',group:@group,name:'Unregistered',kind:'/bin/echo') }
+  end
+end
+
+class DeskTest
+  def test_close_reopen_history_and_read_only_review
+    data = Fixture.new.call(chat: []).except('reply','resolved')
+    Report.append(@host.journal,'prompt',text:'Blue sunset')
+    Report.append(@host.journal,'published',data:data)
+    Report.append(@host.journal,'stop',text:'Final briefing')
+    wait_until { snapshot['tabs'].first['questions'] == 1 }
+    tab = snapshot['tabs'].first
+    assert_raises(ArgumentError) { update('close',id:@host.id,runs:{@host.id=>'stale'},stop:true) }
+    assert_raises(ArgumentError) { update('close',id:@host.id,runs:{@host.id=>tab['run']}) }
+    update('close',id:@host.id,runs:{@host.id=>tab['run']},stop:true)
+    assert_empty snapshot['tabs']
+    assert_empty snapshot['groups']
+    assert_equal 1,snapshot['historyCount']
+    @desk.close
+    @desk = Desk.new(@dir,@origin,core:@core,launcher:TestHost)
+    assert_empty snapshot['tabs']
+    assert_equal @host.id,@desk.search('flow','history').first[:id]
+    assert_equal @host.id,@desk.search('flow','default').first[:id]
+    before = File.binread(@host.journal)
+    update('review',id:@host.id)
+    key=snapshot.dig('review','key')
+    server = CanvasPage.new(@desk,'root',@origin, hosted:true)
+    request = lambda do |method,path|
+      req = WEBrick::HTTPRequest.new(WEBrick::Config::HTTP)
+      req.parse(StringIO.new("#{method} #{path} HTTP/1.1\r\nHost: 127.0.0.1:4567\r\nX-Workspace: #{key}\r\nContent-Length: 0\r\n\r\n"))
+      res = WEBrick::HTTPResponse.new(WEBrick::Config::HTTP)
+      server.serve(req,res)
+      res.body
+    end
+    state = JSON.parse(request.call('GET','/state'))
+    assert_equal 'Final briefing',state['chat'].last['text']
+    assert_includes request.call('GET',"/view/#{key}?id=#{state['artifacts'].first['id']}"),'sw-tab-panel'
+    %w[/state /terminal /interact].each do |path|
+      assert_raises(WEBrick::HTTPStatus::Forbidden) { request.call('POST',path) }
+    end
+    %w[/gea /terminal].each do |path|
+      assert_raises(WEBrick::HTTPStatus::Forbidden) { request.call('GET',path) }
+    end
+    update('back')
+    assert_nil @desk.page(key)
+    assert_equal before,File.binread(@host.journal)
+    assert_empty @core.connect { |c| c.call('terminal.list')['terminals'] }
+  end
+
+  def test_native_topic_tags_prefer_repeated_terms
+    assert_equal %w[orchard indigo fruit trees], Jump.topics('Indigo orchard', 'Fruit trees orchard apples')
+  end
+
+  def test_workspace_close_checks_membership_and_preserves_folder
+    first=snapshot['tabs'].first
+    File.write(File.join(@dir,'keep'), 'safe')
+    update('new',group:@group,name:'Extra')
+    assert_raises(ArgumentError) { update('close',group:@group,runs:{first['id']=>first['run']},stop:true) }
+    assert_equal 2,snapshot['tabs'].size
+    runs=snapshot['tabs'].to_h { |t| [t['id'],t['run']] }
+    update('close',group:@group,runs:runs,stop:true)
+    assert_equal 'safe',File.read(File.join(@dir,'keep'))
+    assert_equal 2,snapshot['historyCount']
+    assert_empty snapshot['groups']
+  end
+
+  def test_exit_while_detached_without_any_hook
+    @desk.close
+    @core.connect { |c| c.call('terminal.kill',terminal:@host.address) }
+    @desk=Desk.new(@dir,@origin,core:@core,launcher:TestHost)
+    assert_empty snapshot['tabs']
+    assert_equal 1,snapshot['historyCount']
+    assert_equal @host.id,@desk.search('','history').first[:id]
   end
 end
