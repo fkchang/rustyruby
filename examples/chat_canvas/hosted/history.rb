@@ -113,7 +113,7 @@ module SessionHistory
     terminal = validate_target(client, id, run, stop)
     result = client.call('terminal.kill', terminal: terminal.fetch('address'))
     raise ArgumentError, 'Terminal still running. Check it before retrying.' unless result['state'] == 'finished'
-    archive(id, 'Closed in RustyCanvas')
+    archive(id, 'Closed in Red Leader')
     save
   end
 

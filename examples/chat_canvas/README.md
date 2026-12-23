@@ -1,10 +1,18 @@
-# RustyCanvas · 0.1.0.pre.1
+# Red Leader · 0.1.0.pre.1
 
 [Build from source](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Ruby to RustyRuby progress](PROGRESS.md) · [Install the Apple Silicon preview](INSTALL.md) · [Local configuration](config.example.yml)
 
-The repository command `bin/rustycanvas` and the gem open the hosted workspace.
-Choose **New tab → Codex** or run `bin/rustycanvas --codex .` for Codex CLI
-inside the workspace. Use `bin/rustycanvas --codex-chat` for the standalone
+Already running RustyCanvas? Pull main and run `bin/redleader` without a
+project argument to reconnect. The old `bin/rustycanvas` command still works.
+Both use the same local layout, History, configuration and terminal server.
+Close the old viewer first. Your agents can stay running.
+
+Open [Fleet](hosted/README.md#fleet) to browse projects on a sector map
+or search the flight board. No external account or plugin is needed.
+
+The repository command `bin/redleader` and the gem open the hosted workspace.
+Choose **New tab → Codex** or run `bin/redleader --codex .` for Codex CLI
+inside the workspace. Use `bin/redleader --codex-chat` for the standalone
 structured chat experiment described below. The low-level `examples/chat_canvas/run` script retains its original Codex default.
 The rest of this page describes the Codex mode and the developer build.
 

@@ -122,7 +122,7 @@ class HostedTerminal
 
   def instructions
     <<~'PROMPT' + examples
-      You are in a RustyCanvas workspace with a private StreamWeaver canvas beside this terminal.
+      You are in a Red Leader workspace with a private StreamWeaver canvas beside this terminal.
       Use mcp__rustycanvas__inspect_canvas to recover the last published source and renderer
       status when revising a view or after context loss. Never execute the returned source yourself.
       Follow the user's normal project and skill instructions. Use the embedded side panel for

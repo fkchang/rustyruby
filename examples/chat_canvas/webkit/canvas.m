@@ -50,9 +50,9 @@ static void install_edit_menu(void) {
         NSApp.mainMenu = bar;
     }
     if (bar.numberOfItems == 0) {
-        NSMenu *app = [[NSMenu alloc] initWithTitle:@"RustyCanvas"];
-        [app addItemWithTitle:@"Quit RustyCanvas" action:@selector(terminate:) keyEquivalent:@"q"];
-        [bar addItemWithTitle:@"RustyCanvas" action:NULL keyEquivalent:@""].submenu = app;
+        NSMenu *app = [[NSMenu alloc] initWithTitle:@"Red Leader"];
+        [app addItemWithTitle:@"Quit Red Leader" action:@selector(terminate:) keyEquivalent:@"q"];
+        [bar addItemWithTitle:@"Red Leader" action:NULL keyEquivalent:@""].submenu = app;
     }
     if (![bar itemWithTitle:@"Window"]) {
         NSMenu *window = [[NSMenu alloc] initWithTitle:@"Window"];
@@ -107,7 +107,7 @@ static void add_monospaced_fonts(WKUserContentController *controller) {
 
 void attach_canvas(void *parent, const char *url, const char *left, const char *right) {
     install_edit_menu();
-    NSURL *icon = [NSBundle.mainBundle URLForResource:@"RustyCanvas" withExtension:@"icns"];
+    NSURL *icon = [NSBundle.mainBundle URLForResource:@"Red Leader" withExtension:@"icns"];
     if (icon) NSApp.applicationIconImage = [[NSImage alloc] initWithContentsOfURL:icon];
     NSView *host = (__bridge NSView *)parent;
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];

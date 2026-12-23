@@ -1,0 +1,33 @@
+#fleetButton{width:100%;text-align:left;border:1px solid #b9cbc9;color:#17364a;margin:16px 0 0;font-weight:700}
+#fleetButton[aria-expanded=true]{background:#18344a;color:#fff0d3}
+main{position:relative}
+#fleet{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;overflow:hidden;background:#102234;color:#f7edd7}
+.flightBar,#manifest,#telemetry{display:flex;align-items:center;gap:6px;padding:12px 16px;flex-wrap:wrap}
+.flightBar{border-bottom:3px solid #dc574a;background:#162e41}
+.flightBar h2{margin:0 12px 0 0;font:italic bold 25px Georgia}
+#fleet button{border:1px solid #567183}
+#fleet button[aria-pressed=true],#fleet button:hover{border-color:#ffd68c;background:#364448;color:#ffde99}
+#fleet button:focus-visible{outline:2px solid #ffda80}
+#fleet input{width:150px;flex:1;margin:0;background:#0d202e;border-color:#537082}
+#fleet input::placeholder{color:#bbcdd1}
+#manifest,#telemetry{font-size:12px;color:#c9d8da}
+#manifest{font-weight:600;letter-spacing:.4px}
+#telemetry{border-top:1px solid #375367}
+#flightGrid{display:grid;grid-template-columns:minmax(0,1fr) clamp(265px,29%,400px);min-height:0;flex:1;border-top:1px solid #375367}
+#inspector,#sky{overflow:auto;padding:14px}
+#inspector{background:#1b3343;border-left:1px solid #4d6471}
+#inspector h2{font:italic bold 22px Georgia;overflow-wrap:anywhere;margin:4px 0 12px}
+#sky{background-color:#0e2031;background-image:radial-gradient(#86a2a8 0.8px,transparent 1px),radial-gradient(#406078 1px,transparent 1px),radial-gradient(ellipse at 45% 33%,#28465b80,transparent 60%);background-size:89px 79px,51px 63px,100% 100%;background-position:18px 39px,0 0,0 0}
+#sky.chart{display:grid;grid-template-columns:repeat(auto-fit,minmax(154px,1fr));align-content:start;gap:8px}
+#sky.chart button{min-width:0;border-color:transparent;display:flex;flex-direction:column;align-items:center;gap:3px;justify-content:center}
+#sky.chart button[aria-pressed=true]{border:1px dashed #ffc573;background:#ffbc5814;border-radius:48% 43% 45% 44% / 31% 41% 35% 47%}
+#sky.chart svg{max-width:100%;height:105px}
+#sky.chart strong{font:600 16px "Chalkboard SE",system-ui;max-width:100%}
+#fleet small{display:block;color:#b1cbd3;font-size:12px;line-height:1.6}
+#fleet small.alert{color:#ffca70;font-weight:650}
+#fleet .flight{text-align:left;width:100%;padding:11px;margin:3px 0;background:#102535}
+#fleet .flight strong{display:block;overflow-wrap:anywhere;font-size:14px}
+#fleet .flight[aria-pressed=true]{border-color:#ffc573;background:#273e4d}
+#fleet .launch{width:100%;background:#ffcd80;color:#192f3d;font-weight:700;border:none;margin:3px 0 12px}
+#fleet .launch:hover{background:#ffe7b6;color:#152d3d}
+#fleet .detail{color:#dce8ea;overflow-wrap:anywhere;white-space:pre-wrap}

@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url'
 export default function rustyCanvas(pi) {
   const ruby = process.env.RUSTYCANVAS_RUBY
   const journal = process.env.RUSTYCANVAS_JOURNAL
-  if (!ruby || !journal) throw new Error('Launch this extension from RustyCanvas')
+  if (!ruby || !journal) throw new Error('Launch this extension from Red Leader')
   const args = name => ['-EUTF-8', fileURLToPath(new URL(name, import.meta.url)), journal]
   pi.registerMcpServer('rustycanvas', {command:ruby, args:args('tool.rb'), exposure:'direct'})
   function report(hook_event_name, data={}) {

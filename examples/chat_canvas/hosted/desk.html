@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><title>RustyCanvas · Workspaces</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Red Leader · Workspaces</title>
 <style>
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;height:100vh;display:grid;grid-template-columns:236px minmax(760px,1fr);background:#fff;color:#1d3534;font:14px/1.4 system-ui}
@@ -8,7 +8,7 @@ body.compact aside{visibility:hidden}
 aside{background:#eff3ef;border-right:1px solid #d5dfda;display:flex;flex-direction:column;min-width:0;overflow:hidden}
 header,.row,nav{display:flex;align-items:center;gap:5px}
 header{padding:0 10px;height:49px;border-bottom:1px solid #d6e1dc;background:#f6f8f6}
-aside header{padding-left:16px;background:#183d3b;color:#fff;font-size:15px;flex-shrink:0}
+aside header{padding-left:10px;background:#14283b;color:#fff;font-size:15px;flex-shrink:0}
 #rail{overflow:auto;flex:1;padding:0 10px 15px}#attention{max-height:34vh;overflow:auto}
 footer{padding:10px;border-top:1px solid #d6e1dc}
 footer button{width:100%;text-align:left}
@@ -92,10 +92,15 @@ nav .tab-wrap{flex-shrink:0}
 #closeWorkspace{margin-right:auto}
 </style>
 <aside>
-<header><strong>RustyCanvas</strong><button id=jump>Jump ⌘K</button></header>
+<header><svg width="36" height="26" viewBox="28 66 200 115" aria-hidden="true">
+<path fill="#ffdb91" d="M33 74L77 85 65 104 48 99ZM48 105L66 110 82 132 60 125ZM64 133L85 140 102 159 79 151ZM223 74L179 85 191 104 208 99ZM208 105L190 110 174 132 196 125ZM192 133L171 140 154 159 177 151Z"/>
+<path fill="#d61939" stroke="#ffd78b" stroke-width="6" d="M71 108L94 74H162L185 108 128 176Z"/>
+<path fill="#ff7568" d="M77 108L97 78 105 108 128 78 151 108H105L128 169Z"/></svg>
+<strong>Red Leader</strong><button id=jump>Jump ⌘K</button></header>
 <div id=rail>
 <div class=caption id=count>Needs you</div><div id=attention></div>
 <details id=decisions><summary class=caption id=decision-count>Decisions</summary><div id=outstanding></div></details>
+<button id=fleetButton aria-expanded=false>✧　Fleet</button>
 <div class=caption>Workspaces</div><div id=groups></div>
 </div>
 <footer><button id=history>History</button><button id=create>＋ New workspace</button><small id=summary>Connecting to Herdr…</small></footer>
@@ -110,6 +115,12 @@ nav .tab-wrap{flex-shrink:0}
 <button id=back>← Back</button><div class="grow cut"><strong id=reviewName></strong><small class=cut id=reviewInfo></small></div>
 <small>Read only</small><button class=primary id=resume></button></div>
 <div id=panes><div id=reviewFrame hidden></div><div id=empty>Connecting to workspace…</div></div>
+<section id=fleet hidden aria-label="Fleet overview">
+<div class=flightBar><h2>Fleet</h2><button id=mapMode>Sector map</button><button id=boardMode>Flight board</button>
+<input type=search id=locate aria-label="Search fleet" placeholder="Find a project or session">
+<button id=waiting>Needs you</button><button id=leave>Back to session</button></div>
+<div id=manifest></div><div id=flightGrid><div id=sky></div><div id=inspector></div></div>
+<div id=telemetry role=status></div></section>
 </main>
 <dialog id=closing aria-labelledby=closeTitle>
 <h2 id=closeTitle></h2><div id=stopList></div>
@@ -150,4 +161,5 @@ nav .tab-wrap{flex-shrink:0}
 </form></dialog>
 <script nonce="NONCE" data-token="APP_TOKEN" src="/desk.js"></script>
 <script nonce="NONCE" src="/lifecycle.js"></script>
+<script nonce="NONCE" src="/planets.js"></script><script nonce="NONCE" src="/fleet.js"></script>
 <script nonce="NONCE" src="/jump.js"></script></html>

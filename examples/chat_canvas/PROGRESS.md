@@ -4,7 +4,7 @@
 the Ruby version. Once real use settles the behavior, move a stable part to
 RustyRuby when there is a specific benefit to prove.
 
-RustyCanvas is the first case study. Reusing Herdr, WebKit, xterm.js and
+Red Leader is the first case study. Reusing Herdr, WebKit, xterm.js and
 StreamWeaver let us test a real workflow before building a terminal or a UI
 toolkit. Keep those dependencies while they serve the application. A useful
 result can be a decision to keep the Ruby implementation.

@@ -1,19 +1,3 @@
 #!/bin/bash
-# Source checkout entry point. Preserve the caller's working directory.
-set -eu
-app="$(cd "$(dirname "$0")/../examples/chat_canvas" && pwd -P)"
-export PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin:$HOME/.local/bin"
-case "${1:-}" in
-  install|doctor)
-    cd "$app"
-    exec "${BUILD_RUBY:-ruby}" -EUTF-8 setup.rb "$@" ;;
-  build) exec "$app/run" --build-only ;;
-  test)
-    cd "$app"
-    exec "${SW_RUBY:-ruby}" -EUTF-8 -r ./source_gems -e 'SourceGems.activate; Dir["*test.rb"].each { |f| require_relative f }' ;;
-  --codex-chat) shift; exec "$app/run" "$@" ;;
-  --fixture|--claude|--codex|--pi|--shell) exec "$app/run" "$@" ;;
-  --help|-h) echo 'Usage: bin/rustycanvas [install [--yes] | doctor | build | test | --fixture | --codex [DIR] | --codex-chat | --pi [DIR] | --shell [DIR] | [--claude] [DIR]]' ;;
-  -*) echo "Unknown option: $1" >&2; exit 2 ;;
-  *) exec "$app/run" --claude "$@" ;;
-esac
+# Compatibility for existing developer checkouts.
+exec "$(dirname "$0")/redleader" "$@"

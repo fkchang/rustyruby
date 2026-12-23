@@ -1,8 +1,19 @@
-# RustyCanvas follow-up decisions
+# Red Leader follow-up decisions
+
+Red Leader, formerly RustyCanvas, takes its name from the person
+directing a squadron of agents. Red nods to Ruby. Both command names
+open the same sessions and History.
 
 [Ruby to RustyRuby progress](PROGRESS.md) tracks the current runtime split,
 measurements and next experiments. Update it when a port lands or a trial
 changes what we intend to keep in Ruby.
+
+## Fleet experiment
+
+The [map and board](hosted/README.md#fleet) share one roster. The first
+map uses responsive rows of illustrated planets. Test whether stable
+spatial positions would make familiar projects faster to find. Keep
+the artwork independent of the data source and host-specific actions.
 
 ## Session lifecycle experiment
 
@@ -41,8 +52,8 @@ a specific failure warrants them.
    startup, no Cultiv, and that project Ruby versions survive. Record time to
    first useful canvas, setup failures and any confusing permissions.
 3. **Gem distribution.** Release SlimGraphR before StreamWeaver, then use the
-   released versions in RustyCanvas. Keep the two commands
-   `gem install rustycanvas` and `rustycanvas install`. Only the second
+   released versions in Red Leader. Keep the two commands
+   `gem install redleader` and `redleader install`. Only the second
    command should offer optional host tools. Ship native programs and assets
    in platform gems. Keep upgrades and account login explicit. Test the
    release artifacts from RubyGems before removing the temporary Git builds.

@@ -3,6 +3,7 @@ require 'securerandom'
 require_relative 'session'
 require_relative 'preview'
 require_relative 'hosted/desk'
+require_relative 'hosted/fleet'
 
 class CanvasPage
   def initialize(workspace, token, origin, hosted: workspace.respond_to?(:terminal))
@@ -24,8 +25,20 @@ class CanvasPage
       @assets['/xterm.js'] = File.join(__dir__,'vendor/assets/xterm.js')
       @assets['/fit.js'] = File.join(__dir__,'vendor/assets/addon-fit.js')
     end
-    @assets['/desk.js'] = File.join(__dir__,'hosted/desk.js') if hosted
+    if workspace.is_a?(Desk)
+      @fleet = Fleet.new
+      %w[desk planets fleet].each { |name| @assets["/#{name}.js"] = File.join(__dir__,"hosted/#{name}.js") }
+    end
     @assets.each_value { |path| File.size(path) }
+  end
+
+  def fleet_response(req)
+    return @fleet.snapshot if req.request_method == 'GET'
+    raise WEBrick::HTTPStatus::Forbidden unless req.request_method == 'POST' && req['origin'] == @origin
+    raise WEBrick::HTTPStatus::BadRequest if req.body.to_s.bytesize > 512
+    {opened: @fleet.reveal(JSON.parse(req.body).fetch('id'))}
+  rescue JSON::ParserError, KeyError, TypeError
+    raise WEBrick::HTTPStatus::BadRequest
   end
 
   def serve(req, res)
@@ -50,7 +63,12 @@ class CanvasPage
       res.body = File.binread(@assets.fetch(req.path))
       res.body += ";\n" + File.binread('smoke.js') if ENV['CANVAS_SMOKE'] && req.path == '/view.js'
     elsif req.request_method == 'GET' && req.path == '/canvas' && req['x-workspace'] == @token && @workspace.is_a?(Desk)
-      res.body = File.read(File.join(__dir__, 'hosted/desk.html')).sub('APP_TOKEN', @token).gsub('NONCE', nonce)
+      html = File.read(File.join(__dir__, 'hosted/desk.html'))
+      css = File.read(File.join(__dir__, 'hosted/fleet.css'))
+      res.body = html.sub('</style>') { css + '</style>' }.sub('APP_TOKEN', @token).gsub('NONCE', nonce)
+    elsif @fleet && req.path == '/fleet' && req['x-workspace'] == @token
+      res['Content-Type'] = 'application/json; charset=utf-8'
+      res.body = JSON.generate(fleet_response(req))
     elsif req.path == '/jump' && req['x-workspace'] == @token && @workspace.is_a?(Desk)
       raise WEBrick::HTTPStatus::Forbidden unless req.request_method == 'POST' && req['origin'] == @origin
       raise WEBrick::HTTPStatus::BadRequest if req.body.to_s.bytesize > 2048
@@ -186,7 +204,9 @@ if $PROGRAM_NAME == __FILE__
     server.mount_proc('/') { |req, res| page.serve(req, res) }
     thread = Thread.new { server.start }
     begin
-      success = system({'RUSTYCANVAS_DESK'=>hosted ? '1' : nil,'CANVAS_PORT'=>port.to_s, 'CANVAS_TOKEN'=>token}, '.build/RustyCanvas.app/Contents/MacOS/RustyCanvas')
+      program = '.build/Red Leader.app/Contents/MacOS/Red Leader'
+      env = {'RUSTYCANVAS_DESK'=>hosted ? '1' : nil, 'CANVAS_PORT'=>port.to_s, 'CANVAS_TOKEN'=>token}
+      success = system(env, [program, program])
     ensure
       server.shutdown
       thread.join

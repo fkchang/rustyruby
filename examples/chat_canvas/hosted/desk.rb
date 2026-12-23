@@ -22,7 +22,7 @@ class Desk
     @mutex = Mutex.new
     @sessions, @pages, @keys = {}, {}, {}
     @lock = File.open(File.join(home, 'workspaces.lock'), 'a', 0o600)
-    raise 'The RustyCanvas workspace is already open.' unless @lock.flock(File::LOCK_EX | File::LOCK_NB)
+    raise 'The Red Leader workspace is already open.' unless @lock.flock(File::LOCK_EX | File::LOCK_NB)
     first_launch = !File.exist?(@path)
     load_layout(first_launch)
     restore_tabs(project, kind, first_launch)

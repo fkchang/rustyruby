@@ -91,6 +91,7 @@ function paint(){
   $('edit').onclick=()=>edit('edit',groupOf(t.group),t)
 }
 function focusPane(t,attention){
+  if(!$('fleet').hidden)return
   const frame=panes.get(t.id)
   frame.contentWindow.postMessage({type:'activate',decide:!!(attention && !t.blocked && t.questions)},location.origin)
 }
@@ -147,8 +148,10 @@ async function refresh(payload,attention){
       frame.contentWindow.postMessage({type:'preferences',value:model.preferences},location.origin)
     }
   }
+  if(payload && ['select','new','create','review','resume'].includes(payload.action))hideFleet()
   paint()
   display(attention)
+  updateFleet()
 }
 async function change(payload,attention=false){
   if(pending)return

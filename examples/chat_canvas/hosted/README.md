@@ -1,6 +1,6 @@
-# RustyCanvas · Agent workspaces
+# Red Leader · Agent workspaces
 
-Follow the [source guide](../CONTRIBUTING.md), then run `bin/rustycanvas` from the checkout. One viewer holds the saved layout. The desktop uses GPUI and WKWebView, with a local xterm.js view
+Follow the [source guide](../CONTRIBUTING.md), then run `bin/redleader` from the checkout. One viewer holds the saved layout. The desktop uses GPUI and WKWebView, with a local xterm.js view
 in the center and a separate six-tab panel and StreamWeaver canvas for each conversation.
 
 ## Using the desktop
@@ -22,7 +22,7 @@ in the center and a separate six-tab panel and StreamWeaver canvas for each conv
   session without changing its process or working directory.
 * **Settings** changes the font, size and ligatures in every terminal tab.
   The list shows installed fonts that macOS marks as monospaced, plus SF Mono.
-  Restart RustyCanvas after installing a font.
+  Restart Red Leader after installing a font.
 * **Jump** (⌘K) searches across hosted sessions, including unloaded ones.
   Each word can match anywhere, with exact hits ahead of subsequences.
   Use ↑/↓ or Ctrl-P/N to preview, Return to switch and Esc to cancel.
@@ -45,13 +45,35 @@ in the center and a separate six-tab panel and StreamWeaver canvas for each conv
   can appear in GEA but are not adopted. A legacy demo tab is marked
   Restricted. New tabs use the normal profile.
 
+## Fleet
+
+Choose **Fleet** above Workspaces. The **Sector map** groups sessions
+by project directory. Click a planet to see its sessions. **Flight board**
+lists individual sessions. Search by project, name, provider or state.
+**Needs you** includes unanswered decisions, errors and requests for input
+across both hosts. The sidebar counts only hosted requests and lists
+decisions separately. Select a session to inspect it, then **Open session**
+to switch. **Back to session** dismisses Fleet without switching.
+
+Without plugins, Fleet shows only hosted sessions. If the optional Cultiv
+provider is enabled, Fleet also reads its local pulse and census on launch,
+on opening Fleet and every 30 seconds while visible. It skips expired
+snapshots, ambiguous pane matches and process mismatches. The footer
+shows the pulse time. The optional integration reads names, directories
+and status for display. It does not send inventory to the agent or canvas.
+
+**Reveal in iTerm** checks the selected conversation against the latest
+files and asks the provider's Jump adapter to locate the pane in live
+iTerm topology. This requires the provider's iTerm integration. The action
+only changes focus. It cannot adopt, type in or close an external session.
+
 ## Close, find and resume
 
 * **×** on a tab or **⌘W** asks before ending the process. The workspace
   menu offers **Close workspace** with a list of affected tabs. Check for
   running work and unsaved changes. Herdr can force a process to stop.
   Working, waiting, uncertain or unanswered sessions require an extra
-  acknowledgement. RustyCanvas never deletes the working directory, Git
+  acknowledgement. Red Leader never deletes the working directory, Git
   worktree, journal or CLI transcript.
 * Exiting the CLI directly also moves the session to **History**. The
   viewer reconciles Herdr's live terminals on activity, periodically and at
@@ -94,8 +116,8 @@ in the center and a separate six-tab panel and StreamWeaver canvas for each conv
 
 ## Codex
 
-Choose **New tab → Codex** or run `bin/rustycanvas --codex .` from the
-repository. RustyCanvas starts the real interactive Codex CLI in Herdr.
+Choose **New tab → Codex** or run `bin/redleader --codex .` from the
+repository. Red Leader starts the real interactive Codex CLI in Herdr.
 It checks ChatGPT login status and removes API key environment variables
 from the child. Project permissions remain in Codex. Only the two local
 panel tools have process-specific approval overrides.
@@ -111,7 +133,7 @@ unconfirmed answer. Check the terminal before resending. The desktop
 ChatGPT app is independent of these sessions. Process-local overrides can
 put Codex in embedded mode. Desktop-specific IPC plugins such as
 claude-uds-bridge may report a SessionStart warning there. F2 shows
-startup warnings and /hooks lists installed hooks. RustyCanvas uses the
+startup warnings and /hooks lists installed hooks. Red Leader uses the
 local MCP tools and completion notification independently of that bridge.
 
 ## Canvas awareness

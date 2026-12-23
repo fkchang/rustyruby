@@ -39,6 +39,7 @@ function askClose(tabs,group){
 function closeActive(){
   const modal=document.querySelector('dialog[open]')
   if(modal)return modal.close()
+  if(!$('fleet').hidden)return hideFleet()
   if(model?.review)return change({action:'back'})
   const tab=model?.tabs.find(t=>t.id===model.selected)
   if(tab)askClose([tab])
