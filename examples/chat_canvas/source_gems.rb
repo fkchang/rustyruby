@@ -3,13 +3,13 @@
 module SourceGems
   ROOT = File.join(__dir__, '.build', 'gems', RUBY_ENGINE, RbConfig::CONFIG.fetch('ruby_version'))
   SOURCES = {
-    'slim_graph_r' => '7d38ac108ed57d6703ee1a9d065155b953fc66b6',
-    'stream_weaver' => 'd77c1e97d7930fb8f28830c91f16034abbf19e08'
+    'slim_graph_r' => '8cfe31522e29c320ac1428828131c3691ab951fe',
+    'stream_weaver' => '5b31e813f2e401dd866bd1fd1d9753b2c484fc5f'
   }.freeze
   VERSIONS = {'slim_graph_r'=>'0.30.0', 'stream_weaver'=>'0.4.0'}.freeze
   CHECKSUMS = {
-    'slim_graph_r'=>'54ff04045f9bb5e798872fee170e18f25397e594562705d4f8a9200e679d02fa',
-    'stream_weaver'=>'346e95ae4b221fd5f7c31377a94b955932e3e84c90075607561ffe4b78a2fa20'
+    'slim_graph_r'=>'fa386fe03e8908893b39b9263f14b44d10735ab975c2ff5366a8356cd3b4b81b',
+    'stream_weaver'=>'5e2c112e77d5c7e5d07b3915707780f4dca040bbeb27566130b05098863831b9'
   }.freeze
   STAMP = File.join(ROOT, 'installed')
   def self.signature = (SOURCES.values + VERSIONS.values + CHECKSUMS.values).join("\n")

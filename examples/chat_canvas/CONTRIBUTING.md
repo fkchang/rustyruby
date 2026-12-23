@@ -27,8 +27,8 @@ After pulling changes, rerun install if dependency pins changed.
 * Runtime gems live in the ignored .build/gems tree per Ruby ABI.
   For each [pinned version](source_gems.rb), install checks RubyGems
   first. If a version is unpublished, it builds that gem at the pinned
-  Git revision in a temporary checkout. This also works while only one
-  gem is published. The installer reports which source it selected.
+  Git revision without rewriting the version. This also works while only
+  one gem is published. The installer reports each source it selects.
   Network errors and checksum mismatches stop installation. The older
   public StreamWeaver 0.3.2 lacks the fragment renderer.
 * On older Apple clang with a Ruby built using C23, native gems may

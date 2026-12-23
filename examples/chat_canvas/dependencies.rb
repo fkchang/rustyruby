@@ -6,18 +6,13 @@ require_relative 'registry'
 # Source-only, run explicitly by the installer after confirmation.
 module Dependencies
   module_function
-  # Temporary source fallback until both versions are available on RubyGems.
-  # Never bump a version in a contributor's checkout.
+  # Build the exact tagged or pre-release commit without editing its version.
   def build(tmp,name,revision,gem,env)
     dir = File.join(tmp,name)
     system('git','init','-q',dir,exception:true)
     system('git','-C',dir,'fetch','--quiet','--depth=1',"https://github.com/fkchang/#{name}.git",revision,exception:true)
     system('git','-C',dir,'checkout','-q','--detach',revision,exception:true)
     version = SourceGems::VERSIONS.fetch(name)
-    file = File.join(dir,'lib',name,'version.rb')
-    if name == 'stream_weaver'
-      File.write(file, File.read(file).sub('VERSION = "0.3.2"', %Q{VERSION = "#{version}"}))
-    end
     output = File.join(tmp, "#{name}-#{version}.gem")
     system(env,*gem,'build',"#{name}.gemspec",'--output',output,chdir:dir,exception:true)
     spec = Gem::Package.new(output).spec
