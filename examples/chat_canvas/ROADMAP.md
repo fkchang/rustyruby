@@ -1,9 +1,12 @@
 # RustyCanvas follow-up decisions
 
+[Ruby to RustyRuby progress](PROGRESS.md) tracks the current runtime split,
+measurements and next experiments. Update it when a port lands or a trial
+changes what we intend to keep in Ruby.
+
 ## Distribution
 
-1. **Contributor preview.** Scott builds the same RustyRuby branch that he
-   changes. Use the [source workflow](CONTRIBUTING.md). Start with Claude
+1. **Contributor preview.** Contributors pull RustyRuby main and build locally. Use the [source workflow](CONTRIBUTING.md). Start with Claude
    Code and a project he already uses. Watch how he discovers the two panels,
    reviews old decisions and returns to a session after a viewer restart.
 2. **Team trial.** After a week or two of feedback, try another developer's

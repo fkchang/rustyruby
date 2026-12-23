@@ -1,6 +1,6 @@
 # RustyCanvas · 0.1.0.pre.1
 
-[Build from source](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Install the Apple Silicon preview](INSTALL.md) · [Local configuration](config.example.yml)
+[Build from source](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Ruby to RustyRuby progress](PROGRESS.md) · [Install the Apple Silicon preview](INSTALL.md) · [Local configuration](config.example.yml)
 
 The repository command `bin/rustycanvas` and the gem open the hosted workspace.
 Choose **New tab → Codex** or run `bin/rustycanvas --codex .` for Codex CLI
