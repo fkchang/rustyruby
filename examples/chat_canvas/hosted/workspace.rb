@@ -23,19 +23,21 @@ class HostedWorkspace < Workspace
     super(host, renderer: renderer, id: "view-#{host.id}", resume_live: true, review: review)
     @open = @decisions.open
     @stream_lock = Mutex.new
-    if review
-      # Include the tail even if a tab exited while unmounted. Never execute
-      # historical Ruby. Only saved, sanitized render results are displayed.
-      Journal::Lines.new(host.journal,strict:true).more.drop(@cursor).each do |row|
-        apply('type'=>'host','row'=>row,'ts'=>Time.at(row['at']).utc.iso8601(3))
-      end
-      @status = 'History'
-      @error = nil
-      return
-    end
+    return review_tail if review
     @thread = Thread.new { follow }
     @monitor = Thread.new { monitor_terminal } if monitor
   end
+
+  # A cold tab may have exited without rendering the final rows.
+  # Only replay saved output. Never execute historical Ruby.
+  def review_tail
+    Journal::Lines.new(@host.journal, strict: true).more.drop(@cursor).each do |row|
+      apply('type'=>'host', 'row'=>row, 'ts'=>Time.at(row['at']).utc.iso8601(3))
+    end
+    @status = 'History'
+    @error = nil
+  end
+  private :review_tail
 
   def agent_name = HostedTerminal.name_for(@host)
 

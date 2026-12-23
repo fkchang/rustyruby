@@ -59,6 +59,8 @@ class Jump
 
   # Only bounded metadata reaches the native matcher. The full transcript
   # stays out of the search index, including terminal output and tool calls.
+  TOPIC_INPUT_LIMIT = 80
+  MAX_TERM_LENGTH = 32
   NOISE = %w[about after also agent before brief canvas changed claude code codex
              done from have into just more next please ready request review saved
              session should show that their then these this updated using what when
@@ -66,7 +68,7 @@ class Jump
 
   def self.topics(*fields)
     words = fields.flatten.compact.join(' ').downcase.scan(/[[:alpha:]][[:alnum:]_-]{3,}/)
-    words = words.reject { |w| w.length>32 || NOISE.include?(w) }.first(80)
+    words = words.reject { |w| w.length > MAX_TERM_LENGTH || NOISE.include?(w) }.first(TOPIC_INPUT_LIMIT)
     return [] if words.empty?
     result, status = Open3.capture2(MATCHER,stdin_data:"\t#{words.join(' ')}\n")
     status.success? ? result.split : []

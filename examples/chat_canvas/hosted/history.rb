@@ -1,20 +1,29 @@
 # One entry per parked conversation, kept with the existing atomic layout.
 # The journal remains authoritative. A close records no task completion.
 module SessionHistory
+  private
+
   def archive(id, reason)
     tab = @layout['tabs'].fetch(id)
     group = group_for(tab)
+    @history[id] = history_record(id, tab, group, reason)
+    @hot.delete(id)&.close
+    @pages.delete(@keys.delete(id))
+    @sessions.delete(id)
+    @layout['tabs'].delete(id)
+    select_after_exit(id, group)
+  end
+
+  def history_record(id, tab, group, reason)
     entry = @sessions[id] || SessionIndex.new(archived_host(id,tab))
     entry.refresh
     summary = entry.history(tab['name'])
     summary['thread'] ||= tab['thread']
-    record = tab.except('pid','created','address','run').merge(summary, 'id'=>id, 'workspace'=>group['name'],
+    tab.except('pid','created','address','run').merge(summary, 'id'=>id, 'workspace'=>group['name'],
                        'folder'=>group['path'], 'closed'=>Time.now.to_f, 'reason'=>reason)
-    @hot.delete(id)&.close
-    @pages.delete(@keys.delete(id))
-    @sessions.delete(id)
-    @history[id] = record
-    @layout['tabs'].delete(id)
+  end
+
+  def select_after_exit(id, group)
     sibling = @layout['tabs'].find { |_,s| s['group'] == group['id'] }&.first
     sibling ? group['last'] = sibling : @layout['groups'].delete(group)
     return unless @layout['selected'] == id
@@ -89,17 +98,23 @@ module SessionHistory
     raise ArgumentError, 'Tabs changed. Review them again.' unless runs.is_a?(Hash) && runs.keys.sort == ids.sort && ids.any?
     @core.connect do |client|
       ids.each { |id| validate_target(client,id,runs[id],request['stop']) }
-      # Keep the selected pane mounted until its siblings have exited.
-      ids.sort_by { |id| id == @layout['selected'] ? 1 : 0 }.each do |id|
-        terminal = validate_target(client,id,runs[id],request['stop'])
-        result = client.call('terminal.kill',terminal:terminal.fetch('address'))
-        raise ArgumentError, 'Terminal still running. Check it before retrying.' unless result['state']=='finished'
-        archive(id,'Closed in RustyCanvas')
-        save
-      end
+      selected_last(ids).each { |id| stop_terminal(client, id, runs[id], request['stop']) }
     end
   ensure
     @needs_sync = true
+  end
+
+  # Keep the selected pane mounted until its siblings have exited.
+  def selected_last(ids)
+    ids.sort_by { |id| id == @layout['selected'] ? 1 : 0 }
+  end
+
+  def stop_terminal(client, id, run, stop)
+    terminal = validate_target(client, id, run, stop)
+    result = client.call('terminal.kill', terminal: terminal.fetch('address'))
+    raise ArgumentError, 'Terminal still running. Check it before retrying.' unless result['state'] == 'finished'
+    archive(id, 'Closed in RustyCanvas')
+    save
   end
 
   def members(group)

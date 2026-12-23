@@ -7,6 +7,7 @@ require_relative 'history'
 # both the terminal and the panel bound to their conversation, never to focus.
 class Desk
   include SessionHistory
+  RECONCILE_SECONDS = 15
   LIMIT = 3
   FONTS = ['Menlo', 'Monaco', 'SF Mono', 'Courier New', 'Andale Mono'].freeze
   DEFAULTS = {'font'=>'Menlo', 'size'=>13, 'meta'=>true, 'reopen'=>'important', 'compact'=>false, 'rightHidden'=>false, 'columns'=>nil, 'rows'=>nil}.freeze
@@ -21,39 +22,49 @@ class Desk
     @lock = File.open(File.join(home, 'workspaces.lock'), 'a', 0o600)
     raise 'The RustyCanvas workspace is already open.' unless @lock.flock(File::LOCK_EX | File::LOCK_NB)
     first_launch = !File.exist?(@path)
-    @layout = File.exist?(@path) ? JSON.parse(File.read(@path)) : {'groups'=>[], 'tabs'=>{}}
+    load_layout(first_launch)
+    restore_tabs(project, kind, first_launch)
+    save
+    @events = FleetEvents.new(core, home) { |address, status| report_activity(address, status) }
+  rescue StandardError
+    close
+    raise
+  end
+
+  def load_layout(first_launch)
+    @layout = first_launch ? {'groups'=>[], 'tabs'=>{}} : JSON.parse(File.read(@path))
     @layout['preferences'] = DEFAULTS.merge(@layout.fetch('preferences',{}))
-    @layout['history'] ||= {}
-    @history = @layout['history']
-    hosts = HostedTerminal.discover(home, core: core)
+    @history = (@layout['history'] ||= {})
+  end
+
+  def restore_tabs(project, kind, first_launch)
+    hosts = HostedTerminal.discover(@home, core: @core)
     hosts.sort_by { |h| h.profile == HostedTerminal::PROFILE ? 0 : 1 }.each { |h| add(h) }
     (@layout['tabs'].keys - @sessions.keys).each { |id| archive(id,'Exited while detached') }
     if project || kind || (first_launch && hosts.empty?)
       kind ||= 'claude'
       path = File.realpath(project || CanvasConfig.project)
       target = hosts.find { |h| h.cwd == path && h.profile == HostedTerminal::PROFILES.fetch(kind) }
-      select(target ? target.id : add(@launcher.new(home, cwd: path, core: core, kind: kind)))
+      select(target ? target.id : add(@launcher.new(@home, cwd: path, core: @core, kind: kind)))
     elsif @sessions.any? && !@hot.key?(@layout['selected'])
       select(@sessions.key?(@layout['selected']) ? @layout['selected'] : @sessions.keys.first)
     end
-    save
-    @events = FleetEvents.new(core,home) do |address, status|
-      @mutex.synchronize do
-        if address == :snapshot || status&.fetch('state',nil) == 'finished'
-          @needs_sync = true
-          next
-        end
-        @sessions.each do |id, index|
-          next if address && index.host.address != address
-          index.report(status)
-          @hot[id]&.report(status)
-        end
+  end
+
+  def report_activity(address, status)
+    @mutex.synchronize do
+      if address == :snapshot || status&.fetch('state',nil) == 'finished'
+        @needs_sync = true
+        return
+      end
+      @sessions.each do |id, index|
+        next if address && index.host.address != address
+        index.report(status)
+        @hot[id]&.report(status)
       end
     end
-  rescue StandardError
-    close
-    raise
   end
+  private :load_layout, :restore_tabs, :report_activity
 
   def close
     @events&.close
@@ -73,10 +84,10 @@ class Desk
       t.dig('labels','conversation') if t['state']=='live' && t.dig('labels','workspace')==@home
     end
     ended = @sessions.keys - ids
-    ended.sort_by { |id| id == @layout['selected'] ? 1 : 0 }.each { |id| archive(id,'Terminal exited') }
+    selected_last(ended).each { |id| archive(id,'Terminal exited') }
     save if ended.any?
     @needs_sync = false
-    @next_sync = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 15
+    @next_sync = Process.clock_gettime(Process::CLOCK_MONOTONIC) + RECONCILE_SECONDS
   rescue HerdrCore::Error, Timeout::Error, IOError, SystemCallError
     @needs_sync = true
   end

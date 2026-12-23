@@ -5,6 +5,8 @@ require_relative 'jump'
 # One incremental cursor per conversation. No PTY, full chat, HTML or DSL
 # is retained here. Only a mounted workspace needs a full journal projection.
 class SessionIndex
+  REPLY_LIMIT = 240
+  DESCRIPTION_LIMIT = 700
   attr_reader :host, :reported, :touched, :brief, :artifacts
 
   def initialize(host)
@@ -36,7 +38,7 @@ class SessionIndex
         @brief = data['brief'] || {}
         @artifacts = (@artifacts + [data.dig('canvas','title')]).last(8) if data['canvas']
       when 'stop'
-        @last_reply = row['text'].to_s[0,240]
+        @last_reply = row['text'].to_s[0,REPLY_LIMIT]
         @thread = row['codex_thread'] if HostedTerminal.valid_id?(row['codex_thread'])
         @working = @waiting = false
       when 'ended'
@@ -56,7 +58,7 @@ class SessionIndex
     context = [@last_reply].compact if context.empty?
     tags = [HostedTerminal.name_for(@host),File.basename(@host.cwd)]
     tags += Jump.topics(name, title, @artifacts, context)
-    {'name'=>name || title[0,90], 'description'=>([title]+context).uniq.join("\n")[0,700],
+    {'name'=>name || title[0,90], 'description'=>([title]+context).uniq.join("\n")[0,DESCRIPTION_LIMIT],
      'artifacts'=>@artifacts, 'thread'=>@thread, 'tags'=>tags.uniq}
   end
 

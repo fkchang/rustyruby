@@ -78,14 +78,7 @@ class DeskTest < Minitest::Test
     assert_nil second['reason']
     first_page, second_page = [first,second].map { |t| @desk.page(t['key']) }
     refute_same first_page, second_page
-    server = CanvasPage.new(@desk,'root',@origin, hosted:true)
-    get = lambda do |path,key|
-      req=WEBrick::HTTPRequest.new(WEBrick::Config::HTTP)
-      req.parse(StringIO.new("GET #{path} HTTP/1.1\r\nHost: 127.0.0.1:4567\r\nX-Workspace: #{key}\r\n\r\n"))
-      res=WEBrick::HTTPResponse.new(WEBrick::Config::HTTP)
-      server.serve(req,res)
-      res.body
-    end
+    get = ->(path, key) { desk_request('GET', path, key) }
     update('select', id: @host.id)
     assert_empty JSON.parse(get.call('/state',second['key']))['artifacts']
     id = JSON.parse(get.call('/state',first['key']))['artifacts'].first['id']
@@ -152,6 +145,19 @@ end
 
 class DeskTest
   def test_close_reopen_history_and_read_only_review
+    close_with_pending_question
+    reopen_and_find_session
+    before = File.binread(@host.journal)
+    update('review',id:@host.id)
+    key=snapshot.dig('review','key')
+    assert_read_only_review(key)
+    update('back')
+    assert_nil @desk.page(key)
+    assert_equal before,File.binread(@host.journal)
+    assert_empty @core.connect { |c| c.call('terminal.list')['terminals'] }
+  end
+
+  def close_with_pending_question
     data = Fixture.new.call(chat: []).except('reply','resolved')
     Report.append(@host.journal,'prompt',text:'Blue sunset')
     Report.append(@host.journal,'published',data:data)
@@ -164,22 +170,28 @@ class DeskTest
     assert_empty snapshot['tabs']
     assert_empty snapshot['groups']
     assert_equal 1,snapshot['historyCount']
+  end
+
+  def reopen_and_find_session
     @desk.close
     @desk = Desk.new(@dir,@origin,core:@core,launcher:TestHost)
     assert_empty snapshot['tabs']
     assert_equal @host.id,@desk.search('flow','history').first[:id]
     assert_equal @host.id,@desk.search('flow','default').first[:id]
-    before = File.binread(@host.journal)
-    update('review',id:@host.id)
-    key=snapshot.dig('review','key')
-    server = CanvasPage.new(@desk,'root',@origin, hosted:true)
-    request = lambda do |method,path|
-      req = WEBrick::HTTPRequest.new(WEBrick::Config::HTTP)
-      req.parse(StringIO.new("#{method} #{path} HTTP/1.1\r\nHost: 127.0.0.1:4567\r\nX-Workspace: #{key}\r\nContent-Length: 0\r\n\r\n"))
-      res = WEBrick::HTTPResponse.new(WEBrick::Config::HTTP)
-      server.serve(req,res)
-      res.body
-    end
+  end
+
+  def desk_request(method, path, key)
+    server = CanvasPage.new(@desk, 'root', @origin, hosted: true)
+    req = WEBrick::HTTPRequest.new(WEBrick::Config::HTTP)
+    headers = "Host: 127.0.0.1:4567\r\nX-Workspace: #{key}\r\nContent-Length: 0"
+    req.parse(StringIO.new("#{method} #{path} HTTP/1.1\r\n#{headers}\r\n\r\n"))
+    res = WEBrick::HTTPResponse.new(WEBrick::Config::HTTP)
+    server.serve(req, res)
+    res.body
+  end
+
+  def assert_read_only_review(key)
+    request = ->(method, path) { desk_request(method, path, key) }
     state = JSON.parse(request.call('GET','/state'))
     assert_equal 'Final briefing',state['chat'].last['text']
     assert_includes request.call('GET',"/view/#{key}?id=#{state['artifacts'].first['id']}"),'sw-tab-panel'
@@ -189,10 +201,6 @@ class DeskTest
     %w[/gea /terminal].each do |path|
       assert_raises(WEBrick::HTTPStatus::Forbidden) { request.call('GET',path) }
     end
-    update('back')
-    assert_nil @desk.page(key)
-    assert_equal before,File.binread(@host.journal)
-    assert_empty @core.connect { |c| c.call('terminal.list')['terminals'] }
   end
 
   def test_native_topic_tags_prefer_repeated_terms
