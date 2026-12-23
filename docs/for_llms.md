@@ -5,6 +5,14 @@ Use `rustyruby` for application work, `rustyruby-feature` for a local method
 binding and `rustyruby-gpui-component` for a desktop component. In an app,
 `rustyrb skills install` copies these into `.agents/skills` on request.
 
+[Design types and ownership](application-guide.md#design-types-and-ownership)
+before implementing a method. Record known signatures with inline RBS, decide
+what can escape or mutate, and verify the emitted Rust. Use the rbs 4.x gem for
+annotated apps. Place `# @rbs (Array[Integer]) -> Integer` immediately above
+a positional helper such as `def total(values)`. Add `# @rustyruby borrow: values`
+between them to enforce direct read-only uses such as `values.sum`. Check
+empty input and missing values. Keep unsupported signatures unannotated.
+
 Read [Differences from Ruby](differences-from-ruby.md) before assuming a Ruby idiom
 is supported. `Hash.of(...).new` and nested typed hashes work; `Value.wrap` remains a proposal.
 

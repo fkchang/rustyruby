@@ -1,5 +1,9 @@
 # Ratatui tutorials in Ruby
 
+For a Ruby-only introduction, try [checked signatures and borrowing](contracts.md)
+first. The [multi-file counter](counter-files.md) applies the same approach
+to a terminal app. These two lessons use the rbs 4.x gem.
+
 Start with **direct Ruby** to see the draw loop and key dispatch. Then try
 the **StreamWeaver-style** version, where you describe the screen in a
 `view` block and change state in `on_key` handlers. Both versions compile

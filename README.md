@@ -182,6 +182,7 @@ and arbitrary gems can require a different design or a binding.
 
 - **Ship a tool.** Turn [a report](docs/application-guide.md#write-package-and-test-a-three-class-app) into a native command. Call Rust crates through typed bindings and [test Rust with Ruby specs](experiments/spec_workflow/README.md#test-hand-written-rust).
 - **Bring your Ruby.** Try [Data records](docs/getting-started.md#try-a-data-record), pattern matching and collection pipelines. Compare an existing method under both runtimes before porting more.
+- **Design a typed helper.** Try [inline RBS and borrowing](docs/tutorials/contracts.md) with an empty array, a missing score and a string lookup.
 - **Build with an agent.** Give it the [skills](#agent-skills), ask for a working change and review the behavior in Ruby.
 
 ## Get started

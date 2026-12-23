@@ -11,6 +11,7 @@ module RustyRuby
       @helper_compiling ||= []
       reject(call, "recursive helper #{call.name}") if @helper_compiling.include?(call.name)
       values, bindings = bound_helper_arguments(call, parameters, env)
+      check_contract_inputs(method, values)
       types = values.map(&:first)
       if (signature = @helper_signatures[call.name])
         helper_argument_mismatch(call, parameters, signature, values) unless signature == types
@@ -447,6 +448,7 @@ module RustyRuby
         when Prism::StatementsNode then method.body.body
         else reject(method, "expected ordinary method statements")
         end
+        find_local_hashes(method)
         @declared_result, body = result_declaration(body)
         reject(method, "empty helper body") if body.empty?
         if (last = body.index { |part| helper_block_branch_terminates?(part, env) })
@@ -493,6 +495,7 @@ module RustyRuby
         end
         result = @app_active_return || inferred
         reject(method, "cannot infer helper return type") unless result
+        check_contract_result(method, result)
         @helper_returns[key] = result
         signature = parameters.zip(types).map do |param, type|
           "mut #{var(param.name)}: #{rust_type(type)}"

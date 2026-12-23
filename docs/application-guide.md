@@ -2,6 +2,81 @@
 
 [← RustyRuby](../README.md)
 
+## Design types and ownership
+
+When writing Ruby for a Rust target, decide the method contract before
+writing its body. Choose argument and result types, collection element types
+and what a missing value means. Record known contracts with
+[inline RBS](https://github.com/ruby/rbs/blob/master/docs/inline.md).
+Start with public methods, ambiguous collections and frequently called helpers.
+
+```ruby
+# @rbs (Hash[String, Integer], String) -> Integer?
+def lookup(scores, name)
+  scores[name]
+end
+
+# @rbs (Array[Integer]) -> Integer
+def total(values)
+  values.sum
+end
+
+puts lookup({"Ada" => 0}, "Ada")
+puts total([1, 2, 3])
+```
+
+Here a missing score is nil and zero is a real score. Both methods only read
+their inputs. For each collection, decide whether callers must observe
+mutations and whether the method keeps a reference after returning. Keep
+temporary data local when possible. Avoid copying an input just to read it.
+
+## Checked contracts and read-only parameters
+
+Install the optional parser with `gem install rbs -v '~> 4.0'` or include
+`gem "rbs", "~> 4.0"` in the bundle running the compiler. Unannotated programs
+continue to use inference. CRuby treats both directives as comments.
+
+Keep one signature on a line directly above a top-level helper or ordinary
+instance method. Use required positional arguments. Leave constructors,
+blocks, keyword arguments, defaults, generics and overloads unannotated.
+Use Integer, Float, String, Symbol, bool, nil, Array[T], Hash[K, V] and T?
+within the supported collection rules. Hash signatures describe hashes
+without a default. Types match exactly. T? describes an optional value such
+as a lookup result. It does not automatically wrap an ordinary T.
+
+The compiler checks arguments at calls and results when compiling the method.
+It also compiles annotated top-level helpers without callers. Instance methods
+need a receiver and are checked when used. A signature can type an empty
+argument such as `total([])` or `lookup({}, "Ada")`. A separate empty local
+still needs enough information for its own uses.
+
+Add a RustyRuby directive when read-only use should be enforced.
+
+```ruby
+# @rbs (Array[Integer]) -> Integer
+# @rustyruby borrow: values
+def total(values)
+  values.sum
+end
+```
+
+The borrow check follows direct uses of the named parameter. Array reads
+support `sum`, `length` and `empty?`. String reads support length, emptiness,
+prefix, suffix, inclusion and equality tests. Hash reads support length,
+emptiness and `key?`. Forwarding, capturing, aliasing, storing, returning or
+mutating the parameter fails the check. This is a conservative source check.
+It does not establish exclusive ownership or prevent changes through a
+different parameter referencing the same object.
+
+Inspect `rustyrb emit --pretty app.rb` to see the actual representation.
+Optimizations also apply to unannotated code. Literal prefixes and suffixes
+can be borrowed. An immediate `table.fetch(id, "").empty?` can inspect the
+stored string in place. A fresh integer hash used only for indexed writes
+and fetches with integer literal defaults can stay in a local Rust HashMap.
+Sharing it or observing order keeps the normal ordered hash. Preserve aliases
+where the behavior requires them. Run the checkout lesson in
+`docs/tutorials/contracts.md` and the benchmark in `experiments/ownership`.
+
 ## Rusty's usual — the house selection
 
 [Nobu](nobu.md) is our take on David Heinemeier Hansson’s

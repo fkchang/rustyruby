@@ -114,8 +114,15 @@ module RustyRuby
       when :start_with?, :end_with?, :delete_prefix, :delete_suffix
         return unless receiver && values.one? && !node.block
         type, code = borrowing(receiver, env)
-        fragment = string_value(values.first, env)
         reject(node, "#{node.name} requires a String") unless type == :string
+        if values.first.is_a?(Prism::StringNode)
+          pattern = rust_string(values.first.unescaped)
+          operation = { start_with?: "starts_with", end_with?: "ends_with",
+                        delete_prefix: "strip_prefix", delete_suffix: "strip_suffix" }.fetch(node.name)
+          return [:bool, "(#{code}).#{operation}(#{pattern})"] if %i[start_with? end_with?].include?(node.name)
+          return [:string, "{ let text = #{code}; text.#{operation}(#{pattern}).unwrap_or(text).to_owned() }"]
+        end
+        fragment = string_value(values.first, env)
         case node.name
         when :start_with? then [:bool, "(#{code}).starts_with(&#{fragment})"]
         when :end_with? then [:bool, "(#{code}).ends_with(&#{fragment})"]

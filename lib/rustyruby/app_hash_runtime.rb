@@ -39,6 +39,12 @@ module RustyRuby
               let data = self.0.borrow();
               data.indices.get(key).map(|&index| data.entries[index].as_ref().unwrap().1.clone())
           }
+          fn string_empty(&self, key: &K, fallback: &str) -> bool where V: AsRef<str> {
+              let data = self.0.borrow();
+              data.indices.get(key).map_or_else(|| fallback.is_empty(), |&i| {
+                  data.entries[i].as_ref().unwrap().1.as_ref().is_empty()
+              })
+          }
           fn contains_key<Q: ?Sized + Eq + std::hash::Hash>(&self, key: &Q) -> bool where K: std::borrow::Borrow<Q> {
               self.0.borrow().indices.contains_key(key)
           }

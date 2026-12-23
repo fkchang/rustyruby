@@ -1,4 +1,5 @@
 require_relative "app_hash_runtime"
+require_relative "app_local_hashes"
 require_relative "app_hash_types"
 require_relative "app_hash_operations"
 require_relative "app_hash_mutations"
@@ -6,11 +7,16 @@ require_relative "app_hash_mutations"
 module RustyRuby
   module AppHashes
     include AppHashTypes
+    include AppLocalHashes
     include AppHashOperations
     include AppHashMutations
     HASH_METHODS = (%i[[] fetch dig keys values key? length empty? sort_by] + HASH_OPERATIONS + HASH_MUTATIONS).freeze
 
     def hash_literal(node, env, value_hint: nil)
+      if @local_tables&.include?(node)
+        entries = node.elements.map { |p| "(#{owned(p.key, env).last}, #{owned(p.value, env).last})" }
+        return [[:hash, :int, :int, false], "std::collections::HashMap::from([#{entries.join(', ')}])"]
+      end
       @runtime[:hash] = HASH_RUNTIME
       type = [:hash, nil, nil, false]
       entries = node.elements.map do |pair|
@@ -42,7 +48,27 @@ module RustyRuby
       type[2] ||= vt
     end
 
+    # Borrow only during the predicate. Evaluate key and default before
+    # taking the RefCell guard, including on hits.
+    def borrowed_fetch_empty(node, env)
+      fetch = node.receiver
+      return unless args(node).empty? && !node.block && fetch.is_a?(Prism::CallNode) &&
+        fetch.name == :fetch && !fetch.safe_navigation? && !fetch.block && args(fetch).size == 2 &&
+        fetch.receiver.is_a?(Prism::LocalVariableReadNode)
+      type = env[fetch.receiver.name]
+      type = type.last if type.is_a?(Array) && type.first == :ref
+      return unless type.is_a?(Array) && type.first == :hash && type[2] == :string
+      key, fallback = args(fetch)
+      return unless fallback.is_a?(Prism::StringNode)
+      _, receiver = borrowing(fetch.receiver, env)
+      kt, expression = owned(key, env)
+      type_mismatch(key, type[1], kt, context: "hash key") unless kt == type[1]
+      literal = rust_string(fallback.unescaped)
+      [:bool, "{ let table = (*(#{receiver})).clone(); let key = #{expression}; table.string_empty(&key, #{literal}) }"]
+    end
+
     def hash_expr(call, env)
+      return local_table_call(call, env) if @local_tables&.include?(call)
       typed = typed_hash_constructor(call)
       return typed if typed
       if call.name == :new && call.receiver.is_a?(Prism::ConstantReadNode) && call.receiver.name == :Hash
@@ -153,6 +179,7 @@ module RustyRuby
       increment = node.is_a?(Prism::IndexOperatorWriteNode)
       return unless increment || (node.is_a?(Prism::CallNode) && node.name == :[]=)
       return unless node.receiver
+      return local_table_call(node, env) if @local_tables&.include?(node)
       type, receiver = owned(node.receiver, env)
       if type.is_a?(Array) && type.first == :option && type.last.is_a?(Array) && type.last.first == :hash
         require_present(node.receiver, type, "nested hash mutation")

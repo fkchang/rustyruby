@@ -13,12 +13,12 @@ artifacts = File.join(root, "artifacts")
 frames = File.join(root, "frames")
 [compiler, wrapper, app, gems, artifacts, frames].each { |path| FileUtils.mkdir_p(path) }
 
-%w[lib bin LICENSE README.md rustyruby.gemspec].each do |path|
-  FileUtils.cp_r(File.join(source, path), compiler)
-end
-FileUtils.mkdir_p(File.join(compiler, "docs"))
-%w[for_llms installed-workflow differences-from-ruby runtime-errors-and-recovery result-model].each do |name|
-  FileUtils.cp(File.join(source, "docs/#{name}.md"), File.join(compiler, "docs"))
+Dir.chdir(source) do
+  files = Gem::Specification.load("rustyruby.gemspec").files + ["rustyruby.gemspec"]
+  files.each do |path|
+    FileUtils.mkdir_p(File.join(compiler, File.dirname(path)))
+    FileUtils.cp(path, File.join(compiler, path))
+  end
 end
 FileUtils.cp_r(File.join(source, "packages/rustyruby-ratatui/."), wrapper)
 
@@ -44,7 +44,9 @@ installer = <<~'CODE'
       wrappers: true, ignore_dependencies: true).install
   end
 CODE
-run.call(root, environment, ruby, "-e", installer, compiler_gem, wrapper_gem)
+# The multi-file counter uses the optional inline RBS parser.
+dependencies = %w[io-console reline logger tsort prism rbs].map { |name| Gem::Specification.find_by_name(name).cache_file }
+run.call(root, environment, ruby, "-e", installer, *dependencies, compiler_gem, wrapper_gem)
 
 Dir.glob(File.join(source, "examples/tutorials/**/*.rb")).each do |path|
   relative = path.delete_prefix(File.join(source, "examples/tutorials/"))
