@@ -1,6 +1,7 @@
 # Compiler method-length review decisions
 
-Scope: the compiler/REPL methods named below. These decisions apply only to
+This record covers the named compiler and REPL methods and the compiler
+test method `ContractChecks.verify`. These decisions apply only to
 length-based findings from the generic 15-line method guideline. They do not
 waive correctness, ownership, unused-code, duplication, API, or other checks.
 They do not raise the file-size threshold or exempt future compiler methods.
@@ -26,10 +27,14 @@ exception when the method gains another responsibility or becomes harder to test
 | AppAggregation | `aggregation_expr` | Dispatches the supported aggregate forms and their empty/type rules; the individual operations already have separate lowerers. |
 | AppAggregation | `array_sum` | One typed fold: initializer evaluation, promotion, checked addition and emission must retain their order. |
 | AppAggregation | `array_predicate` | After extraction, the remaining method chooses the reduction action and emits one contiguous Rust loop. |
+| AppContracts | `collect_contracts` | Keep comment indexing and method matching together so reviewers can see exactly which adjacent lines attach to a definition. |
+| AppContracts | `parse_contract` | The checks run in order from loading the optional parser through matching parameters to validating borrow directives. Keeping that sequence visible makes it clear which diagnostic wins. |
+| AppContracts | `contract_type` | One recursive dispatch shows how scalar, optional and collection types map to compiler types and where unsupported forms are rejected. |
 | AppHashes | `hash_assignment_expr` | Key/RHS evaluation order, old-value lookup and write-back are one assignment operation. |
 | AppInspection | `pretty_value` | Recursive type-to-document dispatch; separate trivial helpers per variant would scatter the formatter. |
 | AppIteration | `integer_iteration` | One lowering for bounded integer iteration, including captured receiver/limit and its return value. |
 | AppIteration | `array_each_with_index` | Captures the receiver, releases item borrows before user code, and returns the correct handle/value. Keep those lifetime boundaries visible together. |
+| AppLocalHashes | `local_table_call` | Keeping the single-entry update beside ordinary fetch and store makes it easy to compare key evaluation order and assignment results. |
 | AppOwnedValues | `result_iteration` | Establishes/restores the callback boundary and rejects outer-value moves; splitting the scope/ensure pairing would obscure the invariant. |
 | AppPrint | `inspect_value`, `puts_value`, `interpolation_value` | Related but deliberately different recursive formatting rules; each keeps its type dispatch visible. |
 | AppPrint | `output_expr` | Evaluates output arguments before printing and preserves borrowed Result inspection. |
@@ -40,6 +45,7 @@ exception when the method gains another responsibility or becomes harder to test
 | AppStrings | `string_array_join` | Preserves receiver/argument evaluation order and distinguishes shared handles from borrowed/temporary arrays. |
 | Application | `collect_aliases` | One AST traversal collects the related sharing constraints. |
 | Application | `expr_uncached` | Central AST dispatch, largely moved from the pre-existing `expr` method; judge new lowering branches rather than treating the rename as newly invented complexity. |
+| ContractChecks | `self.verify` | In `spec/verify_contracts.rb`, 49 of 77 body lines are an embedded Ruby program. Keeping it beside the parity and emission checks lets reviewers compare each input with the expected Rust. |
 | EvcxrProcess | `install_panic_hook` | Most physical lines are the generated Rust hook; keeping that small Rust program together aids review. |
 | ReceiverMethods | `for` | A single type-to-supported-method catalog dispatch. |
 | Repl | `submit` | The success, frontend-rejection and native-reset paths describe one evaluation lifecycle. |
