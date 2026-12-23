@@ -234,11 +234,22 @@ $('right').onclick=()=>{
   change({action:'preferences',preferences:{rightHidden:!model.preferences.rightHidden}})
 }
 $('toggle').onclick=()=>change({action:'preferences',preferences:{compact:!model.preferences.compact}})
+// The native window supplies the installed monospaced families. A browser keeps
+// the static list. macOS leaves out SF Mono, which the terminal can still use.
+const fonts=[...new Set([...(window.monospacedFonts||[...$('family').options].map(o=>o.value)),'SF Mono'])]
+  .sort((a,b)=>a.localeCompare(b))
+function listFonts(selected){
+  // Keep a saved font that is no longer offered instead of silently replacing it.
+  const names=fonts.includes(selected)?fonts:[selected,...fonts]
+  $('family').replaceChildren(...names.map(name=>new Option(name,name)))
+  $('family').value=selected
+}
 $('prefs').onclick=()=>{
   const prefs=model.preferences
-  $('family').value=prefs.font
+  listFonts(prefs.font)
   $('point').value=prefs.size
   $('meta').checked=prefs.meta
+  $('ligatures').checked=prefs.ligatures
   $('reopen').value=prefs.reopen
   $('settings').showModal()
 }
@@ -246,7 +257,7 @@ $('prefCancel').onclick=()=>$('settings').close()
 $('preferences').onsubmit=e=>{
   e.preventDefault()
   change({action:'preferences',preferences:{font:$('family').value,size:$('point').valueAsNumber,
-    meta:$('meta').checked,reopen:$('reopen').value}})
+    meta:$('meta').checked,ligatures:$('ligatures').checked,reopen:$('reopen').value}})
 }
 window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==panes.get(active)?.contentWindow)return

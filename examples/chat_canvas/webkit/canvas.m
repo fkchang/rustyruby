@@ -87,6 +87,24 @@ static void add_sidebar(NSWindow *window, Canvas *canvas, BOOL left, NSString *l
     [window insertTitlebarAccessoryViewController:item atIndex:window.titlebarAccessoryViewControllers.count];
 }
 
+// Tell the settings page which installed families are marked monospaced.
+static void add_monospaced_fonts(WKUserContentController *controller) {
+    NSFontManager *manager = NSFontManager.sharedFontManager;
+    NSMutableArray *fonts = [NSMutableArray new];
+    for (NSString *family in manager.availableFontFamilies) {
+        BOOL mono = NO;
+        for (NSArray *member in [manager availableMembersOfFontFamily:family])
+            mono = mono || ([member[3] unsignedIntegerValue] & NSFixedPitchFontMask) != 0;
+        if (mono) [fonts addObject:family];
+    }
+    NSData *json = [NSJSONSerialization dataWithJSONObject:fonts options:0 error:nil];
+    if (!json) return;
+    NSString *list = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
+    [controller addUserScript:[[WKUserScript alloc]
+        initWithSource:[NSString stringWithFormat:@"window.monospacedFonts=%@", list]
+        injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
+}
+
 void attach_canvas(void *parent, const char *url, const char *left, const char *right) {
     install_edit_menu();
     NSURL *icon = [NSBundle.mainBundle URLForResource:@"RustyCanvas" withExtension:@"icns"];
@@ -97,6 +115,7 @@ void attach_canvas(void *parent, const char *url, const char *left, const char *
     config.defaultWebpagePreferences.allowsContentJavaScript = YES;
     Canvas *canvas = [[Canvas alloc] initWithFrame:host.bounds configuration:config];
     if (getenv("RUSTYCANVAS_DESK")) {
+        add_monospaced_fonts(canvas.configuration.userContentController);
         if (@available(macOS 11.0, *)) {
             if (host.window) {
                 add_sidebar(host.window, canvas, YES, @(left));

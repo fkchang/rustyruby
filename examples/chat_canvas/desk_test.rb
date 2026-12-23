@@ -65,6 +65,28 @@ class DeskTest < Minitest::Test
     assert_raises(ArgumentError) { update('select', id: 'missing') }
   end
 
+  def test_terminal_font_accepts_any_safe_family_name
+    ['JetBrains Mono', 'SF Mono', 'ヒラギノ角ゴシック', 'x' * 100].each do |font|
+      update('preferences', preferences: {'font'=>font})
+      assert_equal font, snapshot['preferences']['font']
+    end
+    unsafe = ['"', "'", '\\', ';', '{', '}', '<', '>', "\n", "\0"].map { |char| "Menlo#{char}" }
+    [*unsafe, '', 'x' * 101, nil, 13, ['Menlo']].each do |font|
+      error = assert_raises(ArgumentError, font.inspect) { update('preferences', preferences: {'font'=>font}) }
+      assert_equal 'Choose a terminal font.', error.message
+    end
+    assert_equal 'x' * 100, snapshot['preferences']['font']
+  end
+
+  def test_ligatures_default_on_and_persist_as_a_boolean
+    assert_equal true, snapshot['preferences']['ligatures']
+    update('preferences', preferences: {'ligatures'=>false})
+    assert_raises(ArgumentError) { update('preferences', preferences: {'ligatures'=>'no'}) }
+    @desk.close
+    @desk = Desk.new(@dir, @origin, core: @core, launcher: TestHost)
+    assert_equal false, snapshot['preferences']['ligatures']
+  end
+
   def test_unselected_decision_and_scoped_routes
     other = update('new', group: @group, name: 'Separate')
     Report.append(@host.journal, 'prompt', text: 'Build a diagram')

@@ -20,6 +20,9 @@ in the center and a separate six-tab panel and StreamWeaver canvas for each conv
   Click a workspace heading to return to its last tab. Use the menu at the
   top left to hide the rail. **Edit tab** renames or moves an existing
   session without changing its process or working directory.
+* **Settings** changes the font, size and ligatures in every terminal tab.
+  The list shows installed fonts that macOS marks as monospaced, plus SF Mono.
+  Restart RustyCanvas after installing a font.
 * **Jump** (⌘K) searches across hosted sessions, including unloaded ones.
   Each word can match anywhere, with exact hits ahead of subsequences.
   Use ↑/↓ or Ctrl-P/N to preview, Return to switch and Esc to cancel.
@@ -204,6 +207,13 @@ session tabs from the journal even across a disconnect. If Claude skips
 publish, a Stop hook provides a basic brief and trail from the last reply.
 Rich findings, questions and new diagrams require Claude to call publish.
 The six tabs update separately from the terminal, which remains interactive.
+
+The native window reads the monospaced families at launch and injects their
+names into the settings page. Font names go into terminal CSS, so the server
+rejects quotes and other CSS punctuation. WebKit draws user-installed fonts in
+page text but ignores them in canvas text measurement. The terminal page hides
+OffscreenCanvas so xterm measures page text instead. A hidden terminal cannot
+be measured, so new font settings wait until it is visible.
 
 Session files are local plaintext beside workspaces.json.
 Herdr and Claude maintain their own normal session state too. A live session
