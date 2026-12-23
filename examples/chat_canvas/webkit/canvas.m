@@ -142,6 +142,16 @@ void attach_canvas(void *parent, const char *url, const char *left, const char *
     canvas.navigationDelegate = canvas;
     canvas.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [host addSubview:canvas];
+    // GPUI sees arrows and other function keys before the view that has the
+    // keyboard, and turns them into control characters. Deliver them directly.
+    [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
+        NSResponder *target = host.window.isKeyWindow ? host.window.firstResponder : nil;
+        BOOL ours = [target isKindOfClass:NSView.class] && target != host && [(NSView *)target isDescendantOf:host];
+        NSEventModifierFlags flags = event.modifierFlags;
+        if (!ours || !(flags & NSEventModifierFlagFunction) || flags & NSEventModifierFlagCommand) return event;
+        [target keyDown:event];
+        return nil;
+    }];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:canvas.page];
     [request setValue:@(getenv("CANVAS_TOKEN")) forHTTPHeaderField:@"X-Workspace"];
     [canvas loadRequest:request];
