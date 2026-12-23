@@ -24,13 +24,15 @@ After pulling changes, rerun install if dependency pins changed.
 * RustyRuby checks Rust and Cargo. A missing Rust toolchain can be installed
   with rustup using the minimal profile pinned in rust-toolchain.toml.
   The launcher includes the user Cargo and local bin directories on PATH.
-* Runtime gems live in the ignored .build/gems tree per Ruby ABI. Until
-  both gems are published, [dependencies.rb](dependencies.rb) builds
-  SlimGraphR 0.30.0 and a local StreamWeaver 0.4.0 candidate from the exact
-  [Git revisions](source_gems.rb). This keeps development checkouts out
-  of the installation. The old public StreamWeaver 0.3.2 lacks the fragment
-  renderer. On older Apple clang with a Ruby built using C23, native gems
-  may require Homebrew LLVM or a Ruby built with the current Xcode tools.
+* Runtime gems live in the ignored .build/gems tree per Ruby ABI.
+  For each [pinned version](source_gems.rb), install checks RubyGems
+  first. If a version is unpublished, it builds that gem at the pinned
+  Git revision in a temporary checkout. This also works while only one
+  gem is published. The installer reports which source it selected.
+  Network errors and checksum mismatches stop installation. The older
+  public StreamWeaver 0.3.2 lacks the fragment renderer.
+* On older Apple clang with a Ruby built using C23, native gems may
+  require Homebrew LLVM or a Ruby built with the current Xcode tools.
 * The optional installer steps use the official [Herdr Core installer](https://github.com/herdrdev/herdr-core)
   and [Claude Code installer](https://code.claude.com/docs/en/setup).
   The app never logs you in. Use your own account and review project trust
@@ -69,3 +71,15 @@ the integration. Codex and Pi are optional. The doctor reports their paths.
 
 See [the workspace guide](hosted/README.md) for persistence, shortcuts and
 the optional user config. The application ignores project config files.
+
+
+## Releasing the dependencies
+
+Publish SlimGraphR 0.30.0 before StreamWeaver 0.4.0. The SHA-256 values
+in source_gems.rb identify the reviewed .gem files. If either package is
+rebuilt, verify the replacement, update its checksum and rerun the native
+fixture before distributing it. Never reuse a version for different code.
+Existing installations keep their verified local copy until the pins change.
+After publication, check a fresh checkout for two verified RubyGems releases
+and run the same smoke test. No account setup or package publication is
+performed by the installer.

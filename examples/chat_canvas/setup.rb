@@ -19,7 +19,7 @@ class CanvasSetup
         abort 'Finish the macOS installer and rerun bin/rustycanvas install.'
       end
       check_rust
-      check('Private checkout gems from pinned StreamWeaver and SlimGraphR sources and RubyGems', method(:runtime?)) do
+      check('Checkout gems from RubyGems with pinned Git builds for unpublished versions', method(:runtime?)) do
         system(runtime_ruby, '-EUTF-8', '-r', './dependencies', '-e', 'Dependencies.install', exception:true)
       end
     end

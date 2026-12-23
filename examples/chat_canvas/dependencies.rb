@@ -1,7 +1,7 @@
 require 'fileutils'
 require 'rubygems/package'
 require 'tmpdir'
-require_relative 'source_gems'
+require_relative 'registry'
 
 # Source-only, run explicitly by the installer after confirmation.
 module Dependencies
@@ -25,7 +25,18 @@ module Dependencies
     output
   end
 
-  def install
+  def resolve(tmp,name,revision,gem,env,registry)
+    package = registry.fetch(name,tmp)
+    if package
+      puts "Using verified RubyGems release #{File.basename(package)}"
+      return package
+    end
+
+    puts "#{name} #{SourceGems::VERSIONS.fetch(name)} is unpublished. Building Git revision #{revision}."
+    build(tmp,name,revision,gem,env)
+  end
+
+  def install(registry: Registry.new)
     root = SourceGems::ROOT
     FileUtils.mkdir_p(root)
     env = {'GEM_HOME'=>root, 'GEM_PATH'=>root, 'BUNDLE_GEMFILE'=>nil, 'RUBYOPT'=>nil, 'RUBYLIB'=>nil}
@@ -41,7 +52,7 @@ module Dependencies
         env['PATH'] = "#{tmp}:#{ENV.fetch('PATH')}"
       end
       SourceGems::SOURCES.each do |name, revision|
-        output = build(tmp,name,revision,gem,env)
+        output = resolve(tmp,name,revision,gem,env,registry)
         system(env,*gem,'install','--no-document',output,exception:true)
       end
       system(env,*gem,'install','--no-document','webrick:~>1.9','nokogiri:~>1.18','rouge:~>4.6','org-ruby:~>0.9','minitest:~>5.25',exception:true)

@@ -1,3 +1,4 @@
+require 'json'
 require_relative 'config'
 require 'nokogiri'
 require 'slim_graph_r'
