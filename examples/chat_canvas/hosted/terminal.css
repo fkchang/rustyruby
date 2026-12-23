@@ -1,0 +1,28 @@
+.hosted{grid-template-columns:minmax(350px,53%) 7px 1fr}
+.hosted #intro,.hosted #messages,.hosted footer{display:none!important}
+/* FitAddon measures its parent. Keep the inset outside that box. */
+.hosted .terminal-frame{display:flex;flex:1;min-height:0;background:#142426;padding:10px 6px 8px 12px}
+.hosted #terminal{flex:1;min-width:0;min-height:0;overflow:hidden}
+.hosted #terminal .xterm{height:100%}
+.hosted #terminal textarea{padding:0;border:0;resize:none}
+.hosted #terminal button{font:inherit}
+.hosted #connection{font-size:12px;color:#456961}
+.gea{width:min(720px,90vw);padding:0;color:#173531}
+.gea::backdrop{background:#102d2c66}
+.gea header{position:sticky;top:0;background:white;z-index:1}
+.gea .row{margin:12px 0 20px}
+.gea p{margin:3px 0 6px;font-size:14px}
+.gea small{overflow-wrap:anywhere}
+.gea summary{font-weight:600;color:#126352;padding:10px 0}
+.gea .entry{border-top:1px solid var(--line);padding:10px 0}
+.gea .tag{margin-top:8px}
+
+@media(max-width:1160px){
+  .hosted{grid-template-columns:minmax(320px,51%) 7px 1fr}
+  .hosted nav{gap:0;padding:8px}
+  .hosted nav button{padding:6px;font-size:12px}
+  .hosted #connection{font-size:11px}
+  .hosted #detail{padding:10px 14px}
+  .hosted aside{grid-template-rows:minmax(160px,43%) 7px 1fr}
+  .hosted .decision p{margin:5px 0}
+}

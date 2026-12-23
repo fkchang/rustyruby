@@ -1,0 +1,71 @@
+'use strict'
+const panels=(()=>{
+  const byId=id=>document.getElementById(id)
+  const prefs=()=>window.frameElement?.preferences
+  const collapsed={session:false,canvas:false,...window.frameElement?.checkpoint?.collapsed}
+  let expanded=null
+  function splits(){
+    const {columns,rows}=prefs()||{}
+    if(columns)document.querySelector('main').style.gridTemplateColumns='clamp(300px,'+columns+'%,calc(100% - 420px)) 7px 1fr'
+    if(rows)document.querySelector('aside').style.gridTemplateRows='clamp(130px,'+rows+'%,calc(100% - 180px)) 7px 1fr'
+  }
+  function paint(){
+    splits()
+    for(const id of ['session','canvas']){
+      const hidden=!!expanded && expanded!==id
+      const folded=!expanded && collapsed[id]
+      byId(id).classList.toggle('folded',folded)
+      document.body.classList.toggle('fold-'+id,folded)
+      byId(id).hidden=hidden
+      const toggle=byId('toggle-'+id)
+      toggle.setAttribute('aria-expanded',!folded)
+      toggle.title=(folded?'Open ':'Collapse ')+id
+      byId(id==='session'?'expand-session':'expand').textContent=expanded===id?'Restore':'Expand'
+    }
+    document.body.classList.toggle('wide',!!expanded)
+    document.body.classList.toggle('only-chat',window.frameElement?.kind==='shell'||!!prefs()?.rightHidden)
+    document.body.classList.toggle('one-panel',byId('session').hidden||byId('canvas').hidden)
+  }
+  function show(id){
+    collapsed[id]=false
+    if(expanded!==id)expanded=null
+    paint()
+  }
+  function hide(id){
+    collapsed[id]=true
+    expanded=null
+    paint()
+  }
+  for(const id of ['session','canvas']){
+    byId('toggle-'+id).onclick=()=>collapsed[id]?show(id):hide(id)
+    byId(id==='session'?'expand-session':'expand').onclick=()=>{
+      expanded=expanded===id?null:id
+      paint()
+    }
+  }
+  function update(old,next){
+    const policy=prefs()?.reopen||'important'
+    if(!old||policy==='manual')return
+    const newCanvas=next.artifacts.length>old.artifacts.length
+    const question=next.questions.some(q=>!old.questions.some(prev=>prev.id===q.id&&!prev.snoozed))
+    const changed=next.trail.length>old.trail.length||next.decided.length>old.decided.length
+    if(newCanvas)collapsed.canvas=false
+    if(question||(policy==='any'&&changed))collapsed.session=false
+    // A deliberate full-screen view stays put until the reader restores it.
+    paint()
+  }
+  window.addEventListener('message',event=>{
+    if(event.origin!==location.origin||event.source!==parent||event.data?.type!=='preferences')return
+    if(event.data.value.rightHidden)expanded=null
+    paint()
+  })
+  window.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&expanded&&!document.querySelector('dialog[open]')){
+      event.preventDefault()
+      expanded=null
+      paint()
+    }
+  })
+  paint()
+  return {collapsed,show,update}
+})()

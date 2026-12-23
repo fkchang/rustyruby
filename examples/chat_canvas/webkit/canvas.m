@@ -1,0 +1,112 @@
+#import <WebKit/WebKit.h>
+
+@interface Canvas : WKWebView <WKNavigationDelegate>
+@property(copy) NSURL *page;
+@end
+
+@implementation Canvas
+#include "smoke.inc"
+
+- (void)toggleSidebar:(NSButton *)button {
+    NSString *script = button.tag == 1 ? @"document.getElementById('toggle')?.click()"
+                                        : @"document.getElementById('right')?.click()";
+    [self evaluateJavaScript:script completionHandler:nil];
+}
+
+- (void)jumpToSession:(id)sender {
+    (void)sender;
+    [self evaluateJavaScript:@"document.getElementById('jump')?.click()" completionHandler:nil];
+}
+
+- (void)webView:(WKWebView *)view decidePolicyForNavigationAction:(WKNavigationAction *)action
+ decisionHandler:(void (^)(WKNavigationActionPolicy))decide {
+    BOOL allow = action.targetFrame.isMainFrame && [action.request.URL isEqual:self.page];
+    if (action.targetFrame && !action.targetFrame.isMainFrame) {
+        NSURL *target = action.request.URL;
+        NSString *path = [@"/view/" stringByAppendingString:@(getenv("CANVAS_TOKEN"))];
+        BOOL pane = [target.path rangeOfString:@"^/(pane|view)/[a-f0-9]{64}$"
+                                       options:NSRegularExpressionSearch].location != NSNotFound;
+        allow = [target.scheme isEqual:self.page.scheme] && [target.host isEqual:self.page.host] &&
+                [target.port isEqual:self.page.port] && ([target.path isEqual:path] || pane);
+    }
+    decide(allow ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+}
+@end
+
+// Route standard shortcuts through the native first responder. The embedded
+// page gets ordinary WebKit editing events, never a clipboard bridge.
+static void install_edit_menu(void) {
+    NSMenu *bar = NSApp.mainMenu;
+    if (!bar) {
+        bar = [NSMenu new];
+        NSApp.mainMenu = bar;
+    }
+    if (bar.numberOfItems == 0) {
+        NSMenu *app = [[NSMenu alloc] initWithTitle:@"RustyCanvas"];
+        [app addItemWithTitle:@"Quit RustyCanvas" action:@selector(terminate:) keyEquivalent:@"q"];
+        [bar addItemWithTitle:@"RustyCanvas" action:NULL keyEquivalent:@""].submenu = app;
+    }
+    if (![bar itemWithTitle:@"Window"]) {
+        NSMenu *window = [[NSMenu alloc] initWithTitle:@"Window"];
+        [window addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
+        [window addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+        [window addItemWithTitle:@"Zoom" action:@selector(performZoom:) keyEquivalent:@""];
+        [bar addItemWithTitle:@"Window" action:NULL keyEquivalent:@""].submenu = window;
+        NSApp.windowsMenu = window;
+    }
+    if ([bar itemWithTitle:@"Edit"]) return;
+    NSMenu *edit = [[NSMenu alloc] initWithTitle:@"Edit"];
+    [edit addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
+    [edit addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+    [edit addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
+    [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
+    [bar addItemWithTitle:@"Edit" action:NULL keyEquivalent:@""].submenu = edit;
+}
+
+// AppKit owns the title bar. The controls can only click two fixed host buttons.
+static void add_sidebar(NSWindow *window, Canvas *canvas, BOOL left, NSString *label) {
+    NSImage *icon = [NSImage imageWithSystemSymbolName:left ? @"sidebar.left" : @"sidebar.right"
+                             accessibilityDescription:label];
+    NSButton *button = [NSButton buttonWithImage:icon target:canvas action:@selector(toggleSidebar:)];
+    button.tag = left ? 1 : 2;
+    button.bordered = NO;
+    button.toolTip = label;
+    button.frame = NSMakeRect(0, 0, 38, 26);
+    NSTitlebarAccessoryViewController *item = [NSTitlebarAccessoryViewController new];
+    item.layoutAttribute = left ? NSLayoutAttributeLeft : NSLayoutAttributeRight;
+    item.view = button;
+    // GPUI hides controllers added via addTitlebarAccessoryViewController for native tabs.
+    [window insertTitlebarAccessoryViewController:item atIndex:window.titlebarAccessoryViewControllers.count];
+}
+
+void attach_canvas(void *parent, const char *url, const char *left, const char *right) {
+    install_edit_menu();
+    NSURL *icon = [NSBundle.mainBundle URLForResource:@"RustyCanvas" withExtension:@"icns"];
+    if (icon) NSApp.applicationIconImage = [[NSImage alloc] initWithContentsOfURL:icon];
+    NSView *host = (__bridge NSView *)parent;
+    WKWebViewConfiguration *config = [WKWebViewConfiguration new];
+    config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
+    config.defaultWebpagePreferences.allowsContentJavaScript = YES;
+    Canvas *canvas = [[Canvas alloc] initWithFrame:host.bounds configuration:config];
+    if (getenv("RUSTYCANVAS_DESK")) {
+        if (@available(macOS 11.0, *)) {
+            if (host.window) {
+                add_sidebar(host.window, canvas, YES, @(left));
+                add_sidebar(host.window, canvas, NO, @(right));
+                WKUserScript *native = [[WKUserScript alloc] initWithSource:@"document.body.classList.add('native')"
+                    injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES];
+                [canvas.configuration.userContentController addUserScript:native];
+            }
+        }
+        NSMenu *edit = [NSApp.mainMenu itemWithTitle:@"Edit"].submenu;
+        NSMenuItem *jump = [edit addItemWithTitle:@"Jump to Session" action:@selector(jumpToSession:) keyEquivalent:@"k"];
+        jump.target = canvas;
+    }
+    canvas.page = [NSURL URLWithString:[NSString stringWithUTF8String:url]];
+    canvas.navigationDelegate = canvas;
+    canvas.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [host addSubview:canvas];
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:canvas.page];
+    [request setValue:@(getenv("CANVAS_TOKEN")) forHTTPHeaderField:@"X-Workspace"];
+    [canvas loadRequest:request];
+}

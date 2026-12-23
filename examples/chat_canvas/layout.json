@@ -1,0 +1,18 @@
+{
+  "type":"object","additionalProperties":false,
+  "required":["reply","brief","findings","questions","resolved","canvas"],
+  "properties":{
+    "reply":{"type":"string","minLength":1},
+    "brief":{"type":"object","additionalProperties":false,
+      "required":["goal","now","changed","next"],
+      "properties":{"goal":{"type":"string"},"now":{"type":"string"},"changed":{"type":"string"},"next":{"type":"string"}}},
+    "findings":{"type":"array","maxItems":4,"items":{"type":"string"}},
+    "questions":{"type":"array","maxItems":5,"items":{
+      "type":"object","additionalProperties":false,
+      "required":["question","options","why","blocking"],
+      "properties":{"question":{"type":"string"},"options":{"type":"array","minItems":2,"maxItems":5,"items":{"type":"string"}},"why":{"type":"string"},"blocking":{"type":"boolean"}}}},
+    "resolved":{"type":"array","items":{"type":"integer"}},
+    "canvas":{"type":["object","null"],"additionalProperties":false,
+      "required":["title","dsl"],"properties":{"title":{"type":"string"},"dsl":{"type":"string","maxLength":20000}}}
+  }
+}

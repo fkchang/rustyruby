@@ -1,0 +1,199 @@
+require_relative 'workspace'
+require_relative 'index'
+require_relative 'jump'
+
+# The layout is local to the viewer. A live session belongs to Herdr. Keep
+# both the terminal and the panel bound to their conversation, never to focus.
+class Desk
+  LIMIT = 3
+  FONTS = ['Menlo', 'Monaco', 'SF Mono', 'Courier New', 'Andale Mono'].freeze
+  DEFAULTS = {'font'=>'Menlo', 'size'=>13, 'meta'=>true, 'reopen'=>'important', 'compact'=>false, 'rightHidden'=>false, 'columns'=>nil, 'rows'=>nil}.freeze
+
+  def initialize(home, origin, project: nil, kind: nil, core: HostedTerminal.core, launcher: HostedTerminal, jump: Jump.new)
+    @jump = jump
+    @hot = {}
+    @home, @origin, @core, @launcher = home, origin, core, launcher
+    @path = File.join(home, 'workspaces.json')
+    @mutex = Mutex.new
+    @sessions, @pages, @keys = {}, {}, {}
+    @lock = File.open(File.join(home, 'workspaces.lock'), 'a', 0o600)
+    raise 'The RustyCanvas workspace is already open.' unless @lock.flock(File::LOCK_EX | File::LOCK_NB)
+    @layout = File.exist?(@path) ? JSON.parse(File.read(@path)) : {'groups'=>[], 'tabs'=>{}}
+    @layout['preferences'] = DEFAULTS.merge(@layout.fetch('preferences',{}))
+    hosts = HostedTerminal.discover(home, core: core)
+    hosts.sort_by { |h| h.profile == HostedTerminal::PROFILE ? 0 : 1 }.each { |h| add(h) }
+    if project || kind || hosts.none? { |h| h.profile != 'v2' }
+      kind ||= 'claude'
+      path = File.realpath(project || CanvasConfig.project)
+      target = hosts.find { |h| h.cwd == path && h.profile == HostedTerminal::PROFILES.fetch(kind) }
+      select(target ? target.id : add(@launcher.new(home, cwd: path, core: core, kind: kind)))
+    else
+      select(@sessions.key?(@layout['selected']) ? @layout['selected'] : @sessions.keys.first)
+    end
+    save
+    @events = FleetEvents.new(core,home) do |address, status|
+      @mutex.synchronize do
+        @sessions.each do |id, index|
+          next if address && index.host.address != address
+          index.report(status)
+          @hot[id]&.report(status)
+        end
+      end
+    end
+  rescue StandardError
+    close
+    raise
+  end
+
+  def close
+    @events&.close
+    @hot.each_value(&:close)
+    @lock&.close
+  end
+
+  def page(key)
+    @mutex.synchronize { @pages[key] }
+  end
+
+  def snapshot
+    @mutex.synchronize do
+      {preferences: @layout['preferences'], groups: @layout['groups'], selected: @layout['selected'], mounted: @hot.keys, tabs: rows}.to_json
+    end
+  end
+
+  def search(query, scope)
+    groups, tabs = @mutex.synchronize do
+      [@layout['groups'].to_h { |g| [g['id'],g['name']] }, rows.filter_map do |tab|
+        entry = @sessions[tab[:id]]
+        next unless entry && tab[:status] != 'Session ended'
+        tab.merge(brief: entry.brief, touched: entry.touched, artifacts: entry.artifacts)
+      end]
+    end
+    @jump.search(groups,tabs,query,scope)
+  end
+
+  def rows
+    @layout['tabs'].map do |id, tab|
+      index = @sessions[id]
+      index&.refresh
+      info = @hot[id]&.summary || index&.summary || {status: 'Session ended'}
+      tab.merge(info).merge(id: id, key: @keys[id])
+    end
+  end
+
+  def update(request)
+    @mutex.synchronize do
+      id = request['id']
+      case request.fetch('action')
+      when 'preferences'
+        prefs = @layout['preferences'].merge(request.fetch('preferences').slice(*DEFAULTS.keys))
+        raise ArgumentError, 'Choose a terminal font.' unless FONTS.include?(prefs['font'])
+        raise ArgumentError, 'Use a size from 11 to 24.' unless prefs['size'].is_a?(Integer) && prefs['size'].between?(11,24)
+        raise ArgumentError unless %w[important any manual].include?(prefs['reopen'])
+        raise ArgumentError unless %w[meta compact rightHidden].all? { |key| [true,false].include?(prefs[key]) }
+        raise ArgumentError unless %w[columns rows].all? { |k| prefs[k].nil? || (prefs[k].is_a?(Integer) && prefs[k].between?(10,90)) }
+        @layout['preferences'] = prefs
+      when 'select'
+        select(id)
+        @layout['preferences']['rightHidden'] = false if request['reveal'] == true
+      when 'new'
+        group = group_for(request)
+        name = label(request['name'])
+        host = @launcher.new(@home, cwd: group['path'], core: @core, kind: request.fetch('kind','claude'))
+        select(add(host, group, name))
+      when 'create'
+        path = request.fetch('path').strip
+        raise ArgumentError, 'Choose an existing directory.' unless path.start_with?('/', '~/') && File.directory?(File.expand_path(path))
+        name = label(request.fetch('name'))
+        folder = File.realpath(File.expand_path(path))
+        host = @launcher.new(@home, cwd: folder, core: @core, kind: request.fetch('kind','claude'))
+        select(add(host, make_group(name, folder), name))
+      when 'rename'
+        group_for(request)['name'] = label(request.fetch('name'))
+      when 'edit'
+        group = group_for(request)
+        tab = @layout['tabs'].fetch(id)
+        tab['name'] = label(request.fetch('name'))
+        tab['group'] = group['id']
+        group['last'] = id
+      when 'forget'
+        raise ArgumentError, 'Exit the running process in its terminal first.' if @sessions[id] && @sessions[id].summary[:status] != 'Session ended'
+        @sessions.delete(id)
+        @hot.delete(id)&.close
+        @pages.delete(@keys.delete(id))
+        @layout['tabs'].delete(id)
+        if @layout['selected'] == id
+          @layout['selected'] = nil
+          select(@sessions.keys.first) unless @sessions.empty?
+        end
+      when 'remove'
+        group = group_for(request)
+        raise ArgumentError, 'Move the tabs first.' if @layout['tabs'].values.any? { |t| t['group'] == group['id'] }
+        @layout['groups'].delete(group)
+      else
+        raise ArgumentError, 'Unknown workspace action.'
+      end
+      save
+    end
+  end
+
+  private
+
+  def label(name)
+    raise ArgumentError, 'Enter a name of 1 to 80 characters.' unless name.is_a?(String) && name.strip.size.between?(1,80)
+    name.strip
+  end
+
+  def group_for(request)
+    @layout['groups'].find { |g| g['id'] == request.fetch('group') } || raise(ArgumentError, 'Workspace missing.')
+  end
+
+  def make_group(name, path)
+    group = {'id'=>SecureRandom.uuid, 'name'=>name, 'path'=>path}
+    @layout['groups'] << group
+    group
+  end
+
+  def add(host, group = nil, name = nil)
+    id = host.id
+    return id if @sessions.key?(id)
+    restricted = host.profile == 'v2'
+    @layout['tabs'][id] ||= begin
+      group ||= @layout['groups'].find { |g| g['path'] == host.cwd }
+      group ||= make_group(File.basename(host.cwd), host.cwd)
+      {'name'=>name, 'group'=>group.fetch('id')}
+    end
+    @layout['tabs'][id].merge!('path'=>host.cwd, 'address'=>host.address, 'restricted'=>restricted, 'kind'=>host.kind)
+    @keys[id] = SecureRandom.hex(32)
+    @sessions[id] = SessionIndex.new(host)
+    id
+  end
+
+  def select(id)
+    raise ArgumentError, 'This terminal is no longer live.' unless @sessions.key?(id)
+    tab = @layout['tabs'].fetch(id)
+    if @hot.key?(id)
+      @hot[id] = @hot.delete(id)
+    else
+      entry = @sessions.fetch(id)
+      session = HostedWorkspace.new(entry.host, monitor: false)
+      session.report(entry.reported)
+      @hot[id] = session
+      @pages[@keys[id]] = CanvasPage.new(session, @keys[id], @origin)
+      if @hot.size > LIMIT
+        old, dropped = @hot.shift
+        @pages.delete(@keys[old])
+        @keys[old] = SecureRandom.hex(32)
+        dropped.close
+      end
+    end
+    group_for(tab)['last'] = id
+    @layout['selected'] = id
+  end
+
+  def save
+    temporary = "#{@path}.#{Process.pid}.tmp"
+    File.write(temporary, JSON.generate(@layout), perm: 0o600)
+    File.rename(temporary, @path)
+  end
+end
