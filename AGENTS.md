@@ -19,6 +19,43 @@ For generated I/O, callbacks or parallel workers, apply the
 [compiler concurrency review](docs/compiler-guide.md#concurrency-review).
 Run the focused stress and CRuby parity checks listed there.
 
+## Concurrent work and publication
+
+Give each active thread its own worktree and a clear scope. Fetch origin
+and start new work from `origin/main` unless the task calls for another
+base. For example, choose a unique topic and worktree path.
+
+```sh
+git fetch origin main
+git worktree add -b codex/my-topic ../rustyruby-my-topic origin/main
+```
+
+Check `git status --short` and `git worktree list` first. When picking up
+work from a shared checkout, copy only the relevant files or hunks into
+your worktree. Leave the originals and other threads' edits intact. Agree
+on ownership before editing overlapping files. Never clean, stash, reset
+or publish another thread's work to clear your path.
+
+Before handoff, decide where each artifact belongs.
+
+- **Ship** includes focused implementation, tests and maintained docs.
+- **Research** belongs in a named experiment with a question, replay steps,
+  evidence and limitations. Use synthetic or reviewed, sanitized fixtures.
+- **WIP** stays on its own branch or worktree until ready for review.
+- **Archive** keeps superseded designs, prompts and personal notes outside
+  the published tree. Preserve originals unless authorized to move or delete them.
+- **Generated** output stays local unless the project intentionally tracks
+  it, such as a published guide, lockfile or benchmark receipt.
+
+Stage explicit paths or hunks. Check the staged diff and all outgoing commits
+for unrelated work, private data and secrets. When authorized to publish,
+run focused checks and the pre-push skill, including the shared AI slop
+gate, on the candidate. If the target advances, integrate it in your own
+worktree and revalidate. Push only after all required checks pass. Use a
+normal fast-forward push and verify the remote commit. Report what shipped,
+what remains local, its location and any blockers. Remove only your own
+clean, finished worktrees after preserving any requested artifacts.
+
 ## Build artifacts
 
 Let RustyRuby manage GPUI, Ratcn and Topcoat build caches by default.
