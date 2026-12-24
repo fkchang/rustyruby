@@ -1,13 +1,38 @@
 # Feature requests
 
-## REPL backend exploration
+## REPL and Ruby idioms
 
-The [Rust REPL backend study](experiments/repl/STUDY.md) led to an
-[experimental scalar frontend](experiments/repl/README.md) over Evcxr 0.23.x.
-It retains values, emits only new executable statements, and resets on native
-failure rather than replaying earlier effects. Richer incremental compilation,
-backend error mapping, data structures, bindings, and optional-backend packaging
-remain work. IRust's inspected replay model is not the selected state contract.
+The [REPL backend study](experiments/repl/STUDY.md) led to the
+[Evcxr frontend](experiments/repl/README.md). It retains values and emits new
+statements and definitions without replaying earlier effects. Native failures
+reset the session. Supported types, completion, history, inspection and mapped
+diagnostics are documented in the [REPL inventory](experiments/repl/README.md#ruby-feature-inventory).
+
+Use the [Ruby idiom roadmap](docs/ruby-idioms-roadmap.md) to choose the next
+language increment and [Differences from Ruby](docs/differences-from-ruby.md)
+for the current contract. The following requests now have partial or complete support.
+
+- Typed empty and nested hashes are implemented. Heterogeneous collections remain
+  a separate design decision.
+- Array Enumerators and pipelines, and Array/Hash/Range indexed iteration are
+  implemented within the documented subset. General lazy evaluation and arbitrary
+  generators remain proposals.
+- Symbol equality is implemented. Dynamic symbols and String `to_sym` remain
+  unsupported. See the [Symbol representation](experiments/repl/README.md#symbol-representation-and-commands).
+
+Submitted-source syntax highlighting, chained-expression completion and class
+reopening remain possible REPL improvements. Their order is open.
+
+## Runtime error recovery
+
+[Result values](docs/result-model.md) support explicit `.value!` propagation in
+declared helpers, exhaustive matching, native IO errors and owned REPL bindings.
+An ordinary `Err` is data and does not reset the session. General `rescue` and
+Result-valued collections remain deferred. Follow the guide's ownership and
+callback limits rather than assuming Ruby exception semantics.
+
+The [Ruby-developer tutorial/blog series](docs/tutorials/ruby-developer-series.md)
+records the proposed teaching work, including Result versus Ruby exceptions.
 
 ## Method-level Ruby acceleration
 
@@ -52,7 +77,7 @@ the open question of whether Ruby familiarity reduces total agent task cost.
 
 ## Project-local and gem-provided conversions
 
-The first implementation supports opt-in expression and iteration conversions for zero-argument receiver calls. The score report exercises integer-array `sum` and array `each_with_index`. See the [usage and examples](README.md#opt-in-conversions). Future candidates include conversions with positional arguments and `find_index` with an optional result.
+The first implementation supports opt-in expression and iteration conversions for zero-argument receiver calls. Integer-array `sum` and array `each_with_index` are built in. The score-report fixture uses `checked_total` and `each_with_position` to exercise opt-in conversions. See the [usage and examples](experiments/conversions/README.md). Future candidates include conversions with positional arguments and `find_index` with an optional result.
 
 ## Ruby wrappers for native libraries
 
@@ -79,7 +104,7 @@ Keep Ruby backticks reserved for shell command substitution. Shell execution its
 Use recognizable Ruby syntax for each supported operation. Record the supported subset with examples that run under CRuby (with ActiveSupport where appropriate) and compare their observable behavior with the compiled program.
 
 - **Time and dates.** Start with Ruby's `Time.now`, then ActiveSupport's `5.days.ago` and `Date.yesterday`. Fix the reference clock and time zone in comparison tests. Include midnight and a daylight-saving transition to distinguish calendar days from elapsed hours.
-- **Collections.** Extend the existing array-literal support and prioritize common hash literals, including symbol keys such as `{name: "Ada"}` and string keys. Specify lookup, insertion order, and missing-key behavior before choosing the Rust representation. Track heterogeneous values separately.
+- **Collections.** Explore heterogeneous values separately from the current typed hashes.
 - **Web APIs.** Use Sinatra's route spelling for Warp. The next motivating case for hash-style access is `params[:name]`. A later JSON response should compose naturally with ordinary Ruby hash and array literals.
 
 ## Rusnatra — working name for the Warp gem
@@ -99,6 +124,3 @@ Once echo works, benchmark it against the equivalent Crystal/Kemal application. 
 ## Loco experiment
 
 The [posts experiment](README.md#a-rails-style-resource-on-loco) uses a SQLite-backed `Post` with a title to test a Rails-style resource declaration. First run Loco's generated scaffold as a reference. Then express the create and show actions in Ruby, keeping the Loco scaffold and migration as the host. Run the same request tests against both versions for create, persisted lookup, and missing ID. Add a Ruby validation for a blank title to test whether changing a Ruby rule changes the compiled app. [Loco tutorial](https://loco.rs/docs/tutorials/your-first-app/)
-
-## Rust Repl
-- A long time ago there was a C repl called Saber, could we do the same idea as that to provide a rust2ruby repl.  Does rust have a repl?
