@@ -62,27 +62,95 @@ class HostedTest < Minitest::Test
     assert status.success?
   end
 
-  def test_terminal_stream_sends_a_whole_redraw_at_once
+  # Yields a stream attached to a stand-in for Herdr, a way to send it output and
+  # the pipe that carries its replies.
+  def with_terminal_stream
     from_app, input = IO.pipe
     output, to_app = IO.pipe
     connection = Struct.new(:framed).new([input, output])
     core = Object.new
     core.define_singleton_method(:connect) { |&block| block.call(connection) }
     stream = TerminalStream.new(core, 'fixture')
-    send = ->(channel, kind, data) { to_app.write([channel, kind, data.bytesize].pack('L<CL<') + data.b) }
-    send.(0, 0, JSON.generate(id: 2, result: {channel: 7}))
-    send.(7, 0, "\e[?2026hone")
-    late = Thread.new { sleep 0.005; send.(7, 0, "two\e[?2026l") }
-    assert_equal "\e[?2026honetwo\e[?2026l", Base64.strict_decode64(stream.pull.fetch(:bytes))
-    late.join
-    _, _, size = from_app.read(9).unpack('L<CL<')
-    from_app.read(size)
-    stream.pull
-    # Herdr gets credit back for every byte in the joined reply.
-    assert_equal [7, 1, 4, 22], from_app.read(13).unpack('L<CL<L<')
+    frame = ->(channel, data) { [channel, 0, data.bytesize].pack('L<CL<') + data.b }
+    to_app.write(frame.(0, JSON.generate(id: 2, result: {channel: 7})))
+    yield stream, ->(*pieces) { to_app.write(pieces.map { |data| frame.(7, data) }.join) }, from_app
   ensure
     stream&.close
     [from_app, input, output, to_app].compact.each(&:close)
+  end
+
+  def pulled(stream)
+    Base64.strict_decode64(stream.pull.fetch(:bytes, ''))
+  end
+
+  def test_terminal_stream_sends_a_whole_redraw_at_once
+    with_terminal_stream do |stream, send, from_app|
+      send.("\e[?2026hone")
+      late = Thread.new { sleep 0.005; send.("two\e[?2026l") }
+      assert_equal "\e[?2026honetwo\e[?2026l", pulled(stream)
+      late.join
+      _, _, size = from_app.read(9).unpack('L<CL<')
+      from_app.read(size)
+      stream.pull
+      # Herdr gets credit back for every byte in the joined reply.
+      assert_equal [7, 1, 4, 22], from_app.read(13).unpack('L<CL<L<')
+    end
+  end
+
+  # Runs one pull with the pieces already waiting, so timing cannot split them.
+  def gather(pieces)
+    with_terminal_stream do |stream, _, _|
+      queue = stream.instance_variable_get(:@bytes)
+      pieces.drop(1).each { |piece| queue << piece.b }
+      late = Thread.new { sleep 0.005; queue << 'late'.b }
+      result = stream.send(:gather, pieces.first)
+      late.join
+      result
+    end
+  end
+
+  def test_terminal_stream_finds_update_markers_split_between_pieces
+    start, finish = "\e[?2026h", "\e[?2026l"
+    (1..7).each do |cut|
+      open = [start[0, cut], start[cut..], 'one']
+      assert_equal start + 'onelate', gather(open), "start cut at #{cut}"
+      assert_equal start + 'one' + finish, gather([*open, finish[0, cut], finish[cut..]]), "end cut at #{cut}"
+    end
+    assert_equal start + 'late', gather(start.chars)
+    assert_equal start + finish, gather((start + finish).chars)
+  end
+
+  def test_terminal_stream_limits_the_wait_for_a_missing_end_marker
+    with_terminal_stream do |stream, send, _|
+      send.("\e[?2026h")
+      writing = true
+      writer = Thread.new { (send.('x'); sleep 0.005) while writing }
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      watchdog = Thread.new { sleep 2; writing = false }
+      text = pulled(stream)
+      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 1
+      assert_match(/\A\e\[\?2026hx+\z/, text)
+    ensure
+      writing = false
+      [writer, watchdog&.kill].compact.each(&:join)
+    end
+  end
+
+  def test_terminal_stream_keeps_every_byte_of_fragmented_output
+    random = Random.new(2026)
+    text = Array.new(6000) { ["\e[?2026h", "\e[?2026l", "\e[?20", random.bytes(random.rand(12))].sample(random: random).b }.join
+    pieces, at = [], 0
+    while at < text.bytesize
+      pieces << text.byteslice(at, 1 + random.rand(9))
+      at += pieces.last.bytesize
+    end
+    with_terminal_stream do |stream, send, _|
+      writer = Thread.new { pieces.each_slice(50) { |slice| send.(*slice) } }
+      received = +''.b
+      received << pulled(stream) while received.bytesize < text.bytesize
+      writer.join
+      assert_equal text, received
+    end
   end
 
   def test_interrupted_turn_recovers_when_herdr_reports_idle
