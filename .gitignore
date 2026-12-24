@@ -8,3 +8,6 @@
 /examples/vote_report/raw_decimal
 
 .rustyrb-check.json
+
+# tyrion worktree state
+.tyrion/
