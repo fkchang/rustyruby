@@ -89,8 +89,18 @@ module RustyRuby
           return "match (#{code}).as_ref() { Some(r2r_some) => { #{puts_value(type.last, 'r2r_some', stream)} }, None => #{stream}ln!() };"
         end
       end
-      text = interpolation_value(type, code)
-      "{ let r2r_text = #{text}; #{stream}!(\"{}\", r2r_text); if !r2r_text.ends_with('\\n') { #{stream}ln!(); } }"
+      scalar_line(interpolation_value(type, code), stream)
+    end
+
+    # Keep the terminator under the same stream lock as the message.
+    def scalar_line(text, stream)
+      <<~RUST.strip
+        {
+            let r2r_text = #{text};
+            let ending = if r2r_text.ends_with('\\n') { "" } else { "\\n" };
+            #{stream}!("{}{}", r2r_text, ending);
+        }
+      RUST
     end
 
     def interpolation_value(type, code)

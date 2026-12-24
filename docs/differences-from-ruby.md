@@ -890,6 +890,11 @@ log.gsub(/([A-Z]{3})-\d+/, '\1-***')  # "Ada ENG-***, Grace OPS-***"
 
 ## Text files and terminal input
 
+Concurrent `Parallel.map` workers can print in either order. For each scalar
+value, `puts` and `warn` write the text and any needed newline under one
+stream lock. A trailing newline is preserved. Separate arguments, array
+elements and separate calls can still interleave.
+
 The [vault log](../examples/programs/vault_log.rb) finds its own source
 with `Dir.glob`, reads the first line and asks for a lookout's name.
 
