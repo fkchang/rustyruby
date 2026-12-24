@@ -209,6 +209,58 @@ static void mouse_reports(void) {
     [pane removeFromSuperview];
 }
 
+static NSString *opened;
+static NSString *open_at(TerminalPane *pane, double x1, double y1, double x2, double y2, NSEventModifierFlags flags) {
+    opened = @"nothing";
+    drag(pane, x1, y1, x2, y2, flags);
+    return opened;
+}
+static NSString *open_link(TerminalPane *pane, double x, double y) { return open_at(pane, x, y, x, y, NSEventModifierFlagCommand); }
+static NSUInteger linked(TerminalPane *pane) { return [[pane valueForKey:@"_linked"] count]; }
+
+static void links(void) {
+    NSEventModifierFlags command = NSEventModifierFlagCommand;
+    TerminalPane *pane = new_pane(YES);
+    feed(pane, "see https://example.com/a?b=1&c=2. or (https://en.wikipedia.org/wiki/Ruby_(gem)), x\r\n"
+               "\x1b]8;;https://example.com/real\x1b\\named link\x1b]8;;\x1b\\ \x1b]8;;file:///etc/hosts\x1b\\a file\x1b]8;;\x1b\\ file:///etc/hosts mailto:a@b.co\r\n");
+    check(@"Command-click opens an address", open_link(pane, 10, 0), @"https://example.com/a?b=1&c=2");
+    check(@"brackets in an address are kept", open_link(pane, 50, 0), @"https://en.wikipedia.org/wiki/Ruby_(gem)");
+    check(@"a plain click opens nothing", open_at(pane, 10, 0, 10, 0, 0), @"nothing");
+    check(@"text beside an address opens nothing", open_link(pane, 1, 0), @"nothing");
+    check(@"moving off a link cancels", open_at(pane, 10, 0, 1, 0, command), @"nothing");
+    // The first line wraps, so the second one starts lower.
+    int row = [[pane valueForKey:@"_cols"] intValue] < 83 ? 2 : 1;
+    check(@"a named link opens its address", open_link(pane, 3, row), @"https://example.com/real");
+    check(@"a named link to a file does not open", open_link(pane, 13, row), @"nothing");
+    check(@"a written file address does not open", open_link(pane, 22, row), @"nothing");
+    check(@"an email address opens", open_link(pane, 42, row), @"mailto:a@b.co");
+
+    [pane mouseMoved:mouse(pane, NSEventTypeMouseMoved, 3, row, 0, 0)]; check(@"hovering alone marks nothing", @(linked(pane)).stringValue, @"0");
+    NSString *plain = pane.picture;
+    [pane mouseMoved:mouse(pane, NSEventTypeMouseMoved, 3, row, command, 0)]; check(@"Command marks the link", @(linked(pane)).stringValue, @"10");
+    check(@"and shows it", [pane.picture isEqual:plain] ? @"no" : @"yes", @"yes");
+    [pane mouseMoved:mouse(pane, NSEventTypeMouseMoved, 3, row, 0, 0)]; check(@"letting go of Command clears it", [pane.picture isEqual:plain] ? @"yes" : @"no", @"yes");
+    [pane mouseMoved:mouse(pane, NSEventTypeMouseMoved, 3, row, command, 0)];
+    feed(pane, "\x1b[2J"); wait_for(.05); check(@"clearing the screen clears the mark", @(linked(pane)).stringValue, @"0");
+
+    feed(pane, "\x1b[H\x1b[2J");
+    NSString *address = [@"https://example.com/" stringByPaddingToLength:200 withString:@"abcdefghij" startingAtIndex:0];
+    feed(pane, [address stringByAppendingString:@"\r\n│https://example.com/box│\r\n"].UTF8String);
+    check(@"a wrapped address opens from its last row", open_link(pane, 2, 2), address);
+    [pane mouseMoved:mouse(pane, NSEventTypeMouseMoved, 2, 1, command, 0)]; check(@"all its rows are marked", @(linked(pane)).stringValue, @"200");
+    check(@"a box around an address is left out", open_link(pane, 5, 3), @"https://example.com/box");
+    for (int i = 0; i < 40; i++) feed(pane, "more\r\n");
+    wait_for(.05); wheel(pane, 40); wait_for(.05);
+    check(@"links in the history open", open_link(pane, 2, 1), address);
+    [pane scroll:GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM by:0];
+
+    feed(pane, "\x1b[?1002h\x1b[?1006h\x1b[H\x1b[2Jhttps://example.com/x other"); bytes();
+    check(@"Command-click works in a program with the mouse", open_link(pane, 5, 0), @"https://example.com/x"); check(@"which does not hear it", bytes(), @"");
+    check(@"a plain click still goes to the program", open_at(pane, 5, 0, 5, 0, 0), @"nothing"); check(@"which hears it", bytes(), @"\\e[<0;6;1M\\e[<0;6;1m");
+    open_link(pane, 24, 0); check(@"as does Command-click beside a link", bytes(), @"\\e[<0;25;1M\\e[<0;25;1m");
+    [pane removeFromSuperview];
+}
+
 static NSString *top_line(TerminalPane *pane) {
     [pane mouseDown:mouse(pane, NSEventTypeLeftMouseDown, 0, 0, 0, 3)];
     return copied(pane);
@@ -346,6 +398,7 @@ int main(void) {
         method_setImplementation(class_getClassMethod(NSPasteboard.class, @selector(generalPasteboard)), imp_implementationWithBlock(^(id me) { return clipboard; }));
         method_setImplementation(class_getInstanceMethod(TerminalPane.class, @selector(reply:bytes:length:)),
             imp_implementationWithBlock(^(id me, NSString *kind, const void *data, size_t length) { [sent appendBytes:data length:length]; }));
+        method_setImplementation(class_getInstanceMethod(TerminalPane.class, @selector(openLink:)), imp_implementationWithBlock(^(id me, NSURL *link) { opened = link.absoluteString; }));
         class_addMethod(TerminalPane.class, @selector(interpretKeyEvents:),
             imp_implementationWithBlock(^(TerminalPane *me, NSArray<NSEvent *> *events) {
                 NSString *text = events[0].characters;
@@ -353,7 +406,7 @@ int main(void) {
                 else if (printable(text).length) [me insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
             }), "v@:@");
         window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 640, 320) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
-        keyboard(); composing(); copy_and_paste(); mouse_reports(); history(); resizing(); frames(); many();
+        keyboard(); composing(); copy_and_paste(); mouse_reports(); links(); history(); resizing(); frames(); many();
         [clipboard releaseGlobally];
     }
     return failures > 0;

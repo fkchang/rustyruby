@@ -141,6 +141,11 @@ static void on_hold(__unused GhosttyTerminal terminal, void *pane, bool held) { 
     NSInteger _clicks;
     uint32_t _reported;
     NSEvent *_drag;
+    // The link under the pointer while Command is held, and the cells it covers.
+    NSURL *_link;
+    NSIndexSet *_linked;
+    NSPoint _pointer;
+    BOOL _command, _inside, _named, _opening;
     NSString *_typed, *_marked;
     NSDate *_holdStart;
 }
@@ -304,6 +309,7 @@ static BOOL parse(NSString *text, GhosttyColorRgb *out) {
     ghostty_render_state_clean(_state);
     // No row covers the strip below the last one, so it would keep old pixels.
     if (!NSEqualSizes(self.bounds.size, _drawnSize)) { _drawnSize = self.bounds.size; self.needsDisplay = YES; }
+    [self findLink];
 }
 
 // Images
@@ -567,6 +573,19 @@ static BOOL parse(NSString *text, GhosttyColorRgb *out) {
     else if (cursor.visual_style == GHOSTTY_CURSOR_STYLE_UNDERLINE) CGContextFillRect(ctx, NSMakeRect(box.origin.x, NSMaxY(box) - 2, box.size.width, 2));
 }
 
+// The text of a named link can say anything, so show where it really goes. Uses
+// the last row, or the first one when the link is in the last.
+- (void)drawAddress:(const GhosttyRenderStateColors *)colors in:(CGContextRef)ctx {
+    Cell plain = {.fg = colors->background};
+    NSUInteger room = _cols - 2;
+    NSString *text = _link.absoluteString;
+    if (text.length > room) text = [[text substringToIndex:room - 1] stringByAppendingString:@"…"];
+    CGFloat y = _linked.lastIndex >= (NSUInteger)(_rowCount - 1) * _cols ? 0 : (_rowCount - 1) * _cellHeight;
+    CGContextSetFillColorWithColor(ctx, color_ref(colors->foreground, 1));
+    CGContextFillRect(ctx, NSMakeRect(0, y, (text.length + 2) * _cellWidth, _cellHeight));
+    [self drawText:text cell:&plain at:NSMakePoint(_cellWidth, y) width:0 in:ctx];
+}
+
 - (void)drawRect:(NSRect)dirty {
     CGContextRef ctx = NSGraphicsContext.currentContext.CGContext;
     GhosttyRenderStateColors colors = GHOSTTY_INIT_SIZED(GhosttyRenderStateColors);
@@ -588,7 +607,9 @@ static BOOL parse(NSString *text, GhosttyColorRgb *out) {
     Cell *under = here ? &cells[cursor.viewport_y * _cols + cursor.viewport_x] : NULL;
     for (int y = 0; y < _rowCount && ghostty_render_state_row_iterator_next(_rows); y++) {
         wanted[y] = [self needsToDrawRect:NSMakeRect(0, y * _cellHeight, self.bounds.size.width, _cellHeight)];
-        if (wanted[y]) [self readRow:&cells[y * _cols] colors:&colors];
+        if (!wanted[y]) continue;
+        [self readRow:&cells[y * _cols] colors:&colors];
+        for (int x = 0; x < _cols; x++) if ([_linked containsIndex:y * _cols + x]) cells[y * _cols + x].underline = 1;
     }
     here = here && wanted[cursor.viewport_y];
     if (here && self.focused && cursor.visual_style == GHOSTTY_CURSOR_STYLE_BLOCK && !_marked.length) {
@@ -600,6 +621,7 @@ static BOOL parse(NSString *text, GhosttyColorRgb *out) {
     for (int y = 0; y < _rowCount; y++) if (wanted[y]) [self drawRow:&cells[y * _cols] at:y * _cellHeight in:ctx];
     [self drawImages:GHOSTTY_IMAGE_LAYER_ABOVE_TEXT in:ctx];
     if (here) [self drawCursor:cursor over:under colors:&colors in:ctx];
+    if (_link && _named) [self drawAddress:&colors in:ctx];
     free(wanted);
     free(cells);
 }
@@ -765,7 +787,7 @@ static NSString *printable(NSString *text) {
 }
 // In an inactive window, windowChanged: tells the program later.
 - (BOOL)becomeFirstResponder { if (self.window.isKeyWindow) [self focusChanged:GHOSTTY_FOCUS_GAINED]; return YES; }
-- (BOOL)resignFirstResponder { if (self.window.isKeyWindow) [self focusChanged:GHOSTTY_FOCUS_LOST]; return YES; }
+- (BOOL)resignFirstResponder { [self releaseCommand]; if (self.window.isKeyWindow) [self focusChanged:GHOSTTY_FOCUS_LOST]; return YES; }
 - (void)viewDidMoveToWindow {
     [NSNotificationCenter.defaultCenter removeObserver:self];
     if (!self.window) return;
@@ -773,6 +795,7 @@ static NSString *printable(NSString *text) {
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(windowChanged:) name:name object:self.window];
 }
 - (void)windowChanged:(NSNotification *)note {
+    [self releaseCommand];
     if (self.window.firstResponder == self) [self focusChanged:self.window.isKeyWindow ? GHOSTTY_FOCUS_GAINED : GHOSTTY_FOCUS_LOST];
 }
 
@@ -836,8 +859,8 @@ static NSString *printable(NSString *text) {
     if (ghostty_terminal_select_all(_terminal, &selection) == GHOSTTY_SUCCESS) [self select:&selection];
 }
 
-- (GhosttyPoint)pointFor:(NSEvent *)event {
-    NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
+- (GhosttyPoint)pointFor:(NSEvent *)event { return [self cellAt:[self convertPoint:event.locationInWindow fromView:nil]]; }
+- (GhosttyPoint)cellAt:(NSPoint)p {
     GhosttyPoint point = {.tag = GHOSTTY_POINT_TAG_VIEWPORT};
     point.value.coordinate.x = MIN(_cols - 1, MAX(0, floor(p.x / _cellWidth)));
     point.value.coordinate.y = MIN(_rowCount - 1, MAX(0, floor(p.y / _cellHeight)));
@@ -876,8 +899,127 @@ static NSString *printable(NSString *text) {
     return YES;
 }
 
+// Links. Command-click opens one, even in a program that takes the mouse.
+
+// Opening a link must not start a program or open a file, so allow only these.
+static NSURL *safe_link(NSString *text) {
+    NSURL *url = [NSURL URLWithString:text];
+    return [@[@"http", @"https", @"mailto"] containsObject:url.scheme.lowercaseString ?: @""] ? url : nil;
+}
+
+- (BOOL)row:(NSInteger)y wraps:(GhosttyRowData)direction {
+    GhosttyPoint point = {.tag = GHOSTTY_POINT_TAG_SCREEN};
+    GhosttyGridRef ref;
+    GhosttyRow row;
+    bool wraps = false;
+    point.value.coordinate.y = (uint32_t)y;
+    return y >= 0 && !ghostty_terminal_grid_ref(_terminal, point, &ref) && !ghostty_grid_ref_row(&ref, &row) &&
+        !ghostty_row_get(row, direction, &wraps) && wraps;
+}
+
+static NSString *address_at(const GhosttyGridRef *ref) {
+    uint8_t text[4096];
+    size_t length = 0;
+    if (ghostty_grid_ref_hyperlink_uri(ref, text, sizeof(text), &length) || !length) return nil;
+    return [[NSString alloc] initWithBytes:text length:length encoding:NSUTF8StringEncoding];
+}
+
+// A sentence can end right after an address, or have it in brackets.
+static NSString *trimmed(NSString *text) {
+    while (text.length) {
+        NSString *end = [text substringFromIndex:text.length - 1];
+        NSDictionary *pairs = @{@")": @"(", @"]": @"[", @"}": @"{"};
+        BOOL extra = pairs[end] && [text componentsSeparatedByString:end].count > [text componentsSeparatedByString:pairs[end]].count;
+        if (!extra && ![@".,;:!?'*" containsString:end]) break;
+        text = [text substringToIndex:text.length - 1];
+    }
+    return text;
+}
+
+// Finds the link at a cell, named by the program or written out in the text.
+- (NSURL *)linkAt:(GhosttyPoint)at cells:(NSIndexSet **)cells named:(BOOL *)named {
+    GhosttyGridRef ref;
+    GhosttyPointCoordinate spot;
+    if (ghostty_terminal_grid_ref(_terminal, at, &ref) ||
+        ghostty_terminal_point_from_grid_ref(_terminal, &ref, GHOSTTY_POINT_TAG_SCREEN, &spot)) return nil;
+    NSString *address = address_at(&ref);
+    // A long address wraps, so read the whole line, within reason.
+    NSInteger first = spot.y, last = spot.y, top = (NSInteger)spot.y - at.value.coordinate.y;
+    while (spot.y - first < 20 && [self row:first wraps:GHOSTTY_ROW_DATA_WRAP_CONTINUATION]) first--;
+    while (last - spot.y < 20 && [self row:last wraps:GHOSTTY_ROW_DATA_WRAP]) last++;
+    NSMutableString *line = [NSMutableString new];
+    NSMutableArray<NSNumber *> *places = [NSMutableArray new];
+    NSMutableArray<NSString *> *addresses = [NSMutableArray new];
+    NSUInteger here = 0;
+    for (NSInteger y = first; y <= last; y++) for (int x = 0; x < _cols; x++) {
+        GhosttyPoint point = {.tag = GHOSTTY_POINT_TAG_SCREEN};
+        point.value.coordinate.x = x; point.value.coordinate.y = (uint32_t)y;
+        uint32_t letters[16];
+        size_t count = 0;
+        if (ghostty_terminal_grid_ref(_terminal, point, &ref)) return nil;
+        NSString *text = ghostty_grid_ref_graphemes(&ref, letters, 16, &count) || !count ? @" " :
+            [[NSString alloc] initWithBytes:letters length:count * 4 encoding:NSUTF32LittleEndianStringEncoding] ?: @" ";
+        if (y == spot.y && x == spot.x) here = places.count;
+        NSString *target = address ? address_at(&ref) ?: @"" : @"";
+        [line appendString:text];
+        for (NSUInteger i = 0; i < text.length; i++) { [places addObject:@((y - top) * _cols + x)]; [addresses addObject:target]; }
+    }
+    NSRange range = NSMakeRange(here, 1);
+    NSURL *url = nil;
+    if (address) {
+        url = safe_link(address);
+        while (range.location > 0 && [addresses[range.location - 1] isEqual:address]) { range.location--; range.length++; }
+        while (NSMaxRange(range) < addresses.count && [addresses[NSMaxRange(range)] isEqual:address]) range.length++;
+    } else {
+        static NSRegularExpression *links;
+        if (!links) links = [NSRegularExpression regularExpressionWithPattern:@"\\b(?:https?://|mailto:)[^\\s<>\"`\\x00-\\x1f\u2500-\u259f]+" options:NSRegularExpressionCaseInsensitive error:NULL];
+        for (NSTextCheckingResult *found in [links matchesInString:line options:0 range:NSMakeRange(0, line.length)]) {
+            NSString *text = trimmed([line substringWithRange:found.range]);
+            range = NSMakeRange(found.range.location, text.length);
+            if (NSLocationInRange(here, range)) { url = safe_link(text); break; }
+        }
+    }
+    if (!url) return nil;
+    NSMutableIndexSet *covered = [NSMutableIndexSet new];
+    for (NSUInteger i = range.location; i < NSMaxRange(range); i++)
+        if (places[i].integerValue >= 0 && places[i].integerValue < _cols * _rowCount) [covered addIndex:places[i].unsignedIntegerValue];
+    *cells = covered;
+    *named = address && ![[line substringWithRange:range] isEqual:address];
+    return url;
+}
+
+- (void)findLink {
+    NSIndexSet *cells = nil;
+    BOOL named = NO;
+    NSURL *link = _command && _inside && _cellWidth ? [self linkAt:[self cellAt:_pointer] cells:&cells named:&named] : nil;
+    if ((link == _link || [link isEqual:_link]) && (cells == _linked || [cells isEqual:_linked])) return;
+    _link = link; _linked = cells; _named = named;
+    self.needsDisplay = YES;
+    [self.window invalidateCursorRectsForView:self];
+}
+
+- (void)pointAt:(NSEvent *)event {
+    _pointer = [self convertPoint:event.locationInWindow fromView:nil];
+    _inside = NSPointInRect(_pointer, self.bounds);
+    _command = (event.modifierFlags & NSEventModifierFlagCommand) != 0;
+    [self findLink];
+}
+
+- (void)releaseCommand { _command = NO; [self findLink]; }
+- (void)flagsChanged:(NSEvent *)event {
+    _command = (event.modifierFlags & NSEventModifierFlagCommand) != 0;
+    [self findLink];
+    [super flagsChanged:event];
+}
+- (void)mouseExited:(NSEvent *)event { _inside = NO; [self findLink]; }
+- (void)resetCursorRects { if (_link) [self addCursorRect:self.bounds cursor:NSCursor.pointingHandCursor]; }
+- (void)openLink:(NSURL *)link { [NSWorkspace.sharedWorkspace openURL:link]; }
+
 - (void)mouseDown:(NSEvent *)event {
     [self.window makeFirstResponder:self];
+    [self pointAt:event];
+    _opening = _link != nil;
+    if (_opening) return;
     if ([self report:event action:GHOSTTY_MOUSE_ACTION_PRESS button:GHOSTTY_MOUSE_BUTTON_LEFT]) return;
     if (event.modifierFlags & NSEventModifierFlagShift && _anchor) {
         _clicks = 1;
@@ -893,6 +1035,7 @@ static NSString *printable(NSString *text) {
 }
 
 - (void)mouseDragged:(NSEvent *)event {
+    if (_opening) return;
     if ([self report:event action:GHOSTTY_MOUSE_ACTION_MOTION button:GHOSTTY_MOUSE_BUTTON_LEFT]) return;
     BOOL scrolling = _drag != nil;
     _drag = event;
@@ -944,6 +1087,14 @@ static NSString *printable(NSString *text) {
 
 - (void)mouseUp:(NSEvent *)event {
     _drag = nil;
+    if (_opening) {
+        // Moving off the link before letting go cancels, as in a browser.
+        NSURL *pressed = _link;
+        _opening = NO;
+        [self pointAt:event];
+        if (pressed && [_link isEqual:pressed]) [self openLink:pressed];
+        return;
+    }
     [self report:event action:GHOSTTY_MOUSE_ACTION_RELEASE button:GHOSTTY_MOUSE_BUTTON_LEFT];
 }
 
@@ -959,11 +1110,11 @@ static GhosttyMouseButton other_button(NSEvent *event) { return event.buttonNumb
 - (void)otherMouseDragged:(NSEvent *)event { if (other_button(event)) [self report:event action:GHOSTTY_MOUSE_ACTION_MOTION button:other_button(event)]; }
 - (void)otherMouseUp:(NSEvent *)event { if (other_button(event)) [self report:event action:GHOSTTY_MOUSE_ACTION_RELEASE button:other_button(event)]; }
 
-- (void)mouseMoved:(NSEvent *)event { [self report:event action:GHOSTTY_MOUSE_ACTION_MOTION button:GHOSTTY_MOUSE_BUTTON_UNKNOWN]; }
+- (void)mouseMoved:(NSEvent *)event { [self pointAt:event]; [self report:event action:GHOSTTY_MOUSE_ACTION_MOTION button:GHOSTTY_MOUSE_BUTTON_UNKNOWN]; }
 - (void)updateTrackingAreas {
     [super updateTrackingAreas];
     for (NSTrackingArea *area in self.trackingAreas) [self removeTrackingArea:area];
-    [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingMouseMoved | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil]];
+    [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil]];
 }
 
 - (void)scrollWheel:(NSEvent *)event {

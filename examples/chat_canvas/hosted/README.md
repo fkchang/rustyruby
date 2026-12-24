@@ -27,6 +27,7 @@ in the center and a separate six-tab panel and StreamWeaver canvas for each conv
   Default terminal theme changes with the app theme. Pick any other to keep it.
   Light (default) with Default is the original look.
 * **Settings** also changes the font, size and ligatures in every terminal tab.
+* **Command-click** a web or email address in the terminal to open it.
   The list shows installed fonts that macOS marks as monospaced, plus SF Mono.
   Restart Red Leader after installing a font.
 * **Jump** (⌘K) searches across hosted sessions, including unloaded ones.
@@ -247,6 +248,12 @@ back. A dialog cannot cover a native view, so the page shows a picture of the
 terminal and hides the view while one is open. New output refreshes the picture
 up to four times a second. Only `/pane/` pages on this server may use the view,
 never a generated canvas.
+
+Command-click opens web and email links in the terminal, even in a program that
+uses the mouse. Holding Command underlines the link, and shows the real address
+of a named one. Links to files and other schemes do not open. When a session is
+reopened, Herdr redraws its older text without named links, and an address that
+wrapped then stops at the end of its row.
 
 `themes.rb` holds every app theme. Pages use its color names, never literal
 colors. To add a theme, define the same names and list it in `APP` with its
