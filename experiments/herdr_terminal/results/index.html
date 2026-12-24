@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Red Leader · Terminal comparison</title>
+<style>
+*{box-sizing:border-box}body{background:#f7f4ec;margin:0;color:#1a303e;font:15px/1.55 system-ui}main,header>div{max-width:1050px;margin:auto;padding:24px}header{background:#152938;color:#fff0d0;border-bottom:4px solid #d45741}
+h1,h2{font:italic bold 32px Georgia;margin:8px 0}h1{font-size:clamp(30px,5vw,48px)}header p{margin:0;max-width:800px;color:#d9e2e1}small{font:600 12px ui-monospace,monospace;letter-spacing:1.3px}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0}
+button,select{background:#fffdf8;border:1px solid #c7ccc7;border-radius:5px;padding:8px 13px;color:inherit;font:inherit;cursor:pointer}button[aria-pressed=true]{color:#fff;background:#1a394d}
+table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;background:white}th,td{padding:7px 12px;text-align:right;border-bottom:1px solid #e2e7e6}th:first-child,td:first-child{text-align:left}
+td span{display:block;font-size:11px;color:#596975}td:nth-child(3){background:#ecf5ef}
+.legend{display:flex;gap:15px;flex-wrap:wrap;font-weight:650}i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px}
+#plot{background:white;border:1px solid #d7dcd9;margin:12px 0;padding:14px}
+svg{width:100%;display:block}#summary{color:#435a60}p{max-width:850px}
+@media(max-width:640px){main{padding:12px}body{font-size:13px}th,td{padding:5px 3px}#plot{padding:2px}}
+</style>
+<header><div><small>RED LEADER　 /　 HERDR　 /　 APPLE M3 PRO</small>
+<h1>Terminal performance at 5–80 sessions</h1>
+<p>Three runs per configuration. Each visits every PTY in turn, keeps three views mounted and drives one active terminal. All sessions use a synthetic program.</p></div></header>
+<main>
+<nav><label for=metric>Compare</label> <select id=metric></select></nav>
+<div class=legend id=legend></div><div id=plot></div>
+<nav id=groups>Sessions </nav>
+<p id=summary>Median of three runs. The smaller numbers show the full range. CPU is percent of one core, including the viewer, host, Herdr and synthetic processes.</p>
+<table><thead><tr><th>Measurement</th><th>Main</th><th>PR #6</th><th>GPUI spike</th></tr></thead><tbody id=rows></tbody></table>
+<h2>What the numbers cover</h2>
+<p>Main and PR #6 run Red Leader’s workspace in WebKit. GPUI runs a terminal-only window using the direct Herdr transport. Its memory totals include the Ruby test controller but exclude the workspace UI. Viewer memory is the sum of sampled process footprints, including WebKit helpers where present. Graphics memory fluctuates.</p>
+<p>The 80 × 32 grid receives full redraws at 60 Hz, then 5,000 lines of history and 360 lines of scrolling. Frames count distinct top-line markers in xterm render callbacks or the GPUI paint probe. Echo latency starts at programmatic input. Both measures stop before physical presentation. The bulk transfer is 4.096 MB.</p>
+<p>Two additional 80-session GPUI attempts timed out on scroll or echo. The three completed runs are shown here. These are local reproductions of Scott’s workload categories. Read the <a href="../RESULTS.md">measurement notes</a> for the protocol, outliers and limits.</p>
+</main>
+<script>
+const data={"5": {"main": [[670.89, 477.06, 485.96], [501.7, 494.88, 515.59], [412.82, 404.39, 427.62], [6.71, 4.47, 5.31], [11.01, 13.52, 19.9], [73.51, 82.05, 75.49], [54.67, 42.47, 59.58], [39.24, 42.48, 43.72], [59.46, 58.24, 59.7], [1.04, 0.42, 0.92], [9.0, 9.0, 10.0], [70.0, 133.5, 69.0]], "webgl": [[542.76, 349.34, 542.99], [601.1, 603.51, 587.03], [511.47, 513.5, 500.53], [4.59, 3.71, 7.64], [14.81, 10.74, 2.73], [52.06, 46.98, 52.05], [56.25, 45.34, 46.7], [29.13, 16.19, 34.11], [51.74, 52.03, 58.97], [10.86, 10.92, 9.59], [5.5, 3.0, 4.0], [129.5, 132.0, 132.5]], "gpui": [[131.19, 128.61, 130.52], [144.32, 240.81, 335.5], [67.43, 162.49, 256.46], [1.8, 1.42, 0.31], [11.78, 13.66, 7.97], [27.03, 9.62, 48.12], [29.97, 4.91, 59.46], [24.35, 44.54, 38.06], [26.22, 58.35, 59.35], [50.67, 50.71, 50.81], [11.58, 11.57, 11.56], [53.7, 33.83, 48.11]]}, "8": {"main": [[498.07, 499.59, 500.04], [513.83, 526.2, 525.99], [421.93, 432.06, 435.39], [6.69, 7.0, 6.78], [22.68, 21.08, 24.43], [15.65, 76.15, 79.22], [9.06, 45.04, 59.0], [47.38, 41.91, 44.73], [59.73, 53.52, 59.7], [0.81, 0.14, 0.88], [9.0, 10.0, 9.5], [62, 65, 75]], "webgl": [[551.48, 360.34, 354.79], [664.24, 649.58, 572.54], [568.04, 555.03, 477.56], [8.44, 3.84, 5.19], [18.4, 10.54, 18.76], [52.3, 49.4, 54.21], [57.43, 46.98, 55.25], [33.61, 20.03, 40.28], [57.68, 59.46, 59.73], [9.82, 9.8, 11.47], [5.0, 3.0, 5.5], [139, 129, 123]], "gpui": [[135.45, 139.67, 138.03], [322.5, 344.07, 153.19], [239.8, 259.24, 70.28], [0.67, 0.42, 0.38], [14.67, 7.91, 8.25], [30.02, 27.79, 48.49], [29.93, 30.05, 59.47], [34.69, 37.57, 40.03], [48.22, 58.27, 58.82], [52.28, 50.75, 50.68], [11.6, 11.58, 11.65], [48.37, 50.05, 33.42]]}, "20": {"main": [[568.39, 529.29, 558.67], [563.84, 548.41, 568.52], [445.81, 430.78, 454.18], [3.84, 5.2, 6.74], [15.51, 13.3, 15.07], [73.44, 83.41, 80.02], [58.47, 48.67, 58.56], [48.55, 44.46, 45.42], [55.72, 59.67, 59.73], [0.6, 0.36, 0.8], [10.5, 8.0, 9.0], [70.0, 78, 71]], "webgl": [[405.82, 400.5, 416.4], [697.4, 692.19, 699.12], [580.88, 573.78, 585.55], [5.98, 3.65, 6.01], [16.37, 10.08, 16.17], [53.06, 46.07, 54.09], [48.8, 56.44, 56.38], [18.8, 21.67, 39.12], [59.73, 59.49, 58.97], [11.6, 11.04, 8.96], [3.0, 3.0, 5.0], [133, 137, 132]], "gpui": [[351.15, 357.0, 165.79], [359.37, 369.61, 272.56], [260.07, 267.8, 170.96], [1.26, 0.62, 0.49], [18.22, 9.08, 8.52], [31.17, 26.69, 48.7], [30.05, 29.98, 58.97], [39.07, 37.33, 38.05], [58.56, 58.32, 59.3], [43.72, 50.71, 50.67], [11.54, 11.85, 11.6], [33.4, 33.44, 33.94]]}, "40": {"main": [[599.16, 377.26, 599.48], [591.04, 579.73, 613.35], [440.43, 429.82, 464.43], [4.04, 2.98, 9.07], [15.24, 11.16, 20.3], [65.58, 80.36, 74.69], [59.41, 49.39, 58.53], [41.15, 42.74, 48.14], [59.7, 56.72, 59.76], [0.96, 0.43, 0.93], [9.0, 9.0, 9.0], [74, 105, 70]], "webgl": [[676.91, 480.3, 450.62], [741.21, 697.09, 764.3], [591.89, 547.73, 615.98], [7.47, 4.04, 7.18], [14.64, 12.78, 16.54], [53.44, 44.76, 54.83], [56.93, 49.43, 56.66], [35.36, 20.45, 27.12], [59.73, 59.23, 59.2], [11.7, 7.14, 10.69], [6.0, 3.0, 5.5], [152, 144, 134]], "gpui": [[387.87, 198.79, 199.14], [299.51, 399.79, 399.42], [171.53, 269.36, 267.16], [0.81, 0.72, 1.11], [16.12, 8.87, 9.24], [32.35, 29.13, 48.11], [29.87, 29.98, 58.48], [39.11, 38.11, 37.95], [58.3, 58.25, 54.39], [50.64, 50.8, 50.75], [11.45, 11.57, 11.58], [33.38, 33.41, 33.37]]}, "80": {"main": [[658.98, 646.01, 658.45], [691.58, 676.65, 688.57], [480.63, 466.5, 479.03], [8.13, 5.25, 8.76], [20.92, 13.16, 22.43], [80.97, 87.57, 79.37], [46.81, 49.6, 58.04], [46.47, 45.59, 49.82], [59.49, 59.49, 59.73], [0.9, 0.43, 1.28], [9.0, 9.0, 8.5], [75, 89, 82]], "webgl": [[527.07, 522.53, 515.31], [742.3, 801.54, 817.43], [529.22, 588.87, 605.17], [8.17, 3.77, 6.88], [23.19, 10.56, 17.41], [53.15, 41.89, 58.25], [57.34, 50.45, 56.72], [20.81, 19.87, 29.36], [57.74, 56.02, 51.95], [8.85, 10.78, 10.78], [3.0, 3.0, 6.0], [139, 181, 142.0]], "gpui": [[258.31, 260.72, 253.74], [362.71, 463.76, 453.31], [172.62, 273.03, 265.83], [1.39, 1.57, 1.85], [9.81, 18.94, 21.45], [29.99, 42.13, 48.24], [30.03, 42.82, 56.23], [39.98, 39.32, 39.89], [58.34, 59.72, 58.81], [50.72, 43.7, 52.44], [11.61, 11.58, 11.28], [33.4, 33.36, 33.39]]}},spec=[["After visits", "MiB", "idle", "mib"], ["With history", "MiB", "history", "mib"], ["Viewer only, history", "MiB", "history", "viewer"], ["CPU idle", "%", "idle", "cpu"], ["CPU spinner", "%", "spinner", "cpu"], ["CPU redraw", "%", "redraw", "cpu"], ["Redraw", "fps", "redraw", "fps"], ["CPU scroll", "%", "scroll", "cpu"], ["Scroll", "fps", "scroll", "fps"], ["Bulk output", "MB/s", "bulk", "mbps"], ["Echo to render", "ms", "keys", "keys"], ["Visit a new tab", "ms", "", "visits"]],counts=Object.keys(data).map(Number)
+const by=id=>document.getElementById(id), kinds=['main','webgl','gpui'],titles=['Main · DOM','PR #6 · WebGL','Native · GPUI'],colors=['#667b8a','#137758','#b53d29']
+let n=80
+const sorted=a=>a.slice().sort((x,y)=>x-y), med=a=>sorted(a)[1], num=x=>x.toFixed(1)
+by('metric').innerHTML=spec.map(([label,unit],i)=>`<option value="${i}">${label} · ${unit}</option>`).join('')
+by('metric').value='1'
+by('legend').innerHTML=titles.map((t,i)=>`<div><i style="background:${colors[i]}"></i>${t}</div>`).join('')
+function show(){
+ const m=+by('metric').value,max=Math.max(...counts.flatMap(k=>kinds.map(s=>med(data[k][s][m]))))*1.12
+ const x=i=>84+i*179,y=v=>238-216*v/max
+ let svg='<svg viewBox="0 0 880 280" role="img" aria-label="Medians by session count"><g fill="#56676e" font-family="system-ui" font-size="14">'
+ for(let i=0;i<=4;i++)svg+=`<path d="M65 ${y(max*i/4)}H820" stroke="#d7dcd9"/><text x="58" y="${y(max*i/4)+5}" text-anchor="end">${num(max*i/4)}</text>`
+ counts.forEach((k,i)=>svg+=`<text x="${x(i)}" y="265" text-anchor="middle">${k}</text>`)
+ kinds.forEach((s,j)=>{
+  const points=counts.map((k,i)=>[x(i),y(med(data[k][s][m]))])
+  svg+=`<polyline fill="none" stroke="${colors[j]}" stroke-width="3" points="${points.join(' ')}"/>`
+  points.forEach(([a,b],i)=>svg+=`<circle fill="${colors[j]}" cx="${a}" cy="${b}" r="${counts[i]===n?7:4}"><title>${titles[j]}, ${counts[i]} sessions, ${num(med(data[counts[i]][s][m]))} ${spec[m][1]}</title></circle>`)
+ })
+ by('plot').innerHTML=svg+'</g></svg>'
+ by('groups').innerHTML='Sessions '+counts.map(k=>`<button aria-pressed="${k===n}" onclick="n=${k};show()">${k}</button>`).join('')
+ by('rows').innerHTML=spec.map(([label,unit],i)=>`<tr><td>${label} · ${unit}</td>`+kinds.map(s=>{
+  const [a,b,c]=sorted(data[n][s][i])
+  return `<td>${num(b)}<span>${num(a)}–${num(c)}</span></td>`
+ }).join('')+'</tr>').join('')
+}
+by('metric').onchange=show
+show()
+</script></html>

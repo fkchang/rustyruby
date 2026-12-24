@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Red Leader · Terminal comparison</title>
+<style>
+*{box-sizing:border-box}body{background:#f7f4ec;margin:0;color:#1a303e;font:15px/1.55 system-ui}main,header>div{max-width:1050px;margin:auto;padding:24px}header{background:#152938;color:#fff0d0;border-bottom:4px solid #d45741}
+h1,h2{font:italic bold 32px Georgia;margin:8px 0}h1{font-size:clamp(30px,5vw,48px)}header p{margin:0;max-width:800px;color:#d9e2e1}small{font:600 12px ui-monospace,monospace;letter-spacing:1.3px}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0}
+button,select{background:#fffdf8;border:1px solid #c7ccc7;border-radius:5px;padding:8px 13px;color:inherit;font:inherit;cursor:pointer}button[aria-pressed=true]{color:#fff;background:#1a394d}
+table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;background:white}th,td{padding:7px 12px;text-align:right;border-bottom:1px solid #e2e7e6}th:first-child,td:first-child{text-align:left}
+td span{display:block;font-size:11px;color:#596975}td:nth-child(3){background:#ecf5ef}
+.legend{display:flex;gap:15px;flex-wrap:wrap;font-weight:650}i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px}
+#plot{background:white;border:1px solid #d7dcd9;margin:12px 0;padding:14px}
+svg{width:100%;display:block}#summary{color:#435a60}p{max-width:850px}
+@media(max-width:640px){main{padding:12px}body{font-size:13px}th,td{padding:5px 3px}#plot{padding:2px}}
+</style>
+<header><div><small>RED LEADER　 /　 HERDR　 /　 APPLE M3 PRO</small>
+<h1>Terminal performance at 5–80 sessions</h1>
+<p>Three runs per configuration. Each visits every PTY in turn, keeps three views mounted and drives one active terminal. All sessions use a synthetic program.</p></div></header>
+<main>
+<nav><label for=metric>Compare</label> <select id=metric></select></nav>
+<div class=legend id=legend></div><div id=plot></div>
+<nav id=groups>Sessions </nav>
+<p id=summary>Median of three runs. The smaller numbers show the full range. CPU is percent of one core, including the viewer, host, Herdr and synthetic processes.</p>
+<table><thead><tr><th>Measurement</th><th>Main</th><th>PR #6</th><th>GPUI spike</th></tr></thead><tbody id=rows></tbody></table>
+<h2>What the numbers cover</h2>
+<p>Main and PR #6 run Red Leader’s workspace in WebKit. GPUI runs a terminal-only window using the direct Herdr transport. Its memory totals include the Ruby test controller but exclude the workspace UI. Viewer memory is the sum of sampled process footprints, including WebKit helpers where present. Graphics memory fluctuates.</p>
+<p>The 80 × 32 grid receives full redraws at 60 Hz, then 5,000 lines of history and 360 lines of scrolling. Frames count distinct top-line markers in xterm render callbacks or the GPUI paint probe. Echo latency starts at programmatic input. Both measures stop before physical presentation. The bulk transfer is 4.096 MB.</p>
+<p>Two additional 80-session GPUI attempts timed out on scroll or echo. The three completed runs are shown here. These are local reproductions of Scott’s workload categories. Read the <a href="../RESULTS.md">measurement notes</a> for the protocol, outliers and limits.</p>
+</main>
+<script>
+const data=/*MATRIX*/,spec=/*SPECS*/,counts=Object.keys(data).map(Number)
+const by=id=>document.getElementById(id), kinds=['main','webgl','gpui'],titles=['Main · DOM','PR #6 · WebGL','Native · GPUI'],colors=['#667b8a','#137758','#b53d29']
+let n=80
+const sorted=a=>a.slice().sort((x,y)=>x-y), med=a=>sorted(a)[1], num=x=>x.toFixed(1)
+by('metric').innerHTML=spec.map(([label,unit],i)=>`<option value="${i}">${label} · ${unit}</option>`).join('')
+by('metric').value='1'
+by('legend').innerHTML=titles.map((t,i)=>`<div><i style="background:${colors[i]}"></i>${t}</div>`).join('')
+function show(){
+ const m=+by('metric').value,max=Math.max(...counts.flatMap(k=>kinds.map(s=>med(data[k][s][m]))))*1.12
+ const x=i=>84+i*179,y=v=>238-216*v/max
+ let svg='<svg viewBox="0 0 880 280" role="img" aria-label="Medians by session count"><g fill="#56676e" font-family="system-ui" font-size="14">'
+ for(let i=0;i<=4;i++)svg+=`<path d="M65 ${y(max*i/4)}H820" stroke="#d7dcd9"/><text x="58" y="${y(max*i/4)+5}" text-anchor="end">${num(max*i/4)}</text>`
+ counts.forEach((k,i)=>svg+=`<text x="${x(i)}" y="265" text-anchor="middle">${k}</text>`)
+ kinds.forEach((s,j)=>{
+  const points=counts.map((k,i)=>[x(i),y(med(data[k][s][m]))])
+  svg+=`<polyline fill="none" stroke="${colors[j]}" stroke-width="3" points="${points.join(' ')}"/>`
+  points.forEach(([a,b],i)=>svg+=`<circle fill="${colors[j]}" cx="${a}" cy="${b}" r="${counts[i]===n?7:4}"><title>${titles[j]}, ${counts[i]} sessions, ${num(med(data[counts[i]][s][m]))} ${spec[m][1]}</title></circle>`)
+ })
+ by('plot').innerHTML=svg+'</g></svg>'
+ by('groups').innerHTML='Sessions '+counts.map(k=>`<button aria-pressed="${k===n}" onclick="n=${k};show()">${k}</button>`).join('')
+ by('rows').innerHTML=spec.map(([label,unit],i)=>`<tr><td>${label} · ${unit}</td>`+kinds.map(s=>{
+  const [a,b,c]=sorted(data[n][s][i])
+  return `<td>${num(b)}<span>${num(a)}–${num(c)}</span></td>`
+ }).join('')+'</tr>').join('')
+}
+by('metric').onchange=show
+show()
+</script></html>

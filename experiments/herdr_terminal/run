@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export PATH="$PATH:$HOME/.cargo/bin:$HOME/.local/bin"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$(cd ../../examples/chat_canvas && pwd)/.build/target}"
+export CARGO_PROFILE_DEV_DEBUG=0
+export GP_VIEWER="$CARGO_TARGET_DIR/debug/herdr-terminal"
+"${BUILD_RUBY:-ruby}" build.rb
+cargo build --locked
+case "${1:-demo}" in
+  build) ;;
+  test)
+    cargo test --lib --locked
+    "${SW_RUBY:-ruby}" bench/check.rb ;;
+  demo) exec "${SW_RUBY:-ruby}" demo.rb ;;
+  attach)
+    [[ $# == 3 ]] || { echo 'Usage: ./run attach SESSION ADDRESS' >&2; exit 2; }
+    unset LAB_DIR
+    exec "$GP_VIEWER" "$2" "$3" ;;
+  compare) exec bash bench/replay.sh ;;
+  *) echo 'Usage: ./run [demo | attach SESSION ADDRESS | test | build | compare]' >&2; exit 2 ;;
+esac
