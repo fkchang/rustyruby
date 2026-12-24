@@ -130,7 +130,13 @@ clearest with long query words and many candidates.
 [Compare three builds of the unchanged matcher](../../../../experiments/ownership/escape/README.md).
 An experimental compiler borrows split fields and keeps nonescaping
 collections local. Most of the topic batch improvement appeared before
-enabling cross-method analysis. The shipping compiler remains unchanged.
+enabling cross-method analysis.
+
+## Shipping local analysis
+
+The [production revisit](local-ownership.md) repeats the comparison with
+the local optimizations enabled by default. Cross-method analysis remains
+in the experiment.
 
 ## What to look at next
 

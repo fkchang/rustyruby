@@ -14,6 +14,10 @@ a positional helper such as `def total(values)`. Add `# @rustyruby borrow: value
 between them to enforce direct read-only uses such as `values.sum`. Check
 empty input and missing values. Keep unsupported signatures unannotated.
 
+[Keep scratch storage local](application-guide.md#keep-scratch-storage-local).
+Use normal Ruby split, tally and append operations. Verify storage with
+`rustyrb explain`, preserve observable aliases and compare order with CRuby.
+
 Read [Differences from Ruby](differences-from-ruby.md) before assuming a Ruby idiom
 is supported. `Hash.of(...).new` and nested typed hashes work; `Value.wrap` remains a proposal.
 

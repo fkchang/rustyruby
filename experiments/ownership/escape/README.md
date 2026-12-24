@@ -6,9 +6,11 @@ Red Leader source are unchanged. The strongest Red Leader result was a
 each. Local analysis alone achieved 1.95×. For the one-request calls that
 Jump actually makes, the timing ranges overlap.
 
-The next change worth pursuing is local collection storage. Before adopting
-a general cross-method pass, find a production workload that repeatedly
-copies a large value into a read-only helper.
+**Follow-up.** [Local analysis now ships](../../../examples/chat_canvas/scale/matcher/local-ownership.md).
+The measurements below predate that change. On a new run, stock means the
+current CLI. The experimental builds disable the shipping pass so their
+own decisions remain observable. For the historical comparison, use
+commit `f8833f7`. Cross-method analysis remains experimental.
 
 ## One Ruby program, three builds
 

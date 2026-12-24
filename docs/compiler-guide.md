@@ -4,6 +4,30 @@
 
 [Follow the performance investigation](engineering/ruby-to-rust-performance.md) from type inference through ownership and concurrency to Red Leader’s UTF-8 matcher.
 
+## Local ownership
+
+The compiler indexes definitions and reads by scope, including branches.
+It plans storage per syntax node, then checks the inferred receiver type
+during lowering. It skips persistent REPL state, test mode, statement
+rewrites, native surfaces and top-level code with imports. Ordinary method
+bodies with required positional parameters can still qualify in multi-file
+programs. The analysis does not inspect callees to justify a borrow.
+
+- A stable local String can supply borrowed fields for whitespace splitting
+  or a nonempty literal separator other than a space with limit −1. A
+  direct `chomp` can borrow the same source. Array elements copied out by
+  an `each` block still become owned where required.
+- A tally on these fields can use a local map if every observation is a
+  single-key `fetch`. Observing keys or order keeps the ordered hash.
+- A fresh Array used only for local reads and discarded appends can stay
+  a Vec. If the append result escapes, keep shared identity.
+- A fresh String alias used for known reads can borrow. A stable owned
+  String returned as a method's final local can move.
+
+Test both the optimized and fallback paths with
+`ruby spec/verify_local_ownership.rb`. See the
+[application example](application-guide.md#keep-scratch-storage-local).
+
 ## Concurrency review
 
 1. Limit I/O locks to the actual read or write. Release input before invoking

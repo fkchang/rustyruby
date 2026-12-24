@@ -209,4 +209,13 @@ A separate 4 KiB helper loop did benefit from looking across calls. Proving
 that two successive helpers only read their input took it from 11.26 to
 3.37 ms. The practical next step is to test local collection changes in
 isolation and look for real applications with repeated cross-method copies.
-The prototype stays under experiments. No production speedup is implied.
+The cross-method prototype stays under experiments.
+
+## 8. Ship the local analysis
+
+The [production revisit](../../examples/chat_canvas/scale/matcher/local-ownership.md)
+held the matcher Ruby fixed and alternated release binaries. Borrowed split
+fields, local tally keys and an unaliased tag buffer cut the 250-request
+distinct-word batch from 11.26 to 6.10 ms, then 9.54 to 4.62 ms on repeat.
+Single requests and ordinary searches were inconclusive. This is the part
+of the spike that earned its way into the default compiler.

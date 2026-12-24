@@ -1,9 +1,10 @@
 # How much memory management can the compiler remove?
 
-**Design exploration.** The character index ships in the compiler. The
-[ownership and escape spike](../../experiments/ownership/escape/README.md)
-tests a subset of the ideas below in an isolated compiler subclass. Arenas
-and tracing collection remain proposals.
+The compiler now ships the character index and a conservative
+[local ownership pass](../../examples/chat_canvas/scale/matcher/local-ownership.md).
+The [spike](../../experiments/ownership/escape/README.md) also follows calls
+between methods. That remains experimental. Arenas and tracing collection
+remain proposals.
 
 RustyRuby already generates ordinary Rust values with deterministic
 destruction. It uses reference-counted handles where Ruby code needs to
@@ -29,7 +30,7 @@ even though the Ruby code still reads like it has an Array. The matcher
 keeps results only for one query. A desktop editor can keep state for days.
 They need different lifetime decisions.
 
-## A possible next compiler pass
+## How far to take the analysis
 
 Track how each allocation is used across assignments, branches, returns,
 field stores and callbacks. Summarize whether a helper only reads an input,

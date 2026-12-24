@@ -30,6 +30,36 @@ their inputs. For each collection, decide whether callers must observe
 mutations and whether the method keeps a reference after returning. Keep
 temporary data local when possible. Avoid copying an input just to read it.
 
+## Keep scratch storage local
+
+The compiler checks how locals are used within a method or a self-contained
+script. No annotation is required. For example,
+
+```ruby
+def repeats(text)
+  words = text.split(" ")
+  counts = words.tally
+  result = []
+  words.each do |word|
+    result << word if counts.fetch(word) > 1
+  end
+  result.join(",")
+end
+
+puts repeats("tea coffee tea")
+```
+
+The result is `tea,tea`. The words can borrow the input, the counts need
+no iteration order and the result array has a single owner. Only selected
+words need copies in the result buffer. The compiler can also borrow a
+read-only local String alias and move an owned String at its final return.
+
+These choices require a stable source and known uses. Aliases, rebinding,
+unknown callbacks or passing a collection to a helper can require the
+ordinary representation. Preserve the behavior the program needs. To
+inspect the decision, use `rustyrb explain` on the assignment. See the
+[compiler guide](compiler-guide.md#local-ownership) for eligibility.
+
 ## Checked contracts and read-only parameters
 
 Install the optional parser with `gem install rbs -v '~> 4.0'` or include
