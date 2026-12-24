@@ -2,10 +2,12 @@
 
 **Question:** Can Ruby deployment policy, replay data, and installed native
 packages support a terminal app while preserving the original runner's live
-boundary? **Status:** Research app with offline verifier coverage; live use
-requires the separate original repository. **Reproduce:** Use the installed-gem
+boundary? **Status:** Production-validated pilot with offline verifier coverage;
+live use requires the separate original repository. **Reproduce:** Use the installed-gem
 build and fake-runner checks below. **Limits:** No test here authorizes a real
 deployment; live actions depend on the original tool and its credentials.
+
+**Production case study:** [December 23, 2026 — authentication failure and successful retry](production-case-study-2026-12-23.md), including two redacted real-deployment replay recordings.
 
 `tui.rb` is a compiled Ruby application with two offline modes and one explicit live mode:
 
@@ -15,15 +17,42 @@ deployment; live actions depend on the original tool and its credentials.
 
 There is no default live fallback. The offline modes do not contact Jira, deploy, record, or invoke speech. Live mode uses `live_bridge.rb` with the original repository's Ruby runtime, `bin/deploy_string`, canonical `lib/system_list.rb`, and `bin/mass-deploy`. The runner may invoke speech; the compiled UI does not duplicate it. The original `app.rb`, `workflow.rb`, `deployments.rb`, and `replay_runner` remain historical examples and are not loaded by this app.
 
+### Before a real deployment
+
+From the original `rancher-deploy-tool` checkout, select its Ruby runtime
+(currently Ruby 3.2.4), verify `bundle check`, and ensure the normal deploy
+credentials and `JIRA_TOKEN` are available. Then set `RUSTYRUBY_CHECKOUT` to the absolute path of this checkout and run the packaged launcher:
+
+```sh
+export RUSTYRUBY_CHECKOUT=/absolute/path/to/rustyruby
+"$RUSTYRUBY_CHECKOUT/target/mass-deploy" --live "$PWD"
+```
+
+Review the Jira-derived list before pressing `y`. Use `n` and then `q` to
+cancel before any deployment starts. Keep the original `bin/mass-deploy-sw`
+available as a fallback **only before confirming**; do not start it if the
+new UI has already launched a runner until the actual deployment state has
+been checked.
+
+Live recording defaults to the original tool's `lib/deploy_recorder.rb` and
+its timestamped `log/mass-deploy/*.jsonl` files. The bridge writes only after
+confirmation, tees the merged runner output, preserves the exit status, and
+prints the actual filename. Recording failures warn and do not retry the
+deployment. Set `MASS_DEPLOY_RECORD=0` to opt out, or
+`MASS_DEPLOY_RECORD_PATH=/absolute/path.jsonl` to choose a filename (the
+recorder avoids overwriting existing files). Interrupted or abruptly killed
+recordings may be incomplete and are not evidence that the deployment stopped.
+Replay one afterward with `"$RUSTYRUBY_CHECKOUT/target/mass-deploy" --replay FILE`.
+
 ## Build from installed gems
 
-Copy `Gemfile`, `Gemfile.lock`, `tui.rb`, `model.rb`, `replay.rb`, `live_tui.rb`, `live_discovery.rb`, `live_bridge.rb`, and `launch` into a disposable directory. Copy `admin-v4512.jsonl` too if you want to run the replay command below. Install the `rustyruby`, `rustyruby-ratatui`, and `rustyruby-process-stream` gems there. From that directory:
+Copy `Gemfile`, `Gemfile.lock`, `tui.rb`, `model.rb`, `replay.rb`, `live_tui.rb`, `live_discovery.rb`, `live_bridge.rb`, and `launch` into a disposable directory. Copy `admin-replay.jsonl` too if you want to run the replay command below. Install the `rustyruby`, `rustyruby-ratatui`, and `rustyruby-process-stream` gems there. From that directory:
 
 ```sh
 bundle lock --local
 CARGO_NET_OFFLINE=true rustyrb build tui.rb --out mass_deploy_tui
 ./mass_deploy_tui --test
-./mass_deploy_tui --replay admin-v4512.jsonl
+./mass_deploy_tui --replay admin-replay.jsonl
 ./launch --live /absolute/path/to/original/rancher-deploy-tool
 ```
 
@@ -35,11 +64,17 @@ From `experiments/mass_deploy` in the source checkout, run the pure policy and v
 ruby test/model_test.rb
 ruby test/live_discovery_test.rb
 ruby test/live_bridge_test.rb
+ruby test/production_recordings_test.rb
 ```
 
 After compiling, run the PTY verifier from the repository root with `R2R_MASS_DEPLOY_BINARY=/absolute/path/to/mass_deploy_tui ruby experiments/mass_deploy/verify_mass_deploy_tui.rb`. Set `R2R_MASS_DEPLOY_FRAMES` to save text frames in a chosen directory. Rendering and terminal lifecycle are native only; `model.rb` and `replay.rb` are also ordinary CRuby code.
 
 The live verifier runs only temporary fake original repositories: `R2R_MASS_DEPLOY_BINARY=/absolute/path/to/mass_deploy_tui R2R_MASS_DEPLOY_BRIDGE=/absolute/path/to/live_bridge.rb ruby experiments/mass_deploy/verify_mass_deploy_live.rb`. It checks confirmation guards, exact one runner invocation, streaming/failure status, terminal restoration, and process-group cleanup on a fake child. No original discovery or deployment command is run by this verifier.
+
+Set `R2R_MASS_DEPLOY_RECORDER` to the original checkout's absolute
+`lib/deploy_recorder.rb` path when running the live verifier and
+`test/live_bridge_test.rb` to also exercise the actual recorder against the
+isolated fake repositories. Without it, recorder-specific tests are skipped.
 
 `ruby spec/verify_generic_extensions.rb` separately compares the non-deployment compiler operations under CRuby and native code. Set `R2R_GENERIC_CLI`, `R2R_GENERIC_RUBY`, `GEM_HOME`, and `GEM_PATH` to run it against an isolated installed compiler instead of the checkout CLI.
 
@@ -88,9 +123,9 @@ The original Rancher tool classifies the seeded card as `admin` and `billing-eng
 ### Replay the admin session
 
 ```sh
-bin/rustyrb run --plugin ./experiments/mass_deploy/bindings/timed_batch.rb experiments/mass_deploy/app.rb -- --replay experiments/mass_deploy/admin-v4512.jsonl
+bin/rustyrb run --plugin ./experiments/mass_deploy/bindings/timed_batch.rb experiments/mass_deploy/app.rb -- --replay experiments/mass_deploy/admin-replay.jsonl
 ```
 
-Press **y** to replay, **End** to skip to the final event, and **q** to close. Replay reads the systems from the recording and shows the last 12 output lines. The v4512 fixture contains the supplied admin migration, Airbrake, upgrade, and rollout messages. The timestamps, `deploying admin` marker, completion marker and exit status are synthetic. The PTY spec also exercises an injected failure and a truncated file.
+Press **y** to replay, **End** to skip to the final event, and **q** to close. Replay reads the systems from the recording and shows the last 12 output lines. The historical fixture contains sanitized admin migration, deployment notification, upgrade, and rollout messages. Release, resource, and worker identifiers are replaced with examples. The timestamps, `deploying admin` marker, completion marker and exit status are synthetic. The PTY spec also exercises an injected failure and a truncated file.
 
 The [recorder handoff](recorder-prompt.md) defines the JSONL format for capturing future runs in the original Ruby tool.

@@ -1,0 +1,69 @@
+{"type":"header","version":1,"systems":["admin","worker-a","worker-b","worker-c"]}
+{"type":"line","at_ms":616,"text":"[redacted runner output]"}
+{"type":"line","at_ms":617,"text":"[redacted runner output]"}
+{"type":"line","at_ms":617,"text":"[redacted runner output]"}
+{"type":"line","at_ms":5912,"text":"deploying admin"}
+{"type":"line","at_ms":7728,"text":"[redacted runner output]"}
+{"type":"line","at_ms":7728,"text":"[redacted runner output]"}
+{"type":"line","at_ms":7728,"text":"[redacted runner output]"}
+{"type":"line","at_ms":17467,"text":"[redacted runner output]"}
+{"type":"line","at_ms":17470,"text":"[redacted runner output]"}
+{"type":"line","at_ms":18323,"text":"[redacted runner output]"}
+{"type":"line","at_ms":61816,"text":"[redacted runner output]"}
+{"type":"line","at_ms":64887,"text":"[redacted runner output]"}
+{"type":"line","at_ms":66796,"text":"[redacted runner output]"}
+{"type":"line","at_ms":68672,"text":"[redacted runner output]"}
+{"type":"line","at_ms":70992,"text":"[redacted runner output]"}
+{"type":"line","at_ms":73051,"text":"[redacted runner output]"}
+{"type":"line","at_ms":74777,"text":"[redacted runner output]"}
+{"type":"line","at_ms":76761,"text":"[redacted runner output]"}
+{"type":"line","at_ms":78584,"text":"[redacted runner output]"}
+{"type":"line","at_ms":79207,"text":"[redacted runner output]"}
+{"type":"line","at_ms":148773,"text":"[redacted runner output]"}
+{"type":"line","at_ms":149729,"text":"[redacted runner output]"}
+{"type":"line","at_ms":150380,"text":"[redacted runner output]"}
+{"type":"line","at_ms":151049,"text":"[redacted runner output]"}
+{"type":"line","at_ms":151789,"text":"[redacted runner output]"}
+{"type":"line","at_ms":152442,"text":"[redacted runner output]"}
+{"type":"line","at_ms":153123,"text":"[redacted runner output]"}
+{"type":"line","at_ms":153809,"text":"admin deployed in 147.9 seconds"}
+{"type":"line","at_ms":158074,"text":"deploying worker-a"}
+{"type":"line","at_ms":158078,"text":"deploying worker-b"}
+{"type":"line","at_ms":158080,"text":"deploying worker-c"}
+{"type":"line","at_ms":159820,"text":"[redacted runner output]"}
+{"type":"line","at_ms":159820,"text":"[redacted runner output]"}
+{"type":"line","at_ms":159820,"text":"[redacted runner output]"}
+{"type":"line","at_ms":160108,"text":"[redacted runner output]"}
+{"type":"line","at_ms":160108,"text":"[redacted runner output]"}
+{"type":"line","at_ms":160108,"text":"[redacted runner output]"}
+{"type":"line","at_ms":160180,"text":"[redacted runner output]"}
+{"type":"line","at_ms":160180,"text":"[redacted runner output]"}
+{"type":"line","at_ms":160181,"text":"[redacted runner output]"}
+{"type":"line","at_ms":162007,"text":"[redacted runner output]"}
+{"type":"line","at_ms":162008,"text":"[redacted runner output]"}
+{"type":"line","at_ms":162865,"text":"[redacted runner output]"}
+{"type":"line","at_ms":162867,"text":"[redacted runner output]"}
+{"type":"line","at_ms":163169,"text":"[redacted runner output]"}
+{"type":"line","at_ms":163170,"text":"[redacted runner output]"}
+{"type":"line","at_ms":164413,"text":"[redacted runner output]"}
+{"type":"line","at_ms":164998,"text":"[redacted runner output]"}
+{"type":"line","at_ms":165470,"text":"[redacted runner output]"}
+{"type":"line","at_ms":165618,"text":"[redacted runner output]"}
+{"type":"line","at_ms":167522,"text":"[redacted runner output]"}
+{"type":"line","at_ms":167639,"text":"[redacted runner output]"}
+{"type":"line","at_ms":168135,"text":"[redacted runner output]"}
+{"type":"line","at_ms":168255,"text":"[redacted runner output]"}
+{"type":"line","at_ms":217279,"text":"worker-b deployed in 59.2 seconds"}
+{"type":"line","at_ms":229842,"text":"[redacted runner output]"}
+{"type":"line","at_ms":230817,"text":"[redacted runner output]"}
+{"type":"line","at_ms":233659,"text":"[redacted runner output]"}
+{"type":"line","at_ms":234044,"text":"[redacted runner output]"}
+{"type":"line","at_ms":234056,"text":"[redacted runner output]"}
+{"type":"line","at_ms":234243,"text":"[redacted runner output]"}
+{"type":"line","at_ms":234272,"text":"[redacted runner output]"}
+{"type":"line","at_ms":234398,"text":"[redacted runner output]"}
+{"type":"line","at_ms":234398,"text":"worker-c deployed in 76.32 seconds"}
+{"type":"line","at_ms":238891,"text":"[redacted runner output]"}
+{"type":"line","at_ms":239561,"text":"worker-a deployed in 81.49 seconds"}
+{"type":"line","at_ms":243265,"text":"[redacted runner output]"}
+{"type":"exit","at_ms":248460,"status":0}

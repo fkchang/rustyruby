@@ -1,0 +1,17 @@
+{"type":"header","version":1,"systems":["admin","worker-a","worker-b","worker-c"]}
+{"type":"line","at_ms":1181,"text":"[redacted runner output]"}
+{"type":"line","at_ms":1181,"text":"[redacted runner output]"}
+{"type":"line","at_ms":1181,"text":"[redacted runner output]"}
+{"type":"line","at_ms":7010,"text":"deploying admin"}
+{"type":"line","at_ms":8769,"text":"[redacted runner output]"}
+{"type":"line","at_ms":8769,"text":"[redacted runner output]"}
+{"type":"line","at_ms":8769,"text":"[redacted runner output]"}
+{"type":"line","at_ms":10408,"text":"[Kubernetes credential error; details redacted]"}
+{"type":"line","at_ms":10500,"text":"[Kubernetes credential error; details redacted]"}
+{"type":"line","at_ms":10592,"text":"[Kubernetes credential error; details redacted]"}
+{"type":"line","at_ms":10701,"text":"[Kubernetes credential error; details redacted]"}
+{"type":"line","at_ms":10819,"text":"[Kubernetes credential error; details redacted]"}
+{"type":"line","at_ms":10819,"text":"[Kubernetes login required; details redacted]"}
+{"type":"line","at_ms":10821,"text":"admin FAILED: Kubernetes authentication error (details redacted)"}
+{"type":"line","at_ms":12267,"text":"admin failed - skipping: worker-a, worker-b, worker-c"}
+{"type":"exit","at_ms":15335,"status":1}

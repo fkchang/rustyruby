@@ -115,7 +115,7 @@ end
 
 class MassDeployReplayTest < Minitest::Test
   def test_actual_recording_and_equal_time_order
-    actual = read_mass_deploy_replay(File.expand_path("../admin-v4512.jsonl", __dir__))
+    actual = read_mass_deploy_replay(File.expand_path("../admin-replay.jsonl", __dir__))
     assert_equal ["admin"], actual.systems
     assert_equal 23, actual.entries.length
     assert_equal 5000, actual.entries[-2].fetch("at_ms")

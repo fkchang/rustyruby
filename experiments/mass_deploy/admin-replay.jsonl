@@ -1,0 +1,23 @@
+{"type":"header","version":1,"systems":["admin"]}
+{"type":"line","at_ms":0,"text":"deploying admin"}
+{"type":"line","at_ms":250,"text":"Creating migration job for admin at version example-release..."}
+{"type":"line","at_ms":500,"text":"Waiting for resource to complete for migration-job..."}
+{"type":"line","at_ms":750,"text":"Notifying deployment monitor for admin"}
+{"type":"line","at_ms":1000,"text":"Upgrading admin-web to example-release..."}
+{"type":"line","at_ms":1250,"text":"Upgrading admin-worker-1 to example-release..."}
+{"type":"line","at_ms":1500,"text":"Upgrading admin-worker-2 to example-release..."}
+{"type":"line","at_ms":1750,"text":"Upgrading admin-worker-3 to example-release..."}
+{"type":"line","at_ms":2000,"text":"Upgrading admin-worker-4 to example-release..."}
+{"type":"line","at_ms":2250,"text":"Upgrading admin-worker-5 to example-release..."}
+{"type":"line","at_ms":2500,"text":"Upgrading admin-worker-6 to example-release..."}
+{"type":"line","at_ms":2750,"text":"Upgrading admin-worker-7 to example-release..."}
+{"type":"line","at_ms":3000,"text":"Waiting for rollout of admin-web to complete..."}
+{"type":"line","at_ms":3250,"text":"Waiting for rollout of admin-worker-1 to complete..."}
+{"type":"line","at_ms":3500,"text":"Waiting for rollout of admin-worker-2 to complete..."}
+{"type":"line","at_ms":3750,"text":"Waiting for rollout of admin-worker-3 to complete..."}
+{"type":"line","at_ms":4000,"text":"Waiting for rollout of admin-worker-4 to complete..."}
+{"type":"line","at_ms":4250,"text":"Waiting for rollout of admin-worker-5 to complete..."}
+{"type":"line","at_ms":4500,"text":"Waiting for rollout of admin-worker-6 to complete..."}
+{"type":"line","at_ms":4750,"text":"Waiting for rollout of admin-worker-7 to complete..."}
+{"type":"line","at_ms":5000,"text":"admin deployed in 5.0 seconds"}
+{"type":"exit","at_ms":5100,"status":0}

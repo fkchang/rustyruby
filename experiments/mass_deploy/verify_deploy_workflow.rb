@@ -66,9 +66,9 @@ module DeployWorkflowChecks
       FileUtils.cp([File.join(EXAMPLE, "workflow.rb"), File.join(EXAMPLE, "deployments.rb")], dir)
       original = File.read(source)
       binary = build(source, File.join(dir, "workflow"))
-      args = [File.join(EXAMPLE, "admin-v4512.jsonl"), File.join(EXAMPLE, "replay_runner")]
+      args = [File.join(EXAMPLE, "admin-replay.jsonl"), File.join(EXAMPLE, "replay_runner")]
       outputs = compare(source, binary, args, input: "y\n", code: 0)
-      raise "admin replay diverged" unless outputs.uniq.one? && outputs.first.include?("Creating migration job for admin at version v4512") && outputs.first.end_with?("Finished admin\n")
+      raise "admin replay diverged" unless outputs.uniq.one? && outputs.first.include?("Creating migration job for admin at version example-release") && outputs.first.end_with?("Finished admin\n")
 
       runner = File.join(dir, "runner")
       File.write(runner, FIXTURE_RUNNER)

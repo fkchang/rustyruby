@@ -5,7 +5,7 @@ require "tempfile"
 require_relative "../../spec/verify_ratatui_tutorials"
 
 binary = ENV.fetch("R2R_MASS_DEPLOY_BINARY")
-fixture = File.join(__dir__, "admin-v4512.jsonl")
+fixture = File.join(__dir__, "admin-replay.jsonl")
 frames = ENV.fetch("R2R_MASS_DEPLOY_FRAMES", "/tmp")
 FileUtils.mkdir_p(frames)
 
@@ -161,6 +161,35 @@ recording([header,
     app.key("q")
     app.finish
     raise "recorded failure exited zero" if app.status.success?
+  end
+end
+
+# Replay the real production traces without waiting minutes in the verifier.
+# Only temporary copies are accelerated; event ordering and markers are intact.
+{"auth-failure" => "Deploy failed (exit status 1)",
+ "successful-retry" => "All systems deployed"}.each do |name, outcome|
+  source = File.join(__dir__, "recordings/2026-12-23/#{name}.jsonl")
+  events = File.readlines(source).map { |line| JSON.parse(line) }
+  events.each { |event| event["at_ms"] /= 100 if event.key?("at_ms") }
+  recording(events) do |file|
+    session(binary, "--replay", file) do |app|
+      app.await("production #{name} confirm") { |screen, _| screen.include?("Deploy these systems to PRODUCTION?") }
+      app.key("y")
+      final = app.await("production #{name} outcome", seconds: 6) { |screen, _| screen.include?(outcome) }
+      if name == "successful-retry"
+        check_screen(final, "147.90s")
+        check_screen(final, "81.49s")
+        check_screen(final, "59.20s")
+        check_screen(final, "76.32s")
+      else
+        check_screen(final, "admin FAILED: Kubernetes authentication error")
+        check_screen(final, "admin failed - skipping: worker-a, worker-b, worker-c")
+      end
+      File.write(File.join(frames, "production-#{name}.txt"), final)
+      app.key("q")
+      app.finish
+      raise "production #{name} exit mismatch" unless app.status.success? == (name == "successful-retry")
+    end
   end
 end
 

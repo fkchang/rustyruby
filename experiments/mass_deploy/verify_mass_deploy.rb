@@ -126,7 +126,7 @@ module MassDeployChecks
   end
 
   def self.verify_replay(binary, dir)
-    path = File.join(ROOT, "experiments/mass_deploy/admin-v4512.jsonl")
+    path = File.join(ROOT, "experiments/mass_deploy/admin-replay.jsonl")
     events = File.readlines(path).map { |line| JSON.parse(line) }
     [0, 7].each do |status|
       if status != 0
@@ -141,12 +141,12 @@ module MassDeployChecks
         check(!initial.include?("marketing"), "replay included an unrecorded system")
         app.key("y")
         await(app, "recorded start") { |screen, _| row_status?(screen, "admin", "deploying") }
-        advance(app, "admin migration log") { |screen| screen.include?("Creating migration job for admin at version v4512") }
+        advance(app, "admin migration log") { |screen| screen.include?("Creating migration job for admin at version example-release") }
         app.key("\e[F") # End
         message = status.zero? ? "Deployment complete" : "Deployment failed (exit 7)"
         final = await(app, "replay outcome") { |screen, _| screen.include?(message) }
         expect_row(final, "admin", status.zero? ? "done" : "failed", "5.0s")
-        check(final.include?("Waiting for rollout of admin-worker-tts"), "missing last rollout")
+        check(final.include?("Waiting for rollout of admin-worker-7"), "missing last rollout")
         check(!final.include?("Creating migration job"), "log tail did not scroll")
         app.key("q")
         app.finish

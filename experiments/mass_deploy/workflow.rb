@@ -14,7 +14,7 @@ def deploy_selected(systems, runner, recording)
   results.all?
 end
 
-recording = ARGV.fetch(0, "experiments/mass_deploy/admin-v4512.jsonl")
+recording = ARGV.fetch(0, "experiments/mass_deploy/admin-replay.jsonl")
 runner = ARGV.fetch(1, "experiments/mass_deploy/replay_runner")
 systems = selected_systems(runner, recording)
 puts "Selected services:"
