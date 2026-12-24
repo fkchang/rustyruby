@@ -54,6 +54,7 @@ class TerminalStream
       data = @bytes.pop(timeout: 0.4)
       return {closed: true} if !data && @bytes.closed?
       return {attached: !!@channel} unless data
+      data = gather(data)
       @credit = data.bytesize
       {attached: true, bytes: Base64.strict_encode64(data)}
     end
@@ -75,6 +76,20 @@ class TerminalStream
   end
 
   private
+
+  # Programs write a screen in small pieces. Sending each alone costs a request
+  # and shows half-drawn screens, so send all that is here. If the program marked
+  # an update as unfinished, wait briefly for the rest.
+  def gather(data)
+    data = data.b
+    while data.bytesize < 1024 * 1024
+      unfinished = (data.rindex("\e[?2026h".b) || -1) > (data.rindex("\e[?2026l".b) || -1)
+      more = @bytes.pop(timeout: unfinished ? 0.02 : 0)
+      break unless more
+      data << more.b
+    end
+    data
+  end
 
   def write(channel, kind, data)
     @writes.synchronize { @input.write([channel,kind,data.bytesize].pack('L<CL<') + data.b) }

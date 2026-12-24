@@ -62,6 +62,29 @@ class HostedTest < Minitest::Test
     assert status.success?
   end
 
+  def test_terminal_stream_sends_a_whole_redraw_at_once
+    from_app, input = IO.pipe
+    output, to_app = IO.pipe
+    connection = Struct.new(:framed).new([input, output])
+    core = Object.new
+    core.define_singleton_method(:connect) { |&block| block.call(connection) }
+    stream = TerminalStream.new(core, 'fixture')
+    send = ->(channel, kind, data) { to_app.write([channel, kind, data.bytesize].pack('L<CL<') + data.b) }
+    send.(0, 0, JSON.generate(id: 2, result: {channel: 7}))
+    send.(7, 0, "\e[?2026hone")
+    late = Thread.new { sleep 0.005; send.(7, 0, "two\e[?2026l") }
+    assert_equal "\e[?2026honetwo\e[?2026l", Base64.strict_decode64(stream.pull.fetch(:bytes))
+    late.join
+    _, _, size = from_app.read(9).unpack('L<CL<')
+    from_app.read(size)
+    stream.pull
+    # Herdr gets credit back for every byte in the joined reply.
+    assert_equal [7, 1, 4, 22], from_app.read(13).unpack('L<CL<L<')
+  ensure
+    stream&.close
+    [from_app, input, output, to_app].compact.each(&:close)
+  end
+
   def test_interrupted_turn_recovers_when_herdr_reports_idle
     Report.append(@host.journal, 'working')
     wait_until { state['status'] == 'Claude working' }
