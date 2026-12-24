@@ -72,7 +72,7 @@ function openPicker(scope){
   if($('editor').open||$('settings').open||$('closing').open)return
   if(!picker.open){
     query.value='';$('scope').value=scope
-    picker.showModal()
+    openDialog(picker)
     search()
   }
   query.focus()

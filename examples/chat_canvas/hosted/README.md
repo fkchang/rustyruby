@@ -31,6 +31,10 @@ in the center and a separate six-tab panel and StreamWeaver canvas for each conv
   scrolling and full-screen programs draw more slowly.
   The font list shows installed fonts that macOS marks as monospaced, plus SF Mono.
   Restart Red Leader after installing a font.
+* **⌘N** starts a workspace, **⌘T** starts a tab in the current workspace,
+  **⌘E** edits the current tab and **⌘,** opens Settings. **⌘Q** quits the viewer. Sessions keep running.
+* **⌃Tab** and **⌃⇧Tab** move to the next and previous tab in the current workspace.
+  They do nothing while you type in the side panel.
 * **Jump** (⌘K) searches across hosted sessions, including unloaded ones.
   Each word can match anywhere, with exact hits ahead of subsequences.
   Use ↑/↓ or Ctrl-P/N to preview, Return to switch and Esc to cancel.

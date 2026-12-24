@@ -92,8 +92,10 @@ function paint(){
 }
 function focusPane(t,attention){
   if(!$('fleet').hidden)return
-  const frame=panes.get(t.id)
-  frame.contentWindow.postMessage({type:'activate',decide:!!(attention && !t.blocked && t.questions)},location.origin)
+  // Typing in a dialog must not end up in the terminal behind it.
+  const dialog=document.querySelector('dialog[open]')
+  if(dialog)return dialog.addEventListener('close',()=>focusPane(t,attention),{once:true})
+  panes.get(t.id)?.contentWindow.postMessage({type:'activate',decide:!!(attention && !t.blocked && t.questions)},location.origin)
 }
 function display(attention){
   reviewFrame(model.review)
@@ -176,18 +178,41 @@ async function refresh(payload,attention){
   display(attention)
   updateFleet()
 }
+// WebKit drops the keyboard focus when a dialog closes. Give it back to the
+// field that had it, unless the tab changed or something else took it.
+function openDialog(dialog){
+  const frame=document.activeElement
+  let field=frame
+  while(field?.contentDocument?.activeElement)field=field.contentDocument.activeElement
+  dialog.addEventListener('close',()=>{
+    // The closed dialog can still count as focused here.
+    const now=document.activeElement
+    if((now!==document.body&&!dialog.contains(now))||!frame.isConnected||frame.hidden)return
+    frame.contentWindow?.focus()
+    field.focus()
+  },{once:true})
+  dialog.showModal()
+}
+let waiting
 async function change(payload,attention=false){
   if(pending)return
   pending=true
+  // Only the dialog that sent the request closes with it.
+  const dialog=[$('editor'),$('settings')].find(dialog=>dialog.open)
   if(payload.action==='close')$('notice').textContent='Closing and saving to History…'
   if(payload.action==='resume')$('notice').textContent='Reopening session…'
   $('save').disabled=true
   try{
     await refresh(payload,attention)
-    $('editor').close()
-    $('settings').close()
-  }catch(e){$($('editor').open?'problem':'notice').textContent=e.message}
-  finally{pending=false;$('save').disabled=false}
+    dialog?.close()
+  }catch(e){$(dialog===$('editor')?'problem':'notice').textContent=e.message}
+  finally{
+    pending=false
+    $('save').disabled=false
+    const next=waiting
+    waiting=null
+    if(next)openFromMenu(next)
+  }
 }
 // Starting another session is optional when a live one covers the same work.
 let reuseTimer
@@ -240,7 +265,7 @@ function edit(action,group,tab){
   $('closeWorkspace').hidden=mode!=='rename'||removeGroup
   $('remove').hidden=!removeGroup
   $('remove').textContent='Remove empty group'
-  $('editor').showModal()
+  openDialog($('editor'))
   $('name').select()
 }
 $('remove').onclick=()=>change({action:'remove',group:groupId,id:editing})
@@ -285,9 +310,34 @@ $('prefs').onclick=()=>{
   nameDefaultTerminal()
   $('terminalTheme').value=prefs.terminalTheme
   $('reopen').value=prefs.reopen
-  $('settings').showModal()
+  openDialog($('settings'))
 }
 $('prefCancel').onclick=()=>$('settings').close()
+// Move along the current workspace's tabs, unless the side panel has the keyboard.
+function stepTab(by){
+  const field=panes.get(active)?.contentDocument?.activeElement
+  if(field?.closest('body *')&&!field.closest('#terminal'))return
+  const tab=model.tabs.find(t=>t.id===model.selected)
+  if(!tab)return
+  const tabs=groupTabs(groupOf(tab.group)).filter(t=>t.key)
+  const next=tabs[(tabs.indexOf(tab)+by+tabs.length)%tabs.length]
+  if(next&&next!==tab)select(next)
+}
+// The native menu's commands. A dialog that is already open keeps its text.
+function openFromMenu(what){
+  if(!model||document.querySelector('dialog[open]'))return
+  // The request can change the current tab, so let it finish first.
+  if(pending){waiting=what;return}
+  if(what==='settings')return $('prefs').click()
+  if(what==='workspace')return edit('create')
+  // Fleet covers the current tab.
+  if(model.review||!$('fleet').hidden)return
+  if(what==='edit')return $('edit').click()
+  if(what==='next'||what==='previous')return stepTab(what==='next'?1:-1)
+  const group=groupOf(model.tabs.find(t=>t.id===model.selected)?.group)
+  if(group)edit('new',group)
+  else edit('create')
+}
 $('preferences').onsubmit=e=>{
   e.preventDefault()
   change({action:'preferences',preferences:{font:$('family').value,size:$('point').valueAsNumber,

@@ -175,7 +175,7 @@
         attached=true
         push({size:[term.cols,term.rows]})
         connection.textContent='Herdr · attached'
-        if(!window.frameElement?.hidden)term.focus()
+        if(!window.frameElement?.hidden&&!parent.document.querySelector('dialog[open]'))term.focus()
       }
       if(packet.bytes){
         const bytes=Uint8Array.from(atob(packet.bytes),c=>c.charCodeAt(0))
