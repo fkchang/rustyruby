@@ -84,6 +84,7 @@ module RustyRuby
       return unless call.receiver && HASH_METHODS.include?(call.name)
       type, receiver = borrowing(call.receiver, env)
       require_present(call.receiver, type, call.name) if type.is_a?(Array) && type.first == :option && type.last.is_a?(Array) && type.last.first == :hash
+      return local_count_fetch(call, env, receiver) if type == :local_counts && call.name == :fetch
       return unless type.is_a?(Array) && type.first == :hash
       return hash_mutation(call, env, type, "(*(#{receiver})).clone()") if HASH_MUTATIONS.include?(call.name)
       return hash_operation(call, env, type, receiver) if HASH_OPERATIONS.include?(call.name)

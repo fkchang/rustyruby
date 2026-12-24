@@ -15,6 +15,10 @@ module EscapeStudy
       @decisions = []
     end
 
+    # Keep the original prototype decisions separate from the shipping pass.
+    def plan_local_storage(_root)
+    end
+
     def compile_app_helper(method, *args, **kwargs)
       previous = @scope, @tail
       @scope = @analysis.scope(method)

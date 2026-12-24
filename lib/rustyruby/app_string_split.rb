@@ -3,6 +3,8 @@ module RustyRuby
     def string_split(call, env)
       arguments = args(call)
       reject(call, "String#split accepts up to two arguments and no block") unless arguments.size <= 2 && !call.block
+      fields = borrowed_split(call, env)
+      return fields if fields
       type, receiver = owned(call.receiver, env)
       type_mismatch(call.receiver, :string, type, context: "split receiver") unless type == :string
       separator_node, limit_node = arguments

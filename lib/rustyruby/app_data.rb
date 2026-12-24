@@ -194,7 +194,7 @@ module RustyRuby
         return nil unless receiver && values.empty? && !node.block
         type, code = borrowing(receiver, env)
         reject(node, 'chomp requires a String') unless type == :string
-        [:string, "{ let r2r_s = #{code}; r2r_s.strip_suffix(\"\\r\\n\").or_else(|| r2r_s.strip_suffix('\\n')).or_else(|| r2r_s.strip_suffix('\\r')).unwrap_or(r2r_s).to_owned() }"]
+        [:string, chomp_expression(code, owned: true)]
       when :split
         string_split(node, env) if receiver
       when :[], :fetch
@@ -215,6 +215,10 @@ module RustyRuby
         end
         reject(node, 'array index requires one Integer') unless values.length == 1
         type, code = borrowing(receiver, env)
+        if type == :borrowed_fields && node.name == :fetch
+          field = checked_array_fetch(node, code, array_read_index(node, env))
+          return [[:ref, :string], "*(#{field})"]
+        end
         reject(node, 'indexing requires an Array') unless type == :indexed_chars || array_type?(type)
         index = array_read_index(node, env)
         if node.name == :[]
@@ -331,14 +335,15 @@ module RustyRuby
         inner = env.merge(names.first => :int)
         return "for #{var(names.first)} in (*(#{code})).clone() {\n#{result_iteration(node, env, inner) { body.map { |part| statement(part, inner) }.join("\n") }}\n}"
       end
-      reject(node, 'each requires an Array') unless type.is_a?(Array) && type[0] == :vec
+      reject(node, 'each requires an Array') unless type == :borrowed_fields || array_type?(type)
       reference = direct_local_reference(node.receiver)
       if reference && env[reference.name].is_a?(Array) && env[reference.name].first == :shared
         return array_iteration(node, env, discard: true).last
       end
       names, body = block_parts(node, 1)
-      local = var(names[0])
-      inner = env.merge(names[0] => [:ref, type[1]])
+      local = type == :borrowed_fields ? "&#{var(names[0])}" : var(names[0])
+      item = type == :borrowed_fields ? :string : type[1]
+      inner = env.merge(names[0] => [:ref, item])
       "for #{local} in (#{code}).iter() {\n#{result_iteration(node, env, inner) { body.map { |part| statement(part, inner) }.join("\n") }}\n}"
     end
 

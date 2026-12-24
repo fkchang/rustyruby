@@ -4,6 +4,9 @@ module RustyRuby
 
     def accumulator_expr(call, env)
       return unless call.receiver && METHODS.include?(call.name)
+      if call.name == :tally && call.receiver.is_a?(Prism::LocalVariableReadNode) && env[call.receiver.name] == :borrowed_fields
+        return local_tally(call, var(call.receiver.name))
+      end
       type, source = owned(call.receiver, env)
       require_present(call.receiver, type, call.name)
       reject(call.receiver, "#{call.name} requires a typed Array") unless type.is_a?(Array) && type.first == :vec && type.last

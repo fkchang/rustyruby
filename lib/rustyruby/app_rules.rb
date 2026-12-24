@@ -448,6 +448,7 @@ module RustyRuby
         when Prism::StatementsNode then method.body.body
         else reject(method, "expected ordinary method statements")
         end
+        plan_local_storage(method) unless block_scope.callback
         find_local_hashes(method)
         find_indexed_characters(method.body, env)
         @declared_result, body = result_declaration(body)
@@ -485,6 +486,8 @@ module RustyRuby
         else
           type, code = if block_scope.callback
             helper_block_tail(tail, env)
+          elsif @local_storage[tail] == :move && env[tail.name] == :string
+            expr(tail, env)
           elsif tail.is_a?(Prism::LocalVariableReadNode) && env[tail.name].is_a?(Array) && env[tail.name].first == :vec
             expr(tail, env) # Move the final local collection into the return value.
           else

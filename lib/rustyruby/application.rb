@@ -21,6 +21,7 @@ require_relative "app_print"
 require_relative "app_diagnostics"
 require_relative "app_runtime_diagnostics"
 require_relative "app_owned_values"
+require_relative "app_local_ownership"
 require_relative "app_results"
 require_relative "app_patterns"
 require_relative "app_destructuring"
@@ -47,6 +48,7 @@ module RustyRuby
     include AppObjects
     include AppRecords
     include AppOwnedValues
+    include AppLocalOwnership
     include AppResults
     include AppPatterns
     include AppDestructuring
@@ -127,6 +129,7 @@ module RustyRuby
       @locations = {}.compare_by_identity
       @source_origins = {}.compare_by_identity
       @rewrite_stack = []
+      @local_storage = {}.compare_by_identity
       @shared_candidates = {}.compare_by_identity
       @top_level_aliases = Set.new
       @reserved_locals = Set.new
@@ -318,6 +321,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       reserve_source_names(parsed.value)
       collect_aliases(parsed.value, @top_level_aliases)
       collect_record_uses(parsed.value)
+      plan_local_storage(parsed.value.statements) unless cause
       find_top_level_characters(parsed.value.statements) unless cause || @persistent_locals || @tests || @conversions.entry_point
       parsed.value.statements.body.each do |node|
         if node.is_a?(Prism::CallNode) && !node.receiver && %i[require require_relative].include?(node.name)
@@ -886,7 +890,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       reject(node, "cannot reassign a helper block parameter") if env[node.name].is_a?(HelperBlockScope)
       inspected = inspection_assignment(node, env)
       return mark(node, inspected) if inspected
-      alias_code = owned_assignment(node, env)
+      alias_code = owned_assignment(node, env) || borrowed_alias(node, env)
       return mark(node, alias_code) unless alias_code.nil?
       previous = env[node.name]
       previous_iteration_target = @iteration_return_target
@@ -907,7 +911,8 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         end
       end
       reference = direct_local_reference(node.value)
-      if type.is_a?(Array) && (type.first == :vec || (@persistent_locals && type.first == :hash)) && @shared_candidates[node]&.include?(node.name)
+      if type.is_a?(Array) && (type.first == :vec || (@persistent_locals && type.first == :hash)) &&
+          @shared_candidates[node]&.include?(node.name) && !private_array?(node, env)
         if reference
           source = env[reference.name]
           reject(node, "cannot share a borrowed array parameter") unless source.is_a?(Array) && source.first == :shared
