@@ -2,6 +2,8 @@
 
 [← RustyRuby](../README.md)
 
+[Follow the performance investigation](engineering/ruby-to-rust-performance.md) from type inference through ownership and concurrency to Red Leader’s UTF-8 matcher.
+
 ## Concurrency review
 
 1. Limit I/O locks to the actual read or write. Release input before invoking

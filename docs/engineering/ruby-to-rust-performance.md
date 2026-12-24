@@ -98,3 +98,93 @@ write together. Release the input lock before handing control to Ruby.
 The [concurrency review](../compiler-guide.md#concurrency-review) records
 the regression tests and the [file guidance](../differences-from-ruby.md#parallel-workers-and-shared-files)
 explains why competing file writers still need coordination.
+
+## 4. Change the Ruby first
+
+Red Leader's Jump and History features use a [small native matcher](../../examples/chat_canvas/hosted/match.rb).
+The Ruby host prepares the input and ranks results. We could time a whole
+matcher process, including startup, without opening the desktop or reading
+anyone's session history.
+
+[Commit `c3ac2bd`](https://github.com/fkchang/rustyruby/commit/c3ac2bdf2f1e251feea63394e415b973a8da1b07)
+introduced the [optimization skill](../../.agents/skills/rustyruby-optimize/SKILL.md),
+the saved baseline and two changes to the Ruby. Topic extraction used to
+run `words.count { |candidate| candidate == word }` inside a loop. Computing
+`counts = words.tally` once lets each iteration use `counts.fetch(word)`.
+Walking the original words still gives repeated terms priority in first-seen
+order. Search also stops as soon as one required word fails to match.
+
+[Same compiler, different Ruby](../../examples/chat_canvas/scale/matcher/baseline.json)
+
+| Work sent to one matcher process | Original Ruby | Revised Ruby |
+| --- | ---: | ---: |
+| One topic request with 80 distinct words | 2.921 ms | 2.288 ms |
+| 250 of those requests in one batch | 208.824 ms | 10.102 ms |
+| First word misses across 80 long candidates | 69.536 ms | 39.090 ms |
+
+The batch improved **20.7×**, but the [host](../../examples/chat_canvas/hosted/jump.rb)
+normally launches a process for one topic request. That call saved about
+0.63 ms. Both numbers describe the same edit. Only one describes that
+user-facing call boundary.
+
+## 5. Keep the Ruby fixed and change the compiler
+
+The next clue was in `word_cost`. Fuzzy matching scans a candidate from
+left to right but looks up letters in the query by index.
+
+```ruby
+  letters = word.chars
+  matched = 0
+  gaps = 0
+  field.chars.each do |letter|
+    if matched < letters.length
+      if letters.fetch(matched) == letter
+        matched += 1
+      elsif matched > 0
+        gaps += 1
+      end
+    end
+  end
+```
+
+Both expressions used to allocate a vector of one-character Strings.
+The candidate only needs one character at a time. The query still needs
+random access. [Commit `4c394e4`](https://github.com/fkchang/rustyruby/commit/4c394e41771595494780b9c068de4ddd96e8a2ce)
+taught the compiler to stream the candidate and compare borrowed strings.
+It left the matcher Ruby unchanged.
+
+The [paired measurements](../../examples/chat_canvas/scale/matcher/character-paired.json)
+record identical matcher source hashes and different compiler hashes.
+For 80 candidates of 4,096 characters each, with the first query word
+absent, median time fell from **39.05 ms to 4.86 ms (8.0×)**. Median peak
+resident memory fell from **3.76 MiB to 1.34 MiB**. Shorter search timings
+overlapped. We measured the matcher process, not desktop responsiveness.
+
+The long-field workload appears in both tables in the
+[case study](../../examples/chat_canvas/scale/matcher/README.md). The
+39.090 ms and 39.05 ms figures come from separate runs. The 20.7× and
+8.0× ratios measure different workloads and cannot be multiplied.
+
+## Replay the evidence
+
+From a checkout with Git history, Ruby 3.4+, the rbs 4.x gem, rustc and
+rustfmt, run these commands. The reports go to a new temporary directory.
+
+```sh
+results=$(mktemp -d)
+ruby experiments/ownership/run.rb > "$results/ownership.csv"
+ruby experiments/ownership/summary.rb "$results/ownership.csv"
+ruby bin/rustyrb explain examples/chat_canvas/hosted/match.rb:10
+ruby examples/chat_canvas/scale/matcher/run.rb "$results/matcher.json"
+```
+
+The matcher runner checks 509 additional cases against CRuby and compares
+the original and current Ruby using the compiler in your checkout. To
+isolate a compiler change, follow the [paired run instructions](../../examples/chat_canvas/scale/matcher/README.md#character-iteration-revisit)
+with two release binaries built from identical Ruby.
+
+The next question is whether a stored `word.chars` array can use a cheaper
+representation when the only operations are length and indexed reads.
+Any change must preserve Unicode indexing and the behavior of saved or
+modified arrays. The [character regression tests](../../spec/verify_character_iteration.rb)
+give us a starting point.

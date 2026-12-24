@@ -5,6 +5,8 @@ study measures [the native matcher](../../hosted/match.rb) used by Jump and
 History. It runs offline on synthetic data. No desktop, agent, PTY, journal
 or account is needed.
 
+[Read the optimization history](../../../../docs/engineering/ruby-to-rust-performance.md) for the Ruby and compiler changes behind these numbers.
+
 ## Revisit after a compiler change
 
 From a RustyRuby checkout with Ruby 3.4+, Rust and Git history containing

@@ -4,6 +4,8 @@ On these five methods, the compiler already knows every type we would give it.
 The biggest opportunities are in what it does with a value after inference.
 The initial spike used handwritten prototypes.
 
+[Read the full investigation and commit history](../../docs/engineering/ruby-to-rust-performance.md), including the application benchmarks that followed this study.
+
 ## Compiler follow-up
 
 [Optimized samples](optimized.csv) use the compiler changes in this checkout.
