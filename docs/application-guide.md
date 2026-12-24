@@ -62,7 +62,7 @@ end
 
 The borrow check follows direct uses of the named parameter. Array reads
 support `sum`, `length` and `empty?`. String reads support length, emptiness,
-prefix, suffix, inclusion and equality tests. Hash reads support length,
+prefix, suffix, inclusion, equality and `chars`. Hash reads support length,
 emptiness and `key?`. Forwarding, capturing, aliasing, storing, returning or
 mutating the parameter fails the check. This is a conservative source check.
 It does not establish exclusive ownership or prevent changes through a

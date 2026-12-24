@@ -40,6 +40,22 @@ module RustyRuby
       end
     end
 
+    # A borrowed block argument cannot be rebound here. A mutable parameter
+    # has already been converted to an owned String by mutable_string_parameters.
+    def borrowed_string_equality(call, env)
+      return unless %i[== !=].include?(call.name)
+      operands = [call.receiver, args(call).first]
+      return unless operands.any? { |node| node.is_a?(Prism::LocalVariableReadNode) && env[node.name] == [:ref, :string] }
+
+      left, right = operands.map do |node|
+        next rust_string(node.unescaped) if node.is_a?(Prism::StringNode)
+        type, code = borrowing(node, env)
+        return unless type == :string
+        code
+      end
+      [:bool, "(#{left} #{call.name} #{right})"]
+    end
+
     def string_transform(call, env)
       return unless call.receiver
       return string_idiom_expr(call, env) if %i[capitalize tr squeeze].include?(call.name)

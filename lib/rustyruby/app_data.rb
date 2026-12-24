@@ -1,4 +1,5 @@
 require_relative "app_block_chains"
+require_relative "app_character_iteration"
 require_relative "app_array_mutations"
 require_relative "app_string_split"
 
@@ -7,6 +8,7 @@ module RustyRuby
   # The host handles local bindings, records, arithmetic, and control flow.
   module AppData
     include AppBlockChains
+    include AppCharacterIteration
     include AppArrayMutations
     include AppStringSplit
 
@@ -303,6 +305,8 @@ module RustyRuby
           }
         RUST
       end
+      loop_code = character_loop(node, env)
+      return loop_code if loop_code
       return nil unless node.name == :each && args(node).empty?
       type, code = borrowing(node.receiver, env)
       require_present(node.receiver, type, "each")

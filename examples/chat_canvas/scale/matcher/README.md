@@ -73,13 +73,55 @@ case, the middle eight observations ranged from 2.83–3.17 ms before and
 and fuzzy matches have overlapping ranges. This study does not measure
 host ranking, UI latency, heap usage or end-to-end desktop performance.
 
+## Character iteration revisit
+
+The [compiler revisit](character-revisit.json) repeats the original protocol
+with both Ruby sources. For the **current** matcher, the 80-candidate
+long-field miss fell from 39.090 ms in the saved baseline to 5.337 ms.
+The baseline file and matcher source are unchanged.
+
+For a tighter comparison, the [paired run](character-paired.json) alternates
+the two compiler builds on the **same** current Ruby file. Both reports
+identify the checkout parent `c3ac2bd`. The compiler hashes distinguish
+the working copy from that parent. Each binary was built once with
+`rustyrb build --release`. After checking both outputs against CRuby, the
+study ran 12 rounds per workload on the same Mac. The figures include
+process startup. Brackets show the middle eight observations in milliseconds.
+
+| 80 candidates | Before | After |
+| --- | ---: | ---: |
+| Exact | 2.73 [2.38–2.85] | 2.43 [2.37–2.49] |
+| Fuzzy | 3.86 [3.33–5.44] | 3.57 [2.93–4.79] |
+| First word misses | 3.50 [3.28–3.88] | 2.97 [2.87–4.10] |
+| First word misses, 4,096 characters each | 39.05 [38.21–40.04] | 4.86 [4.54–5.05] |
+
+The long-field miss was **8.0× faster**. Median peak resident memory for
+that case fell from 3.76 to 1.34 MiB across four separate launches per build
+using `/usr/bin/time -l`. These are process measurements. The shorter cases
+overlap and do not establish a speedup. Topic extraction does not exercise
+the character loop.
+
+To repeat the paired comparison, build the same matcher with both compilers
+to distinct absolute paths. Pass the old and new paths to this snippet from
+the checkout root with `ruby -r ./examples/chat_canvas/scale/matcher/run - OLD NEW`.
+
+```ruby
+study = MatcherStudy
+bins = { "before" => ARGV.fetch(0), "after" => ARGV.fetch(1) }
+study.workloads.each do |name, input|
+  expected = study.run(RbConfig.ruby, study::SOURCE, input: input)
+  bins.each_value { |path| study.elapsed(path, input, expected) }
+  row = study.measure(input, bins, expected)
+  p [name, bins.keys.map { |key| study.median_ms(row, key) }]
+end
+```
+
 ## What to look at next
 
 - Inspect `word_cost` with `bin/rustyrb emit --pretty examples/chat_canvas/hosted/match.rb`.
-  The two String parameters already borrow `&str`. On a fuzzy match,
-  `field.chars.each` still builds a vector of owned one-character strings.
-  A compiler that iterates directly could help other apps too. Preserve
-  Unicode character semantics and rerun the fuzzy and long-field workloads.
+  The candidate loop now uses `char_indices()` and compares borrowed text.
+  The query still uses `word.chars` as a stored array for indexed access.
+  Preserve random access and Unicode semantics in any future specialization.
 - The generated code contains more textual `.clone()` sites after adding
   the hash runtime (3 to 11), while the costly repeated scan disappeared.
   Static counts include helpers and say little about executed allocations.

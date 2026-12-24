@@ -764,6 +764,22 @@ owned Results have additional restrictions.
 
 ## String operations
 
+In a standalone `text.chars.each` or `text.chars.each_with_index` loop,
+the compiler walks UTF-8 directly. Each block value behaves as a
+one-character String. The optional index counts Unicode scalar values,
+so 🍵 occupies one index and a combining mark has its own index.
+
+```ruby
+"é茶🍵".chars.each_with_index do |letter, index|
+  puts "#{index} #{letter}"
+end
+```
+
+The receiver is evaluated once. Reassigning it during iteration leaves
+the original scan intact. Retaining a character gives you an owned String.
+Storing `text.chars` or using the returned array from `each_with_index`
+still materializes the array.
+
 The [vault labels example](../examples/programs/vault_labels.rb) uses
 `sub` to replace the first separator and `gsub` to replace the rest.
 

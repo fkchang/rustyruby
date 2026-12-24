@@ -761,6 +761,8 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       ops = %i[>= > < <= == != + - * / %]
       return unless call.receiver && ops.include?(call.name)
       reject(call, "expected one operand") unless args(call).one? && !call.block
+      comparison = borrowed_string_equality(call, env)
+      return comparison if comparison
       a, left = owned(call.receiver, env)
       b, right = owned(args(call).first, env)
       binary_operation(call, call.name, [a, left], [b, right])

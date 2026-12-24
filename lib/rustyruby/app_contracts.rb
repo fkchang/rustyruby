@@ -80,14 +80,14 @@ module RustyRuby
     end
 
     # A positive list keeps aliases, forwarding, captures and unknown calls
-    # out of the proof. Only scalar observations can leave the method.
+    # out of the proof. A read may return a scalar or an independent copy.
     def verify_borrow(method, params, inputs, hint)
       name = hint[/\A@rustyruby\s+borrow:\s*(\w+)\z/, 1]
       index = params.index { |p| p.name.to_s == name }
       reject(method, "expected @rustyruby borrow: parameter") unless index
       type = inputs[index]
       calls = case type
-      when :string then %i[length empty? start_with? end_with? include? == !=]
+      when :string then %i[length empty? chars start_with? end_with? include? == !=]
       when Array
         case type.first
         when :vec then %i[length empty? sum]
