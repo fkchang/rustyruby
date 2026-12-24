@@ -1,5 +1,28 @@
 'use strict'
 
+const folderPicker=window.webkit?.messageHandlers?.chooseFolder
+$('chooseFolder').hidden=!folderPicker
+$('chooseFolder').onclick=async()=>{
+  const editor=$('editor'), path=$('path'), button=$('chooseFolder')
+  if(!editor.open||mode!=='create'||button.disabled)return
+  button.disabled=true
+  let cancelled=false
+  const onClose=()=>{cancelled=true}
+  editor.addEventListener('close',onClose)
+  try{
+    const folder=await folderPicker.postMessage(path.value)
+    if(!folder||cancelled||!editor.open||mode!=='create')return
+    path.value=folder
+    path.scrollLeft=path.scrollWidth
+    $('problem').textContent=''
+  }catch{
+    if(!cancelled)$('problem').textContent='Could not open the folder picker. Enter the path instead.'
+  }finally{
+    editor.removeEventListener('close',onClose)
+    button.disabled=false
+  }
+}
+
 function closeControl(tab, rail){
   const wrap=node('div',rail?'tab-wrap rail-tab':'tab-wrap')
   const close=button('×',()=>askClose([tab]),'Close '+title(tab))

@@ -4,6 +4,33 @@
 @property(copy) NSURL *page;
 @end
 
+// Only the hosted desk may request a folder. Return a path, never file contents.
+@interface WorkspaceFolderPicker : NSObject <WKScriptMessageHandlerWithReply>
+@end
+
+@implementation WorkspaceFolderPicker
+- (void)userContentController:(WKUserContentController *)controller
+      didReceiveScriptMessage:(WKScriptMessage *)message
+                 replyHandler:(void (^)(id, NSString *))reply {
+    Canvas *desk = (Canvas *)message.webView;
+    if (!message.frameInfo.isMainFrame || ![desk.URL isEqual:desk.page] ||
+        ![message.body isKindOfClass:NSString.class] || !desk.window || desk.window.attachedSheet) {
+        reply(nil, @"Folder picker unavailable");
+        return;
+    }
+    NSOpenPanel *panel = NSOpenPanel.openPanel;
+    panel.canChooseDirectories = YES;
+    panel.canChooseFiles = NO;
+    panel.allowsMultipleSelection = NO;
+    panel.prompt = @"Choose Folder";
+    NSString *path = [message.body stringByExpandingTildeInPath];
+    if (path.isAbsolutePath) panel.directoryURL = [NSURL fileURLWithPath:path isDirectory:YES];
+    [panel beginSheetModalForWindow:desk.window completionHandler:^(NSModalResponse result) {
+        reply(result == NSModalResponseOK ? panel.URL.path : nil, nil);
+    }];
+}
+@end
+
 @implementation Canvas
 #include "smoke.inc"
 
@@ -153,6 +180,8 @@ void attach_canvas(void *parent, const char *url, const char *left, const char *
         add_monospaced_fonts(canvas.configuration.userContentController);
         [canvas.configuration.userContentController addScriptMessageHandler:canvas name:@"appearance"];
         if (@available(macOS 11.0, *)) {
+            [canvas.configuration.userContentController addScriptMessageHandlerWithReply:[WorkspaceFolderPicker new]
+                contentWorld:WKContentWorld.pageWorld name:@"chooseFolder"];
             if (host.window) {
                 add_sidebar(host.window, canvas, YES, @(left));
                 add_sidebar(host.window, canvas, NO, @(right));

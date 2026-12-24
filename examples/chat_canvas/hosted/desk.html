@@ -47,6 +47,10 @@ dialog{background:var(--page);width:440px;border:1px solid var(--line);border-ra
 dialog::backdrop{background:var(--backdrop)}
 label{display:block;margin:12px 0;font-size:13px;font-weight:600}
 input,select{display:block;width:100%;border:1px solid var(--field-line);margin-top:5px;background:var(--page);font-weight:400}
+#directory{display:flex;align-items:flex-end;gap:8px;margin:12px 0}
+#directory label{margin:0}
+#chooseFolder{border-color:var(--field-line);background:var(--chrome)}
+#chooseFolder:hover{background:var(--hover)}
 form .row{justify-content:flex-end;margin-top:18px}
 #notice:not(:empty),#problem:not(:empty){padding:8px 14px;color:var(--warn-text);background:var(--warn-bg);overflow-wrap:anywhere}
 #summary{font-size:11px;margin:3px 6px 0;display:block}
@@ -160,7 +164,10 @@ nav .tab-wrap{flex-shrink:0}
 <dialog id=editor><form id=form>
 <h2 id=title></h2><label>Name<input id=name required maxlength=80 autocomplete=off></label>
 <label id=kindLabel>Start<select id=kind><option value=claude>Claude Code</option><option value=codex>Codex</option><option value=pi>Pi · experimental</option><option value=shell>Shell</option></select></label>
-<label id=directory>Project folder<input id=path placeholder="~/work/project" autocomplete=off></label>
+<div id=directory>
+<label class=grow>Project folder<input id=path placeholder="~/work/project" autocomplete=off></label>
+<button type=button id=chooseFolder hidden>Choose folder…</button>
+</div>
 <label id=destination>Workspace<select id=target></select></label>
 <div id=reuse></div><p id=description class=small></p><div id=problem role=alert></div>
 <div class=row><button type=button id=closeWorkspace>Close workspace…</button><button type=button id=remove>Remove empty group</button><button type=button id=cancel>Cancel</button><button id=save class=primary>Save</button></div>

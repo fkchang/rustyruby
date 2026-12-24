@@ -14,8 +14,9 @@ in the center and a separate six-tab panel and StreamWeaver canvas for each conv
   persist. New decisions and artifacts can reopen individual sections
   according to Settings. An explicitly hidden sidebar stays hidden until
   you open it or choose a decision.
-* **New workspace** takes a name and an existing project directory, then
-  starts a Claude Code, Codex, Pi or shell tab. Several workspaces can use one directory.
+* In **New workspace** (⌘N), enter a name and click **Choose folder…** or
+  type a project path. Cancel keeps the previous path. **Start** opens a
+  Claude Code, Codex, Pi or shell tab. Several workspaces can use one directory.
 * **New tab** or the plus on a workspace opens the same choice of tab types.
   Click a workspace heading to return to its last tab. Use the menu at the
   top left to hide the rail. **Edit tab** renames or moves an existing
