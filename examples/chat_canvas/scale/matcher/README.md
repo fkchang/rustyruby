@@ -118,12 +118,17 @@ study.workloads.each do |name, input|
 end
 ```
 
+## Indexed query revisit
+
+The [indexed character study](indexed.md) keeps the Ruby fixed again.
+It targets the query array used by `letters.fetch(matched)`. The earlier
+8× result concerned streaming the candidate field. The new gains are
+clearest with long query words and many candidates.
+
 ## What to look at next
 
-- Inspect `word_cost` with `bin/rustyrb emit --pretty examples/chat_canvas/hosted/match.rb`.
-  The candidate loop now uses `char_indices()` and compares borrowed text.
-  The query still uses `word.chars` as a stored array for indexed access.
-  Preserve random access and Unicode semantics in any future specialization.
+- Measure how much time repeated query splitting costs before changing
+  the matcher protocol. Keep process startup in single-request measurements.
 - The generated code contains more textual `.clone()` sites after adding
   the hash runtime (3 to 11), while the costly repeated scan disappeared.
   Static counts include helpers and say little about executed allocations.

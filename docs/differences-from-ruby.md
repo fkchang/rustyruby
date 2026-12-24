@@ -777,8 +777,13 @@ end
 
 The receiver is evaluated once. Reassigning it during iteration leaves
 the original scan intact. Retaining a character gives you an owned String.
-Storing `text.chars` or using the returned array from `each_with_index`
-still materializes the array.
+When you need random access, `letters = text.chars` still behaves like an
+Array of Strings. For a fresh local used only through `length`, `empty?`,
+`fetch` and `[]`, the compiler can borrow ASCII bytes or pack Unicode
+scalars into a single vector. This requires a stable literal or local source.
+Returning the array, aliasing it, changing it or reassigning the source
+keeps ordinary array storage. Using the result of `each_with_index` still
+materializes the original array. See the [indexed character study](../examples/chat_canvas/scale/matcher/indexed.md).
 
 The [vault labels example](../examples/programs/vault_labels.rb) uses
 `sub` to replace the first separator and `gsub` to replace the rest.

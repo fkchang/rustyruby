@@ -183,8 +183,15 @@ the original and current Ruby using the compiler in your checkout. To
 isolate a compiler change, follow the [paired run instructions](../../examples/chat_canvas/scale/matcher/README.md#character-iteration-revisit)
 with two release binaries built from identical Ruby.
 
-The next question is whether a stored `word.chars` array can use a cheaper
-representation when the only operations are length and indexed reads.
-Any change must preserve Unicode indexing and the behavior of saved or
-modified arrays. The [character regression tests](../../spec/verify_character_iteration.rb)
-give us a starting point.
+## 6. Index the query without allocating every letter
+
+The [next matcher experiment](../../examples/chat_canvas/scale/matcher/indexed.md)
+tackled the other half of `word_cost`. A stable ASCII query can supply its
+own index. For Unicode, a single vector of Rust characters gives constant
+time access by scalar position. Reads still yield Ruby strings when needed.
+
+With a 128-character word and 2,000 candidates in one process, matching
+was 2.65× faster for ASCII and 2.80× faster for Unicode. The standard
+short-query cases were inconclusive. The [memory design note](memory-management.md)
+uses this example to ask when the compiler needs to allocate, borrow or
+share storage in the first place.
