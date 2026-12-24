@@ -243,6 +243,10 @@ page text but ignores them in canvas text measurement. The terminal page hides
 OffscreenCanvas so xterm measures page text instead. A hidden terminal cannot
 be measured, so new font settings wait until it is visible.
 
+Each read of the terminal stream returns everything that has arrived. If a
+program marked an update as unfinished (mode 2026), the read waits up to 20 ms
+for each next piece. One request per piece made held keys jerky in btop.
+
 `themes.rb` holds every app theme. Pages use its color names, never literal
 colors. To add a theme, define the same names and list it in `APP` with its
 matching terminal theme. A test requires text contrast of at least 4.5:1.
