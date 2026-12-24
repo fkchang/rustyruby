@@ -9,7 +9,7 @@ dependency extensions.
 ruby script/release_check.rb --offline --output /tmp/rustyruby-prerelease
 ```
 
-The check builds the ten release gems at `0.1.0.pre.4` from the Git index in a
+The check builds the ten release gems at `0.1.0.pre.5` from the Git index in a
 temporary directory. Stage any edits you intend to test. It installs the
 archives and their dependencies into a fresh gem directory, then exercises
 `rustyrb --version`, `doctor`, `setup --no-repl`, standalone and multi-file

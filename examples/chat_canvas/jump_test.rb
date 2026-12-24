@@ -27,6 +27,13 @@ class JumpTest < Minitest::Test
     assert_equal [1003,0,-1,0,0,1001], native.lines.map(&:to_i)
   end
 
+  def test_matcher_preserves_topic_priority_first_seen_order_and_four_tag_limit
+    input = "\tzulu bravo café bravo alpha café delta echo\n\t\nabsent rpt\treport\n"
+    output, status = Open3.capture2(Jump::MATCHER, stdin_data: input)
+    assert status.success?
+    assert_equal "bravo café zulu alpha\n\n-1\n", output
+  end
+
   def test_keyboard_search
     rows = @jump.search(@groups,@tabs,'','default')
     assert_equal 80,rows.size

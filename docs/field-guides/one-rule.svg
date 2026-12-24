@@ -1,0 +1,200 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="overtime" class="sgr-diagram" data-sgr-theme="light" data-sgr-style="ruby" data-sgr-display-scale="1" role="img" aria-labelledby="overtime-title overtime-desc" viewBox="0 0 1072 644" width="1072" height="644" style="display:block;margin:0 auto;width:100%;height:auto;min-width:1072px"><title id="overtime-title">One rule. Three interfaces.</title><desc id="overtime-desc">architecture. resource.rb: Overtime after 35 h; Build the apps: Compile the rule; SQLite: Grace worked 36 h; Terminal: Ratcn; Mac desktop: GPUI Kit; Web: Topcoat. Connections: resource.rb to Build the apps; Build the apps to Terminal; SQLite to Terminal; Build the apps to Mac desktop; SQLite to Mac desktop; Build the apps to Web; SQLite to Web.</desc><style>#overtime{--sgr-paper:#faf6ee;--sgr-secondary:#f0e9de;--sgr-ink:#241d1d;--sgr-muted:#625353;--sgr-rule:#baaba5;--sgr-link:#356c9c;--sgr-accent:#ad1733;--sgr-tint:#f5e2e4;--sgr-concern-security:#ad1733;--sgr-concern-quality:#526f8a;--sgr-concern-product:#667b38;--sgr-concern-analysis:#94741b;--sgr-payload-ls:#7c8f6f;--sgr-payload-db:#5e7a9b;--sgr-payload-tb:#b8915a;--sgr-payload-fl:#9c6b50;--sgr-payload-wb:#6e6479;--sgr-payload-web:#6e6479;--sgr-payload-dataset:#5e7a9b;--sgr-payload-table:#b8915a;--sgr-payload-file:#9c6b50;--sgr-payload-stream:#497d78;--sgr-high-chevron-a:#241d1d;--sgr-high-chevron-b:#625353;--sgr-high-chevron-label:#faf6ee;--sgr-node-radius:6;--sgr-node-inset:20;--sgr-border-width:1;--sgr-emphasis-width:1.5;color:var(--sgr-ink);font-family:Geist,'Helvetica Neue',Arial,sans-serif}
+
+#overtime text{fill:var(--sgr-ink);font-size:14px}
+#overtime .sgr-title{font-family:Geist,'Helvetica Neue',Arial,sans-serif;font-size:30px;font-weight:700}
+#overtime .sgr-name{font-weight:600}
+#overtime .sgr-detail,#overtime .sgr-label{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-invoke{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-scope{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-owner-status{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--sgr-accent);font-size:10px;font-weight:600;letter-spacing:.06em}
+#overtime .sgr-rule-kind{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--sgr-accent);font-size:11px;font-weight:600;letter-spacing:.04em}
+#overtime .sgr-rule-label{font-size:13px;font-weight:600}
+#overtime .sgr-rule-owner{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-zone{fill:var(--sgr-muted);font-size:12px;font-weight:600}
+#overtime .sgr-event-title{font-family:Geist,'Helvetica Neue',Arial,sans-serif;font-size:18px}
+#overtime .sgr-event-detail{fill:var(--sgr-muted);font-size:14px}
+#overtime .sgr-date{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-frame-operator,#overtime .sgr-frame-guard{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;fill:var(--sgr-muted)}
+#overtime .sgr-frame-operator{font-weight:600}
+#overtime .sgr-state-label,#overtime .sgr-state-detail{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;fill:var(--sgr-muted)}
+#overtime .sgr-dependency-meta{font-family:'Geist Mono',ui-monospace,monospace;font-size:10px;fill:var(--sgr-muted)}
+#overtime .sgr-fan-in{font-family:'Geist Mono',ui-monospace,monospace;font-size:8px;fill:var(--sgr-muted)}
+#overtime .sgr-cycle-label{font-family:'Geist Mono',ui-monospace,monospace;font-size:8px;font-weight:600;letter-spacing:.06em;fill:var(--sgr-accent)}
+#overtime .sgr-deployment-zone,#overtime .sgr-infrastructure-tag,#overtime .sgr-replicas{font-family:'Geist Mono',ui-monospace,monospace;font-size:8px;fill:var(--sgr-muted)}
+#overtime .sgr-deployment-zone{font-weight:600;letter-spacing:.08em}
+#overtime .sgr-infrastructure-tag{font-weight:600;letter-spacing:.04em}
+#overtime .sgr-artifact-name{font-size:12px}
+#overtime .sgr-artifact-version,#overtime .sgr-network-label{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--sgr-muted)}
+#overtime .sgr-artifact-version{font-size:9px}
+#overtime .sgr-network-label{font-size:8px}
+#overtime .sgr-it-eyebrow,#overtime .sgr-it-phase,#overtime .sgr-it-handoff-label{font-family:'Geist Mono',ui-monospace,monospace;font-weight:600;letter-spacing:.08em}
+#overtime .sgr-it-eyebrow{fill:var(--sgr-muted);font-size:10px;letter-spacing:.12em}
+#overtime .sgr-it-subtitle{fill:var(--sgr-muted);font-size:14px}
+#overtime .sgr-it-phase{fill:var(--sgr-muted);font-size:9px;letter-spacing:.14em}
+#overtime .sgr-it-system-name{font-size:14px;font-weight:600}
+#overtime .sgr-it-system-detail{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-it-pain-detail{fill:var(--sgr-accent);font-size:12px}
+#overtime .sgr-it-handoff-label{font-size:9px}
+#overtime .sgr-it-crosscut-name{font-size:14px;font-weight:600}
+#overtime .sgr-it-crosscut-detail{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-it-legend-label{fill:var(--sgr-muted);font-size:10px}
+#overtime .sgr-high-phase,#overtime .sgr-high-role,#overtime .sgr-high-detail,#overtime .sgr-high-legend{font-family:'Geist Mono',ui-monospace,monospace}
+#overtime .sgr-high-phase{fill:var(--sgr-high-chevron-label);font-size:12px;font-weight:600;letter-spacing:.14em}
+#overtime .sgr-high-role{fill:var(--sgr-muted);font-size:12px;font-weight:600;letter-spacing:.04em}
+#overtime .sgr-high-name{font-size:14px;font-weight:600}
+#overtime .sgr-high-detail{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-high-concern{fill:var(--sgr-high-chevron-label);font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;font-weight:600;letter-spacing:.14em}
+#overtime .sgr-high-cluster{fill:var(--sgr-muted);font-size:12px;font-weight:600}
+#overtime .sgr-high-legend{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-tree-name{font-size:12px;font-weight:600}
+#overtime .sgr-tree-detail{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--sgr-muted);font-size:9px}
+#overtime .sgr-nested-label{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--sgr-muted);font-size:8px;font-weight:600;letter-spacing:.14em}
+#overtime .sgr-layer-index,#overtime .sgr-layer-detail,#overtime .sgr-layer-axis{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--sgr-muted)}
+#overtime .sgr-layer-index{font-size:9px;font-weight:600;letter-spacing:.08em}
+#overtime .sgr-layer-name{font-size:15px;font-weight:600}
+#overtime .sgr-layer-detail{font-size:10px}
+#overtime .sgr-layer-axis{font-size:9px;font-weight:600;letter-spacing:.08em}
+#overtime .sgr-pyramid-label{font-size:12px;font-weight:600}
+#overtime .sgr-pyramid-value{font-family:'Geist Mono',ui-monospace,monospace;font-size:10px;fill:var(--sgr-muted)}
+#overtime .sgr-medallion-title{font-size:14px;font-weight:600}
+#overtime .sgr-medallion-field-label,#overtime .sgr-medallion-promotion,#overtime .sgr-medallion-path-tag{font-family:'Geist Mono',ui-monospace,monospace;font-weight:600;letter-spacing:.08em}
+#overtime .sgr-medallion-field-label{font-size:8px;fill:var(--sgr-muted)}
+#overtime .sgr-medallion-field-value{font-size:11px;fill:var(--sgr-muted)}
+#overtime .sgr-medallion-example{font-size:11px}
+#overtime .sgr-medallion-promotion{font-size:10px}
+#overtime .sgr-medallion-path-tag{font-size:8px}
+#overtime .sgr-medallion-path-title{font-size:11px;font-weight:600}
+#overtime .sgr-medallion-path-detail{font-size:10px;fill:var(--sgr-muted)}
+#overtime .sgr-workflow-stage,#overtime .sgr-workflow-lane,#overtime .sgr-workflow-key,#overtime .sgr-workflow-detail,#overtime .sgr-workflow-tool,#overtime .sgr-workflow-trigger-label,#overtime .sgr-workflow-legend{font-family:'Geist Mono',ui-monospace,monospace}
+#overtime .sgr-workflow-stage{fill:var(--sgr-muted);font-size:12px;font-weight:600;letter-spacing:.08em}
+#overtime .sgr-workflow-lane{fill:var(--sgr-muted);font-size:12px;font-weight:600;letter-spacing:.08em}
+#overtime .sgr-workflow-key{font-size:12px;font-weight:700}
+#overtime .sgr-workflow-card-name{font-size:14px;font-weight:600}
+#overtime .sgr-workflow-detail,#overtime .sgr-workflow-tool{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-workflow-trigger-label{fill:var(--sgr-muted);font-size:12px;font-weight:600;letter-spacing:.06em}
+#overtime .sgr-workflow-legend{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-workflow-payload-text{fill:#fff;font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;font-weight:700}
+#overtime .sgr-data-flow-step,#overtime .sgr-data-flow-role,#overtime .sgr-data-flow-key,#overtime .sgr-data-flow-tool,#overtime .sgr-data-flow-detail,#overtime .sgr-data-flow-payload,#overtime .sgr-data-flow-route-label,#overtime .sgr-data-flow-legend{font-family:'Geist Mono',ui-monospace,monospace}
+#overtime .sgr-data-flow-step{fill:var(--sgr-muted);font-size:12px;font-weight:600}
+#overtime .sgr-data-flow-step.sgr-data-flow-step-focal{fill:var(--sgr-paper)}
+#overtime .sgr-data-flow-role{fill:var(--sgr-muted);font-size:12px;font-weight:600}
+#overtime .sgr-data-flow-key{font-size:12px;font-weight:700}
+#overtime .sgr-data-flow-name{font-size:14px;font-weight:600}
+#overtime .sgr-data-flow-detail-title{font-size:12px;font-weight:600}
+#overtime .sgr-data-flow-tool{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-data-flow-detail{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-data-flow-payload{fill:#fff;font-size:12px;font-weight:700}
+#overtime .sgr-data-flow-route-label{fill:var(--sgr-accent);font-size:12px;font-weight:700;letter-spacing:.08em}
+#overtime .sgr-data-flow-legend{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-integration-zone{fill:var(--sgr-ink);fill-opacity:.025;stroke:var(--sgr-rule);stroke-width:1}
+#overtime .sgr-security-eyebrow,#overtime .sgr-security-subtle,#overtime .sgr-security-role-code,#overtime .sgr-security-hint,#overtime .sgr-security-legend{font-family:'Geist Mono',ui-monospace,monospace}
+#overtime .sgr-security-eyebrow{fill:var(--sgr-muted);font-size:9px;font-weight:700;letter-spacing:.14em}
+#overtime .sgr-security-subtle{fill:var(--sgr-muted);font-size:8px;font-weight:600;letter-spacing:.10em}
+#overtime .sgr-security-role{fill:var(--sgr-paper);font-size:11px;font-weight:600}
+#overtime .sgr-security-role-code{fill:var(--sgr-paper);font-size:9px;opacity:.85}
+#overtime .sgr-security-component{font-size:11px;font-weight:600}
+#overtime .sgr-security-hint{fill:var(--sgr-muted);font-size:8px;font-weight:600;letter-spacing:.08em}
+#overtime .sgr-security-cell{stroke:var(--sgr-rule);stroke-width:1}
+#overtime .sgr-security-admin{fill:var(--sgr-secondary);stroke:var(--sgr-ink)}
+#overtime .sgr-security-write{fill:var(--sgr-paper);stroke:var(--sgr-rule)}
+#overtime .sgr-security-read{fill:var(--sgr-tint);stroke:var(--sgr-muted)}
+#overtime .sgr-security-deny{fill:var(--sgr-paper);stroke:var(--sgr-rule);stroke-dasharray:4 3}
+#overtime .sgr-security-unknown{fill:var(--sgr-secondary);stroke:var(--sgr-muted);stroke-dasharray:1 3}
+#overtime .sgr-security-focal{fill:var(--sgr-tint);stroke:var(--sgr-accent);stroke-width:2;stroke-dasharray:none}
+#overtime .sgr-security-value{font-size:10px;font-weight:600}
+#overtime .sgr-security-focal-value{fill:var(--sgr-accent)}
+#overtime .sgr-security-note{fill:var(--sgr-accent);font-size:8px}
+#overtime .sgr-security-legend{fill:var(--sgr-muted);font-size:9px;font-weight:600;letter-spacing:.08em}
+#overtime .sgr-integration-card{fill:var(--sgr-paper);stroke:var(--sgr-ink);stroke-width:1}
+#overtime .sgr-integration-side{fill:var(--sgr-secondary);fill-opacity:.45;stroke:var(--sgr-rule)}
+#overtime .sgr-integration-focal{fill:var(--sgr-tint);fill-opacity:1;stroke:var(--sgr-accent);stroke-width:1.5}
+#overtime .sgr-integration-layer{fill:var(--sgr-secondary);fill-opacity:.42;stroke:var(--sgr-rule)}
+#overtime .sgr-integration-zone-label,#overtime .sgr-integration-role,#overtime .sgr-integration-kind,#overtime .sgr-integration-protocol,#overtime .sgr-integration-legend{font-family:'Geist Mono',ui-monospace,monospace}
+#overtime .sgr-integration-zone-label{fill:var(--sgr-muted);font-size:12px;font-weight:600;letter-spacing:.12em}
+#overtime .sgr-integration-name{font-size:14px;font-weight:600}
+#overtime .sgr-integration-detail{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-integration-role,#overtime .sgr-integration-kind{fill:var(--sgr-muted);font-size:12px;font-weight:600;letter-spacing:.6px}
+#overtime .sgr-integration-protocol{fill:var(--sgr-muted);font-size:12px;font-weight:600;letter-spacing:.7px}
+#overtime .sgr-integration-legend{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-gantt-date,#overtime .sgr-gantt-caption,#overtime .sgr-gantt-phase,#overtime .sgr-gantt-marker-label{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--sgr-muted)}
+#overtime .sgr-gantt-date{font-size:8px}
+#overtime .sgr-gantt-caption{font-size:9px}
+#overtime .sgr-gantt-phase{font-size:9px;font-weight:600;letter-spacing:.14em}
+#overtime .sgr-gantt-marker-label{font-size:9px;font-weight:600}
+#overtime .sgr-gantt-task-label{font-size:11px;font-weight:600}
+#overtime .sgr-gantt-bar-label{font-size:10px;font-weight:600}
+#overtime .sgr-gantt-point-label{font-size:10px;font-weight:600;fill:var(--sgr-accent)}
+#overtime .sgr-kanban-column-label{font-size:12px;font-weight:600}
+#overtime .sgr-kanban-count,#overtime .sgr-kanban-card-meta{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--sgr-muted)}
+#overtime .sgr-kanban-count{font-size:8px;font-weight:600}
+#overtime .sgr-kanban-card-title{font-size:12px;font-weight:600}
+#overtime .sgr-kanban-card-meta{font-size:9px}
+#overtime .sgr-journey-eyebrow,#overtime .sgr-journey-persona,#overtime .sgr-journey-level,#overtime .sgr-journey-row-label,#overtime .sgr-journey-touchpoint,#overtime .sgr-journey-pain,#overtime .sgr-journey-caption,#overtime .sgr-journey-legend,#overtime .sgr-story-eyebrow,#overtime .sgr-story-persona,#overtime .sgr-story-release,#overtime .sgr-story-meta,#overtime .sgr-story-tag,#overtime .sgr-story-legend{font-family:'Geist Mono',ui-monospace,monospace}
+#overtime .sgr-journey-eyebrow,#overtime .sgr-story-eyebrow{fill:var(--sgr-muted);font-size:12px;font-weight:600;letter-spacing:.14em}
+#overtime .sgr-journey-persona,#overtime .sgr-story-persona{fill:var(--sgr-muted);font-size:12px;font-weight:600;letter-spacing:.08em}
+#overtime .sgr-journey-stage,#overtime .sgr-story-activity{font-size:14px;font-weight:600}
+#overtime .sgr-journey-level,#overtime .sgr-journey-row-label{fill:var(--sgr-muted);font-size:12px;letter-spacing:.14em}
+#overtime .sgr-journey-action{font-size:14px}
+#overtime .sgr-journey-touchpoint{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-journey-pain{fill:var(--sgr-accent);font-size:12px}
+#overtime .sgr-journey-caption,#overtime .sgr-journey-legend,#overtime .sgr-story-legend{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-story-release{fill:var(--sgr-muted);font-size:12px;font-weight:600;letter-spacing:.14em}
+#overtime .sgr-story-step{font-size:14px}
+#overtime .sgr-story-title{font-size:14px;font-weight:600}
+#overtime .sgr-story-meta{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-story-tag{fill:var(--sgr-accent);font-size:12px;font-weight:700;letter-spacing:.08em}
+#overtime .sgr-er-tag,#overtime .sgr-er-key,#overtime .sgr-er-field,#overtime .sgr-er-cardinality{font-family:'Geist Mono',ui-monospace,monospace}
+#overtime .sgr-db-tag,#overtime .sgr-db-schema-label,#overtime .sgr-db-sql-type,#overtime .sgr-db-constraint,#overtime .sgr-db-index-eyebrow,#overtime .sgr-db-index,#overtime .sgr-db-action{font-family:'Geist Mono',ui-monospace,monospace}
+#overtime .sgr-db-schema-label{fill:var(--sgr-muted);font-size:9px;font-weight:600;letter-spacing:.14em}
+#overtime .sgr-db-tag,#overtime .sgr-db-index-eyebrow{fill:var(--sgr-muted);font-size:9px;font-weight:600;letter-spacing:.08em}
+#overtime .sgr-db-table-name,#overtime .sgr-db-column-name{font-size:12px}
+#overtime .sgr-db-table-name{font-weight:600}
+#overtime .sgr-db-sql-type,#overtime .sgr-db-index{fill:var(--sgr-muted);font-size:9px}
+#overtime .sgr-db-overflow{fill:var(--sgr-muted);font-size:9px}
+#overtime .sgr-db-constraint,#overtime .sgr-db-action{fill:var(--sgr-muted);font-size:9px;font-weight:600}
+#overtime .sgr-db-action-cascade{fill:var(--sgr-accent)}
+#overtime .sgr-uml-stereotype,#overtime .sgr-uml-member,#overtime .sgr-uml-multiplicity,#overtime .sgr-uml-relation-label,#overtime .sgr-uml-legend{font-family:'Geist Mono',ui-monospace,monospace}
+#overtime .sgr-uml-name{font-size:12px;font-weight:600}
+#overtime .sgr-uml-abstract{font-style:italic}
+#overtime .sgr-uml-focal{fill:var(--sgr-accent)}
+#overtime .sgr-quadrant-axis{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--sgr-muted);font-size:8px;font-weight:400;letter-spacing:.18em}
+#overtime .sgr-quadrant-region{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--sgr-muted);font-size:8px;font-weight:600;letter-spacing:.12em}
+#overtime .sgr-quadrant-item{font-size:10px}
+#overtime .sgr-quadrant-focal{fill:var(--sgr-accent);font-weight:600}
+#overtime .sgr-quadrant-caption{fill:var(--sgr-muted);font-size:10px}
+#overtime .sgr-venn-set-label{font-size:16px;font-weight:600}
+#overtime .sgr-venn-set-subtitle{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--sgr-muted);font-size:12px;letter-spacing:.08em}
+#overtime .sgr-venn-region-label{font-size:12px;font-weight:600}
+#overtime .sgr-venn-focal{fill:var(--sgr-accent)}
+#overtime .sgr-venn-caption{fill:var(--sgr-muted);font-size:14px}
+#overtime .sgr-loop-station-name{font-size:14px;font-weight:600}
+#overtime .sgr-loop-station-detail,#overtime .sgr-loop-write-label{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-loop-write-label{font-family:'Geist Mono',ui-monospace,monospace;font-weight:600;letter-spacing:.06em}
+#overtime .sgr-loop-focal{fill:var(--sgr-accent)}
+#overtime .sgr-loop-hub-name{fill:var(--sgr-paper);font-size:14px;font-weight:600}
+#overtime .sgr-loop-hub-detail{fill:var(--sgr-paper);font-size:12px;opacity:.82}
+#overtime .sgr-fishbone-effect{font-size:14px;font-weight:600}
+#overtime .sgr-fishbone-category{font-size:12px;font-weight:600}
+#overtime .sgr-fishbone-factor{fill:var(--sgr-muted);font-family:'Geist Mono',ui-monospace,monospace;font-size:12px}
+#overtime .sgr-wardley-component{font-size:12px;font-weight:600}
+#overtime .sgr-wardley-band,#overtime .sgr-wardley-axis-copy,#overtime .sgr-wardley-legend{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--sgr-muted);font-size:12px;letter-spacing:.14em}
+#overtime .sgr-wardley-band{font-weight:600}
+#overtime .sgr-wardley-caption{fill:var(--sgr-muted);font-size:12px}
+#overtime .sgr-uml-member{font-size:9px}
+#overtime .sgr-uml-stereotype,#overtime .sgr-uml-multiplicity,#overtime .sgr-uml-legend{fill:var(--sgr-muted);font-size:8px}
+#overtime .sgr-uml-stereotype,#overtime .sgr-uml-multiplicity{font-weight:600}
+#overtime .sgr-uml-member,#overtime .sgr-uml-stereotype,#overtime .sgr-uml-multiplicity,#overtime .sgr-uml-legend{font-family:'Geist Mono',ui-monospace,monospace}
+#overtime .sgr-uml-name{font-size:12px;font-weight:600}
+#overtime .sgr-uml-abstract{font-style:italic}
+#overtime .sgr-uml-member{font-size:9px}
+#overtime .sgr-uml-stereotype,#overtime .sgr-uml-multiplicity,#overtime .sgr-uml-legend{fill:var(--sgr-muted);font-size:8px}
+#overtime .sgr-uml-focal{fill:var(--sgr-accent)}
+#overtime .sgr-er-tag{fill:var(--sgr-muted);font-size:8px;font-weight:700;letter-spacing:.12em}
+#overtime .sgr-er-name{font-size:12px;font-weight:600}
+#overtime .sgr-er-focal{fill:var(--sgr-accent)}
+#overtime .sgr-er-key{fill:var(--sgr-muted);font-size:10px;font-weight:700}
+#overtime .sgr-er-field{font-size:10px}
+#overtime .sgr-er-cardinality{fill:var(--sgr-muted);font-size:8px;font-weight:600}
+#overtime .sgr-er-label{fill:var(--sgr-muted);font-size:10px}
+#overtime .sgr-emphasis{fill:var(--sgr-accent)}
+</style><defs><marker id="overtime-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M 1 1 L 7 4 L 1 7 Z" fill="var(--sgr-muted)" stroke="var(--sgr-muted)" stroke-width="1.2"/></marker><marker id="overtime-arrow-open" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M 1 1 L 7 4 L 1 7" fill="none" stroke="var(--sgr-muted)" stroke-width="1.2"/></marker><marker id="overtime-arrow-link" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M 1 1 L 7 4 L 1 7 Z" fill="var(--sgr-link)" stroke="var(--sgr-link)" stroke-width="1.2"/></marker><marker id="overtime-arrow-link-open" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M 1 1 L 7 4 L 1 7" fill="none" stroke="var(--sgr-link)" stroke-width="1.2"/></marker><marker id="overtime-arrow-accent" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M 1 1 L 7 4 L 1 7 Z" fill="var(--sgr-accent)" stroke="var(--sgr-accent)" stroke-width="1.2"/></marker><marker id="overtime-arrow-accent-open" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M 1 1 L 7 4 L 1 7" fill="none" stroke="var(--sgr-accent)" stroke-width="1.2"/></marker><marker id="overtime-arrow-security" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M 1 1 L 7 4 L 1 7 Z" fill="var(--sgr-concern-security)" stroke="var(--sgr-concern-security)" stroke-width="1.2"/></marker><marker id="overtime-arrow-quality" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M 1 1 L 7 4 L 1 7 Z" fill="var(--sgr-concern-quality)" stroke="var(--sgr-concern-quality)" stroke-width="1.2"/></marker><marker id="overtime-arrow-product" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M 1 1 L 7 4 L 1 7 Z" fill="var(--sgr-concern-product)" stroke="var(--sgr-concern-product)" stroke-width="1.2"/></marker><marker id="overtime-arrow-analysis" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M 1 1 L 7 4 L 1 7 Z" fill="var(--sgr-concern-analysis)" stroke="var(--sgr-concern-analysis)" stroke-width="1.2"/></marker><marker id="overtime-arrow-sm" viewBox="0 0 6 5" refX="5" refY="2.5" markerWidth="6" markerHeight="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M 0 0 L 6 2.5 L 0 5 Z" fill="var(--sgr-muted)"/></marker></defs><rect x="0" y="0" width="1072" height="644" fill="var(--sgr-paper)"/><text x="40" y="48" class="sgr-title">One rule. Three interfaces.</text><line x1="40" y1="76" x2="1032" y2="76" stroke="var(--sgr-rule)" stroke-width="1"/><g transform="translate(0 84)"><path data-sgr-connector="true" data-sgr-hops="0" d="M 288 196 L 312 196 Q 320 196 320 204 L 320 268 Q 320 276 328 276 L 416 276" fill="none" stroke="var(--sgr-muted)" stroke-width="1.2" marker-end="url(#overtime-arrow)"/> <path data-sgr-connector="true" data-sgr-hops="0" d="M 640 260 L 664 260 Q 672 260 672 252 L 672 116 Q 672 108 680 108 L 768 108" fill="none" stroke="var(--sgr-muted)" stroke-width="1.2" marker-end="url(#overtime-arrow)"/> <path data-sgr-connector="true" data-sgr-hops="0" d="M 640 276 L 720.0 276.0 Q 724 276 724.0 272.0 L 724.0 272.0 Q 724 268 728.0 268.0 L 768 268" fill="none" stroke="var(--sgr-muted)" stroke-width="1.2" marker-end="url(#overtime-arrow)"/> <path data-sgr-connector="true" data-sgr-hops="0" d="M 640 292 L 664 292 Q 672 292 672 300 L 672 420 Q 672 428 680 428 L 768 428" fill="none" stroke="var(--sgr-muted)" stroke-width="1.2" marker-end="url(#overtime-arrow)"/> <path data-sgr-connector="true" data-sgr-hops="2" d="M 288 340 L 364 340 Q 372 340 372 332 L 372 284 A 8 8 0 0 1 372 268 L 372 132 Q 372 124 380 124 L 664 124 A 8 8 0 0 1 680 124 L 768 124" fill="none" stroke="var(--sgr-muted)" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#overtime-arrow)"/> <path data-sgr-connector="true" data-sgr-hops="1" d="M 288 356 L 664 356 A 8 8 0 0 1 680 356 L 728 356 Q 736 356 736 348 L 736 292 Q 736 284 744 284 L 768 284" fill="none" stroke="var(--sgr-muted)" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#overtime-arrow)"/> <path data-sgr-connector="true" data-sgr-hops="0" d="M 288 372 L 312 372 Q 320 372 320 380 L 320 436 Q 320 444 328 444 L 768 444" fill="none" stroke="var(--sgr-muted)" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#overtime-arrow)"/> <rect x="64" y="152" width="224" height="88" rx="6" fill="var(--sgr-tint)" stroke="var(--sgr-accent)" stroke-width="1.5" data-sgr-shape="step"/><text x="84" y="190" text-anchor="start" class="sgr-name sgr-emphasis">resource.rb</text><text x="84" y="216" text-anchor="start" class="sgr-detail">Overtime after 35 h</text><rect x="416" y="232" width="224" height="88" rx="6" fill="var(--sgr-paper)" stroke="var(--sgr-ink)" stroke-width="1" data-sgr-shape="step"/><text x="436" y="270" text-anchor="start" class="sgr-name">Build the apps</text><text x="436" y="296" text-anchor="start" class="sgr-detail">Compile the rule</text><rect x="64" y="312" width="224" height="88" rx="6" fill="var(--sgr-secondary)" stroke="var(--sgr-ink)" stroke-width="1" data-sgr-shape="step"/><text x="84" y="350" text-anchor="start" class="sgr-name">SQLite</text><text x="84" y="376" text-anchor="start" class="sgr-detail">Grace worked 36 h</text><rect x="768" y="72" width="224" height="88" rx="6" fill="var(--sgr-paper)" stroke="var(--sgr-ink)" stroke-width="1" data-sgr-shape="step"/><text x="788" y="110" text-anchor="start" class="sgr-name">Terminal</text><text x="788" y="136" text-anchor="start" class="sgr-detail">Ratcn</text><rect x="768" y="232" width="224" height="88" rx="6" fill="var(--sgr-paper)" stroke="var(--sgr-ink)" stroke-width="1" data-sgr-shape="step"/><text x="788" y="270" text-anchor="start" class="sgr-name">Mac desktop</text><text x="788" y="296" text-anchor="start" class="sgr-detail">GPUI Kit</text><rect x="768" y="392" width="224" height="88" rx="6" fill="var(--sgr-paper)" stroke="var(--sgr-ink)" stroke-width="1" data-sgr-shape="step"/><text x="788" y="430" text-anchor="start" class="sgr-name">Web</text><text x="788" y="456" text-anchor="start" class="sgr-detail">Topcoat</text></g></svg>

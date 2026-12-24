@@ -15,11 +15,24 @@ module DeployWorkflowChecks
   end
 
   def self.compare(source, binary, args, input:, code:, env: {})
-    [[RUBY, source], [binary]].map do |command|
+    { "CRuby" => [RUBY, source], "generated Rust" => [binary] }.map do |runtime, command|
       out, err, status = Open3.capture3(env, *command, *args, stdin_data: input, chdir: ROOT)
-      raise "#{command.first} exited #{status.exitstatus}, expected #{code}: #{err}\n#{out}" unless status.exitstatus == code
-      yield(out) if block_given?
+      raise "#{runtime} exited #{status.exitstatus}, expected #{code}: #{err}\n#{out}" unless status.exitstatus == code
+      yield(out, runtime) if block_given?
       out
+    end
+  end
+
+  def self.check_admin_barrier(out, runtime)
+    lines = out.lines.map(&:chomp)
+    peers = %w[billing marketing]
+    required = ["Finished admin"] + peers.flat_map { |name| ["Starting #{name}", "Finished #{name}"] }
+    missing = required - lines
+    raise "#{runtime} missing lines #{missing.inspect} in stdout #{out.inspect}" unless missing.empty?
+
+    peers.each do |name|
+      next if lines.index("Finished admin") < lines.index("Starting #{name}")
+      raise "#{runtime} started #{name} before admin finished in stdout #{out.inspect}"
     end
   end
 
@@ -62,9 +75,8 @@ module DeployWorkflowChecks
       File.chmod(0o755, runner)
       args = ["fixture", runner]
       env = {"WORKFLOW_TRACE" => dir, "CANDIDATES" => "billing,admin,marketing", "PEERS" => "billing,marketing"}
-      compare(source, binary, args, input: "y\n", code: 0, env: env) do |out|
-        lines = out.lines.map(&:chomp)
-        raise "wrong admin barrier" unless %w[billing marketing].all? { |s| lines.index("Finished admin") < lines.index("Starting #{s}") && lines.include?("Finished #{s}") }
+      compare(source, binary, args, input: "y\n", code: 0, env: env) do |out, runtime|
+        check_admin_barrier(out, runtime)
       end
       compare(source, binary, args, input: "n\n", code: 0, env: env) { |out| raise "started on cancel" if out.include?("Starting") }
       compare(source, binary, args, input: "y\n", code: 1, env: env.merge("FAIL" => "admin")) do |out|

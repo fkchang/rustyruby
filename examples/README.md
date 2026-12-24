@@ -12,6 +12,7 @@ their fields, validation rules, sorting and sample records.
 
 | Program | Run | What it shows |
 | --- | --- | --- |
+| [The Ruby Job](programs/ruby_job.rb) | `rustyrb run examples/programs/ruby_job.rb` | Run the three lines on Rusty’s index card. |
 | [Hello](programs/hello.rb) | `rustyrb run examples/programs/hello.rb` | One-line output. |
 | [Results](results/README.md) | `rustyrb run examples/results/main.rb` | Native Result values, explicit propagation, matching, and a fallback. |
 | [Numbers](programs/numbers.rb) | `rustyrb run examples/programs/numbers.rb -- 1 2 3` | Arguments, integer parsing, and blocks. |

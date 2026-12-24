@@ -1,0 +1,122 @@
+# From Ruby to Rust
+
+[← RustyRuby](../README.md)
+
+## Concurrency review
+
+1. Limit I/O locks to the actual read or write. Release input before invoking
+   a Ruby block. Evaluate arguments once in source order and finish formatting
+   before locking output. A callback can start and join another worker that
+   needs the same stream.
+2. Preserve one call as one contiguous output group. Check both streams,
+   multiple arguments, arrays, nils and existing newlines. Preserve the
+   explicit flush for `print`. A stream lock cannot serialize file access.
+3. Check types at each `Parallel.map` boundary before emitting Rust. Follow
+   nested fields and distinguish outer captures from shadowed block locals.
+   Keep the Rust Send and Sync constraints as a final check.
+4. Run `ruby spec/verify_parallel_io.rb`, `ruby spec/verify_parallel_output.rb`
+   and `ruby spec/verify_parallel_captures.rb` in the checkout. Compare ordered
+   results with CRuby and count complete groups under contention. Bound any
+   test that could hang and reap the child on timeout.
+
+See [worker and file ownership](differences-from-ruby.md#parallel-workers-and-shared-files)
+for a runnable single-writer example.
+
+## How compilation works
+
+Write standalone programs and library rules in a statically checked subset of
+Ruby. Ruby 3.4 and Prism compile the source. The resulting Rust executable runs
+independently of Ruby. Standard-library programs build with rustc. Programs importing a Rust crate build with Cargo. The library example below uses Cargo.
+
+See the [public examples](../examples/README.md) for programs to run with the
+installed compiler, and [experiments](../experiments/README.md) for bounded
+prototypes and research harnesses. The [application guide for coding
+agents](for_llms.md) covers the supported subset and testing workflow.
+
+Start with [Differences from Ruby](differences-from-ruby.md) for type rules,
+collection limits, nil behavior, and explicitly labeled design proposals.
+
+The [Result guide](result-model.md) covers first-class error values, explicit
+propagation, and ownership; try the [runnable example](../examples/results/README.md).
+
+See the [feature requests](../FEATURE_REQUESTS.md) for proposed compiler extensions.
+
+The [installed-gem workflow](installed-workflow.md) covers local installation,
+native tests, prerequisites, and plain versus Ruby-aware LLDB debugging.
+Run `rustyrb setup` to check the environment and install missing Rust tools with
+consent, or `rustyrb doctor` for diagnostics without installation/configuration
+changes. Native commands also offer setup when tools are missing.
+
+The Evcxr-backed [REPL prototype](../experiments/repl/README.md) and
+[source-debugging proof](../experiments/debug_workflow/README.md) have additional
+requirements and documented limits.
+
+## Generate a crate
+
+From the project root, run this with Ruby 3.4 active (verified with Ruby 3.4.10
+and Prism 1.9.0). Choose a new directory under an existing parent for the output.
+
+```sh
+ruby bin/rustyrb '--param=[i64]' --param=i64 --out /tmp/threshold_rules spec/fixtures/threshold_search.rb
+cargo test --offline --manifest-path /tmp/threshold_rules/Cargo.toml
+```
+
+Each `--param` declares one Ruby parameter in source order. For this fixture,
+the values array becomes a borrowed Rust slice and the minimum becomes an integer.
+
+```ruby
+def self.first_at_least(values, minimum)
+  values.find { |value| value >= minimum }
+end
+```
+
+A Rust package can depend on the generated crate by path in its Cargo.toml.
+
+```toml
+[dependencies]
+rustyruby_rules = { path = "/tmp/threshold_rules" }
+```
+
+```rust
+use rustyruby_rules::first_at_least;
+
+assert_eq!(first_at_least(&[3, 8, 5], 4), Some(8));
+assert_eq!(first_at_least(&[], 4), None);
+```
+
+Omit `--out` to print the Rust source. Unsupported Ruby produces a diagnostic
+with its source path and line. Run `ruby spec/verify.rb` to compare generated
+code with CRuby, including an independent Rust consumer of the generated crate.
+
+## Supported library rules
+
+Use one plain module containing one `def self.method` with required positional
+parameters. The classifier takes one integer. A search takes one integer slice
+and can also accept integer arguments. The method body can use either of these forms.
+
+| Ruby expression | Rust result | Rules |
+| --- | --- | --- |
+| `case count` with integer ranges | `&'static str` | Inclusive i64 literal ranges, one printable ASCII string per arm, and a required `else`. |
+| `values.find { \|v\| v >= minimum }` | `Option<i64>` | The input is a slice of i64. Compare the block element with an i64 literal or an i64 method argument using `==`, `!=`, `<`, `<=`, `>` or `>=`. |
+
+The classifier preserves the string value. The search returns the first match
+in input order and maps Ruby’s `nil` to `None`.
+
+## Optional compiler references
+
+RustyRuby uses Prism directly. Both projects below are optional for building
+and testing RustyRuby.
+
+- [Ruby2JS](https://github.com/ruby2js/ruby2js) translates Ruby to JavaScript.
+- [Roundhouse](https://github.com/rubys/roundhouse) compiles Rails applications
+  to several targets. Our [tooling study](roundhouse-tooling-findings.md)
+  looks at how it maps generated code back to Ruby source.
+
+To follow the studies locally, run these commands from the RustyRuby checkout.
+Git ignores the resulting `reference/` directory.
+
+```sh
+mkdir -p reference
+git clone https://github.com/ruby2js/ruby2js.git reference/ruby2js
+git clone https://github.com/rubys/roundhouse.git reference/roundhouse
+```

@@ -1,3 +1,5 @@
+# @rbs (Integer, String) -> Integer
+# @rustyruby borrow: key
 def update_counter(value, key)
   if (key == "right" || key == "j") && value < 255
     value + 1
@@ -8,6 +10,8 @@ def update_counter(value, key)
   end
 end
 
+# @rbs (String) -> bool
+# @rustyruby borrow: key
 def quit_key?(key)
   key == "q" || key == "esc" || key == "ctrl-c"
 end

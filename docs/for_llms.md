@@ -1,9 +1,18 @@
 # Writing applications with rustyruby
 
-Run `rustyrb skills` for the paths to three short guides in the compiler gem.
+Run `rustyrb skills` for the paths to four short guides in the compiler gem.
 Use `rustyruby` for application work, `rustyruby-feature` for a local method
-binding and `rustyruby-gpui-component` for a desktop component. In an app,
+binding, `rustyruby-gpui-component` for a desktop component, and
+`rustyruby-optimize` for a release benchmark or compiler revisit. In an app,
 `rustyrb skills install` copies these into `.agents/skills` on request.
+
+[Design types and ownership](application-guide.md#design-types-and-ownership)
+before implementing a method. Record known signatures with inline RBS, decide
+what can escape or mutate, and verify the emitted Rust. Use the rbs 4.x gem for
+annotated apps. Place `# @rbs (Array[Integer]) -> Integer` immediately above
+a positional helper such as `def total(values)`. Add `# @rustyruby borrow: values`
+between them to enforce direct read-only uses such as `values.sum`. Check
+empty input and missing values. Keep unsupported signatures unannotated.
 
 Read [Differences from Ruby](differences-from-ruby.md) before assuming a Ruby idiom
 is supported. `Hash.of(...).new` and nested typed hashes work; `Value.wrap` remains a proposal.
@@ -111,8 +120,9 @@ See [the spec and hand-written Rust examples](../experiments/spec_workflow/READM
 - For inspection, `p(value)` prints the inspected value and `pp(value)` adds width-aware nesting and optional terminal colors. Both return the value; zero arguments return nil without printing. Multiple arguments/blocks and custom formatting overrides are unsupported. Standalone/REPL inspection borrows Results, while transferring the returned Result follows move rules.
 - Strings support zero-argument `upcase`, `downcase`, and `strip`, plus `include?(String)`. These transformations return new strings. `strip` removes NUL and ASCII whitespace at the ends, not arbitrary Unicode spaces. Case conversion uses locale-independent Unicode mappings; locale/options arguments are unsupported. Use [flatten, zip and join](differences-from-ruby.md#combining-arrays-and-numbering-hash-entries) on typed arrays. A shorter right side of zip yields missing values. Numeric arrays can join directly.
 - In compiled programs, use [static regex literals](differences-from-ruby.md#regular-expressions) with `match?`, `=~`, `!~`, `scan`, `sub` and `gsub`. A match offset is optional. The REPL supports String patterns for substitution.
+- For [parallel workers](differences-from-ruby.md#parallel-workers-and-shared-files), return plain values in input order. Keep mutable state worker-local. Group related output in one call. Assign one reader to stdin and one writer per shared path. Check [compiler concurrency rules](compiler-guide.md#concurrency-review) when generating Rust.
 - For [text I/O](differences-from-ruby.md#text-files-and-terminal-input) use puts, print, warn, ARGV, gets.to_s.chomp, File.readlines(path, chomp: true), File.exist?, File.write, Dir.glob, File.join and __dir__. Bare gets reads stdin in compiled scripts. Use [String operations](differences-from-ruby.md#string-operations) for literal sub/gsub, center/ljust, permissive to_i and scalar to_s. String#rjust(width) pads with spaces. split(",", -1) preserves empty fields. Use a Ruby source location to isolate unsupported calls.
-- Use `split()` for whitespace, `split("")` for characters, or `split(separator, limit)` for bounded fields. Compiled programs can also split on supported regex literals. Use `capitalize`, `tr(from, to)` and `squeeze` for UTF-8 text. `String#chars` returns one-character Strings. `start_with?`, `end_with?`, `delete_prefix`, and `delete_suffix` accept one String argument. `format("%.2f", float)` formats a two-decimal duration. Dynamic `Array#fetch(index)` accepts a nonnegative Integer and checks bounds; negative indices remain outside this subset.
+- Use `split()` for whitespace, `split("")` for characters, or `split(separator, limit)` for bounded fields. Compiled programs can also split on supported regex literals. Use `capitalize`, `tr(from, to)` and `squeeze` for UTF-8 text. For a single pass use `text.chars.each` or `text.chars.each_with_index` as a statement. Storing `text.chars` creates an array of one-character Strings. `start_with?`, `end_with?`, `delete_prefix`, and `delete_suffix` accept one String argument. `format("%.2f", float)` formats a two-decimal duration. Dynamic `Array#fetch(index)` accepts a nonnegative Integer and checks bounds; negative indices remain outside this subset.
 - A boolean `attr_reader` from an ordinary class can be used directly as an `if`, ternary, or loop condition; the referenced field is read once for the condition.
 - Use [numeric helpers](differences-from-ruby.md#numeric-helpers) for `abs`, `floor`, `ceil`, `between?` and two-bound `clamp`. Use the same numeric type for both bounds and the receiver.
 - Use [Time and Date arithmetic](differences-from-ruby.md#times-and-calendar-dates) for timestamps and calendar days. Time offsets are seconds. Date offsets are days and require `require "date"`.

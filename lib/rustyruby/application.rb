@@ -1,5 +1,6 @@
 require "set"
 require_relative "app_rules"
+require_relative "app_contracts"
 require_relative "app_helper_blocks"
 require_relative "app_short_circuit"
 require_relative "app_objects"
@@ -65,6 +66,7 @@ module RustyRuby
     include AppHashes
     include AppSets
     include AppRules
+    include AppContracts
     include AppHelperBlocks
     include AppShortCircuit
     include AppNative
@@ -130,6 +132,7 @@ module RustyRuby
       @reserved_locals = Set.new
       @reserved_constants = Set.new
       @methods = {}
+      @contracts = {}.compare_by_identity
       @components = {}
       @records = {}
       @record_constructions = Hash.new { |calls, name| calls[name] = [] }
@@ -208,6 +211,7 @@ module RustyRuby
         raise Unsupported, "#{@path}: native tests require declarations at top level" if main.any? { |code| !code.empty? }
         test_items = compile_tests
       end
+      compile_unused_contracts
       settle_always_nil_fields
       records = @records.filter_map do |name, record|
         next if @persistent_locals && !record[:types]
@@ -310,6 +314,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         node.compact_child_nodes.each { |child| locate.call(child) }
       end
       locate.call(parsed.value)
+      collect_contracts(parsed)
       reserve_source_names(parsed.value)
       collect_aliases(parsed.value, @top_level_aliases)
       collect_record_uses(parsed.value)
@@ -730,6 +735,9 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       return record_class if record_class
       return safe_navigation_expr(node, env) if node.safe_navigation?
       return loop_call(node, env, value: true) if loop_call?(node)
+      if node.name == :empty? && (test = borrowed_fetch_empty(node, env))
+        return test
+      end
       reject_callback_break(node)
       if (lowered = helper_block_expr(node, env))
         return lowered
@@ -753,6 +761,8 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       ops = %i[>= > < <= == != + - * / %]
       return unless call.receiver && ops.include?(call.name)
       reject(call, "expected one operand") unless args(call).one? && !call.block
+      comparison = borrowed_string_equality(call, env)
+      return comparison if comparison
       a, left = owned(call.receiver, env)
       b, right = owned(args(call).first, env)
       binary_operation(call, call.name, [a, left], [b, right])

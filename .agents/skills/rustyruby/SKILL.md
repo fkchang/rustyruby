@@ -12,6 +12,53 @@ For the matching language guide, locate the installed files with
 `gem contents rustyruby | grep '/docs/'`. In the checkout read the relevant
 section of `docs/differences-from-ruby.md` or `docs/for_llms.md`.
 
+## Design the types before writing the body
+
+For new application methods, decide the argument and result types up front,
+including collection elements and missing values. Write known contracts as
+inline RBS above the method, especially at public boundaries and in hot paths.
+Use the rbs 4.x gem for annotated applications (add it to the bundle when
+using Bundler). Keep comments directly above the definition. For example,
+
+```ruby
+# @rbs (Array[Integer]) -> Integer
+# @rustyruby borrow: values
+def total(values)
+  values.sum
+end
+
+puts total([])
+```
+
+Prefer required positional parameters. Use Integer, Float, String, Symbol,
+bool, Array[T], Hash[K, V] and T? for an actual optional value. Signatures
+are checked exactly and can type empty inputs. Leave unsupported methods
+unannotated, including keyword, block and constructor signatures. Check
+the emitted signature with `rustyrb emit --pretty app.rb` and test edge cases.
+
+Decide which values are read, mutated, shared, returned or stored. Keep
+scratch data local and avoid unnecessary copies. Preserve observable aliases.
+Use the optional borrow directive for direct, read-only observations such
+as array sum or length. It rejects forwarding, storing, returning, mutating
+and capturing the parameter. Omit the directive for uses the verifier
+cannot prove. Borrowing and local storage optimizations also run without
+annotations. See the type and ownership section of `docs/application-guide.md`.
+
+## Plan worker boundaries
+
+For `Parallel.map`, pass plain values or Data whose fields are all safe to
+share. Build mutable state inside each worker. Return results and combine
+them after the map in input order. When an ownership error names a captured
+Hash, extract the needed values before dispatch. A borrow comment cannot
+make mutable storage thread-safe.
+
+Use one `print`, `puts` or `warn` call per related group. Distinct calls,
+streams and processes can interleave. Give stdin one reader and each file
+one writer. Concurrent `File.write` calls can mix or truncate data. See
+`docs/differences-from-ruby.md` under Parallel workers and shared files.
+For changes to the compiler, follow `docs/compiler-guide.md` under Concurrency
+review and run the parallel I/O and capture tests.
+
 ## Pick the right layer
 
 - Keep application logic in the supported Ruby dialect. Prefer explicit

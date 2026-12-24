@@ -12,6 +12,7 @@ module RustyRuby
       reject(call, "recursive method #{call.name}") if @helper_compiling.include?(key)
       parameters = helper_parameters(method)
       values, bindings = bound_helper_arguments(call, parameters, env, with_block: true)
+      reject(call, "@rbs signatures do not accept blocks") if @contracts[method]
       forwarded, callback = supplied_helper_block(call, env)
       scope = HelperBlockScope.new(callback)
       specialized = fresh_owned_name("r2r_block_#{function}")

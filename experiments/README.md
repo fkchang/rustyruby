@@ -13,6 +13,7 @@ are indexed in [examples](../examples/README.md).
 | [GPUI Kit](gpui_kit/README.md) | Native desktop DSL and packaged examples | Can concise Ruby intentions drive stateful native editors? |
 | [Loco](loco/README.md) | Prototype | Can Ruby declarations drive one native web scaffold? |
 | [Mass deploy](mass_deploy/README.md) | Research app | Can Ruby policy and installed packages drive a deployment TUI? |
+| [Ownership](ownership/README.md) | Measured spike | How much do inline types, borrowing and local storage buy us? |
 | [REPL](repl/README.md) | Optional backend prototype | Can Evcxr retain scalar native state across submissions? |
 | [Result model](result_model/README.md) | Rust semantic reference; core Result implemented | Can explicit propagation preserve native errors and ownership? |
 | [SeaORM](seaorm/README.md) | In-progress checkpoint | Can two application schemas share a generic database adapter? |

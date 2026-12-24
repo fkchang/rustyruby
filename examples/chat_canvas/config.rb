@@ -1,9 +1,10 @@
 require 'yaml'
+require_relative 'platform'
 
 # Only the user's own config may enable a provider that loads executable code.
 module CanvasConfig
   PATH = ENV['REDLEADER_CONFIG'] || ENV.fetch('RUSTYCANVAS_CONFIG') do
-    File.join(ENV.fetch('XDG_CONFIG_HOME', File.expand_path('~/.config')), 'rustycanvas/config.yml')
+    RedLeaderPlatform.new.config
   end
   abort 'Red Leader configuration must use an absolute path' unless PATH.start_with?('/')
   DATA = File.file?(PATH) ? YAML.safe_load_file(PATH) || {} : {}

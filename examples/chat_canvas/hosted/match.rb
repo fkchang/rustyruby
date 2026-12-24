@@ -26,11 +26,8 @@ def cost(query, field)
   total = 0
   query.split(" ").each do |word|
     score = word_cost(word, field)
-    if score < 0
-      total = -1
-    elsif total >= 0
-      total += score
-    end
+    return -1 if score < 0
+    total += score
   end
   total
 end
@@ -39,10 +36,11 @@ end
 # Prefer terms repeated across the goal, the handoff and canvas titles.
 def topics(field)
   words = field.split(" ")
+  counts = words.tally
   tags = "".split(" ")
   [true, false].each do |repeated|
     words.each do |word|
-      if tags.length < 4 && !tags.include?(word) && (words.count { |candidate| candidate == word } > 1) == repeated
+      if tags.length < 4 && !tags.include?(word) && (counts.fetch(word) > 1) == repeated
         tags << word
       end
     end

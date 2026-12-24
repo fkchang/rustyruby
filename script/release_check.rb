@@ -18,7 +18,7 @@ class ReleaseCheck
 
   def initialize(work, core_only:, offline:, gem_cache:, output:)
     @packages = core_only ? PACKAGES.first(1) : PACKAGES
-    @release = ENV.fetch("RUSTYRUBY_RELEASE_VERSION", "0.1.0.pre.4")
+    @release = ENV.fetch("RUSTYRUBY_RELEASE_VERSION", "0.1.0.pre.5")
     @stage = File.join(work, "source")
     @app = File.join(work, "outside")
     @gems = File.join(work, "gems")
@@ -47,7 +47,9 @@ class ReleaseCheck
     %w[debug_workflow spec_workflow].each do |example|
       FileUtils.cp_r(File.join(@stage, "experiments", example), @app)
     end
-    FileUtils.cp(File.join(@stage, "examples/programs/aggregation.rb"), @app)
+    %w[aggregation ruby_job].each do |example|
+      FileUtils.cp(File.join(@stage, "examples/programs", "#{example}.rb"), @app)
+    end
     FileUtils.remove_entry(@stage)
 
     check_core
@@ -153,6 +155,7 @@ class ReleaseCheck
     raise "Installed compiler reported #{version.inspect}" unless version == "rustyruby #{@release}\n"
     expect(run(@app, @cli, "doctor"), "Passed: native program and spec.")
     expect(run(@app, @cli, "setup", "--no-repl"), "Ready: compile, run, and test")
+    expect(run(@app, @cli, "run", "ruby_job.rb"), "Ruby\n")
     expect(run(@app, @cli, "run", "aggregation.rb"), "Total: 248\nPassing: 2\n")
     File.write(File.join(@app, "strings.rb"), <<~'SOURCE')
       words = " grace\t ADA  ".split()
@@ -169,7 +172,7 @@ class ReleaseCheck
 
   def check_skills
     paths = run(@app, @cli, "skills").lines.map(&:chomp)
-    names = %w[rustyruby rustyruby-feature rustyruby-gpui-component]
+    names = %w[rustyruby rustyruby-feature rustyruby-gpui-component rustyruby-optimize]
     raise "Incomplete agent skills" unless paths.map { |p| File.basename(File.dirname(p)) }.sort == names
     2.times { run(@app, @cli, "skills", "install") }
     paths.each do |source|
@@ -223,7 +226,10 @@ class ReleaseCheck
       raise "University did not reuse the installed examples build" unless examples.fetch(key) == university.fetch(key)
     end
     catalog = run(@app, examples.fetch("CORE"), "catalog", package)
-    expect(catalog, "item\thello\t", "item\tnative-spec\t")
+    expect(catalog, "item\thello\t", "item\tnative-spec\t", "item\tdata-records\t")
+    records = File.join(package, "examples", "data_records.rb")
+    expected = run(@app, RUBY, records)
+    raise "Installed data records example differs from CRuby" unless run(@app, @cli, "run", records) == expected
     course = run(@app, university.fetch("CORE"), "catalog", package, "university", @cli, university.fetch("WORKSPACE"))
     lessons = course.lines.grep(/\Alesson\t/).map { |line| line.split("\t")[1] }
     raise "Expected University lessons #{COURSE.inspect}, got #{lessons.inspect}" unless lessons == COURSE

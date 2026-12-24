@@ -75,22 +75,57 @@ module RustyRuby
       klass[:writes].include?(field) ? "&*#{access}.borrow()" : "&#{access}"
     end
 
-    def puts_value(type, code, stream)
-      return deferred { puts_value(type, code, stream) } if unresolved_optional?(type)
+    # Formatting can run user-defined to_s methods. Finish it before taking
+    # the stream lock, even when one Ruby call expands to many lines.
+    def append_lines(type, code)
+      return deferred { append_lines(type, code) } if unresolved_optional?(type)
       if type.is_a?(Array)
         case type.first
-        when :shared then return puts_value(type.last, "&*(#{code}).borrow()", stream)
-        when :ref then return puts_value(type.last, code, stream)
+        when :shared then return append_lines(type.last, "&*(#{code}).borrow()")
+        when :ref then return append_lines(type.last, code)
         when :vec
-          return "{ let r2r_values = #{code}; for r2r_item in r2r_values.iter() { #{puts_value(type.last, 'r2r_item', stream)} } }"
+          return "{ let r2r_values = #{code}; for r2r_item in r2r_values.iter() { #{append_lines(type.last, 'r2r_item')} } }"
         when :pair
-          return "{ let r2r_pair = #{code}; #{puts_value(type[1], '&r2r_pair.0', stream)} #{puts_value(type[2], '&r2r_pair.1', stream)} }"
+          return "{ let r2r_pair = #{code}; #{append_lines(type[1], '&r2r_pair.0')} #{append_lines(type[2], '&r2r_pair.1')} }"
         when :option
-          return "match (#{code}).as_ref() { Some(r2r_some) => { #{puts_value(type.last, 'r2r_some', stream)} }, None => #{stream}ln!() };"
+          return "match (#{code}).as_ref() { Some(r2r_some) => { #{append_lines(type.last, 'r2r_some')} }, None => r2r_lines.push('\\n') };"
         end
       end
-      text = interpolation_value(type, code)
-      "{ let r2r_text = #{text}; #{stream}!(\"{}\", r2r_text); if !r2r_text.ends_with('\\n') { #{stream}ln!(); } }"
+      scalar_line(interpolation_value(type, code), nil)
+    end
+
+    def scalar_line(text, stream)
+      write = if stream
+        %Q{#{stream}!("{}{}", r2r_text, ending);}
+      else
+        "r2r_lines.push_str(&r2r_text); r2r_lines.push_str(ending);"
+      end
+      <<~RUST.strip
+        {
+            let r2r_text = #{text};
+            let ending = if r2r_text.ends_with('\\n') { "" } else { "\\n" };
+            #{write}
+        }
+      RUST
+    end
+
+    def line_output(terms, stream)
+      return stream == "print" ? "println!();" : "" if terms.empty?
+      first_type = terms.first.first
+      if terms.one? && !first_type.is_a?(Array)
+        return scalar_line(interpolation_value(first_type, "&r2r_output_0"), stream)
+      end
+      lines = terms.each_with_index.map { |(type, _), i| append_lines(type, "&r2r_output_#{i}") }
+      %Q{let mut r2r_lines = String::new(); #{lines.join(' ')} #{stream}!("{}", r2r_lines);}
+    end
+
+    def print_output(terms)
+      values = terms.each_with_index.map { |(type, _), i| interpolation_value(type, "&r2r_output_#{i}") }
+      <<~RUST.strip
+        print!("#{'{}' * values.size}", #{values.join(', ')});
+        use std::io::Write as _;
+        std::io::stdout().flush().expect("stdout flush failed");
+      RUST
     end
 
     def interpolation_value(type, code)
@@ -115,33 +150,27 @@ module RustyRuby
       end
     end
 
+    def output_argument(argument, env)
+      actual_type, actual_code = expr(argument, env)
+      type = env[argument.name] if argument.is_a?(Prism::LocalVariableReadNode)
+      if affine_type?(actual_type)
+        [:string, interpolation_value(actual_type, "&(#{actual_code})")]
+      elsif type.is_a?(Array) && type.first == :shared
+        [type, "std::rc::Rc::clone(&#{var(argument.name)})"]
+      else
+        shared_block_chain(argument, env) || shared_array_mutation(argument, env) || owned(argument, env)
+      end
+    end
+
     def output_expr(node, env)
       return unless !node.receiver && %i[puts warn print].include?(node.name)
       reject(node, "output does not take a block") if node.block
       reject(node, 'print without arguments depends on $_ and is not supported') if node.name == :print && args(node).empty?
       stream = node.name == :warn ? "eprint" : "print"
-      terms = args(node).map do |argument|
-        actual_type, actual_code = expr(argument, env)
-        type = env[argument.name] if argument.is_a?(Prism::LocalVariableReadNode)
-        if affine_type?(actual_type)
-          [:string, interpolation_value(actual_type, "&(#{actual_code})")]
-        elsif type.is_a?(Array) && type.first == :shared
-          [type, "std::rc::Rc::clone(&#{var(argument.name)})"]
-        else
-          shared_block_chain(argument, env) || shared_array_mutation(argument, env) || owned(argument, env)
-        end
-      end
+      terms = args(node).map { |argument| output_argument(argument, env) }
       bindings = terms.each_with_index.map { |(_, value), i| "let r2r_output_#{i} = #{value};" }
-      prints = terms.each_with_index.map do |(type, _), i|
-        if node.name == :print
-          "print!(\"{}\", #{interpolation_value(type, "&r2r_output_#{i}")});"
-        else
-          puts_value(type, "&r2r_output_#{i}", stream)
-        end
-      end
-      prints << "#{stream}ln!();" if terms.empty?
-      prints << 'use std::io::Write as _; std::io::stdout().flush().expect("stdout flush failed");' if node.name == :print
-      [:nil, "{ #{bindings.join(' ')} #{prints.join(' ')} () }"]
+      output = node.name == :print ? print_output(terms) : line_output(terms, stream)
+      [:nil, "{ #{bindings.join(' ')} #{output} () }"]
     end
   end
 end

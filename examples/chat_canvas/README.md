@@ -2,6 +2,10 @@
 
 [Build from source](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Ruby to RustyRuby progress](PROGRESS.md) · [Install the Apple Silicon preview](INSTALL.md) · [Local configuration](config.example.yml)
 
+On Apple Silicon Macs, `bin/redleader install` also installs the
+[Spotlight launcher](CONTRIBUTING.md#spotlight-and-updates). Reopen the
+viewer after a pull to pick up the latest checkout.
+
 Already running RustyCanvas? Pull main and run `bin/redleader` without a
 project argument to reconnect. The old `bin/rustycanvas` command still works.
 Both use the same local layout, History, configuration and terminal server.

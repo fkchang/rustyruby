@@ -4,6 +4,31 @@ The [multiple-file Counter lesson](https://ratatui.rs/tutorials/counter-app/_mul
 
 Our Ruby versions share two small files. [update.rb](../../examples/tutorials/counter/multiple_files/update.rb) holds the state transitions and quit keys. [view.rb](../../examples/tutorials/counter/multiple_files/view.rb) formats the visible help and counter value. Both entry points use ordinary `require_relative` calls.
 
+## Set the method contracts first
+
+Install the rbs 4.x gem as in the [contracts lesson](contracts.md).
+Both interfaces pass a count and a key to `update_counter`. The key is only
+compared with known strings, so we can make that restriction explicit.
+
+```ruby
+# @rbs (Integer, String) -> Integer
+# @rustyruby borrow: key
+def update_counter(value, key)
+  if (key == "right" || key == "j") && value < 255
+    value + 1
+  elsif (key == "left" || key == "k") && value > 0
+    value - 1
+  else
+    value
+  end
+end
+```
+
+Inspect `bin/rustyrb emit --pretty examples/tutorials/counter/multiple_files/direct.rb`.
+Find `rule_update_counter` and its `&str` key. The same file declares
+`quit_key?` with an RBS `bool` result. The view returns an owned String
+because it builds a new message for each count.
+
 | Entry point | How it redraws |
 | --- | --- |
 | [Direct](../../examples/tutorials/counter/multiple_files/direct.rb) | Draw the current value, call `terminal.poll_key(250)`, update, then loop. |

@@ -124,6 +124,7 @@ module RustyRuby
       else
         values, argument_bindings = bound_helper_arguments(call, parameters, env)
       end
+      check_contract_inputs(method, values)
       key = [owner, method.name]
       reject(call, "recursive method #{call.name}") if @helper_compiling&.include?(key)
       signature = values.map(&:first)

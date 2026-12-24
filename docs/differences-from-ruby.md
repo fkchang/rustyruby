@@ -26,6 +26,7 @@ records interactive limits. Bindings may support features absent from the REPL.
 | Empty REPL collections | Create now; decide contents later. | Types must be established before the submission is committed. | Use `Hash.of(KeyType, ValueType).new` when inference has no entries. |
 | Missing values | `nil` is an ordinary Ruby object accepted in many contexts. | Bare nil lowers to Rust unit; potentially missing lookups use `Option<T>`. | No general nil/value union or full NilClass API; see below. |
 | Aliasing and mutation | Assigning a collection usually creates another reference to the same object. | Hashes share storage through assignments, nested fetches, helpers, and class fields. Direct local array aliases share storage, but array/helper/field identity has separate limits. | Hash identity is preserved; this does not imply general Ruby object identity or cyclic/heterogeneous graphs. |
+| Inline contracts | CRuby ignores the comments. | [Inline RBS and borrow checks](application-guide.md#design-types-and-ownership) constrain positional methods. | Optional rbs 4.x gem. |
 | Methods | A method can accept many unrelated argument types at different calls. | One inferred argument signature per method. | Current limitation; dynamic dispatch and overloading are not implied. |
 | Ordinary classes | Reopening, inheritance, and field setters are normal. | Ordinary classes support typed fields, readers, writers and [memoization](#mutable-objects-and-memoization). Reopening and general inheritance remain unsupported. | Current limitation. REPL class changes require a reset. |
 | Symbols | Full Symbol API, interning, dynamic creation, and object identity. | A distinct Rust wrapper over static text. Literals, supported hash keys, `to_s`, `==` and `!=` between Symbols work. | Conversion from String with `to_sym` and ordering comparisons remain unsupported. |
@@ -652,8 +653,8 @@ default is unsupported. Each parameter has one type, so it cannot be
 
 `to_h`, pattern matching, `dup`, `frozen?`, `&:field` blocks,
 `keyword_init:`, keyword splats, `||=` on a field and the Enumerable
-methods are unsupported. A Struct cannot enter a `Parallel.map` block;
-use Data for values that cross threads.
+methods are unsupported. A Struct cannot enter a `Parallel.map` block.
+Use Data whose fields are all safe to [share across threads](#parallel-workers-and-shared-files).
 
 ## Mutable objects and memoization
 
@@ -762,6 +763,22 @@ preserve array identity across a chain. Borrowed array parameters and
 owned Results have additional restrictions.
 
 ## String operations
+
+In a standalone `text.chars.each` or `text.chars.each_with_index` loop,
+the compiler walks UTF-8 directly. Each block value behaves as a
+one-character String. The optional index counts Unicode scalar values,
+so 🍵 occupies one index and a combining mark has its own index.
+
+```ruby
+"é茶🍵".chars.each_with_index do |letter, index|
+  puts "#{index} #{letter}"
+end
+```
+
+The receiver is evaluated once. Reassigning it during iteration leaves
+the original scan intact. Retaining a character gives you an owned String.
+Storing `text.chars` or using the returned array from `each_with_index`
+still materializes the array.
 
 The [vault labels example](../examples/programs/vault_labels.rb) uses
 `sub` to replace the first separator and `gsub` to replace the rest.
@@ -887,7 +904,61 @@ log.gsub(/([A-Z]{3})-\d+/, '\1-***')  # "Ada ENG-***, Grace OPS-***"
   match globals and `MatchData`.
   The current REPL cannot load the Cargo dependency.
 
+## Parallel workers and shared files
+
+`Parallel.map` returns results in input order. Workers can finish in any
+order. If order matters, let workers return data and write once after the
+map. Run this example in a scratch directory because it replaces `jobs.txt`.
+
+```ruby
+require "parallel"
+
+# @rbs (String) -> String
+def report(name)
+  "Ready #{name}\n"
+end
+
+names = ["billing", "marketing"]
+reports = Parallel.map(names, in_threads: 2) { |name| report(name) }
+File.write("jobs.txt", reports.join(""))
+```
+
+With the rbs 4.x gem installed, run the saved example under `rustyrb run`.
+For a CRuby comparison install the parallel gem as well. Both files should
+list billing before marketing, even if the marketing worker finished first.
+
+- Pass scalars or immutable Data records. Build mutable scratch state inside
+  a worker and return a shareable result. Avoid assigning to outer locals.
+- The compiler checks input elements, captures (including implicit `self`)
+  and worker results. Hashes, Sets, aliased arrays backed by shared storage,
+  Enumerators, Random instances, Structs and mutable objects use thread-confined
+  storage. Wrapping a Hash in Data or adding a borrow directive does not make
+  it safe to share. An ownership diagnostic identifies the value and role.
+  Rust still checks native binding types and generated thread bounds.
+- `File.write` can truncate the destination before writing it. Concurrent
+  readers can see empty or partial contents, and two writers can mix data.
+  Use a single writer or distinct paths. Coordinate other processes too.
+  If readers need a complete snapshot, use a host or native helper that
+  stages a file beside the destination and atomically renames it. A rename
+  alone cannot prevent lost updates from competing writers.
+
 ## Text files and terminal input
+
+Within one compiled process, each `print`, `puts` or `warn` call keeps its
+output together on its stream, including multiple arguments and array lines.
+`puts` and `warn` preserve existing line endings. Bare `puts` emits a blank
+line and bare `warn` is silent. Separate calls can interleave. There is no
+ordering guarantee between stdout and stderr or across child processes.
+
+Formatting runs before the stream lock is acquired. If a custom `to_s`
+prints, its output precedes the enclosing call, which can differ from CRuby.
+Multi-line calls may buffer the whole message. For large exports, have one
+writer emit smaller batches.
+
+`STDIN.each_line.with_index(1)` releases its lock before the block runs.
+A nested `STDIN.gets` can consume the next line. Concurrent readers still
+compete for input. Use one reader to distribute work when line ownership
+matters.
 
 The [vault log](../examples/programs/vault_log.rb) finds its own source
 with `Dir.glob`, reads the first line and asks for a lookout's name.
