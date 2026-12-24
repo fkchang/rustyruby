@@ -79,8 +79,8 @@ nav .tab-wrap{flex-shrink:0}
 .tab-close,nav .tab-close{position:absolute;right:3px;opacity:0;padding:1px 6px;font-size:17px;color:var(--muted)}
 .tab-wrap:hover .tab-close,.tab-close:focus-visible,nav .active+.tab-close{opacity:1}
 .tab-close:hover,#closeWorkspace:hover{background:var(--danger-bg);color:var(--danger-text)}
-#history{color:var(--accent);display:flex;justify-content:space-between}
-#history:after{content:'⇧⌘T';font-weight:400}
+#history{color:var(--accent)}#history,#create{display:flex;justify-content:space-between}
+#history:after{content:'⇧⌘T';font-weight:400}#create:after{content:'⌘N';font-weight:400}
 #review{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--active-line);background:var(--tint)}
 #review small{display:block}
 #reviewFrame{position:absolute;inset:0;background:var(--page)}
@@ -110,8 +110,8 @@ nav .tab-wrap{flex-shrink:0}
 </aside>
 <main>
 <header><button id=toggle title="Toggle sidebar" aria-label="Toggle sidebar">◧</button>
-<nav id=tabs aria-label="Sessions"></nav><button id=add title="Start a tab in this workspace">＋ New tab</button>
-<button id=edit title="Rename or move this tab">Edit tab</button><button id=prefs title="Themes, terminal font, Option key and panel behavior">Settings</button>
+<nav id=tabs aria-label="Sessions"></nav><button id=add title="Start a tab in this workspace">＋ New tab ⌘T</button>
+<button id=edit title="Rename or move this tab">Edit tab ⌘E</button><button id=prefs title="Themes, terminal font, Option key and panel behavior">Settings ⌘,</button>
 <button id=right title="Toggle StreamWeaver sidebar" aria-label="Toggle StreamWeaver sidebar">◨</button></header>
 <div id=notice role=status></div>
 <div id=review hidden>

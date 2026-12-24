@@ -31,6 +31,22 @@
     [self evaluateJavaScript:@"reopenLast()" completionHandler:nil];
 }
 
+- (void)newWorkspace:(id)sender {
+    [self evaluateJavaScript:@"openFromMenu('workspace')" completionHandler:nil];
+}
+
+- (void)newTab:(id)sender {
+    [self evaluateJavaScript:@"openFromMenu('tab')" completionHandler:nil];
+}
+
+- (void)editTab:(id)sender {
+    [self evaluateJavaScript:@"openFromMenu('edit')" completionHandler:nil];
+}
+
+- (void)openSettings:(id)sender {
+    [self evaluateJavaScript:@"openFromMenu('settings')" completionHandler:nil];
+}
+
 - (void)jumpToSession:(id)sender {
     (void)sender;
     [self evaluateJavaScript:@"document.getElementById('jump')?.click()" completionHandler:nil];
@@ -59,11 +75,12 @@ static void install_edit_menu(void) {
         bar = [NSMenu new];
         NSApp.mainMenu = bar;
     }
-    if (bar.numberOfItems == 0) {
-        NSMenu *app = [[NSMenu alloc] initWithTitle:@"Red Leader"];
-        [app addItemWithTitle:@"Quit Red Leader" action:@selector(terminate:) keyEquivalent:@"q"];
-        [bar addItemWithTitle:@"Red Leader" action:NULL keyEquivalent:@""].submenu = app;
-    }
+    // The bar can arrive with an application menu that has nothing in it.
+    if (bar.numberOfItems == 0) [bar addItemWithTitle:@"Red Leader" action:NULL keyEquivalent:@""];
+    NSMenuItem *first = [bar itemAtIndex:0];
+    if (!first.submenu) first.submenu = [[NSMenu alloc] initWithTitle:@"Red Leader"];
+    if ([first.submenu indexOfItemWithTarget:nil andAction:@selector(terminate:)] < 0)
+        [first.submenu addItemWithTitle:@"Quit Red Leader" action:@selector(terminate:) keyEquivalent:@"q"];
     if (![bar itemWithTitle:@"Window"]) {
         NSMenu *window = [[NSMenu alloc] initWithTitle:@"Window"];
         [window addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
@@ -136,6 +153,14 @@ void attach_canvas(void *parent, const char *url, const char *left, const char *
                 [canvas.configuration.userContentController addUserScript:native];
             }
         }
+        NSMenu *app = [NSApp.mainMenu itemAtIndex:0].submenu;
+        [app insertItemWithTitle:@"Settings…" action:@selector(openSettings:) keyEquivalent:@"," atIndex:0].target = canvas;
+        [app insertItem:NSMenuItem.separatorItem atIndex:1];
+        NSMenu *file = [[NSMenu alloc] initWithTitle:@"File"];
+        [file addItemWithTitle:@"New Workspace…" action:@selector(newWorkspace:) keyEquivalent:@"n"].target = canvas;
+        [file addItemWithTitle:@"New Tab…" action:@selector(newTab:) keyEquivalent:@"t"].target = canvas;
+        [file addItemWithTitle:@"Edit Tab…" action:@selector(editTab:) keyEquivalent:@"e"].target = canvas;
+        [NSApp.mainMenu insertItemWithTitle:@"File" action:NULL keyEquivalent:@"" atIndex:1].submenu = file;
         NSMenu *edit = [NSApp.mainMenu itemWithTitle:@"Edit"].submenu;
         NSMenuItem *jump = [edit addItemWithTitle:@"Jump to Session" action:@selector(jumpToSession:) keyEquivalent:@"k"];
         jump.target = canvas;

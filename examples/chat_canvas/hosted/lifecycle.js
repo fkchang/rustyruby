@@ -32,7 +32,7 @@ function askClose(tabs,group){
     dialog.close()
     change({action:'close',group:group?.id,id:tabs[0].id,runs,stop:caution})
   }
-  dialog.showModal()
+  openDialog(dialog)
   $('cancelClose').focus()
 }
 
