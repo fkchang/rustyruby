@@ -13,16 +13,15 @@
     $('terminal').parentElement.style.setProperty('--terminal',appearance(prefs).theme.background)
   }
   // WebGL draws one cell at a time, which splits ligatures and joined emoji. Mark
-  // those runs so it draws each as one shape. Without WebGL, page text needs only CSS.
+  // those runs so it draws each as one shape. Page text joins ligatures by itself, and
+  // marking them there makes it slower.
   const emoji=/\p{RI}{2}|\p{Extended_Pictographic}(?:\p{Emoji_Modifier}|\ufe0f?\u200d\p{Extended_Pictographic}|\ufe0f\u20e3)+(?:\ufe0f?\u200d\p{Extended_Pictographic}\p{Emoji_Modifier}?)*/gu
   const symbols=/[-+*/\\<>=!&|:;.#~?%^$@_]{2,8}|www/g
   const runs=pattern=>text=>Array.from(text.matchAll(pattern),m=>[m.index,m.index+m[0].length])
-  let joiner=null
+  let joiner=null, joined=true
   function ligatures(prefs){
-    const on=prefs?.ligatures!==false
-    $('terminal').style.fontVariantLigatures=on?'normal':'none'
-    if(on&&joiner===null)joiner=term.registerCharacterJoiner(runs(symbols))
-    if(!on&&joiner!==null){term.deregisterCharacterJoiner(joiner);joiner=null}
+    joined=prefs?.ligatures!==false
+    $('terminal').style.fontVariantLigatures=joined?'normal':'none'
   }
   // WebKit draws user-installed fonts in page text but its canvas ignores them.
   // Without OffscreenCanvas, xterm measures cells from page text instead.
@@ -58,6 +57,8 @@
       // The add-on leaves its context for the garbage collector. Free it now.
       for(const canvas of canvases)canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()
     }
+    if(joined&&webgl&&joiner===null)joiner=term.registerCharacterJoiner(runs(symbols))
+    if(!(joined&&webgl)&&joiner!==null){term.deregisterCharacterJoiner(joiner);joiner=null}
     // WebGL rounds a cell down to whole pixels. Add one back when that is nearer.
     const width=(term.element.querySelector('.xterm-char-measure-element')?.offsetWidth||0)/32*devicePixelRatio
     term.options.letterSpacing=webgl&&width%1>=.5?1:0
