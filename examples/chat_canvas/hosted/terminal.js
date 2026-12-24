@@ -12,21 +12,56 @@
   function frame(prefs){
     $('terminal').parentElement.style.setProperty('--terminal',appearance(prefs).theme.background)
   }
-  // xterm draws a run of text as one span, so the font's ligatures apply unless
-  // CSS turns them off. Each keeps the width of the characters it replaces.
+  // WebGL draws one cell at a time, which splits ligatures and joined emoji. Mark
+  // those runs so it draws each as one shape. Without WebGL, page text needs only CSS.
+  const emoji=/\p{RI}{2}|\p{Extended_Pictographic}(?:\p{Emoji_Modifier}|\ufe0f?\u200d\p{Extended_Pictographic}|\ufe0f\u20e3)+(?:\ufe0f?\u200d\p{Extended_Pictographic}\p{Emoji_Modifier}?)*/gu
+  const symbols=/[-+*/\\<>=!&|:;.#~?%^$@_]{2,8}|www/g
+  const runs=pattern=>text=>Array.from(text.matchAll(pattern),m=>[m.index,m.index+m[0].length])
+  let joiner=null
   function ligatures(prefs){
-    $('terminal').style.fontVariantLigatures=prefs?.ligatures===false?'none':'normal'
+    const on=prefs?.ligatures!==false
+    $('terminal').style.fontVariantLigatures=on?'normal':'none'
+    if(on&&joiner===null)joiner=term.registerCharacterJoiner(runs(symbols))
+    if(!on&&joiner!==null){term.deregisterCharacterJoiner(joiner);joiner=null}
   }
-  ligatures(window.frameElement?.preferences)
   // WebKit draws user-installed fonts in page text but its canvas ignores them.
   // Without OffscreenCanvas, xterm measures cells from page text instead.
   window.OffscreenCanvas=undefined
   const initial=window.frameElement?.preferences||{font:'Menlo',size:13,meta:true}
   frame(initial)
-  const term=new Terminal({cursorBlink:false,...appearance(initial),scrollback:5000,allowProposedApi:false})
+  const term=new Terminal({cursorBlink:false,...appearance(initial),scrollback:5000,allowProposedApi:true})
   const fit=new FitAddon.FitAddon()
   term.loadAddon(fit)
   term.open($('terminal'))
+  term.registerCharacterJoiner(runs(emoji))
+  ligatures(initial)
+  // WebKit keeps few WebGL drawings alive at once, so only a visible terminal
+  // holds one. If WebGL fails, xterm goes back to drawing page text.
+  let webgl=null, failed=false
+  function accelerate(on){
+    if(on&&!webgl&&!failed){
+      const addon=new WebglAddon.WebglAddon()
+      // xterm draws common letters ahead of time on a canvas outside the page,
+      // where WebKit ignores installed fonts. Put that canvas in the page first.
+      addon.onChangeTextureAtlas(()=>queueMicrotask(()=>{
+        const canvas=addon._renderer?._charAtlas?._tmpCanvas
+        if(!canvas||canvas.parentElement)return
+        canvas.style.display='none'
+        term.element.append(canvas)
+      }))
+      addon.onContextLoss(()=>{failed=true;accelerate(false);resize()})
+      try{term.loadAddon(addon);webgl=addon}catch{failed=true}
+    }else if(!on&&webgl){
+      const canvases=[...term.element.querySelectorAll('canvas')]
+      webgl.dispose()
+      webgl=null
+      // The add-on leaves its context for the garbage collector. Free it now.
+      for(const canvas of canvases)canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()
+    }
+    // WebGL rounds a cell down to whole pixels. Add one back when that is nearer.
+    const width=(term.element.querySelector('.xterm-char-measure-element')?.offsetWidth||0)/32*devicePixelRatio
+    term.options.letterSpacing=webgl&&width%1>=.5?1:0
+  }
   // A hidden terminal has no page text to measure. Hold new settings until an
   // expanded panel is restored, or xterm keeps the old cell size.
   let waiting=null
@@ -38,6 +73,7 @@
       frame(waiting)
       waiting=null
     }
+    accelerate(true)
     fit.fit()
   }
   window.addEventListener('message',event=>{
@@ -81,7 +117,28 @@
     }
     return true
   })
-  term.onData(sendText)
+  // In a program that takes the wheel, xterm keeps 30% of a trackpad's movement
+  // and sends one step per event at most. Send a step for every line instead.
+  let moved=0, steps=null
+  term.attachCustomWheelEventHandler(e=>{
+    const taken=term.modes.mouseTrackingMode!=='none'||term.buffer.active.type==='alternate'
+    if(!taken||e.deltaMode!==WheelEvent.DOM_DELTA_PIXEL||e.shiftKey)return true
+    e.preventDefault()
+    if(moved*e.deltaY<0)moved=0
+    moved+=e.deltaY/(term.element.querySelector('.xterm-screen').clientHeight/term.rows)
+    const lines=Math.trunc(moved)
+    moved-=lines
+    // xterm still picks the position and encoding. One request carries every step.
+    steps=''
+    const {clientX,clientY,ctrlKey,altKey,metaKey}=e
+    for(let i=0;i<Math.abs(lines);i++)e.target.dispatchEvent(new WheelEvent('wheel',{deltaY:Math.sign(lines),
+      deltaMode:WheelEvent.DOM_DELTA_LINE,bubbles:true,cancelable:true,clientX,clientY,ctrlKey,altKey,metaKey}))
+    const text=steps
+    steps=null
+    if(text)sendText(text)
+    return false
+  })
+  term.onData(text=>{if(steps===null)sendText(text);else steps+=text})
   function sendText(text){
     const bytes=new TextEncoder().encode(text)
     for(let i=0;i<bytes.length;i+=16384)push({bytes:btoa(String.fromCharCode(...bytes.subarray(i,i+16384)))})
@@ -92,7 +149,7 @@
     if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='activate')return
     requestAnimationFrame(()=>{
       if(window.frameElement?.hidden)return
-      fit.fit()
+      resize()
       if(event.data.decide)document.querySelector('#detail input:checked')?.focus()
       else term.focus()
     })
@@ -100,6 +157,7 @@
   async function read(){
     while(!stopped){
       if(window.frameElement?.hidden){
+        accelerate(false)
         await new Promise(resolve=>setTimeout(resolve,300))
         continue
       }
@@ -108,7 +166,7 @@
       const packet=await res.json()
       if(packet.closed)return end('Session ended')
       if(!attached&&packet.attached){
-        fit.fit()
+        resize()
         attached=true
         push({size:[term.cols,term.rows]})
         connection.textContent='Herdr · attached'

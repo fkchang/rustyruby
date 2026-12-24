@@ -247,6 +247,13 @@ Each read of the terminal stream returns everything that has arrived. If a
 program marked an update as unfinished (mode 2026), the read waits up to 20 ms
 for each next piece. One request per piece made held keys jerky in btop.
 
+xterm draws with WebGL. That splits ligatures and joined emoji by cell, so
+`terminal.js` marks those runs and WebGL draws each as one shape. Only symbols
+and `www` are marked, so a font that joins other letters shows them apart.
+WebKit's canvas uses installed fonts only while it is in the page, so the glyph
+canvas is attached before xterm draws ahead of time. A hidden terminal gives up
+its WebGL context. If WebGL fails, xterm draws page text until the pane reloads.
+
 `themes.rb` holds every app theme. Pages use its color names, never literal
 colors. To add a theme, define the same names and list it in `APP` with its
 matching terminal theme. A test requires text contrast of at least 4.5:1.

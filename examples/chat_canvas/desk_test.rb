@@ -215,6 +215,9 @@ class DeskTest < Minitest::Test
     key = snapshot['tabs'].first['key']
     assert_includes desk_request('GET', '/canvas', 'root'), 'data-theme="dark"'
     assert_includes desk_request('GET', "/pane/#{key}", key), 'data-theme="dark"'
+    scripts = desk_request('GET', "/pane/#{key}", key).scan(/src="(\/[^"]+\.js)"/).flatten
+    assert_operator scripts.index('/webgl.js'), :<, scripts.index('/terminal.js')
+    assert_includes desk_request('GET', '/webgl.js', key), 'WebglAddon'
     assert_equal 'light', Themes.name('"><script>')
   end
 
