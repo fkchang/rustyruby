@@ -34,8 +34,9 @@
   term.open($('terminal'))
   term.registerCharacterJoiner(runs(emoji))
   ligatures(initial)
-  // WebKit keeps few WebGL drawings alive at once, so only a visible terminal
-  // holds one. If WebGL fails or is turned off in Settings, xterm draws page text.
+  // A loaded terminal keeps WebGL while hidden. Starting it again would show page
+  // text for a moment, at a different width, each time its tab is selected.
+  // If WebGL fails or is turned off in Settings, xterm draws page text.
   let webgl=null, failed=false, gpu=initial.gpu!==false
   function accelerate(on){
     if(on&&!webgl&&!failed){
@@ -148,6 +149,8 @@
   }
   term.onResize(({cols,rows})=>push({size:[cols,rows]}))
   new ResizeObserver(resize).observe($('terminal'))
+  // WebKit keeps few WebGL drawings alive at once. Let go when the tab is unloaded.
+  window.addEventListener('pagehide',()=>accelerate(false))
   window.addEventListener('message',event=>{
     if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='activate')return
     requestAnimationFrame(()=>{
@@ -160,7 +163,6 @@
   async function read(){
     while(!stopped){
       if(window.frameElement?.hidden){
-        accelerate(false)
         await new Promise(resolve=>setTimeout(resolve,300))
         continue
       }

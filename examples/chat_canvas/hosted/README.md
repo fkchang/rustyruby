@@ -253,9 +253,10 @@ xterm draws with WebGL. That splits ligatures and joined emoji by cell, so
 `terminal.js` marks those runs and WebGL draws each as one shape. Only symbols
 and `www` are marked, so a font that joins other letters shows them apart.
 WebKit's canvas uses installed fonts only while it is in the page, so the glyph
-canvas is attached before xterm draws ahead of time. A hidden terminal gives up
-its WebGL context. If WebGL fails, xterm draws page text until the pane reloads
-or the GPU setting is turned off and on.
+canvas is attached before xterm draws ahead of time. A loaded terminal keeps
+its WebGL context while hidden and gives it up when the desk unloads it. If
+WebGL fails, xterm draws page text until the pane reloads or the GPU setting is
+turned off and on.
 
 `themes.rb` holds every app theme. Pages use its color names, never literal
 colors. To add a theme, define the same names and list it in `APP` with its
