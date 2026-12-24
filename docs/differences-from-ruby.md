@@ -653,8 +653,8 @@ default is unsupported. Each parameter has one type, so it cannot be
 
 `to_h`, pattern matching, `dup`, `frozen?`, `&:field` blocks,
 `keyword_init:`, keyword splats, `||=` on a field and the Enumerable
-methods are unsupported. A Struct cannot enter a `Parallel.map` block;
-use Data for values that cross threads.
+methods are unsupported. A Struct cannot enter a `Parallel.map` block.
+Use Data whose fields are all safe to [share across threads](#parallel-workers-and-shared-files).
 
 ## Mutable objects and memoization
 
@@ -888,12 +888,61 @@ log.gsub(/([A-Z]{3})-\d+/, '\1-***')  # "Ada ENG-***, Grace OPS-***"
   match globals and `MatchData`.
   The current REPL cannot load the Cargo dependency.
 
+## Parallel workers and shared files
+
+`Parallel.map` returns results in input order. Workers can finish in any
+order. If order matters, let workers return data and write once after the
+map. Run this example in a scratch directory because it replaces `jobs.txt`.
+
+```ruby
+require "parallel"
+
+# @rbs (String) -> String
+def report(name)
+  "Ready #{name}\n"
+end
+
+names = ["billing", "marketing"]
+reports = Parallel.map(names, in_threads: 2) { |name| report(name) }
+File.write("jobs.txt", reports.join(""))
+```
+
+With the rbs 4.x gem installed, run the saved example under `rustyrb run`.
+For a CRuby comparison install the parallel gem as well. Both files should
+list billing before marketing, even if the marketing worker finished first.
+
+- Pass scalars or immutable Data records. Build mutable scratch state inside
+  a worker and return a shareable result. Avoid assigning to outer locals.
+- The compiler checks input elements, captures (including implicit `self`)
+  and worker results. Hashes, Sets, aliased arrays backed by shared storage,
+  Enumerators, Random instances, Structs and mutable objects use thread-confined
+  storage. Wrapping a Hash in Data or adding a borrow directive does not make
+  it safe to share. An ownership diagnostic identifies the value and role.
+  Rust still checks native binding types and generated thread bounds.
+- `File.write` can truncate the destination before writing it. Concurrent
+  readers can see empty or partial contents, and two writers can mix data.
+  Use a single writer or distinct paths. Coordinate other processes too.
+  If readers need a complete snapshot, use a host or native helper that
+  stages a file beside the destination and atomically renames it. A rename
+  alone cannot prevent lost updates from competing writers.
+
 ## Text files and terminal input
 
-Concurrent `Parallel.map` workers can print in either order. For each scalar
-value, `puts` and `warn` write the text and any needed newline under one
-stream lock. A trailing newline is preserved. Separate arguments, array
-elements and separate calls can still interleave.
+Within one compiled process, each `print`, `puts` or `warn` call keeps its
+output together on its stream, including multiple arguments and array lines.
+`puts` and `warn` preserve existing line endings. Bare `puts` emits a blank
+line and bare `warn` is silent. Separate calls can interleave. There is no
+ordering guarantee between stdout and stderr or across child processes.
+
+Formatting runs before the stream lock is acquired. If a custom `to_s`
+prints, its output precedes the enclosing call, which can differ from CRuby.
+Multi-line calls may buffer the whole message. For large exports, have one
+writer emit smaller batches.
+
+`STDIN.each_line.with_index(1)` releases its lock before the block runs.
+A nested `STDIN.gets` can consume the next line. Concurrent readers still
+compete for input. Use one reader to distribute work when line ownership
+matters.
 
 The [vault log](../examples/programs/vault_log.rb) finds its own source
 with `Dir.glob`, reads the first line and asks for a lookout's name.

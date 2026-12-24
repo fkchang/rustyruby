@@ -35,6 +35,11 @@ rustyrb component demo components/priority_picker
 rustyrb makepr components/priority_picker
 ```
 
+For worker-backed components, send plain data to the UI. Keep mutable
+handles on their owning thread. Release I/O locks before UI callbacks or
+worker joins. Serialize writes to a shared path and test cancellation while
+work is in flight. See `docs/compiler-guide.md` under Concurrency review.
+
 The check compiles and runs native tests. Use the demo to check behavior
 visually where available and report whether it was exercised. Prefer
 `rustyrb cache info` to deleting build output. Checks execute trusted

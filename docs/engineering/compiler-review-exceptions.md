@@ -36,8 +36,7 @@ exception when the method gains another responsibility or becomes harder to test
 | AppIteration | `array_each_with_index` | Captures the receiver, releases item borrows before user code, and returns the correct handle/value. Keep those lifetime boundaries visible together. |
 | AppLocalHashes | `local_table_call` | Keeping the single-entry update beside ordinary fetch and store makes it easy to compare key evaluation order and assignment results. |
 | AppOwnedValues | `result_iteration` | Establishes/restores the callback boundary and rejects outer-value moves; splitting the scope/ensure pairing would obscure the invariant. |
-| AppPrint | `inspect_value`, `puts_value`, `interpolation_value` | Related but deliberately different recursive formatting rules; each keeps its type dispatch visible. |
-| AppPrint | `output_expr` | Evaluates output arguments before printing and preserves borrowed Result inspection. |
+| AppPrint | `inspect_value`, `interpolation_value` | Related but deliberately different recursive formatting rules; each keeps its type dispatch visible. |
 | AppResults | `result_expr` | Dispatches the bounded Result operations, keeping consuming operations visibly distinct from predicates. |
 | AppResults | `result_match` | After extraction, coordinates exhaustiveness, result types and ownership merging across both arms. |
 | AppRules | `helper_arguments` | Centralizes copy/borrow/move selection for argument passing. |

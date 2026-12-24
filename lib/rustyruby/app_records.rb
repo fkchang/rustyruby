@@ -330,18 +330,6 @@ module RustyRuby
       items.values
     end
 
-    # A Struct handle is not thread-safe, so none may enter a parallel block.
-    def reject_struct_across_threads(node, type)
-      return unless holds_struct?(type)
-      reject(node, "Parallel.map cannot share a mutable Struct between threads; use Data.define for values that cross threads")
-    end
-
-    def reject_struct_capture(node, env)
-      reject_struct_across_threads(node, env[node.name]) if node.is_a?(Prism::LocalVariableReadNode) && node.depth.positive?
-      reject_struct_across_threads(node, env[RECORD_SELF]) if env[RECORD_SELF] && uses_record_self?(node, env[RECORD_SELF])
-      node.compact_child_nodes.each { |child| reject_struct_capture(child, env) }
-    end
-
     def record_compound_assignment(node, env)
       return unless node.is_a?(Prism::CallOperatorWriteNode) && node.receiver && !node.safe_navigation?
       type, borrowed = borrowing(node.receiver, env)
@@ -679,17 +667,6 @@ module RustyRuby
             #{body}
             ACTIVE.with(|active| active.borrow_mut().pop());
       RUST
-    end
-
-    def holds_struct?(type, visited = Set.new)
-      return false unless visited.add?(type)
-      if type.is_a?(Array)
-        parts = type.first == :object ? @objects.fetch(type.last)[:fields].to_h.values : type.drop(1)
-        return parts.any? { |part| holds_struct?(part, visited) }
-      end
-      record = @records[type]
-      return false unless record
-      record[:kind] == :struct || record[:types].to_a.any? { |field| holds_struct?(field, visited) }
     end
   end
 end

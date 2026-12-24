@@ -2,6 +2,26 @@
 
 [← RustyRuby](../README.md)
 
+## Concurrency review
+
+1. Limit I/O locks to the actual read or write. Release input before invoking
+   a Ruby block. Evaluate arguments once in source order and finish formatting
+   before locking output. A callback can start and join another worker that
+   needs the same stream.
+2. Preserve one call as one contiguous output group. Check both streams,
+   multiple arguments, arrays, nils and existing newlines. Preserve the
+   explicit flush for `print`. A stream lock cannot serialize file access.
+3. Check types at each `Parallel.map` boundary before emitting Rust. Follow
+   nested fields and distinguish outer captures from shadowed block locals.
+   Keep the Rust Send and Sync constraints as a final check.
+4. Run `ruby spec/verify_parallel_io.rb`, `ruby spec/verify_parallel_output.rb`
+   and `ruby spec/verify_parallel_captures.rb` in the checkout. Compare ordered
+   results with CRuby and count complete groups under contention. Bound any
+   test that could hang and reap the child on timeout.
+
+See [worker and file ownership](differences-from-ruby.md#parallel-workers-and-shared-files)
+for a runnable single-writer example.
+
 ## How compilation works
 
 Write standalone programs and library rules in a statically checked subset of

@@ -44,6 +44,21 @@ and capturing the parameter. Omit the directive for uses the verifier
 cannot prove. Borrowing and local storage optimizations also run without
 annotations. See the type and ownership section of `docs/application-guide.md`.
 
+## Plan worker boundaries
+
+For `Parallel.map`, pass plain values or Data whose fields are all safe to
+share. Build mutable state inside each worker. Return results and combine
+them after the map in input order. When an ownership error names a captured
+Hash, extract the needed values before dispatch. A borrow comment cannot
+make mutable storage thread-safe.
+
+Use one `print`, `puts` or `warn` call per related group. Distinct calls,
+streams and processes can interleave. Give stdin one reader and each file
+one writer. Concurrent `File.write` calls can mix or truncate data. See
+`docs/differences-from-ruby.md` under Parallel workers and shared files.
+For changes to the compiler, follow `docs/compiler-guide.md` under Concurrency
+review and run the parallel I/O and capture tests.
+
 ## Pick the right layer
 
 - Keep application logic in the supported Ruby dialect. Prefer explicit

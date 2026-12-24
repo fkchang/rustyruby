@@ -26,6 +26,12 @@ expression(:abs2, receiver: :int, returns: :int) do |n|
 end
 ```
 
+For generated I/O, evaluate arguments and format the entire call before
+locking the stream. Release locks before any Ruby callback or worker join.
+Check captures, inputs and results for thread-local storage. Keep Rust
+thread bounds intact. Compare CRuby behavior and stress complete output
+groups under contention. See `docs/compiler-guide.md` under Concurrency review.
+
 Use `puts (-7).abs2`, `puts 0.abs2` and `puts 42.abs2` as initial examples.
 Add boundaries for the actual feature. A Ruby Integer can exceed i64.
 Keep expected failures in separate tests because the parity check requires

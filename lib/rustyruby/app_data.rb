@@ -289,8 +289,7 @@ module RustyRuby
         source = result_iteration(node, env, inner) { body.map { |part| statement(part, inner) }.join("\n") }
         return <<~RUST.strip
           {
-          use std::io::BufRead as _;
-          let mut r2r_input = std::io::stdin().lock();
+          let r2r_input = std::io::stdin();
           let mut r2r_line = String::new();
           let mut r2r_number = #{offset}_i64;
           loop {

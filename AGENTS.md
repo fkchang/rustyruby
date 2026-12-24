@@ -13,6 +13,10 @@ For a desktop adapter, use [rustyruby-gpui-component](.agents/skills/rustyruby-g
 Run the local check before proposing upstream changes. A preview is local.
 Publishing a draft PR requires explicit authorization.
 
+For generated I/O, callbacks or parallel workers, apply the
+[compiler concurrency review](docs/compiler-guide.md#concurrency-review).
+Run the focused stress and CRuby parity checks listed there.
+
 ## Build artifacts
 
 Let RustyRuby manage GPUI, Ratcn and Topcoat build caches by default.
