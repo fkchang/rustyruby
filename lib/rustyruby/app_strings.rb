@@ -44,8 +44,10 @@ module RustyRuby
     # has already been converted to an owned String by mutable_string_parameters.
     def borrowed_string_equality(call, env)
       return unless %i[== !=].include?(call.name)
+      indexed = indexed_character_equality(call, env)
+      return indexed if indexed
       operands = [call.receiver, args(call).first]
-      return unless operands.any? { |node| node.is_a?(Prism::LocalVariableReadNode) && env[node.name] == [:ref, :string] }
+      return unless operands.any? { |node| direct_string_borrow?(node, env) }
 
       left, right = operands.map do |node|
         next rust_string(node.unescaped) if node.is_a?(Prism::StringNode)

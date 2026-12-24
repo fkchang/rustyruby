@@ -1,5 +1,6 @@
 require_relative "app_block_chains"
 require_relative "app_character_iteration"
+require_relative "app_indexed_characters"
 require_relative "app_array_mutations"
 require_relative "app_string_split"
 
@@ -9,6 +10,7 @@ module RustyRuby
   module AppData
     include AppBlockChains
     include AppCharacterIteration
+    include AppIndexedCharacters
     include AppArrayMutations
     include AppStringSplit
 
@@ -158,6 +160,7 @@ module RustyRuby
         return unless receiver && values.empty? && !node.block
         type, text = borrowing(receiver, env)
         reject(node, "chars expects a String") unless type == :string
+        return indexed_characters(receiver, text) if @indexed_characters&.include?(node)
         [[:vec, :string], "(#{text}).chars().map(|character| character.to_string()).collect::<Vec<_>>()"]
       when :to_s
         return unless receiver && values.empty? && !node.block
@@ -201,6 +204,9 @@ module RustyRuby
           reject(index, 'expected a nonnegative integer index') unless index.is_a?(Prism::IntegerNode) && (0..2**31-1).cover?(index.value)
           type, code = borrowing(receiver, env)
           other_type, other = owned(fallback, env)
+          if type == :indexed_chars && other_type == :string
+            return [:string, "(#{code}).get(#{index.value}).map(|c| c.to_string()).unwrap_or(#{other})"]
+          end
           reject(node, 'fetch default must match array element type') unless type == [:vec, other_type]
           if (handle = block_chain_handle(receiver, env))
             return [other_type, "{ let r2r_source = #{handle.last}; let r2r_default = #{other}; let r2r_values = r2r_source.borrow(); r2r_values.get(#{index.value}).cloned().unwrap_or(r2r_default) }"]
@@ -209,26 +215,27 @@ module RustyRuby
         end
         reject(node, 'array index requires one Integer') unless values.length == 1
         type, code = borrowing(receiver, env)
-        reject(node, 'indexing requires an Array') unless type.is_a?(Array) && type[0] == :vec
-        index_type, index = owned(values.first, env)
-        reject(node, 'array index requires an Integer') unless index_type == :int
+        reject(node, 'indexing requires an Array') unless type == :indexed_chars || array_type?(type)
+        index = array_read_index(node, env)
         if node.name == :[]
+          return indexed_character_lookup(code, index) if type == :indexed_chars
           return array_index_lookup(receiver, env, type.last, code, index)
         end
-        position = checked_runtime_value(node, "usize::try_from(#{index}).ok()", "negative array index")
-        [[:ref, type[1]], checked_runtime_value(node, "(#{code}).get(#{position})", "array index outside checked bounds")]
+        fetched = checked_array_fetch(node, code, index)
+        return [:string, "(#{fetched}).to_string()"] if type == :indexed_chars
+        [[:ref, type[1]], fetched]
       when :length
         return nil unless receiver && values.empty? && !node.block
         type, code = borrowing(receiver, env)
         require_present(node.receiver, type, "length")
-        reject(node, 'length requires an Array or String') unless type == :string || (type.is_a?(Array) && type[0] == :vec)
+        reject(node, 'length requires an Array or String') unless type == :string || type == :indexed_chars || array_type?(type)
         count = type == :string ? "(#{code}).chars().count()" : "(#{code}).len()"
         [:int, "i64::try_from(#{count}).expect(\"length outside i64 range\")"]
       when :empty?
         return nil unless receiver && values.empty? && !node.block
         type, code = borrowing(receiver, env)
         require_present(node.receiver, type, "empty?")
-        reject(node, 'empty? requires an Array or String') unless type == :string || (type.is_a?(Array) && type[0] == :vec)
+        reject(node, 'empty? requires an Array or String') unless type == :string || type == :indexed_chars || array_type?(type)
         [:bool, "(#{code}).is_empty()"]
       when :nil?
         return nil unless receiver && values.empty? && !node.block
@@ -336,6 +343,17 @@ module RustyRuby
     end
 
     private
+
+    def array_read_index(node, env)
+      type, index = owned(args(node).first, env)
+      reject(node, 'array index requires an Integer') unless type == :int
+      index
+    end
+
+    def checked_array_fetch(node, code, index)
+      position = checked_runtime_value(node, "usize::try_from(#{index}).ok()", "negative array index")
+      checked_runtime_value(node, "(#{code}).get(#{position})", "array index outside checked bounds")
+    end
 
     def array_index_lookup(receiver, env, item, source, index)
       bindings = if (handle = block_chain_handle(receiver, env))

@@ -318,6 +318,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       reserve_source_names(parsed.value)
       collect_aliases(parsed.value, @top_level_aliases)
       collect_record_uses(parsed.value)
+      find_top_level_characters(parsed.value.statements) unless cause || @persistent_locals || @tests || @conversions.entry_point
       parsed.value.statements.body.each do |node|
         if node.is_a?(Prism::CallNode) && !node.receiver && %i[require require_relative].include?(node.name)
           arg = args(node).first

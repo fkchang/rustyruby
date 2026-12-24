@@ -449,6 +449,7 @@ module RustyRuby
         else reject(method, "expected ordinary method statements")
         end
         find_local_hashes(method)
+        find_indexed_characters(method.body, env)
         @declared_result, body = result_declaration(body)
         reject(method, "empty helper body") if body.empty?
         if (last = body.index { |part| helper_block_branch_terminates?(part, env) })
