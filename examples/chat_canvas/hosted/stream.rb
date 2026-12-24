@@ -7,8 +7,18 @@ class TerminalStream
   # Programs send these around an update that should appear all at once.
   START, FINISH = "\e[?2026h".b, "\e[?2026l".b
   LONGEST = 0.1
+  HISTORY = 5000
 
-  def initialize(core, address)
+  def self.check(size)
+    valid = size.is_a?(Array) && size.size == 2 && size.all? { |n| n.is_a?(Integer) && n.between?(2, 800) }
+    raise ArgumentError, 'Invalid terminal size' unless valid
+    size
+  end
+
+  # Herdr sends the history already broken into lines of this width, so attach at
+  # the size on screen. It keeps the whole lines. Attach again to widen them.
+  def initialize(core, address, size)
+    cols, rows = self.class.check(size)
     @writes = Mutex.new
     @pulls = Mutex.new
     @bytes = Queue.new
@@ -17,11 +27,11 @@ class TerminalStream
         input, output = connection.framed
         @input = input
         write(0, 0, JSON.generate(jsonrpc: '2.0', id: 2, method: 'terminal.attach',
-                                  params: {terminal: address, cols: 85, rows: 35, history: 500}))
+                                  params: {terminal: address, cols: cols, rows: rows, history: HISTORY}))
         loop do
-          channel, kind, size = output.read(9).unpack('L<CL<')
-          raise 'Oversized frame' if size > 16 * 1024 * 1024
-          data = output.read(size)
+          channel, kind, length = output.read(9).unpack('L<CL<')
+          raise 'Oversized frame' if length > 16 * 1024 * 1024
+          data = output.read(length)
           if channel.zero?
             response = JSON.parse(data)
             raise 'Attach failed' if response['error']
@@ -59,9 +69,7 @@ class TerminalStream
   def push(body)
     raise IOError unless @channel && !@bytes.closed?
     if body['size']
-      cols, rows = body.fetch('size')
-      raise ArgumentError unless [cols,rows].all? { |n| n.is_a?(Integer) && n.between?(2, 800) }
-      write(@channel, 3, [cols,rows].pack('S<S<'))
+      write(@channel, 3, self.class.check(body.fetch('size')).pack('S<S<'))
     else
       write(@channel, 0, Base64.strict_decode64(body.fetch('bytes')))
     end

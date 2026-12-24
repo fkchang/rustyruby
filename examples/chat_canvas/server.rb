@@ -136,7 +136,8 @@ class CanvasPage
       if req.request_method == 'POST'
         raise WEBrick::HTTPStatus::Forbidden unless req['origin'] == @origin
         raise WEBrick::HTTPStatus::BadRequest if req.body.to_s.bytesize > 100_000
-        @workspace.terminal.push(JSON.parse(req.body))
+        body = JSON.parse(req.body)
+        body['attach'] ? @workspace.attach(body['attach']) : @workspace.terminal.push(body)
         res.body = '{}'
       elsif req.request_method == 'GET'
         res.body = JSON.generate(@workspace.terminal.pull)

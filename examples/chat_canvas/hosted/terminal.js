@@ -147,7 +147,11 @@
     const bytes=new TextEncoder().encode(text)
     for(let i=0;i<bytes.length;i+=16384)push({bytes:btoa(String.fromCharCode(...bytes.subarray(i,i+16384)))})
   }
-  term.onResize(({cols,rows})=>push({size:[cols,rows]}))
+  let resized=0
+  term.onResize(({cols,rows})=>{
+    resized=performance.now()
+    push({size:[cols,rows]})
+  })
   new ResizeObserver(resize).observe($('terminal'))
   // WebKit keeps few WebGL drawings alive at once. Let go when the tab is unloaded.
   window.addEventListener('pagehide',()=>accelerate(false))
@@ -160,16 +164,62 @@
       else term.focus()
     })
   })
+  // Herdr sends the history broken into lines of the width it is given, and xterm
+  // cannot join them again. Attach at the size on screen, and once more when the
+  // terminal has become wider than that. Typing waits until it is done.
+  let width=0, replay=false, resume=null, place=null
+  // Herdr may hold less history than xterm, so only ask again if a line was cut.
+  function cut(){
+    const rows=term.buffer.normal
+    const used=(row,at)=>{const cell=row.getCell(at);return cell.getChars()!==''||cell.getWidth()===0}
+    for(let i=0;i<rows.length;i++){
+      const row=rows.getLine(i)
+      if(used(row,width-1)&&!used(row,width))return true
+    }
+    width=term.cols
+    return false
+  }
+  // Rows move when the width changes but the text does not. Keep a scrolled view
+  // in place by the amount of text from its top row to the end.
+  const size=i=>term.buffer.normal.getLine(i).translateToString(true).length
+  function mark(){
+    const rows=term.buffer.active
+    if(rows.type!=='normal'||rows.viewportY>=rows.baseY)return null
+    let text=0
+    for(let i=rows.viewportY;i<rows.length;i++)text+=size(i)
+    return {text,until:performance.now()+500}
+  }
+  function restore(){
+    let i=term.buffer.normal.length, text=0
+    while(i>0&&text<place.text)text+=size(--i)
+    term.scrollToLine(i)
+  }
+  async function attach(){
+    const sent=queue, held=new Promise(done=>resume=done)
+    queue=sent.then(()=>held)
+    await sent
+    resize()
+    width=term.cols
+    place=mark()
+    const res=await fetch('/terminal',{method:'POST',headers,body:JSON.stringify({attach:[term.cols,term.rows]})})
+    if(!res.ok)throw Error('terminal attach failed')
+    replay=true
+  }
   async function read(){
     while(!stopped){
       if(window.frameElement?.hidden){
         await new Promise(resolve=>setTimeout(resolve,300))
         continue
       }
+      if(!resume&&(!width||(term.cols>width&&performance.now()-resized>250&&cut())))await attach()
       const res=await fetch('/terminal',{headers})
       if(!res.ok)throw Error('terminal read failed')
       const packet=await res.json()
       if(packet.closed)return end('Session ended')
+      if(resume&&packet.attached){
+        resume()
+        resume=null
+      }
       if(!attached&&packet.attached){
         resize()
         attached=true
@@ -178,8 +228,14 @@
         if(!window.frameElement?.hidden&&!parent.document.querySelector('dialog[open]'))term.focus()
       }
       if(packet.bytes){
+        // The replay clears the screen but not the older lines above it.
+        if(replay)term.write('\x18\x1b[?1049l\x1b[3J')
+        replay=false
         const bytes=Uint8Array.from(atob(packet.bytes),c=>c.charCodeAt(0))
         await new Promise(done=>term.write(bytes,done))
+        // The replay takes several reads.
+        if(place&&performance.now()>place.until)place=null
+        if(place)restore()
       }
     }
   }
