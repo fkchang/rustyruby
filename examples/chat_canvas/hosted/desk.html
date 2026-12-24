@@ -1,54 +1,57 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><title>RustyCanvas · Workspaces</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Red Leader · Workspaces</title>
 <style>
+/* THEMES */
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;height:100vh;display:grid;grid-template-columns:236px minmax(760px,1fr);background:#fff;color:#1d3534;font:14px/1.4 system-ui}
+body{margin:0;height:100vh;display:grid;grid-template-columns:236px minmax(760px,1fr);background:var(--page);color:var(--text);font:14px/1.4 system-ui}
 body.compact{grid-template-columns:0 minmax(760px,1fr)}
 body.compact aside{visibility:hidden}
-#settings input[type=checkbox]{width:auto;display:inline}#prefs{padding:6px}
-aside{background:#eff3ef;border-right:1px solid #d5dfda;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+#settings input[type=checkbox]{width:auto;display:inline}#settings select:disabled{opacity:.55}#prefs{padding:6px}
+aside{background:var(--sunken);border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0;overflow:hidden}
 header,.row,nav{display:flex;align-items:center;gap:5px}
-header{padding:0 10px;height:49px;border-bottom:1px solid #d6e1dc;background:#f6f8f6}
-aside header{padding-left:16px;background:#183d3b;color:#fff;font-size:15px;flex-shrink:0}
+header{padding:0 10px;height:49px;border-bottom:1px solid var(--line);background:var(--chrome)}
+aside header{padding-left:10px;background:var(--masthead);color:var(--masthead-text);font-size:15px;flex-shrink:0}
 #rail{overflow:auto;flex:1;padding:0 10px 15px}#attention{max-height:34vh;overflow:auto}
-footer{padding:10px;border-top:1px solid #d6e1dc}
+footer{padding:10px;border-top:1px solid var(--line)}
 footer button{width:100%;text-align:left}
 button,input,select{font:inherit;color:inherit;border-radius:7px;padding:7px 9px}
 button{border:1px solid transparent;background:none;cursor:pointer;font-size:13px;font-weight:550}
-button:hover{background:#dce9e4}button:focus-visible,input:focus,select:focus{outline:2px solid #248575}
-.primary{background:#116655;color:#fff}.primary:hover{background:#104f43}
+button:hover{background:var(--hover)}button:focus-visible,input:focus,select:focus{outline:2px solid var(--focus)}
+.primary{background:var(--primary);color:var(--on-primary)}.primary:hover{background:var(--primary-hover)}
 button[disabled]{opacity:.55;cursor:default}
 h2{font-size:17px;margin:0 0 12px}
-.caption{margin:20px 7px 7px;font-size:11px;text-transform:uppercase;letter-spacing:1.1px;font-weight:700;color:#506b67}
-#attention>button{display:block;width:100%;text-align:left;background:#fff4de;color:#75400c;margin:5px 0;border-color:#efdab4}
-#attention>button:hover{background:#ffe8ba}
-.small,small{font-size:12px;color:#58706d;font-weight:400}
-#attention small{color:#87521a;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;margin-top:3px}
+.caption{margin:20px 7px 7px;font-size:11px;text-transform:uppercase;letter-spacing:1.1px;font-weight:700;color:var(--muted)}
+#attention>button{display:block;width:100%;text-align:left;background:var(--warn-bg);color:var(--warn-text);margin:5px 0;border-color:var(--warn-line)}
+#attention>button:hover{background:var(--warn-hover)}
+.small,small{font-size:12px;color:var(--muted);font-weight:400}
+#attention small{color:var(--warn-text);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;margin-top:3px}
 .grow{flex:1;min-width:0;text-align:left}
 .cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
-.group{margin-top:8px}.group>.row{border-bottom:1px solid #d9e1dc;margin-bottom:4px}
+.group{margin-top:8px}.group>.row{border-bottom:1px solid var(--line);margin-bottom:4px}
 .group .row .grow{font-size:14px;font-weight:660}
 .session{display:block;text-align:left;width:100%;padding:8px 10px 8px 15px;margin:2px 0}
 .session small{display:block;margin-top:3px}
-.active{background:#d4e8df;color:#104d41}
-.dot{width:8px;height:8px;display:inline-block;border-radius:50%;background:#9aa9a8;margin-right:6px}
-.dot.attention{background:#c36b09}.dot.working{background:#0d9877;box-shadow:0 0 0 3px #14a77c24}
-.dot.ended{background:transparent;border:1px solid #849590}
+.active{background:var(--active);color:var(--active-text)}
+.dot{width:8px;height:8px;display:inline-block;border-radius:50%;background:var(--dot);margin-right:6px}
+.dot.attention{background:var(--attention)}.dot.working{background:var(--working);box-shadow:0 0 0 3px #14a77c24}
+.dot.ended{background:transparent;border:1px solid var(--dot)}
 main{min-width:0;display:flex;flex-direction:column;min-height:0}
 nav{overflow-x:auto;flex:1;scrollbar-width:thin}
 nav button{white-space:nowrap;max-width:225px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis}
-nav .active{border:1px solid #c1dcd1;background:white;box-shadow:0 1px 3px #23352c13}
+nav .active{border:1px solid var(--active-line);background:var(--page);box-shadow:0 1px 3px #23352c13}
 #panes{position:relative;flex:1;min-height:0}
-iframe{position:absolute;width:100%;height:100%;inset:0;border:0;background:white}
+iframe{position:absolute;width:100%;height:100%;inset:0;border:0;background:var(--page)}
+/* WebKit paints a frame white until its page arrives. */
+iframe.loading{visibility:hidden}
 #empty{padding:36px}
-dialog{width:440px;border:1px solid #d7e1dd;border-radius:14px;padding:22px;color:inherit}
-dialog::backdrop{background:#17353366}
+dialog{background:var(--page);width:440px;border:1px solid var(--line);border-radius:14px;padding:22px;color:inherit}
+dialog::backdrop{background:var(--backdrop)}
 label{display:block;margin:12px 0;font-size:13px;font-weight:600}
-input,select{display:block;width:100%;border:1px solid #c4d1ca;margin-top:5px;background:white;font-weight:400}
+input,select{display:block;width:100%;border:1px solid var(--field-line);margin-top:5px;background:var(--page);font-weight:400}
 form .row{justify-content:flex-end;margin-top:18px}
-#notice:not(:empty),#problem:not(:empty){padding:8px 14px;color:#82430d;background:#fff0d9;overflow-wrap:anywhere}
+#notice:not(:empty),#problem:not(:empty){padding:8px 14px;color:var(--warn-text);background:var(--warn-bg);overflow-wrap:anywhere}
 #summary{font-size:11px;margin:3px 6px 0;display:block}
-#jump{margin-left:auto;color:white;border-color:#68948c;padding:4px 9px}
-#jump:hover{background:#265853}
+#jump{margin-left:auto;color:var(--masthead-text);border-color:var(--masthead-line);padding:4px 9px}
+#jump:hover{background:var(--masthead-hover)}
 #picker{width:min(960px,94vw);height:min(610px,85vh);padding:0;overflow:hidden}
 #picker[open]{display:flex;flex-direction:column}
 #picker input{margin:0;font-weight:500;padding:10px 14px}
@@ -58,41 +61,84 @@ form .row{justify-content:flex-end;margin-top:18px}
 #choices,#peek{overflow:auto;padding:12px}
 #choices button{display:block;text-align:left;width:100%;padding:10px}
 #choices small{display:block;margin-top:3px}
-#peek{background:#f2f6f4;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.55 system-ui;margin:0;padding:20px}
+#peek{background:var(--sunken);white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.55 system-ui;margin:0;padding:20px}
 #picker footer{display:flex;align-items:center;justify-content:space-between}
-#suggestion{background:#fff6df;border-radius:8px;padding:12px;margin-top:12px}
-#reuse button{width:100%;text-align:left;background:#eff5ef;margin:4px 0}
-#picker .selected{background:#d4e8df;color:#104d41}
+#suggestion{background:var(--warn-bg);border-radius:8px;padding:12px;margin-top:12px}
+#reuse button{width:100%;text-align:left;background:var(--sunken);margin:4px 0}
+#picker .selected{background:var(--active);color:var(--active-text)}
 #toggle,#right{font-size:19px;line-height:1}
 #outstanding button{display:block;width:100%;text-align:left;padding:7px 8px}
 #outstanding small{display:block;overflow-wrap:anywhere}
 #decisions summary{cursor:pointer}
 #outstanding{max-height:26vh;overflow:auto}
 .native #toggle,.native #right{display:none}
+.tab-wrap{position:relative;display:flex;align-items:center;min-width:0}
+nav .tab-wrap{flex-shrink:0}
+.tab-wrap>button:first-child{padding-right:29px}
+.rail-tab>button:first-child{width:100%}
+.tab-close,nav .tab-close{position:absolute;right:3px;opacity:0;padding:1px 6px;font-size:17px;color:var(--muted)}
+.tab-wrap:hover .tab-close,.tab-close:focus-visible,nav .active+.tab-close{opacity:1}
+.tab-close:hover,#closeWorkspace:hover{background:var(--danger-bg);color:var(--danger-text)}
+#history{color:var(--accent);display:flex;justify-content:space-between}
+#history:after{content:'⇧⌘T';font-weight:400}
+#review{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--active-line);background:var(--tint)}
+#review small{display:block}
+#reviewFrame{position:absolute;inset:0;background:var(--page)}
+#stopList{max-height:32vh;overflow:auto}
+.stop-row{border-top:1px solid var(--line);padding:8px 0}
+.stop-row small{display:block}
+#closing input{display:inline;width:auto;margin-right:6px}
+#stopWarning,#closeWorkspace{color:var(--danger-text)}
+#closing .row{justify-content:flex-end;margin-top:16px}
+#closing p{line-height:1.5}
+#finish{background:var(--danger);color:var(--on-primary)}
+#closeWorkspace{margin-right:auto}
 </style>
 <aside>
-<header><strong>RustyCanvas</strong><button id=jump>Jump ⌘K</button></header>
+<header><svg width="36" height="26" viewBox="28 66 200 115" aria-hidden="true">
+<path fill="#ffdb91" d="M33 74L77 85 65 104 48 99ZM48 105L66 110 82 132 60 125ZM64 133L85 140 102 159 79 151ZM223 74L179 85 191 104 208 99ZM208 105L190 110 174 132 196 125ZM192 133L171 140 154 159 177 151Z"/>
+<path fill="#d61939" stroke="#ffd78b" stroke-width="6" d="M71 108L94 74H162L185 108 128 176Z"/>
+<path fill="#ff7568" d="M77 108L97 78 105 108 128 78 151 108H105L128 169Z"/></svg>
+<strong>Red Leader</strong><button id=jump>Jump ⌘K</button></header>
 <div id=rail>
 <div class=caption id=count>Needs you</div><div id=attention></div>
 <details id=decisions><summary class=caption id=decision-count>Decisions</summary><div id=outstanding></div></details>
+<button id=fleetButton aria-expanded=false>✧　Fleet</button>
 <div class=caption>Workspaces</div><div id=groups></div>
 </div>
-<footer><button id=create>＋ New workspace</button><small id=summary>Connecting to Herdr…</small></footer>
+<footer><button id=history>History</button><button id=create>＋ New workspace</button><small id=summary>Connecting to Herdr…</small></footer>
 </aside>
 <main>
 <header><button id=toggle title="Toggle sidebar" aria-label="Toggle sidebar">◧</button>
 <nav id=tabs aria-label="Sessions"></nav><button id=add title="Start a tab in this workspace">＋ New tab</button>
-<button id=edit title="Rename or move this tab">Edit tab</button><button id=prefs title="Terminal font, Option key and panel behavior">Settings</button>
+<button id=edit title="Rename or move this tab">Edit tab</button><button id=prefs title="Themes, terminal font, Option key and panel behavior">Settings</button>
 <button id=right title="Toggle StreamWeaver sidebar" aria-label="Toggle StreamWeaver sidebar">◨</button></header>
 <div id=notice role=status></div>
-<div id=panes><div id=empty>Connecting to workspace…</div></div>
+<div id=review hidden>
+<button id=back>← Back</button><div class="grow cut"><strong id=reviewName></strong><small class=cut id=reviewInfo></small></div>
+<small>Read only</small><button class=primary id=resume></button></div>
+<div id=panes><div id=reviewFrame hidden></div><div id=empty>Connecting to workspace…</div></div>
+<section id=fleet hidden aria-label="Fleet overview">
+<div class=flightBar><h2>Fleet</h2><button id=mapMode>Sector map</button><button id=boardMode>Flight board</button>
+<input type=search id=locate aria-label="Search fleet" placeholder="Find a project or session">
+<button id=waiting>Needs you</button><button id=leave>Back to session</button></div>
+<div id=manifest></div><div id=flightGrid><div id=sky></div><div id=inspector></div></div>
+<div id=telemetry role=status></div></section>
 </main>
+<dialog id=closing aria-labelledby=closeTitle>
+<h2 id=closeTitle></h2><div id=stopList></div>
+<p>This ends the terminal process and can interrupt unsaved work. History keeps the session record and saved canvases. Your project files stay on disk.</p>
+<label id=stopWarning><input type=checkbox id=acceptStop>Stop even if work is running or activity is uncertain.</label>
+<div class=row><button id=cancelClose>Cancel</button><button id=finish>Close tab</button></div></dialog>
 <dialog id=settings>
 <form id=preferences>
 <h2>Workspace settings</h2>
+<label>App theme<select id=theme>APP_THEMES</select></label>
+<label>Terminal theme<select id=terminalTheme>TERMINAL_THEMES</select></label>
 <label>Terminal font<select id=family>
 <option>Menlo</option><option>Monaco</option><option>SF Mono</option><option>Courier New</option><option>Andale Mono</option>
 </select></label>
+<label><input type=checkbox id=ligatures> Use font ligatures (such as -&gt; and !=)</label>
 <label>Size in pixels<input type=number id=point min=11 max=24 required></label>
 <label><input type=checkbox id=meta> Use Option as Meta (⌥B, ⌥F, ⌥D)</label>
 <p class=small>Shift + Return inserts a line break. Return sends.</p>
@@ -106,7 +152,7 @@ form .row{justify-content:flex-end;margin-top:18px}
 </form></dialog>
 <dialog id=picker aria-label="Jump to session">
 <header><input id=query type=search placeholder="Find a session, workspace or canvas…" maxlength=128 autocomplete=off aria-label="Search sessions">
-<select id=scope aria-label="Search scope"><option value="default">Sessions</option><option value="effort">Effort</option><option value="all">All fields</option></select>
+<select id=scope aria-label="Search scope"><option value="default">Sessions</option><option value="history">History</option><option value="effort">Effort</option><option value="all">All fields</option></select>
 <button id=dismiss>Esc</button></header>
 <div id=results><div id=choices role=listbox></div><div id=peek></div></div>
 <footer><small id=matches role=status></small><small>↑ ↓ Navigate · ↵ Open · Ctrl E / S / D scope</small></footer></dialog>
@@ -116,7 +162,9 @@ form .row{justify-content:flex-end;margin-top:18px}
 <label id=directory>Project folder<input id=path placeholder="~/work/project" autocomplete=off></label>
 <label id=destination>Workspace<select id=target></select></label>
 <div id=reuse></div><p id=description class=small></p><div id=problem role=alert></div>
-<div class=row><button type=button id=remove>Remove empty group</button><button type=button id=cancel>Cancel</button><button id=save class=primary>Save</button></div>
+<div class=row><button type=button id=closeWorkspace>Close workspace…</button><button type=button id=remove>Remove empty group</button><button type=button id=cancel>Cancel</button><button id=save class=primary>Save</button></div>
 </form></dialog>
 <script nonce="NONCE" data-token="APP_TOKEN" src="/desk.js"></script>
+<script nonce="NONCE" src="/lifecycle.js"></script>
+<script nonce="NONCE" src="/planets.js"></script><script nonce="NONCE" src="/fleet.js"></script>
 <script nonce="NONCE" src="/jump.js"></script></html>

@@ -65,6 +65,159 @@ class DeskTest < Minitest::Test
     assert_raises(ArgumentError) { update('select', id: 'missing') }
   end
 
+  def test_terminal_font_accepts_any_safe_family_name
+    ['JetBrains Mono', 'SF Mono', 'ヒラギノ角ゴシック', 'x' * 100].each do |font|
+      update('preferences', preferences: {'font'=>font})
+      assert_equal font, snapshot['preferences']['font']
+    end
+    unsafe = ['"', "'", '\\', ';', '{', '}', '<', '>', "\n", "\0"].map { |char| "Menlo#{char}" }
+    [*unsafe, '', 'x' * 101, nil, 13, ['Menlo']].each do |font|
+      error = assert_raises(ArgumentError, font.inspect) { update('preferences', preferences: {'font'=>font}) }
+      assert_equal 'Choose a terminal font.', error.message
+    end
+    assert_equal 'x' * 100, snapshot['preferences']['font']
+  end
+
+  def test_ligatures_default_on_and_persist_as_a_boolean
+    assert_equal true, snapshot['preferences']['ligatures']
+    update('preferences', preferences: {'ligatures'=>false})
+    assert_raises(ArgumentError) { update('preferences', preferences: {'ligatures'=>'no'}) }
+    @desk.close
+    @desk = Desk.new(@dir, @origin, core: @core, launcher: TestHost)
+    assert_equal false, snapshot['preferences']['ligatures']
+  end
+
+  def test_themes_default_to_the_original_look_and_reject_unknown_names
+    assert_equal ['light','Default'], snapshot['preferences'].values_at('theme','terminalTheme')
+    update('preferences', preferences: {'theme'=>'dark','terminalTheme'=>'Dracula'})
+    [{'theme'=>'neon'}, {'theme'=>nil}, {'terminalTheme'=>'neon'}, {'terminalTheme'=>'"><script>'}].each do |bad|
+      assert_raises(ArgumentError, bad.inspect) { update('preferences', preferences: bad) }
+    end
+    @desk.close
+    @desk = Desk.new(@dir, @origin, core: @core, launcher: TestHost)
+    assert_equal ['dark','Dracula'], snapshot['preferences'].values_at('theme','terminalTheme')
+  end
+
+  def test_the_default_terminal_follows_the_app_theme
+    page = desk_request('GET', '/canvas', 'root')
+    assert_includes page, '<option value="light" data-terminal="Red Leader">Light (default)</option>'
+    assert_includes page, '<option value="ink" data-terminal="Ink">Ink</option>'
+    assert_includes page, '<option value="Default">Default</option><option value="Red Leader">'
+    update('preferences', preferences: {'terminalTheme'=>'Dracula'})
+    update('preferences', preferences: {'terminalTheme'=>'Default', 'theme'=>'ink'})
+    assert_equal ['ink', 'Default'], snapshot['preferences'].values_at('theme', 'terminalTheme')
+  end
+
+  def test_every_app_theme_names_a_listed_terminal
+    Themes::APP.each do |name, theme|
+      assert Themes::TERMINAL.key?(theme[:terminal]), name
+      next if %w[system light].include?(name) # These keep the original dark terminal.
+      terminal = Themes::TERMINAL[theme[:terminal]]
+      assert_equal Themes.scheme(theme[:palette]), Themes.scheme('page'=>terminal['background']), name
+    end
+  end
+
+  def test_themes_saved_by_another_version_fall_back
+    update('preferences', preferences: {'terminalTheme'=>'Dracula'})
+    @desk.instance_eval do
+      layout = JSON.parse(File.read(@path))
+      layout['preferences'].merge!('theme'=>'retired', 'terminalTheme'=>'Retired')
+      File.write(@path, JSON.generate(layout))
+      load_layout(false)
+    end
+    assert_equal ['light', 'Default'], snapshot['preferences'].values_at('theme', 'terminalTheme')
+    update('preferences', preferences: {'compact'=>true})
+  end
+
+  def test_diagram_areas_differ_from_the_paper_behind_them
+    names = Themes::DIAGRAM.flat_map { |color, uses| uses.map { |use| [use, color] } }.to_h
+    Themes::PALETTES.each do |name, palette|
+      refute_equal palette[names['paper']], palette[names['secondary']], name
+    end
+  end
+
+  def test_every_theme_defines_the_same_valid_colors
+    Themes::PALETTES.each do |name, palette|
+      assert_equal Themes::LIGHT.keys, palette.keys, name
+      palette.each_value { |color| assert_match(/\A#\h{6}(\h\h)?\z/, color) }
+    end
+    Themes::TERMINAL.each_value do |palette|
+      palette.each_value { |color| assert_match(/\A#\h{6}\z/, color) }
+    end
+  end
+
+  READABLE = {
+    'text'=>%w[page chrome sunken hover tint active], 'muted'=>%w[page chrome sunken active tint],
+    'accent'=>%w[page chrome sunken tint], 'active-text'=>%w[tint active page hover],
+    'on-primary'=>%w[primary primary-hover danger], 'warn-text'=>%w[warn-bg warn-hover sunken page],
+    'danger-text'=>%w[danger-bg page], 'masthead-text'=>%w[masthead masthead-hover],
+    'fleet-text'=>%w[sunken hover]
+  }.freeze
+  def test_every_theme_keeps_text_readable
+    # Light diagrams keep SlimGraphR's own colors.
+    Themes::PALETTES.except('light').each_value do |palette|
+      assert_operator contrast(palette, 'attention', 'warn-bg'), :>=, 4.5
+      concerns = palette.merge(Themes::CONCERNS.fetch(Themes.scheme(palette)))
+      %w[security quality product analysis].each { |name| assert_operator contrast(concerns, name, 'figure'), :>=, 4.5, name }
+    end
+    Themes::PALETTES.each do |name, palette|
+      READABLE.each do |text, surfaces|
+        surfaces.each do |surface|
+          ratio = contrast(palette, text, surface)
+          assert_operator ratio, :>=, 4.5, "#{name}: #{text} on #{surface} is #{ratio.round(2)}:1"
+        end
+      end
+    end
+  end
+  def test_canvas_receives_the_theme_and_library_colors
+    update('preferences', preferences: {'theme'=>'dark'})
+    key = snapshot['tabs'].first['key']
+    Report.append(@host.journal, 'published', data: Fixture.new.call(chat: []).except('reply', 'resolved'))
+    update('select', id: @host.id)
+    wait_until { JSON.parse(desk_request('GET', '/state', key))['artifacts'].any? }
+    id = JSON.parse(desk_request('GET', '/state', key))['artifacts'].first['id']
+    view = desk_request('GET', "/view/#{key}?id=#{id}", '')
+    assert_includes view, 'data-theme="dark"'
+    assert_includes view, '--sw-text:var(--text)'
+    assert_includes view, '--sgr-ink:var(--text)'
+    refute_includes view, '/* CANVAS THEMES */'
+  end
+
+  def test_code_stays_readable_in_every_added_theme
+    replaced = /\.(c|ch|cd|cm|cp|cpf|c1|cs|gl|gt|gh|gu|gr)\b/
+    Themes::PALETTES.except('light').each do |name, palette|
+      css = Rouge::Themes::Github.mode(Themes.scheme(palette).to_sym).render(scope: 'code')
+      css.scan(/([^{}]+)\{([^}]*)\}/m).each do |selector, body|
+        color = body[/(?<!-)color: (#\h{6})/, 1]
+        next if !color || selector.match?(replaced) || (body.include?('background-color') && selector.include?(' .'))
+
+        colors = {'code'=>color, 'page'=>palette['page']}
+        assert_operator contrast(colors, 'code', 'page'), :>=, 4.5, "#{name}: #{selector.strip}"
+      end
+    end
+  end
+
+  def contrast(palette, text, surface)
+    dark, light = palette.values_at(text, surface).map { |color| luminance(color) }.sort
+    (light + 0.05) / (dark + 0.05)
+  end
+
+  def luminance(color)
+    red, green, blue = color.scan(/\h\h/).map do |part|
+      value = part.hex / 255.0
+      value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055)**2.4
+    end
+    0.2126 * red + 0.7152 * green + 0.0722 * blue
+  end
+
+  def test_pages_open_in_the_saved_theme
+    update('preferences', preferences: {'theme'=>'dark'})
+    key = snapshot['tabs'].first['key']
+    assert_includes desk_request('GET', '/canvas', 'root'), 'data-theme="dark"'
+    assert_includes desk_request('GET', "/pane/#{key}", key), 'data-theme="dark"'
+    assert_equal 'light', Themes.name('"><script>')
+  end
+
   def test_unselected_decision_and_scoped_routes
     other = update('new', group: @group, name: 'Separate')
     Report.append(@host.journal, 'prompt', text: 'Build a diagram')
@@ -78,14 +231,7 @@ class DeskTest < Minitest::Test
     assert_nil second['reason']
     first_page, second_page = [first,second].map { |t| @desk.page(t['key']) }
     refute_same first_page, second_page
-    server = CanvasPage.new(@desk,'root',@origin, hosted:true)
-    get = lambda do |path,key|
-      req=WEBrick::HTTPRequest.new(WEBrick::Config::HTTP)
-      req.parse(StringIO.new("GET #{path} HTTP/1.1\r\nHost: 127.0.0.1:4567\r\nX-Workspace: #{key}\r\n\r\n"))
-      res=WEBrick::HTTPResponse.new(WEBrick::Config::HTTP)
-      server.serve(req,res)
-      res.body
-    end
+    get = ->(path, key) { desk_request('GET', path, key) }
     update('select', id: @host.id)
     assert_empty JSON.parse(get.call('/state',second['key']))['artifacts']
     id = JSON.parse(get.call('/state',first['key']))['artifacts'].first['id']
@@ -122,8 +268,10 @@ class DeskTest < Minitest::Test
     @core.connect do |control|
       control.call('terminal.kill', terminal: @host.address)
     end
-    wait_until { snapshot['tabs'].first['status'] == 'Session ended' }
-    assert_empty @desk.search('missing','default')
+    wait_until { snapshot['historyCount'] == 1 }
+    assert_equal 3,snapshot['tabs'].size
+    assert_equal @host.id,@desk.search('','history').first[:id]
+    assert_empty @desk.search('very-unlikely-label-9999','default')
     assert_equal 3,@desk.search('','default').size
   end
 
@@ -145,5 +293,92 @@ class DeskTest
     assert_equal pid,@core.connect { |client| client.get(host.address).fetch('pid') }
     refute File.exist?(host.journal)
     assert_raises(ArgumentError) { update('new',group:@group,name:'Unregistered',kind:'/bin/echo') }
+  end
+end
+
+class DeskTest
+  def test_close_reopen_history_and_read_only_review
+    close_with_pending_question
+    reopen_and_find_session
+    before = File.binread(@host.journal)
+    update('review',id:@host.id)
+    key=snapshot.dig('review','key')
+    assert_read_only_review(key)
+    update('back')
+    assert_nil @desk.page(key)
+    assert_equal before,File.binread(@host.journal)
+    assert_empty @core.connect { |c| c.call('terminal.list')['terminals'] }
+  end
+
+  def close_with_pending_question
+    data = Fixture.new.call(chat: []).except('reply','resolved')
+    Report.append(@host.journal,'prompt',text:'Blue sunset')
+    Report.append(@host.journal,'published',data:data)
+    Report.append(@host.journal,'stop',text:'Final briefing')
+    wait_until { snapshot['tabs'].first['questions'] == 1 }
+    tab = snapshot['tabs'].first
+    assert_raises(ArgumentError) { update('close',id:@host.id,runs:{@host.id=>'stale'},stop:true) }
+    assert_raises(ArgumentError) { update('close',id:@host.id,runs:{@host.id=>tab['run']}) }
+    update('close',id:@host.id,runs:{@host.id=>tab['run']},stop:true)
+    assert_empty snapshot['tabs']
+    assert_empty snapshot['groups']
+    assert_equal 1,snapshot['historyCount']
+  end
+
+  def reopen_and_find_session
+    @desk.close
+    @desk = Desk.new(@dir,@origin,core:@core,launcher:TestHost)
+    assert_empty snapshot['tabs']
+    assert_equal @host.id,@desk.search('flow','history').first[:id]
+    assert_equal @host.id,@desk.search('flow','default').first[:id]
+  end
+
+  def desk_request(method, path, key)
+    server = CanvasPage.new(@desk, 'root', @origin, hosted: true)
+    req = WEBrick::HTTPRequest.new(WEBrick::Config::HTTP)
+    headers = "Host: 127.0.0.1:4567\r\nX-Workspace: #{key}\r\nContent-Length: 0"
+    req.parse(StringIO.new("#{method} #{path} HTTP/1.1\r\n#{headers}\r\n\r\n"))
+    res = WEBrick::HTTPResponse.new(WEBrick::Config::HTTP)
+    server.serve(req, res)
+    res.body
+  end
+
+  def assert_read_only_review(key)
+    request = ->(method, path) { desk_request(method, path, key) }
+    state = JSON.parse(request.call('GET','/state'))
+    assert_equal 'Final briefing',state['chat'].last['text']
+    assert_includes request.call('GET',"/view/#{key}?id=#{state['artifacts'].first['id']}"),'sw-tab-panel'
+    %w[/state /terminal /interact].each do |path|
+      assert_raises(WEBrick::HTTPStatus::Forbidden) { request.call('POST',path) }
+    end
+    %w[/gea /terminal].each do |path|
+      assert_raises(WEBrick::HTTPStatus::Forbidden) { request.call('GET',path) }
+    end
+  end
+
+  def test_native_topic_tags_prefer_repeated_terms
+    assert_equal %w[orchard indigo fruit trees], Jump.topics('Indigo orchard', 'Fruit trees orchard apples')
+  end
+
+  def test_workspace_close_checks_membership_and_preserves_folder
+    first=snapshot['tabs'].first
+    File.write(File.join(@dir,'keep'), 'safe')
+    update('new',group:@group,name:'Extra')
+    assert_raises(ArgumentError) { update('close',group:@group,runs:{first['id']=>first['run']},stop:true) }
+    assert_equal 2,snapshot['tabs'].size
+    runs=snapshot['tabs'].to_h { |t| [t['id'],t['run']] }
+    update('close',group:@group,runs:runs,stop:true)
+    assert_equal 'safe',File.read(File.join(@dir,'keep'))
+    assert_equal 2,snapshot['historyCount']
+    assert_empty snapshot['groups']
+  end
+
+  def test_exit_while_detached_without_any_hook
+    @desk.close
+    @core.connect { |c| c.call('terminal.kill',terminal:@host.address) }
+    @desk=Desk.new(@dir,@origin,core:@core,launcher:TestHost)
+    assert_empty snapshot['tabs']
+    assert_equal 1,snapshot['historyCount']
+    assert_equal @host.id,@desk.search('','history').first[:id]
   end
 end

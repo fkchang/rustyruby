@@ -9,7 +9,7 @@ root = File.expand_path('.build', __dir__)
 files = Dir[File.join(cache, '*.gem')]
 specs = files.to_h { |f| [Gem::Package.new(f).spec.name, f] }
 abort 'Expected one version per gem' unless specs.size == files.size
-needed = ['rustycanvas']
+needed = ['redleader']
 needed.each do |name|
   spec = Gem::Package.new(specs.fetch(name)).spec
   spec.runtime_dependencies.each do |dependency|
@@ -22,19 +22,19 @@ needed.each do |name|
   end
 end
 abort "Unexpected gems: #{specs.keys - needed}" unless (specs.keys - needed).empty?
-%w[slim_graph_r stream_weaver rustycanvas].each do |name|
+%w[slim_graph_r stream_weaver redleader].each do |name|
   file = specs.fetch(name)
   abort "Install the latest #{name} preview first" unless FileUtils.compare_file(file,File.join(root,'preview',File.basename(file)))
 end
 Dir.mktmpdir do |stage|
-  dest = File.join(stage, 'RustyCanvas-preview')
+  dest = File.join(stage, 'RedLeader-preview')
   Dir.mkdir(dest)
   FileUtils.cp(files + [File.join(__dir__,'INSTALL.md')], dest)
   Dir.chdir(dest) do
     File.write('SHA256SUMS', Dir['*.gem', 'INSTALL.md'].sort.map { |f| "#{Digest::SHA256.file(f).hexdigest}  #{f}\n" }.join)
   end
   Dir.chdir(stage) do
-    system('zip','-qrX','RustyCanvas-preview.zip','RustyCanvas-preview',exception:true)
-    FileUtils.mv('RustyCanvas-preview.zip',root)
+    system('zip','-qrX','RedLeader-preview.zip','RedLeader-preview',exception:true)
+    FileUtils.mv('RedLeader-preview.zip',root)
   end
 end

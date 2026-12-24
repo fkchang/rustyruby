@@ -1,15 +1,20 @@
-# Build RustyCanvas from RustyRuby
+# Build Red Leader from RustyRuby
+
+Upgrading from RustyCanvas? Close its viewer, pull main and run
+`bin/redleader`. This rename needs no dependency reinstall. The previous
+launcher, configuration paths, MCP tool names and local session IDs
+remain valid. Set `REDLEADER_CONFIG` to override `RUSTYCANVAS_CONFIG`.
 
 Use the RustyRuby checkout on an Apple Silicon Mac. Select Ruby 3.4 or
 newer with your normal Ruby manager. The build uses the compiler in this
 repository. Start at the repository root.
 
 ```sh
-bin/rustycanvas doctor
-bin/rustycanvas install
-bin/rustycanvas test
-bin/rustycanvas --fixture
-bin/rustycanvas .
+bin/redleader doctor
+bin/redleader install
+bin/redleader test
+bin/redleader --fixture
+bin/redleader .
 ```
 
 **Doctor** reports missing tools and exits nonzero if the default Claude
@@ -41,7 +46,7 @@ After pulling changes, rerun install if dependency pins changed.
 
 ## Try one real session
 
-From the repo root use `bin/rustycanvas /path/to/project`. With no path
+From the repo root use `bin/redleader /path/to/project`. With no path
 it restores the last live tab. Use New tab to choose Claude Code, Codex, Pi or
 a plain interactive shell. Close the viewer and launch again to reattach
 to living terminals. Exit a process inside its terminal to stop it.
@@ -55,12 +60,12 @@ stores plaintext locally and the renderer is experimental.
 
 | Command | Behavior |
 | --- | --- |
-| `bin/rustycanvas --shell .` | Opens the interactive shell in this folder. No model, canvas hooks or approval bridge. |
-| `bin/rustycanvas --pi .` | Experimental Pi tab. Requires a Pi installation with session-scoped MCP registration, plus your own configured provider. |
-| `bin/rustycanvas --codex .` | Codex CLI in the current project with its own Session Tabs and Working Canvas. Sign in with ChatGPT using `codex login` first. |
-| `bin/rustycanvas --codex-chat` | Standalone structured chat experiment with project tools disabled. |
-| `bin/rustycanvas build` | Recompile without opening a window. |
-| `CANVAS_SMOKE=1 bin/rustycanvas --fixture` | Exercise decisions, diagrams and canvas revisions in WebKit without an account. |
+| `bin/redleader --shell .` | Opens the interactive shell in this folder. No model, canvas hooks or approval bridge. |
+| `bin/redleader --pi .` | Experimental Pi tab. Requires a Pi installation with session-scoped MCP registration, plus your own configured provider. |
+| `bin/redleader --codex .` | Codex CLI in the current project with its own Session Tabs and Working Canvas. Sign in with ChatGPT using `codex login` first. |
+| `bin/redleader --codex-chat` | Standalone structured chat experiment with project tools disabled. |
+| `bin/redleader build` | Recompile without opening a window. |
+| `CANVAS_SMOKE=1 bin/redleader --fixture` | Exercise decisions, diagrams and canvas revisions in WebKit without an account. |
 | `ruby -EUTF-8 -r ./examples/chat_canvas/activate examples/chat_canvas/pi_smoke.rb` | Run the real Pi CLI with a temporary home and local model fixture. |
 
 Pi's extension loads only for that process. It supplies the shared canvas

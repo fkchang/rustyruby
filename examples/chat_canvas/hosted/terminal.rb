@@ -18,7 +18,17 @@ class HostedTerminal
 
   attr_reader :core, :address, :journal, :id, :cwd
 
-  attr_reader :profile
+  attr_reader :profile, :native_id, :facts
+
+  def self.valid_id?(value)
+    value.is_a?(String) && /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/.match?(value)
+  end
+
+  def self.claude_saved?(id)
+    return false unless valid_id?(id)
+    root = File.expand_path(ENV.fetch('CLAUDE_CONFIG_DIR','~/.claude'))
+    Dir.glob("*/#{id}.jsonl", base:File.join(root,'projects')).any?
+  end
 
   def self.core
     HerdrCore.new(session: 'rustyruby-claude', env: {'HC_SOCKET'=>nil, 'HC_TERMINAL_ID'=>nil})
@@ -35,11 +45,14 @@ class HostedTerminal
   end
 
   # Creation is explicit. Two tabs can intentionally use the same checkout.
-  def initialize(home, cwd:, core: self.class.core, terminal: nil, kind: 'claude')
+  def initialize(home, cwd:, core: self.class.core, terminal: nil, kind: 'claude', resume: nil)
+    @facts = terminal&.slice('pid','created_ms','status')
     @home, @core = home, core
     @cwd = terminal ? cwd : File.realpath(cwd)
     @profile = terminal ? terminal.dig('labels','adapter') : PROFILES.fetch(kind) { raise ArgumentError, 'Unknown tab type' }
-    @id = terminal ? terminal.dig('labels','conversation') : SecureRandom.uuid
+    @id = terminal ? terminal.dig('labels','conversation') : (resume&.fetch('id') || SecureRandom.uuid)
+    @native_id = resume && (kind == 'codex' ? resume['thread'] : @id)
+    raise ArgumentError, 'Invalid resume ID' if resume && !self.class.valid_id?(@native_id)
     raise 'Invalid conversation ID' unless /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/.match?(@id.to_s)
     @journal = File.join(home, "#{@id}.jsonl")
     @address = terminal ? terminal.fetch('address') : core.connect { |c| launch(c) }
@@ -71,12 +84,12 @@ class HostedTerminal
 
   def codex_arguments(cli)
     home = File.expand_path(ENV.fetch('CODEX_HOME','~/.codex'))
-    [RbConfig.ruby, '-EUTF-8', File.join(__dir__, 'codex.rb'), 'start', cli, @journal, codex_guide, home]
+    [RbConfig.ruby, '-EUTF-8', File.join(__dir__, 'codex.rb'), 'start', cli, @journal, codex_guide, home, *@native_id]
   end
 
   def pi_arguments(cli)
     ['/usr/bin/env', "RUSTYCANVAS_RUBY=#{RbConfig.ruby}", "RUSTYCANVAS_JOURNAL=#{@journal}",
-     cli, '--session-id', @id, '--extension', File.join(__dir__, 'pi.mjs'),
+     cli, @native_id ? '--session' : '--session-id', @id, '--extension', File.join(__dir__, 'pi.mjs'),
      '--append-system-prompt', instructions]
   end
 
@@ -88,7 +101,7 @@ class HostedTerminal
     mcp = {mcpServers: {rustycanvas: {command: RbConfig.ruby, args: ['-EUTF-8', File.join(__dir__, 'tool.rb'), @journal]}}}
     # Claude discovers the user's and project's settings, skills, plugins and
     # MCPs normally. Only publishing and reading this local canvas are pre-approved.
-    [cli, '--session-id', @id, '--settings', JSON.generate(hooks: hooks),
+    [cli, @native_id ? '--resume' : '--session-id', @id, '--settings', JSON.generate(hooks: hooks),
      '--mcp-config', JSON.generate(mcp), '--allowedTools', 'mcp__rustycanvas__publish,mcp__rustycanvas__inspect_canvas',
      '--append-system-prompt', instructions]
   end
@@ -109,7 +122,7 @@ class HostedTerminal
 
   def instructions
     <<~'PROMPT' + examples
-      You are in a RustyCanvas workspace with a private StreamWeaver canvas beside this terminal.
+      You are in a Red Leader workspace with a private StreamWeaver canvas beside this terminal.
       Use mcp__rustycanvas__inspect_canvas to recover the last published source and renderer
       status when revising a view or after context loss. Never execute the returned source yourself.
       Follow the user's normal project and skill instructions. Use the embedded side panel for

@@ -3,10 +3,13 @@ require 'securerandom'
 require_relative 'session'
 require_relative 'preview'
 require_relative 'hosted/desk'
+require_relative 'hosted/fleet'
+require_relative 'hosted/themes'
 
 class CanvasPage
   def initialize(workspace, token, origin, hosted: workspace.respond_to?(:terminal))
     @workspace, @token, @origin = workspace, token, origin
+    @review = workspace.respond_to?(:review?) && workspace.review?
     @assets = {
       '/panels.js'=>File.join(__dir__,'panels.js'),
       '/details.js'=>File.join(__dir__, 'details.js'),
@@ -16,17 +19,32 @@ class CanvasPage
       '/chart.js'=>File.join(__dir__, 'vendor/assets/chart.umd.min.js')
     }
     if hosted
+      @assets['/lifecycle.js'] = File.join(__dir__,'hosted/lifecycle.js')
       @assets['/jump.js'] = File.join(__dir__,'hosted/jump.js')
       @assets['/gea.js'] = File.join(__dir__,'hosted/gea.js')
       @assets['/terminal.js'] = File.join(__dir__,'hosted/terminal.js')
       @assets['/xterm.js'] = File.join(__dir__,'vendor/assets/xterm.js')
       @assets['/fit.js'] = File.join(__dir__,'vendor/assets/addon-fit.js')
     end
-    @assets['/desk.js'] = File.join(__dir__,'hosted/desk.js') if hosted
+    if workspace.is_a?(Desk)
+      @fleet = Fleet.new
+      %w[desk planets fleet].each { |name| @assets["/#{name}.js"] = File.join(__dir__,"hosted/#{name}.js") }
+    end
     @assets.each_value { |path| File.size(path) }
   end
 
-  def serve(req, res)
+  def fleet_response(req)
+    return @fleet.snapshot if req.request_method == 'GET'
+    raise WEBrick::HTTPStatus::Forbidden unless req.request_method == 'POST' && req['origin'] == @origin
+    raise WEBrick::HTTPStatus::BadRequest if req.body.to_s.bytesize > 512
+    {opened: @fleet.reveal(JSON.parse(req.body).fetch('id'))}
+  rescue JSON::ParserError, KeyError, TypeError
+    raise WEBrick::HTTPStatus::BadRequest
+  end
+
+  # The desk passes its theme to the pages it serves, so they open in it.
+  def serve(req, res, theme = nil)
+    theme ||= @workspace.is_a?(Desk) ? @workspace.theme : 'light'
     raise WEBrick::HTTPStatus::Forbidden unless req['host'] == @origin.delete_prefix('http://')
     res['Cache-Control'] = 'no-store'
     res['X-Content-Type-Options'] = 'nosniff'
@@ -35,6 +53,11 @@ class CanvasPage
     nonce = SecureRandom.hex(24)
     policy = "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-#{nonce}'; base-uri 'none'; form-action 'none';"
     res['Content-Security-Policy'] = policy + " connect-src 'self'; frame-src 'self'; frame-ancestors 'none'"
+    if @review
+      allowed = req.request_method=='GET' && ["/pane/#{@token}", "/view/#{@token}", '/state'].include?(req.path)
+      allowed ||= req.request_method=='POST' && req.path=='/preview'
+      raise WEBrick::HTTPStatus::Forbidden unless allowed
+    end
     if req.request_method == 'GET' && @assets.key?(req.path)
       res['Content-Type'] = 'application/javascript; charset=utf-8'
       # Public dependency files are immutable for this process. Keep all
@@ -43,7 +66,13 @@ class CanvasPage
       res.body = File.binread(@assets.fetch(req.path))
       res.body += ";\n" + File.binread('smoke.js') if ENV['CANVAS_SMOKE'] && req.path == '/view.js'
     elsif req.request_method == 'GET' && req.path == '/canvas' && req['x-workspace'] == @token && @workspace.is_a?(Desk)
-      res.body = File.read(File.join(__dir__, 'hosted/desk.html')).sub('APP_TOKEN', @token).gsub('NONCE', nonce)
+      res.body = themed('hosted/desk.html', theme).sub('APP_TOKEN', @token).gsub('NONCE', nonce)
+                 .sub('APP_THEMES') { Themes.app_options }
+                 .sub('TERMINAL_THEMES') { Themes.terminal_options }
+      res.body = res.body.sub('</style>') { File.read(File.join(__dir__, 'hosted/fleet.css')) + '</style>' }
+    elsif @fleet && req.path == '/fleet' && req['x-workspace'] == @token
+      res['Content-Type'] = 'application/json; charset=utf-8'
+      res.body = JSON.generate(fleet_response(req))
     elsif req.path == '/jump' && req['x-workspace'] == @token && @workspace.is_a?(Desk)
       raise WEBrick::HTTPStatus::Forbidden unless req.request_method == 'POST' && req['origin'] == @origin
       raise WEBrick::HTTPStatus::BadRequest if req.body.to_s.bytesize > 2048
@@ -57,7 +86,7 @@ class CanvasPage
         raise WEBrick::HTTPStatus::BadRequest if req.body.to_s.bytesize > 8192
         begin
           @workspace.update(JSON.parse(req.body))
-        rescue ArgumentError, Errno::ENOENT, HerdrCore::Error => e
+        rescue ArgumentError, KeyError, Errno::ENOENT, HerdrCore::Error, Timeout::Error, IOError => e
           res.status = 422
           res.body = JSON.generate(error: e.message)
           return
@@ -70,17 +99,20 @@ class CanvasPage
       key = req.path[%r{\A/(?:pane|view)/([a-f0-9]{64})\z},1] || req['x-workspace']
       page = @workspace.page(key)
       raise WEBrick::HTTPStatus::NotFound unless page
-      page.serve(req,res)
+      page.serve(req, res, @workspace.theme)
     elsif req.request_method == 'GET' && ((req.path == '/canvas' && req['x-workspace'] == @token) ||
           (@workspace.respond_to?(:terminal) && req.path == "/pane/#{@token}"))
       res['Content-Security-Policy'] = policy + " connect-src 'self'; frame-src 'self'; frame-ancestors 'self'" if req.path.start_with?('/pane/')
-      res.body = File.read(File.join(__dir__, 'workspace.html')).sub('APP_TOKEN', @token).gsub('NONCE', nonce)
-      res.body = res.body.sub('/* SYNTAX */') { Rouge::Themes::Github.render(scope: '.highlight') }
-      if @workspace.respond_to?(:terminal)
+      res.body = themed('workspace.html', theme).sub('APP_TOKEN', @token).gsub('NONCE', nonce)
+      res.body = res.body.sub('/* SYNTAX */') { Themes.syntax_css }
+      if @review
+        res.body = res.body.sub('<main>', '<main class="archive">')
+      elsif @workspace.respond_to?(:terminal)
         css = File.read(File.join(__dir__, 'vendor/assets/xterm.css'))
         names = %w[xterm fit terminal]
         names << 'gea' if CanvasConfig.cultiv? && @workspace.agent_name == 'Claude'
-        scripts = names.map { |name| %(<script nonce="#{nonce}" src="/#{name}.js"></script>) }.join
+        scripts = %(<script nonce="#{nonce}">const terminalThemes=#{JSON.generate(Themes::TERMINAL)}</script>) +
+                  names.map { |name| %(<script nonce="#{nonce}" src="/#{name}.js"></script>) }.join
         res.body = res.body.sub('</style>') { css + File.read(File.join(__dir__,'hosted/terminal.css')) + '</style>' }
                            .sub('<main>','<main class="hosted">')
                            .sub('<div id=intro>', '<div class="terminal-frame"><div id="terminal"></div></div><div id=intro>')
@@ -112,11 +144,14 @@ class CanvasPage
       end
     elsif req.request_method == 'GET' && req.path.start_with?('/view/') && req.path == "/view/#{@token}"
       id = req.query.fetch('id')
+      raise WEBrick::HTTPStatus::Forbidden if @review && id == 'direction'
       html = id == 'direction' ? (@design ||= Renderer.new.call(design_source)) : @workspace.artifact(Integer(id))
       raise WEBrick::HTTPStatus::NotFound unless html
       res['Content-Security-Policy'] = policy + " sandbox allow-scripts; frame-ancestors 'self'"
-      res.body = File.read(File.join(__dir__, 'view.html')).gsub('NONCE', nonce)
+      res.body = themed('view.html', theme).gsub('NONCE', nonce)
+      res.body = res.body.sub('/* CANVAS THEMES */') { Themes.canvas_css }
       res.body = res.body.sub('/* DIAGRAMS */') { Renderer.diagram_css } if html.include?('sgr-diagram')
+      res.body = res.body.sub('<body>', '<body class="archive">') if @review
       res.body = res.body.sub('WORKING_CANVAS') { html }
     elsif req.path == '/interact' && req['x-workspace'] == @token
       raise WEBrick::HTTPStatus::Forbidden unless req.request_method == 'POST' && req['origin'] == @origin
@@ -141,6 +176,11 @@ class CanvasPage
     raise WEBrick::HTTPStatus::BadRequest
   end
   private
+
+  def themed(path, theme)
+    File.read(File.join(__dir__, path)).sub('/* THEMES */') { Themes.css }
+        .sub('<html ') { %(<html data-theme="#{theme}" ) }
+  end
 
   def design_source = File.read(File.join(__dir__, 'direction.rb'), encoding: 'UTF-8')
 end
@@ -175,7 +215,9 @@ if $PROGRAM_NAME == __FILE__
     server.mount_proc('/') { |req, res| page.serve(req, res) }
     thread = Thread.new { server.start }
     begin
-      success = system({'RUSTYCANVAS_DESK'=>hosted ? '1' : nil,'CANVAS_PORT'=>port.to_s, 'CANVAS_TOKEN'=>token}, '.build/RustyCanvas.app/Contents/MacOS/RustyCanvas')
+      program = '.build/Red Leader.app/Contents/MacOS/Red Leader'
+      env = {'RUSTYCANVAS_DESK'=>hosted ? '1' : nil, 'CANVAS_PORT'=>port.to_s, 'CANVAS_TOKEN'=>token}
+      success = system(env, [program, program])
     ensure
       server.shutdown
       thread.join

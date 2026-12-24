@@ -2,10 +2,10 @@ require 'yaml'
 
 # Only the user's own config may enable a provider that loads executable code.
 module CanvasConfig
-  PATH = ENV.fetch('RUSTYCANVAS_CONFIG') do
+  PATH = ENV['REDLEADER_CONFIG'] || ENV.fetch('RUSTYCANVAS_CONFIG') do
     File.join(ENV.fetch('XDG_CONFIG_HOME', File.expand_path('~/.config')), 'rustycanvas/config.yml')
   end
-  abort 'RustyCanvas configuration must use an absolute path' unless PATH.start_with?('/')
+  abort 'Red Leader configuration must use an absolute path' unless PATH.start_with?('/')
   DATA = File.file?(PATH) ? YAML.safe_load_file(PATH) || {} : {}
   abort "Expected a mapping in #{PATH}" unless DATA.is_a?(Hash)
   CULTIV = DATA.dig('plugins','cultiv') || {}
@@ -25,6 +25,6 @@ module CanvasConfig
     path(ENV['SW_ROOT'] || DATA.dig('development','stream_weaver')) ||
       Gem::Specification.find_all_by_name('stream_weaver').find do |spec|
         File.file?(File.join(spec.full_gem_path, 'lib/stream_weaver/canvas/fragment.rb'))
-      end&.full_gem_path || abort('Missing StreamWeaver fragment renderer. Run bin/rustycanvas install.')
+      end&.full_gem_path || abort('Missing StreamWeaver fragment renderer. Run bin/redleader install.')
   end
 end

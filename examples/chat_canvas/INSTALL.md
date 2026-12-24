@@ -1,4 +1,4 @@
-# RustyCanvas · Apple Silicon preview 0.1.0.pre.1
+# Red Leader · Apple Silicon preview 0.1.0.pre.1
 
 This private developer build was tested on macOS 14.6.1 with arm64 Ruby 3.3.5,
 Herdr Core 0.1.23 and Claude Code 2.1.356. Use a Ruby 3.3 environment with
@@ -11,25 +11,25 @@ and try the offline demo.
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-gem install --local --no-document ./rustycanvas-*.gem
-rustycanvas --fixture
+gem install --local --no-document ./redleader-*.gem
+redleader --fixture
 ```
 
 Click the sample prompt, send it, switch between the diagrams, and answer
 the question. The second revision should appear without rebuilding.
 Close the demo window. To run the same checks automatically, use
-`CANVAS_SMOKE=1 rustycanvas --fixture`. Only the demo uses scripted replies.
+`CANVAS_SMOKE=1 redleader --fixture`. Only the demo uses scripted replies.
 
 For a real project, use the installer to check for Herdr Core and Claude Code. Both
 `hc` and `claude` must be on PATH. Use your own Claude account. From your
 project directory, run the following.
 
 ```sh
-rustycanvas doctor
-rustycanvas install
+redleader doctor
+redleader install
 hc --version
 claude --version
-rustycanvas .
+redleader .
 ```
 
 Claude may ask for first-run setup or project trust. Try asking it to draw
@@ -38,9 +38,9 @@ Check Decided and the working canvas. If an older card lingers, use
 **Already answered** to close it locally. The title bar icons toggle the
 two sidebars. Click a section heading to fold it, or Expand to focus it.
 
-Closing the viewer leaves the terminal running. Launch `rustycanvas` again
+Closing the viewer leaves the terminal running. Launch `redleader` again
 to reattach. Exit Claude inside its terminal when you want it to stop.
-Choose Codex in New tab or run `rustycanvas --codex .` to open a Codex CLI tab
+Choose Codex in New tab or run `redleader --codex .` to open a Codex CLI tab
 with both panels in this workspace. Sign in using ChatGPT via `codex login`.
 The earlier standalone experiment remains available as `--codex-chat`.
 

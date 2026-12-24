@@ -1,6 +1,6 @@
 #import <WebKit/WebKit.h>
 
-@interface Canvas : WKWebView <WKNavigationDelegate>
+@interface Canvas : WKWebView <WKNavigationDelegate, WKScriptMessageHandler>
 @property(copy) NSURL *page;
 @end
 
@@ -11,6 +11,24 @@
     NSString *script = button.tag == 1 ? @"document.getElementById('toggle')?.click()"
                                         : @"document.getElementById('right')?.click()";
     [self evaluateJavaScript:script completionHandler:nil];
+}
+
+// The desk can pick the title bar's appearance and nothing else. Session panels
+// and generated canvases are frames, so their messages are ignored.
+- (void)userContentController:(WKUserContentController *)controller
+      didReceiveScriptMessage:(WKScriptMessage *)message {
+    NSDictionary *names = @{@"light": NSAppearanceNameAqua, @"dark": NSAppearanceNameDarkAqua};
+    if (!message.frameInfo.isMainFrame || ![message.body isKindOfClass:NSString.class]) return;
+    if ([message.body isEqual:@"system"]) self.window.appearance = nil;
+    else if (names[message.body]) self.window.appearance = [NSAppearance appearanceNamed:names[message.body]];
+}
+
+- (void)closeTab:(id)sender {
+    [self evaluateJavaScript:@"closeActive()" completionHandler:nil];
+}
+
+- (void)reviewLast:(id)sender {
+    [self evaluateJavaScript:@"reopenLast()" completionHandler:nil];
 }
 
 - (void)jumpToSession:(id)sender {
@@ -42,9 +60,9 @@ static void install_edit_menu(void) {
         NSApp.mainMenu = bar;
     }
     if (bar.numberOfItems == 0) {
-        NSMenu *app = [[NSMenu alloc] initWithTitle:@"RustyCanvas"];
-        [app addItemWithTitle:@"Quit RustyCanvas" action:@selector(terminate:) keyEquivalent:@"q"];
-        [bar addItemWithTitle:@"RustyCanvas" action:NULL keyEquivalent:@""].submenu = app;
+        NSMenu *app = [[NSMenu alloc] initWithTitle:@"Red Leader"];
+        [app addItemWithTitle:@"Quit Red Leader" action:@selector(terminate:) keyEquivalent:@"q"];
+        [bar addItemWithTitle:@"Red Leader" action:NULL keyEquivalent:@""].submenu = app;
     }
     if (![bar itemWithTitle:@"Window"]) {
         NSMenu *window = [[NSMenu alloc] initWithTitle:@"Window"];
@@ -79,9 +97,27 @@ static void add_sidebar(NSWindow *window, Canvas *canvas, BOOL left, NSString *l
     [window insertTitlebarAccessoryViewController:item atIndex:window.titlebarAccessoryViewControllers.count];
 }
 
+// Tell the settings page which installed families are marked monospaced.
+static void add_monospaced_fonts(WKUserContentController *controller) {
+    NSFontManager *manager = NSFontManager.sharedFontManager;
+    NSMutableArray *fonts = [NSMutableArray new];
+    for (NSString *family in manager.availableFontFamilies) {
+        BOOL mono = NO;
+        for (NSArray *member in [manager availableMembersOfFontFamily:family])
+            mono = mono || ([member[3] unsignedIntegerValue] & NSFixedPitchFontMask) != 0;
+        if (mono) [fonts addObject:family];
+    }
+    NSData *json = [NSJSONSerialization dataWithJSONObject:fonts options:0 error:nil];
+    if (!json) return;
+    NSString *list = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
+    [controller addUserScript:[[WKUserScript alloc]
+        initWithSource:[NSString stringWithFormat:@"window.monospacedFonts=%@", list]
+        injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
+}
+
 void attach_canvas(void *parent, const char *url, const char *left, const char *right) {
     install_edit_menu();
-    NSURL *icon = [NSBundle.mainBundle URLForResource:@"RustyCanvas" withExtension:@"icns"];
+    NSURL *icon = [NSBundle.mainBundle URLForResource:@"Red Leader" withExtension:@"icns"];
     if (icon) NSApp.applicationIconImage = [[NSImage alloc] initWithContentsOfURL:icon];
     NSView *host = (__bridge NSView *)parent;
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
@@ -89,6 +125,8 @@ void attach_canvas(void *parent, const char *url, const char *left, const char *
     config.defaultWebpagePreferences.allowsContentJavaScript = YES;
     Canvas *canvas = [[Canvas alloc] initWithFrame:host.bounds configuration:config];
     if (getenv("RUSTYCANVAS_DESK")) {
+        add_monospaced_fonts(canvas.configuration.userContentController);
+        [canvas.configuration.userContentController addScriptMessageHandler:canvas name:@"appearance"];
         if (@available(macOS 11.0, *)) {
             if (host.window) {
                 add_sidebar(host.window, canvas, YES, @(left));
@@ -101,11 +139,30 @@ void attach_canvas(void *parent, const char *url, const char *left, const char *
         NSMenu *edit = [NSApp.mainMenu itemWithTitle:@"Edit"].submenu;
         NSMenuItem *jump = [edit addItemWithTitle:@"Jump to Session" action:@selector(jumpToSession:) keyEquivalent:@"k"];
         jump.target = canvas;
+        NSMenu *window = [NSApp.mainMenu itemWithTitle:@"Window"].submenu;
+        NSMenuItem *close = [window itemWithTitle:@"Close"];
+        close.title = @"Close Window";
+        close.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+        NSMenuItem *tab = [window addItemWithTitle:@"Close Tab…" action:@selector(closeTab:) keyEquivalent:@"w"];
+        tab.target = canvas;
+        NSMenuItem *last = [window addItemWithTitle:@"Review Last Closed Tab" action:@selector(reviewLast:) keyEquivalent:@"t"];
+        last.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+        last.target = canvas;
     }
     canvas.page = [NSURL URLWithString:[NSString stringWithUTF8String:url]];
     canvas.navigationDelegate = canvas;
     canvas.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [host addSubview:canvas];
+    // GPUI sees arrows and other function keys before the view that has the
+    // keyboard, and turns them into control characters. Deliver them directly.
+    [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
+        NSResponder *target = host.window.isKeyWindow ? host.window.firstResponder : nil;
+        BOOL ours = [target isKindOfClass:NSView.class] && target != host && [(NSView *)target isDescendantOf:host];
+        NSEventModifierFlags flags = event.modifierFlags;
+        if (!ours || !(flags & NSEventModifierFlagFunction) || flags & NSEventModifierFlagCommand) return event;
+        [target keyDown:event];
+        return nil;
+    }];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:canvas.page];
     [request setValue:@(getenv("CANVAS_TOKEN")) forHTTPHeaderField:@"X-Workspace"];
     [canvas loadRequest:request];

@@ -1,13 +1,19 @@
 require_relative 'workspace'
 require_relative 'index'
 require_relative 'jump'
+require_relative 'history'
+require_relative 'themes'
 
 # The layout is local to the viewer. A live session belongs to Herdr. Keep
 # both the terminal and the panel bound to their conversation, never to focus.
 class Desk
+  include SessionHistory
+  RECONCILE_SECONDS = 15
   LIMIT = 3
-  FONTS = ['Menlo', 'Monaco', 'SF Mono', 'Courier New', 'Andale Mono'].freeze
-  DEFAULTS = {'font'=>'Menlo', 'size'=>13, 'meta'=>true, 'reopen'=>'important', 'compact'=>false, 'rightHidden'=>false, 'columns'=>nil, 'rows'=>nil}.freeze
+  # The terminal places this name in a quoted CSS value. Any installed family
+  # is allowed, but nothing that could end the quote or the declaration.
+  FONT = /\A[^\p{Cntrl}"'\\;{}<>]{1,100}\z/
+  DEFAULTS = {'font'=>'Menlo', 'size'=>13, 'meta'=>true, 'ligatures'=>true, 'theme'=>'light', 'terminalTheme'=>'Default', 'reopen'=>'important', 'compact'=>false, 'rightHidden'=>false, 'columns'=>nil, 'rows'=>nil}.freeze
 
   def initialize(home, origin, project: nil, kind: nil, core: HostedTerminal.core, launcher: HostedTerminal, jump: Jump.new)
     @jump = jump
@@ -17,33 +23,54 @@ class Desk
     @mutex = Mutex.new
     @sessions, @pages, @keys = {}, {}, {}
     @lock = File.open(File.join(home, 'workspaces.lock'), 'a', 0o600)
-    raise 'The RustyCanvas workspace is already open.' unless @lock.flock(File::LOCK_EX | File::LOCK_NB)
-    @layout = File.exist?(@path) ? JSON.parse(File.read(@path)) : {'groups'=>[], 'tabs'=>{}}
-    @layout['preferences'] = DEFAULTS.merge(@layout.fetch('preferences',{}))
-    hosts = HostedTerminal.discover(home, core: core)
-    hosts.sort_by { |h| h.profile == HostedTerminal::PROFILE ? 0 : 1 }.each { |h| add(h) }
-    if project || kind || hosts.none? { |h| h.profile != 'v2' }
-      kind ||= 'claude'
-      path = File.realpath(project || CanvasConfig.project)
-      target = hosts.find { |h| h.cwd == path && h.profile == HostedTerminal::PROFILES.fetch(kind) }
-      select(target ? target.id : add(@launcher.new(home, cwd: path, core: core, kind: kind)))
-    else
-      select(@sessions.key?(@layout['selected']) ? @layout['selected'] : @sessions.keys.first)
-    end
+    raise 'The Red Leader workspace is already open.' unless @lock.flock(File::LOCK_EX | File::LOCK_NB)
+    first_launch = !File.exist?(@path)
+    load_layout(first_launch)
+    restore_tabs(project, kind, first_launch)
     save
-    @events = FleetEvents.new(core,home) do |address, status|
-      @mutex.synchronize do
-        @sessions.each do |id, index|
-          next if address && index.host.address != address
-          index.report(status)
-          @hot[id]&.report(status)
-        end
-      end
-    end
+    @events = FleetEvents.new(core, home) { |address, status| report_activity(address, status) }
   rescue StandardError
     close
     raise
   end
+
+  def load_layout(first_launch)
+    @layout = first_launch ? {'groups'=>[], 'tabs'=>{}} : JSON.parse(File.read(@path))
+    prefs = @layout['preferences'] = DEFAULTS.merge(@layout.fetch('preferences',{}))
+    # Another version may have saved a theme that this one does not have.
+    prefs['theme'] = Themes.name(prefs['theme'])
+    prefs['terminalTheme'] = DEFAULTS['terminalTheme'] unless Themes.terminal?(prefs['terminalTheme'])
+    @history = (@layout['history'] ||= {})
+  end
+
+  def restore_tabs(project, kind, first_launch)
+    hosts = HostedTerminal.discover(@home, core: @core)
+    hosts.sort_by { |h| h.profile == HostedTerminal::PROFILE ? 0 : 1 }.each { |h| add(h) }
+    (@layout['tabs'].keys - @sessions.keys).each { |id| archive(id,'Exited while detached') }
+    if project || kind || (first_launch && hosts.empty?)
+      kind ||= 'claude'
+      path = File.realpath(project || CanvasConfig.project)
+      target = hosts.find { |h| h.cwd == path && h.profile == HostedTerminal::PROFILES.fetch(kind) }
+      select(target ? target.id : add(@launcher.new(@home, cwd: path, core: @core, kind: kind)))
+    elsif @sessions.any? && !@hot.key?(@layout['selected'])
+      select(@sessions.key?(@layout['selected']) ? @layout['selected'] : @sessions.keys.first)
+    end
+  end
+
+  def report_activity(address, status)
+    @mutex.synchronize do
+      if address == :snapshot || status&.fetch('state',nil) == 'finished'
+        @needs_sync = true
+        return
+      end
+      @sessions.each do |id, index|
+        next if address && index.host.address != address
+        index.report(status)
+        @hot[id]&.report(status)
+      end
+    end
+  end
+  private :load_layout, :restore_tabs, :report_activity
 
   def close
     @events&.close
@@ -55,13 +82,35 @@ class Desk
     @mutex.synchronize { @pages[key] }
   end
 
+  # Never infer process exit from a missing hook or an idle status.
+  def sync_exits
+    return unless @needs_sync || Process.clock_gettime(Process::CLOCK_MONOTONIC) >= @next_sync.to_f
+    live = @core.connect { |c| c.call('terminal.list').fetch('terminals') }
+    ids = live.filter_map do |t|
+      t.dig('labels','conversation') if t['state']=='live' && t.dig('labels','workspace')==@home
+    end
+    ended = @sessions.keys - ids
+    selected_last(ended).each { |id| archive(id,'Terminal exited') }
+    save if ended.any?
+    @needs_sync = false
+    @next_sync = Process.clock_gettime(Process::CLOCK_MONOTONIC) + RECONCILE_SECONDS
+  rescue HerdrCore::Error, Timeout::Error, IOError, SystemCallError
+    @needs_sync = true
+  end
+
+  def theme = Themes.name(@mutex.synchronize { @layout['preferences']['theme'] })
+
   def snapshot
     @mutex.synchronize do
-      {preferences: @layout['preferences'], groups: @layout['groups'], selected: @layout['selected'], mounted: @hot.keys, tabs: rows}.to_json
+      sync_exits
+      {historyCount:@history.size, lastClosed:@history.keys.last, review:@review, preferences: @layout['preferences'], groups: @layout['groups'], selected: @layout['selected'], mounted: @hot.keys, tabs: rows}.to_json
     end
   end
 
   def search(query, scope)
+    if scope == 'history'
+      return @jump.history(@mutex.synchronize { history_rows },query)
+    end
     groups, tabs = @mutex.synchronize do
       [@layout['groups'].to_h { |g| [g['id'],g['name']] }, rows.filter_map do |tab|
         entry = @sessions[tab[:id]]
@@ -69,7 +118,9 @@ class Desk
         tab.merge(brief: entry.brief, touched: entry.touched, artifacts: entry.artifacts)
       end]
     end
-    @jump.search(groups,tabs,query,scope)
+    results = @jump.search(groups,tabs,query,scope)
+    return results if query.to_s.strip.empty? || !%w[default all].include?(scope)
+    results + @jump.history(@mutex.synchronize { history_rows },query)
   end
 
   def rows
@@ -77,7 +128,8 @@ class Desk
       index = @sessions[id]
       index&.refresh
       info = @hot[id]&.summary || index&.summary || {status: 'Session ended'}
-      tab.merge(info).merge(id: id, key: @keys[id])
+      guarded = !%w[idle done].include?(index&.reported&.fetch('state',nil)) || info[:status]!='Ready' || info[:questions].to_i.positive?
+      tab.merge(info).merge(id: id, key: @keys[id], protected: guarded)
     end
   end
 
@@ -87,12 +139,18 @@ class Desk
       case request.fetch('action')
       when 'preferences'
         prefs = @layout['preferences'].merge(request.fetch('preferences').slice(*DEFAULTS.keys))
-        raise ArgumentError, 'Choose a terminal font.' unless FONTS.include?(prefs['font'])
+        raise ArgumentError, 'Choose a terminal font.' unless prefs['font'].is_a?(String) && FONT.match?(prefs['font'])
+        raise ArgumentError, 'Choose a listed app theme.' unless Themes::APP.key?(prefs['theme'])
+        raise ArgumentError, 'Choose a listed terminal theme.' unless Themes.terminal?(prefs['terminalTheme'])
         raise ArgumentError, 'Use a size from 11 to 24.' unless prefs['size'].is_a?(Integer) && prefs['size'].between?(11,24)
         raise ArgumentError unless %w[important any manual].include?(prefs['reopen'])
-        raise ArgumentError unless %w[meta compact rightHidden].all? { |key| [true,false].include?(prefs[key]) }
+        raise ArgumentError unless %w[meta ligatures compact rightHidden].all? { |key| [true,false].include?(prefs[key]) }
         raise ArgumentError unless %w[columns rows].all? { |k| prefs[k].nil? || (prefs[k].is_a?(Integer) && prefs[k].between?(10,90)) }
         @layout['preferences'] = prefs
+      when 'close' then end_sessions(request)
+      when 'review' then review(id)
+      when 'back' then close_review
+      when 'resume' then resume_session(id)
       when 'select'
         select(id)
         @layout['preferences']['rightHidden'] = false if request['reveal'] == true
@@ -116,16 +174,6 @@ class Desk
         tab['name'] = label(request.fetch('name'))
         tab['group'] = group['id']
         group['last'] = id
-      when 'forget'
-        raise ArgumentError, 'Exit the running process in its terminal first.' if @sessions[id] && @sessions[id].summary[:status] != 'Session ended'
-        @sessions.delete(id)
-        @hot.delete(id)&.close
-        @pages.delete(@keys.delete(id))
-        @layout['tabs'].delete(id)
-        if @layout['selected'] == id
-          @layout['selected'] = nil
-          select(@sessions.keys.first) unless @sessions.empty?
-        end
       when 'remove'
         group = group_for(request)
         raise ArgumentError, 'Move the tabs first.' if @layout['tabs'].values.any? { |t| t['group'] == group['id'] }
@@ -158,18 +206,24 @@ class Desk
     id = host.id
     return id if @sessions.key?(id)
     restricted = host.profile == 'v2'
+    facts = host.facts || @core.connect { |c| c.get(host.address) }
+    previous = @history.delete(id)
     @layout['tabs'][id] ||= begin
       group ||= @layout['groups'].find { |g| g['path'] == host.cwd }
       group ||= make_group(File.basename(host.cwd), host.cwd)
-      {'name'=>name, 'group'=>group.fetch('id')}
+      {'name'=>name || previous&.dig('name'), 'group'=>group.fetch('id')}
     end
-    @layout['tabs'][id].merge!('path'=>host.cwd, 'address'=>host.address, 'restricted'=>restricted, 'kind'=>host.kind)
+    @layout['tabs'][id].merge!('path'=>host.cwd, 'address'=>host.address, 'restricted'=>restricted, 'kind'=>host.kind,
+      'pid'=>facts['pid'],'created'=>facts['created_ms'],'run'=>SecureRandom.hex(12))
+    @layout['tabs'][id]['thread'] = previous['thread'] if previous && previous['thread']
     @keys[id] = SecureRandom.hex(32)
     @sessions[id] = SessionIndex.new(host)
+    @sessions[id].report(facts['status'])
     id
   end
 
-  def select(id)
+  def select(id, keep_review:false)
+    close_review unless keep_review
     raise ArgumentError, 'This terminal is no longer live.' unless @sessions.key?(id)
     tab = @layout['tabs'].fetch(id)
     if @hot.key?(id)

@@ -1,6 +1,7 @@
 'use strict'
 const token = document.currentScript.dataset.token
 const $ = id => document.getElementById(id)
+const reviewing=!!document.querySelector('main.archive')
 const hosted = !!$('terminal')
 const terminalName = ({shell:'Shell',pi:'Pi',codex:'Codex'})[window.frameElement?.kind] || 'Claude Code'
 const frame = document.querySelector('iframe')
@@ -37,9 +38,19 @@ function jump(turn) {
     return
   }
   line.scrollIntoView({block:'center'})
-  line.animate([{background:'#ffedbf'}, {background:'transparent'}], 1700)
+  line.animate([{background:getComputedStyle(document.documentElement).getPropertyValue('--flash')}, {background:'transparent'}], 1700)
 }
 const link = turn => button('In chat ↗', () => jump(turn), 'source')
+// The canvas has no access to this page, so it is told the theme by name.
+function sendTheme(){
+  frame.contentWindow.postMessage({type:'theme',value:document.documentElement.dataset.theme},'*')
+}
+frame.addEventListener('load',()=>{frame.className='';sendTheme()})
+window.addEventListener('message',event=>{
+  if(event.origin!==location.origin||event.source!==parent||event.data?.type!=='theme')return
+  document.documentElement.dataset.theme=event.data.value
+  sendTheme()
+})
 function display(a) {
   if (!a || selected?.id === a.id) return
   selected = a
@@ -47,11 +58,13 @@ function display(a) {
   $('placeholder').hidden = true
   $('source').disabled = false
   frame.hidden = false
+  frame.className = 'loading'
   frame.src = '/view/'+token+'?id='+a.id
   $('latest').hidden = !state.artifacts.length||a.id === state.artifacts.at(-1).id
 }
 let disconnected=false
 function activity(){
+  if(reviewing){$('status').textContent='Read only';return}
   const busy=state && state.status!=='Ready'
   const started=Date.parse(state?.started)
   const ended=Date.parse(state?.finished)
@@ -98,7 +111,7 @@ function render(next){
   const old=state
   state=next
   panels.update(old,next)
-  $('provider').textContent=hosted?terminalName:state.fixture?'Offline fixture':'Codex CLI · ChatGPT'
+  $('provider').textContent=reviewing?'Recorded turns':hosted?terminalName:state.fixture?'Offline fixture':'Codex CLI · ChatGPT'
   $('error').textContent=state.error||''
   const log=$('messages'), follow=log.scrollHeight-log.scrollTop-log.clientHeight<80
   state.chat.slice(old?.chat.length||0).forEach(({role,text},n)=>{
@@ -108,6 +121,7 @@ function render(next){
     log.append(line)
   })
   $('intro').hidden=!!state.chat.length; log.hidden=!state.chat.length
+  if(reviewing&&!state.chat.length)$('intro').textContent='No turns recorded. Terminal scrollback is not saved.'
   if(follow||!old)log.scrollTop=log.scrollHeight
   if(revealDecision && state.questions.length){current=0;revealDecision=false}
   if(current==null || (old && !old.questions.length && state.questions.length && current===1))current=state.questions.length?0:1
@@ -227,13 +241,14 @@ async function poll(){
     await request()
     if(disconnected){disconnected=false;controls()}
   }catch(e){disconnected=true;controls()}
+  if(reviewing&&!disconnected)return
   setTimeout(poll,hosted?500:state?.status==='Ready'?2000:450)
 }
 poll()
-$('prompt').focus()
+if(!reviewing)$('prompt').focus()
 // Never let a view choose a route, revision, prompt or executable payload.
 window.addEventListener('message',async event=>{
-  if(event.source!==frame.contentWindow || event.origin!=='null' || event.data?.type!=='apply')return
+  if(reviewing || event.source!==frame.contentWindow || event.origin!=='null' || event.data?.type!=='apply')return
   const id=selected.id
   let html=null
   try{

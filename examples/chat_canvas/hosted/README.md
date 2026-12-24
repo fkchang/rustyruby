@@ -1,6 +1,6 @@
-# RustyCanvas · Agent workspaces
+# Red Leader · Agent workspaces
 
-Follow the [source guide](../CONTRIBUTING.md), then run `bin/rustycanvas` from the checkout. One viewer holds the saved layout. The desktop uses GPUI and WKWebView, with a local xterm.js view
+Follow the [source guide](../CONTRIBUTING.md), then run `bin/redleader` from the checkout. One viewer holds the saved layout. The desktop uses GPUI and WKWebView, with a local xterm.js view
 in the center and a separate six-tab panel and StreamWeaver canvas for each conversation.
 
 ## Using the desktop
@@ -20,6 +20,15 @@ in the center and a separate six-tab panel and StreamWeaver canvas for each conv
   Click a workspace heading to return to its last tab. Use the menu at the
   top left to hide the rail. **Edit tab** renames or moves an existing
   session without changing its process or working directory.
+* **Settings** has separate themes for the app and the terminal. Match system
+  follows macOS between Light and Dark. Colors that an agent writes into a
+  canvas, or a program writes to the terminal, stay as written. If a canvas sets
+  only a background, its text turns dark or white to stay readable. The
+  Default terminal theme changes with the app theme. Pick any other to keep it.
+  Light (default) with Default is the original look.
+* **Settings** also changes the font, size and ligatures in every terminal tab.
+  The list shows installed fonts that macOS marks as monospaced, plus SF Mono.
+  Restart Red Leader after installing a font.
 * **Jump** (⌘K) searches across hosted sessions, including unloaded ones.
   Each word can match anywhere, with exact hits ahead of subsequences.
   Use ↑/↓ or Ctrl-P/N to preview, Return to switch and Esc to cancel.
@@ -36,12 +45,60 @@ in the center and a separate six-tab panel and StreamWeaver canvas for each conv
 * The desktop restores workspace names, group membership and last selected
   tab from `~/Library/Application Support/RustyCanvas/workspaces.json`.
   Existing installations keep their RustyRuby Claude directory and terminal labels.
-  Unsaved field edits and scroll positions are in-memory only. Removing an
-  ended tab forgets the layout entry and does not delete its journal.
+  Unsaved field edits and scroll positions are in-memory only. Closed sessions live in History alongside this layout.
 * This viewer discovers labelled RustyRuby Claude terminals in the
   `rustyruby-claude` Herdr session. Other iTerm or standalone CLI sessions
   can appear in GEA but are not adopted. A legacy demo tab is marked
   Restricted. New tabs use the normal profile.
+
+## Fleet
+
+Choose **Fleet** above Workspaces. The **Sector map** groups sessions
+by project directory. Click a planet to see its sessions. **Flight board**
+lists individual sessions. Search by project, name, provider or state.
+**Needs you** includes unanswered decisions, errors and requests for input
+across both hosts. The sidebar counts only hosted requests and lists
+decisions separately. Select a session to inspect it, then **Open session**
+to switch. **Back to session** dismisses Fleet without switching.
+
+Without plugins, Fleet shows only hosted sessions. If the optional Cultiv
+provider is enabled, Fleet also reads its local pulse and census on launch,
+on opening Fleet and every 30 seconds while visible. It skips expired
+snapshots, ambiguous pane matches and process mismatches. The footer
+shows the pulse time. The optional integration reads names, directories
+and status for display. It does not send inventory to the agent or canvas.
+
+**Reveal in iTerm** checks the selected conversation against the latest
+files and asks the provider's Jump adapter to locate the pane in live
+iTerm topology. This requires the provider's iTerm integration. The action
+only changes focus. It cannot adopt, type in or close an external session.
+
+## Close, find and resume
+
+* **×** on a tab or **⌘W** asks before ending the process. The workspace
+  menu offers **Close workspace** with a list of affected tabs. Check for
+  running work and unsaved changes. Herdr can force a process to stop.
+  Working, waiting, uncertain or unanswered sessions require an extra
+  acknowledgement. Red Leader never deletes the working directory, Git
+  worktree, journal or CLI transcript.
+* Exiting the CLI directly also moves the session to **History**. The
+  viewer reconciles Herdr's live terminals on activity, periodically and at
+  startup. An exit while detached appears on the next launch. The last
+  exit removes the empty group. Launch without a project to keep it closed.
+* Search **History** or type in **⌘K**. **⌘⇧T** reviews the latest closure.
+  Review shows recorded prompts, replies, decisions and saved canvas views.
+  It starts no agent and offers no terminal input. Coverage depends on what
+  the CLI recorded. Terminal scrollback and unsaved edits are unavailable.
+* **Resume** reopens one conversation in its previous workspace. Claude
+  needs a local transcript, Codex needs a thread ID from a completion
+  notification and Pi needs its saved session file. The CLI controls
+  whether it can restore that conversation. A shell opens a fresh process
+  in the same folder. Missing projects and restricted sessions stay
+  review-only. A resumed conversation leaves History until it exits again.
+* The viewer derives local search terms and a description from the
+  session name, brief, canvas titles and recorded messages when available.
+  This can include private text in the layout file. There is no additional
+  model request, task completion or notification to an external service.
 
 ## Launch details
 
@@ -59,15 +116,14 @@ in the center and a separate six-tab panel and StreamWeaver canvas for each conv
 * Try “Show me StreamWeaver architecture
   and timing in two tabs with Mermaid diagrams. Ask me which to expand.”
   Answer the question from Decide. Permission dialogs belong in Claude.
-* Closing the window detaches the client. Run the same command to reattach
-  to the same living terminal. To end the Claude session, exit Claude from
-  its terminal. If no normal Claude remains, the next launch starts one.
-  Surviving a reboot or a lost Herdr server is outside this experiment.
+* Closing the window (⌘⇧W) or quitting the viewer detaches it. Relaunch to
+  reattach to surviving terminals. A reboot can end processes. History can
+  help recover a saved conversation after that.
 
 ## Codex
 
-Choose **New tab → Codex** or run `bin/rustycanvas --codex .` from the
-repository. RustyCanvas starts the real interactive Codex CLI in Herdr.
+Choose **New tab → Codex** or run `bin/redleader --codex .` from the
+repository. Red Leader starts the real interactive Codex CLI in Herdr.
 It checks ChatGPT login status and removes API key environment variables
 from the child. Project permissions remain in Codex. Only the two local
 panel tools have process-specific approval overrides.
@@ -83,7 +139,7 @@ unconfirmed answer. Check the terminal before resending. The desktop
 ChatGPT app is independent of these sessions. Process-local overrides can
 put Codex in embedded mode. Desktop-specific IPC plugins such as
 claude-uds-bridge may report a SessionStart warning there. F2 shows
-startup warnings and /hooks lists installed hooks. RustyCanvas uses the
+startup warnings and /hooks lists installed hooks. Red Leader uses the
 local MCP tools and completion notification independently of that bridge.
 
 ## Canvas awareness
@@ -180,6 +236,23 @@ publish, a Stop hook provides a basic brief and trail from the last reply.
 Rich findings, questions and new diagrams require Claude to call publish.
 The six tabs update separately from the terminal, which remains interactive.
 
+The native window reads the monospaced families at launch and injects their
+names into the settings page. Font names go into terminal CSS, so the server
+rejects quotes and other CSS punctuation. WebKit draws user-installed fonts in
+page text but ignores them in canvas text measurement. The terminal page hides
+OffscreenCanvas so xterm measures page text instead. A hidden terminal cannot
+be measured, so new font settings wait until it is visible.
+
+`themes.rb` holds every app theme. Pages use its color names, never literal
+colors. To add a theme, define the same names and list it in `APP` with its
+matching terminal theme. A test requires text contrast of at least 4.5:1.
+The server writes the saved theme into each page, and later changes arrive as
+messages. The working canvas is sandboxed, so it receives only the theme name.
+Terminal palettes are in `vendor/assets/terminal-themes.json`, with credits
+beside it. On light terminal themes xterm adjusts program colors that would be
+hard to read. The page can ask the native window for a light, dark or system
+title bar only. Fleet keeps its own night colors in every theme.
+
 Session files are local plaintext beside workspaces.json.
 Herdr and Claude maintain their own normal session state too. A live session
 retains its original launch configuration. Review it before use with private data.
@@ -214,7 +287,7 @@ and blocking while a program reports a permission prompt. No model is called.
 Run `ruby -EUTF-8 desk_test.rb` from examples/chat_canvas
 for isolated multi-session checks. Two disposable PTYs exercise session-specific
 state and artifact URLs, an inactive session receiving a decision, layout
-editing, guarded removal and viewer restart without a model call.
+editing, guarded closure, read-only review and viewer restart without a model call.
 
 Run `ruby -EUTF-8 jump_test.rb` after building with the launcher to check search and the optional guidance input.
 

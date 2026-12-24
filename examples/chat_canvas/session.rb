@@ -7,21 +7,26 @@ require_relative 'journal'
 class Workspace
   attr_reader :thread
 
-  def initialize(agent, renderer: Renderer.new, id: 'workspace', resume_live: false)
+  def initialize(agent, renderer: Renderer.new, id: 'workspace', resume_live: false, review: false)
     @agent, @renderer = agent, renderer
     @mutex = Mutex.new
     @interaction = Mutex.new
-    @log = Journal::Session.new(id)
+    @log = Journal::Session.new(id) unless review
     @status = 'Ready'
     @version = @event_number = 0
     @chat, @open, @decided, @findings, @artifacts, @trail = [], [], [], [], [], []
+    if review
+      path = File.join(ENV.fetch('RUSTYCANVAS_HOME'),'sessions',"#{id}.jsonl")
+      Journal::Lines.new(path,strict:true).more.each { |event| apply(event) }
+      return
+    end
     @log.events.each { |event| apply(event) }
     record('error', message: 'Previous turn interrupted. No commands replayed.') if !resume_live && @status != 'Ready'
   end
 
   def close
     @thread&.kill&.join
-    @log.release
+    @log&.release
   end
 
   def state(since = nil)

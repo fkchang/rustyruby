@@ -1,9 +1,50 @@
-# RustyCanvas follow-up decisions
+# Red Leader follow-up decisions
+
+Red Leader, formerly RustyCanvas, takes its name from the person
+directing a squadron of agents. Red nods to Ruby. Both command names
+open the same sessions and History.
+
+[Ruby to RustyRuby progress](PROGRESS.md) tracks the current runtime split,
+measurements and next experiments. Update it when a port lands or a trial
+changes what we intend to keep in Ruby.
+
+## Fleet experiment
+
+The [map and board](hosted/README.md#fleet) share one roster. The first
+map uses responsive rows of illustrated planets. Test whether stable
+spatial positions would make familiar projects faster to find. Keep
+the artwork independent of the data source and host-specific actions.
+
+## Session lifecycle experiment
+
+The recurring problem is recognizing prior work at the moment it becomes
+useful again. Earlier triage tools supported rich manual labels, priority
+and intent. Maintaining them and revisiting a growing backlog became
+another job. Test whether fewer live sessions and a useful handoff at
+exit reduce that burden.
+
+The [first pass](hosted/README.md#close-find-and-resume) uses Herdr process
+liveness independently of any agent exit hook. The existing local layout
+holds one history entry per closed conversation. The journal supplies the
+review. When naming a new tab or workspace, offer at most one relevant
+closed conversation alongside live matches. Opening the suggestion only
+reviews it. No periodic inbox or tagging step.
+
+Try the following with a real completed task. Close it, relaunch, search by a
+fragment of the goal, and decide from the preview whether to resume. Later
+try starting related work without remembering the old session name. Record
+misses, distracting suggestions and duplicate launches before adding more.
+
+If retrieval still fails, test an optional local provider for richer
+handoffs or resurfacing work when a dependency changes. Let a scrum master
+consume the same record by conversation ID. Keep task completion, external
+updates and any inference about abandonment separate from process exit.
+Defer snooze, close-when-idle, automatic pruning and bulk triage until
+a specific failure warrants them.
 
 ## Distribution
 
-1. **Contributor preview.** Scott builds the same RustyRuby branch that he
-   changes. Use the [source workflow](CONTRIBUTING.md). Start with Claude
+1. **Contributor preview.** Contributors pull RustyRuby main and build locally. Use the [source workflow](CONTRIBUTING.md). Start with Claude
    Code and a project he already uses. Watch how he discovers the two panels,
    reviews old decisions and returns to a session after a viewer restart.
 2. **Team trial.** After a week or two of feedback, try another developer's
@@ -11,8 +52,8 @@
    startup, no Cultiv, and that project Ruby versions survive. Record time to
    first useful canvas, setup failures and any confusing permissions.
 3. **Gem distribution.** Release SlimGraphR before StreamWeaver, then use the
-   released versions in RustyCanvas. Keep the two commands
-   `gem install rustycanvas` and `rustycanvas install`. Only the second
+   released versions in Red Leader. Keep the two commands
+   `gem install redleader` and `redleader install`. Only the second
    command should offer optional host tools. Ship native programs and assets
    in platform gems. Keep upgrades and account login explicit. Test the
    release artifacts from RubyGems before removing the temporary Git builds.
@@ -39,7 +80,7 @@ Preserve ⌘K for fuzzy navigation. Try a leading > for actions. Compare
 discoverability and focus behavior with Herdr, T3 and Rex before finalizing.
 Candidates are ⌘T for a tab, ⌘N for a workspace, ⌘B and ⌘⌥B for sidebars,
 and ⌘⇧Return to expand or restore the focused panel. Escape already restores
-an expanded panel. Keep the Mac window commands for minimize and close.
+an expanded panel. The hosted window uses ⌘W for tab close, ⌘⇧W for detach and ⌘⇧T for review.
 
 For splits, consider an optional Emacs-style prefix inspired by
 [Herdr's configurable prefix](https://herdr.dev/tui/docs/config-reference/).

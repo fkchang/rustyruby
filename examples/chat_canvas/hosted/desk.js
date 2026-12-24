@@ -77,49 +77,76 @@ function paint(){
     row.append(choose,button('＋',()=>edit('new',g),'New tab in '+g.name),button('•••',()=>edit('rename',g),'Edit '+g.name))
     group.append(row)
     if(!folded.has(g.id))for(const item of list){
-      if(item.key)group.append(sessionButton(item,true))
-      else group.append(button('Remove ended · '+title(item),()=>change({action:'forget',id:item.id})))
+      group.append(closeControl(item,true))
     }
     $('groups').append(group)
   }
   const tabs=$('tabs'),offset=tabs.scrollLeft
   tabs.replaceChildren()
-  if(t)for(const item of groupTabs(groupOf(t.group)).filter(s=>s.key))tabs.append(sessionButton(item,false))
+  if(t)for(const item of groupTabs(groupOf(t.group)).filter(s=>s.key))tabs.append(closeControl(item,false))
   tabs.scrollLeft=offset
   $('summary').textContent=model.tabs.filter(item=>status(item)[0]!=='ended').length+' live · '+model.groups.length+(model.groups.length===1?' workspace':' workspaces')
-  $('add').disabled=!t;$('edit').disabled=!t
+  $('add').disabled=!t||!!model.review;$('edit').disabled=!t||!!model.review
   $('add').onclick=()=>edit('new',groupOf(t.group))
   $('edit').onclick=()=>edit('edit',groupOf(t.group),t)
 }
 function focusPane(t,attention){
+  if(!$('fleet').hidden)return
   const frame=panes.get(t.id)
   frame.contentWindow.postMessage({type:'activate',decide:!!(attention && !t.blocked && t.questions)},location.origin)
 }
 function display(attention){
+  reviewFrame(model.review)
+  for(const id of saved.keys())if(!model.tabs.some(tab=>tab.id===id))saved.delete(id)
   for(const [id,frame] of panes){
     if(!model.mounted.includes(id)){
       const checkpoint=frame.contentWindow.checkpoint?.()
       if(checkpoint&&model.tabs.some(tab=>tab.id===id))saved.set(id,structuredClone(checkpoint))
       frame.remove();panes.delete(id)
     }
-    else frame.hidden=id!==model.selected
+    else frame.hidden=!!model.review||id!==model.selected
   }
   const t=model.tabs.find(tab=>tab.id===model.selected)
-  $('empty').hidden=!!t
-  if(!t){$('empty').textContent='Start a new tab from a workspace or create a workspace.';active=null;return}
+  $('empty').hidden=!!t||!!model.review
+  if(model.review){active=null;return}
+  if(!t){
+    $('empty').replaceChildren(node('h2','','No open sessions'),button('New workspace',()=>edit('create')),button('Review History',()=>openPicker('history')))
+    active=null
+    return
+  }
   if(!panes.has(t.id)){
     const frame=node('iframe','')
-    frame.preferences=model.preferences
+    frame.preferences=panePreferences()
     frame.kind=t.kind
     frame.title=title(t)
     frame.checkpoint=saved.get(t.id);saved.delete(t.id)
-    frame.onload=()=>{if(!frame.hidden)focusPane(t,attention)}
+    frame.className='loading'
+    frame.onload=()=>{frame.className='';sendTheme(frame);if(!frame.hidden)focusPane(t,attention)}
     frame.src='/pane/'+t.key
     panes.set(t.id,frame)
     $('panes').append(frame)
   }else if(active!==t.id||attention)focusPane(t,attention)
   if(active!==t.id)$('tabs').querySelector('.active')?.scrollIntoView({block:'nearest',inline:'nearest'})
   active=t.id
+}
+// Each app theme names the terminal theme that goes with it.
+function matchingTerminal(theme){
+  return [...$('theme').options].find(option=>option.value===theme).dataset.terminal
+}
+// Terminals get the theme to show. The saved choice stays in the preferences.
+function panePreferences(){
+  const prefs=model.preferences
+  return prefs.terminalTheme==='Default'?{...prefs,terminalTheme:matchingTerminal(prefs.theme)}:prefs
+}
+function sendPreferences(){
+  for(const frame of panes.values()){
+    frame.preferences=panePreferences()
+    frame.contentWindow.postMessage({type:'preferences',value:frame.preferences},location.origin)
+  }
+}
+// Sent again after a page loads, in case the theme changed on the way.
+function sendTheme(frame){
+  frame.contentWindow?.postMessage({type:'theme',value:model.preferences.theme},location.origin)
 }
 async function refresh(payload,attention){
   const serial=++sequence
@@ -128,25 +155,32 @@ async function refresh(payload,attention){
   if(!response.ok)throw Error((await response.json()).error||'Workspace request failed')
   const next=await response.json()
   if(serial!==sequence)return
-  $('notice').textContent=''
   if(!payload&&JSON.stringify(next)===JSON.stringify(model))return
+  if(payload)$('notice').textContent=''
   const changed=JSON.stringify(model?.preferences)!==JSON.stringify(next.preferences)
   model=next
   if(changed){
     document.body.classList.toggle('compact',model.preferences.compact)
     $('right').setAttribute('aria-expanded',!model.preferences.rightHidden)
     $('toggle').setAttribute('aria-expanded',!model.preferences.compact)
-    for(const frame of panes.values()){
-      frame.preferences=model.preferences
-      frame.contentWindow.postMessage({type:'preferences',value:model.preferences},location.origin)
-    }
+    const root=document.documentElement
+    root.dataset.theme=model.preferences.theme
+    // Only the native window has this. It accepts light, dark or system.
+    window.webkit?.messageHandlers?.appearance?.postMessage(
+      root.dataset.theme==='system'?'system':getComputedStyle(root).colorScheme)
+    document.querySelectorAll('iframe').forEach(sendTheme)
+    sendPreferences()
   }
+  if(payload && ['select','new','create','review','resume'].includes(payload.action))hideFleet()
   paint()
   display(attention)
+  updateFleet()
 }
 async function change(payload,attention=false){
   if(pending)return
   pending=true
+  if(payload.action==='close')$('notice').textContent='Closing and saving to History…'
+  if(payload.action==='resume')$('notice').textContent='Reopening session…'
   $('save').disabled=true
   try{
     await refresh(payload,attention)
@@ -168,8 +202,13 @@ $('name').oninput=()=>{
       if(!res.ok)return
       const rows=await res.json()
       if(q!==$('name').value.trim()||!$('editor').open||!['new','create'].includes(mode))return
-      for(const row of rows.slice(0,3)){
-        const b=button('Continue '+row.name+' · '+row.group,()=>jumpExisting(row.id))
+      const recent=rows.find(row=>row.history)
+      const suggestions=rows.filter(row=>!row.history).slice(0,recent?2:3)
+      if(recent)suggestions.push(recent)
+      for(const row of suggestions){
+        const b=row.history
+          ?button('Review in History · '+row.name+' · '+row.group,()=>change({action:'review',id:row.id}))
+          :button('Continue '+row.name+' · '+row.group,()=>jumpExisting(row.id))
         b.type='button';b.className='cut'
         $('reuse').append(b)
       }
@@ -198,12 +237,13 @@ function edit(action,group,tab){
   $('name').placeholder=mode==='new'?'e.g. Review tests':''
   $('description').textContent=mode==='edit'?'Moving a tab keeps its current process and folder.':mode==='create'?'Starts a new session in this folder.':group.path
   const removeGroup=mode==='rename'&&!groupTabs(group).length
-  $('remove').hidden=!removeGroup&&!(tab&&status(tab)[0]==='ended')
-  $('remove').textContent=removeGroup?'Remove empty group':'Remove ended tab'
+  $('closeWorkspace').hidden=mode!=='rename'||removeGroup
+  $('remove').hidden=!removeGroup
+  $('remove').textContent='Remove empty group'
   $('editor').showModal()
   $('name').select()
 }
-$('remove').onclick=()=>change({action:mode==='rename'?'remove':'forget',group:groupId,id:editing})
+$('remove').onclick=()=>change({action:'remove',group:groupId,id:editing})
 $('cancel').onclick=()=>$('editor').close()
 $('form').onsubmit=e=>{
   e.preventDefault()
@@ -213,18 +253,36 @@ $('form').onsubmit=e=>{
 }
 $('create').onclick=()=>edit('create')
 $('right').onclick=()=>{
-  if(model.tabs.find(tab=>tab.id===active)?.kind==='shell'){
-    $('notice').textContent='Shell tabs have no agent panels.'
+  if(model.review||model.tabs.find(tab=>tab.id===active)?.kind==='shell'){
+    $('notice').textContent=model.review?'Review keeps both panels available.':'Shell tabs have no agent panels.'
     return
   }
   change({action:'preferences',preferences:{rightHidden:!model.preferences.rightHidden}})
 }
 $('toggle').onclick=()=>change({action:'preferences',preferences:{compact:!model.preferences.compact}})
+// The native window supplies the installed monospaced families. A browser keeps
+// the static list. macOS leaves out SF Mono, which the terminal can still use.
+const fonts=[...new Set([...(window.monospacedFonts||[...$('family').options].map(o=>o.value)),'SF Mono'])]
+  .sort((a,b)=>a.localeCompare(b))
+function listFonts(selected){
+  // Keep a saved font that is no longer offered instead of silently replacing it.
+  const names=fonts.includes(selected)?fonts:[selected,...fonts]
+  $('family').replaceChildren(...names.map(name=>new Option(name,name)))
+  $('family').value=selected
+}
+function nameDefaultTerminal(){
+  $('terminalTheme').options[0].textContent=`Default (${matchingTerminal($('theme').value)})`
+}
+$('theme').onchange=nameDefaultTerminal
 $('prefs').onclick=()=>{
   const prefs=model.preferences
-  $('family').value=prefs.font
+  listFonts(prefs.font)
   $('point').value=prefs.size
   $('meta').checked=prefs.meta
+  $('ligatures').checked=prefs.ligatures
+  $('theme').value=prefs.theme
+  nameDefaultTerminal()
+  $('terminalTheme').value=prefs.terminalTheme
   $('reopen').value=prefs.reopen
   $('settings').showModal()
 }
@@ -232,7 +290,8 @@ $('prefCancel').onclick=()=>$('settings').close()
 $('preferences').onsubmit=e=>{
   e.preventDefault()
   change({action:'preferences',preferences:{font:$('family').value,size:$('point').valueAsNumber,
-    meta:$('meta').checked,reopen:$('reopen').value}})
+    meta:$('meta').checked,ligatures:$('ligatures').checked,theme:$('theme').value,
+    terminalTheme:$('terminalTheme').value,reopen:$('reopen').value}})
 }
 window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==panes.get(active)?.contentWindow)return
@@ -249,4 +308,3 @@ async function poll(){
   if(!pending)try{await refresh()}catch(e){$('notice').textContent='Workspace unavailable. Reconnecting…'}
   setTimeout(poll,1000)
 }
-poll()

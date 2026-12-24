@@ -10,13 +10,13 @@ class CanvasSetup
   end
 
   def run
-    abort 'RustyCanvas currently targets Apple Silicon macOS.' unless RUBY_PLATFORM.start_with?('arm64-darwin')
+    abort 'Red Leader currently targets Apple Silicon macOS.' unless RUBY_PLATFORM.start_with?('arm64-darwin')
     if @source
       abort "Select Ruby 3.4+ with your Ruby manager (found #{RUBY_VERSION})." if Gem::Version.new(RUBY_VERSION) < Gem::Version.new('3.4')
       puts "Compiler Ruby #{RUBY_VERSION} at #{RbConfig.ruby}"
       check('Xcode Command Line Tools', -> { ok?('xcode-select','-p') && ok?('xcrun','--find','clang') }) do
         system('xcode-select','--install')
-        abort 'Finish the macOS installer and rerun bin/rustycanvas install.'
+        abort 'Finish the macOS installer and rerun bin/redleader install.'
       end
       check_rust
       check('Checkout gems from RubyGems with pinned Git builds for unpublished versions', method(:runtime?)) do
@@ -35,10 +35,10 @@ class CanvasSetup
       return false
     end
     if @source && @install
-      puts 'Building RustyCanvas from this checkout. Cargo may download dependencies.'
+      puts 'Building Red Leader from this checkout. Cargo may download dependencies.'
       system('./run','--build-only',exception:true)
     end
-    puts 'Ready. Start RustyCanvas in a project directory.'
+    puts 'Ready. Start Red Leader in a project directory.'
     true
   end
 
@@ -101,6 +101,6 @@ class CanvasSetup
 end
 
 if $PROGRAM_NAME == __FILE__
-  abort 'Usage: bin/rustycanvas doctor | install [--yes]' unless [%w[doctor],%w[install],%w[install --yes]].include?(ARGV)
+  abort 'Usage: bin/redleader doctor | install [--yes]' unless [%w[doctor],%w[install],%w[install --yes]].include?(ARGV)
   exit CanvasSetup.new(source:true,install:ARGV.first=='install',yes:ARGV.last=='--yes').run
 end

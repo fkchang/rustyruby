@@ -1,0 +1,29 @@
+#!/usr/bin/env ruby
+require 'rbconfig'
+ENV['PATH'] += ":#{Dir.home}/.local/bin"
+if %w[doctor install].include?(ARGV.first)
+  require_relative '../examples/chat_canvas/setup'
+  abort 'Usage: redleader doctor | install [--yes]' unless [%w[doctor],%w[install],%w[install --yes]].include?(ARGV)
+  exit CanvasSetup.new(source:false,install:ARGV.first=='install',yes:ARGV.last=='--yes').run
+end
+args = ARGV.dup
+case args.first
+when '--fixture'
+  abort 'Usage: redleader --fixture' unless args.size == 1
+when '--codex-chat'
+  args.shift
+  abort 'Usage: redleader --codex-chat' unless args.empty?
+else
+  mode = %w[--claude --shell --pi --codex].include?(args.first) ? args.shift : '--claude'
+  abort 'Usage: redleader [--claude | --codex | --pi | --shell] [DIRECTORY] | --fixture | --codex-chat' if args.size > 1 || args.first&.start_with?('-')
+  tools = ['hc']
+  tools << mode.delete_prefix('--') unless mode == '--shell'
+  tools.each do |name|
+    abort "Missing #{name} on PATH" unless ENV.fetch('PATH').split(':').any? { |dir| File.executable?(File.join(dir,name)) }
+  end
+  ENV['RUSTYCANVAS_PROJECT'] = File.realpath(args.first) if args.first
+  args = [mode]
+end
+ENV['RUSTYCANVAS_LAUNCH_DIR'] = Dir.pwd
+Dir.chdir(File.expand_path('../examples/chat_canvas', __dir__))
+exec RbConfig.ruby, '-EUTF-8', 'server.rb', *args
