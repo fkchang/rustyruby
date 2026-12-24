@@ -78,13 +78,15 @@ class DeskTest < Minitest::Test
     assert_equal 'x' * 100, snapshot['preferences']['font']
   end
 
-  def test_ligatures_default_on_and_persist_as_a_boolean
-    assert_equal true, snapshot['preferences']['ligatures']
-    update('preferences', preferences: {'ligatures'=>false})
-    assert_raises(ArgumentError) { update('preferences', preferences: {'ligatures'=>'no'}) }
+  def test_ligatures_and_gpu_default_on_and_persist_as_booleans
+    assert_equal [true,true], snapshot['preferences'].values_at('ligatures','gpu')
+    update('preferences', preferences: {'ligatures'=>false,'gpu'=>false})
+    %w[ligatures gpu].each do |key|
+      assert_raises(ArgumentError) { update('preferences', preferences: {key=>'no'}) }
+    end
     @desk.close
     @desk = Desk.new(@dir, @origin, core: @core, launcher: TestHost)
-    assert_equal false, snapshot['preferences']['ligatures']
+    assert_equal [false,false], snapshot['preferences'].values_at('ligatures','gpu')
   end
 
   def test_themes_default_to_the_original_look_and_reject_unknown_names

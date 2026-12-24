@@ -280,6 +280,7 @@ $('prefs').onclick=()=>{
   $('point').value=prefs.size
   $('meta').checked=prefs.meta
   $('ligatures').checked=prefs.ligatures
+  $('gpu').checked=prefs.gpu
   $('theme').value=prefs.theme
   nameDefaultTerminal()
   $('terminalTheme').value=prefs.terminalTheme
@@ -290,7 +291,7 @@ $('prefCancel').onclick=()=>$('settings').close()
 $('preferences').onsubmit=e=>{
   e.preventDefault()
   change({action:'preferences',preferences:{font:$('family').value,size:$('point').valueAsNumber,
-    meta:$('meta').checked,ligatures:$('ligatures').checked,theme:$('theme').value,
+    meta:$('meta').checked,ligatures:$('ligatures').checked,gpu:$('gpu').checked,theme:$('theme').value,
     terminalTheme:$('terminalTheme').value,reopen:$('reopen').value}})
 }
 window.addEventListener('message',e=>{

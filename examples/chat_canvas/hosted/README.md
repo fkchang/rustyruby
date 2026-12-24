@@ -26,8 +26,10 @@ in the center and a separate six-tab panel and StreamWeaver canvas for each conv
   only a background, its text turns dark or white to stay readable. The
   Default terminal theme changes with the app theme. Pick any other to keep it.
   Light (default) with Default is the original look.
-* **Settings** also changes the font, size and ligatures in every terminal tab.
-  The list shows installed fonts that macOS marks as monospaced, plus SF Mono.
+* **Settings** also changes the font, size and ligatures in every terminal tab,
+  and whether terminals draw with the GPU. Turning that off saves memory, but
+  scrolling and full-screen programs draw more slowly.
+  The font list shows installed fonts that macOS marks as monospaced, plus SF Mono.
   Restart Red Leader after installing a font.
 * **Jump** (⌘K) searches across hosted sessions, including unloaded ones.
   Each word can match anywhere, with exact hits ahead of subsequences.
@@ -252,7 +254,8 @@ xterm draws with WebGL. That splits ligatures and joined emoji by cell, so
 and `www` are marked, so a font that joins other letters shows them apart.
 WebKit's canvas uses installed fonts only while it is in the page, so the glyph
 canvas is attached before xterm draws ahead of time. A hidden terminal gives up
-its WebGL context. If WebGL fails, xterm draws page text until the pane reloads.
+its WebGL context. If WebGL fails, xterm draws page text until the pane reloads
+or the GPU setting is turned off and on.
 
 `themes.rb` holds every app theme. Pages use its color names, never literal
 colors. To add a theme, define the same names and list it in `APP` with its

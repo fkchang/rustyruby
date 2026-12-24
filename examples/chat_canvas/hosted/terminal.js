@@ -36,8 +36,8 @@
   term.registerCharacterJoiner(runs(emoji))
   ligatures(initial)
   // WebKit keeps few WebGL drawings alive at once, so only a visible terminal
-  // holds one. If WebGL fails, xterm goes back to drawing page text.
-  let webgl=null, failed=false
+  // holds one. If WebGL fails or is turned off in Settings, xterm draws page text.
+  let webgl=null, failed=false, gpu=initial.gpu!==false
   function accelerate(on){
     if(on&&!webgl&&!failed){
       const addon=new WebglAddon.WebglAddon()
@@ -71,9 +71,11 @@
       term.options=appearance(waiting)
       ligatures(waiting)
       frame(waiting)
+      gpu=waiting.gpu!==false
+      if(!gpu)failed=false
       waiting=null
     }
-    accelerate(true)
+    accelerate(gpu)
     fit.fit()
   }
   window.addEventListener('message',event=>{
