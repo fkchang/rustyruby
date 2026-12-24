@@ -70,7 +70,7 @@ class HostedTest < Minitest::Test
     connection = Struct.new(:framed).new([input, output])
     core = Object.new
     core.define_singleton_method(:connect) { |&block| block.call(connection) }
-    stream = TerminalStream.new(core, 'fixture')
+    stream = TerminalStream.new(core, 'fixture', [100, 40])
     frame = ->(channel, data) { [channel, 0, data.bytesize].pack('L<CL<') + data.b }
     to_app.write(frame.(0, JSON.generate(id: 2, result: {channel: 7})))
     yield stream, ->(*pieces) { to_app.write(pieces.map { |data| frame.(7, data) }.join) }, from_app
@@ -190,7 +190,22 @@ class HostedTest < Minitest::Test
     assert_empty receipt.acknowledge('text'=>'My answers — Q — B please wait','at'=>24)
   end
 
+  def test_attaching_again_joins_lines_a_narrow_terminal_broke
+    line = 'wide' * 30
+    @view.attach([200, 30])
+    screen_includes('Ready for test')
+    @view.terminal.push('bytes'=>Base64.strict_encode64("#{line}\r"))
+    screen_includes("Received #{line}")
+    @view.attach([50, 30])
+    screen_includes("Received #{line}"[0, 50] + "\r\n")
+    @view.attach([200, 30])
+    screen_includes("Received #{line}")
+    assert_raises(ArgumentError) { @view.attach([1, 30]) }
+    assert_raises(ArgumentError) { @view.attach('wide') }
+  end
+
   def test_terminal_and_session
+    @view.attach([85, 35])
     screen_includes('Ready for test')
     @view.terminal.push('size'=>[92,31])
     @view.terminal.push('bytes'=>Base64.strict_encode64("hello\r"))
@@ -208,6 +223,7 @@ class HostedTest < Minitest::Test
     assert JSON.parse(output).key?('result')
     hook('Stop',last_assistant_message: 'Here are the diagrams.')
     @view = HostedWorkspace.new(@host)
+    @view.attach([85, 35])
     screen_includes('Received hello')
     @host.core.connect do |c|
       assert_equal pid,c.get(@host.address).fetch('pid')

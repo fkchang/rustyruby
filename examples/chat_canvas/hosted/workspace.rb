@@ -46,8 +46,19 @@ class HostedWorkspace < Workspace
   def terminal
     raise ArgumentError if review?
     @stream_lock.synchronize do
+      raise IOError, 'Detached' if @detached || !@terminal
+      @terminal
+    end
+  end
+
+  # Replaces the previous stream, which ends without touching the process.
+  def attach(size)
+    raise ArgumentError if review?
+    TerminalStream.check(size)
+    @stream_lock.synchronize do
       raise IOError, 'Detached' if @detached
-      @terminal ||= TerminalStream.new(@host.core, @host.address)
+      @terminal&.close
+      @terminal = TerminalStream.new(@host.core, @host.address, size)
     end
   end
 
