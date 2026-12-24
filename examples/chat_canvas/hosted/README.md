@@ -69,9 +69,13 @@ to switch. **Back to session** dismisses Fleet without switching.
 
 Without plugins, Fleet shows only hosted sessions. If the optional Cultiv
 provider is enabled, Fleet also reads its local pulse and census on launch,
-on opening Fleet and every 30 seconds while visible. It skips expired
-snapshots, ambiguous pane matches and process mismatches. The footer
-shows the pulse time. The optional integration reads names, directories
+on opening Fleet and every 30 seconds while visible. It skips pulses older
+than ten minutes, ambiguous pane matches and process mismatches.
+When only the pane map is older than two hours, Fleet still shows matching
+live sessions. The footer dates the last known map and **Reveal in iTerm**
+stays disabled until a fresh map arrives.
+
+The optional integration reads names, directories
 and status for display. It does not send inventory to the agent or canvas.
 
 **Reveal in iTerm** checks the selected conversation against the latest

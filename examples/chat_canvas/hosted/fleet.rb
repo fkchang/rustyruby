@@ -27,15 +27,23 @@ class Fleet
   def snapshot
     return {rows: []} unless @root
     pulse, census = sources
-    entries = linked(pulse, census)
-    {rows: entries.map { |entry| entry.except(:pane) }, checked: pulse['generated_at']}
+    entries = linked(pulse, census.fetch('sessions'))
+    rows = entries.map { |entry| entry.except(:pane) }
+    result = {rows: rows, checked: pulse['generated_at']}
+    unless current?(census, MAX_CENSUS_AGE)
+      result[:pane_snapshot] = census.fetch('generated_at')
+      rows.each { |row| row[:unverified_pane] = true }
+    end
+    result
   rescue SystemCallError, JSON::ParserError, ArgumentError, KeyError, TypeError
     {rows: [], error: 'iTerm inventory is unavailable or out of date.'}
   end
 
   def reveal(id)
     return false unless @root && id.is_a?(String)
-    entry = linked(*sources).find { |item| item[:id] == id }
+    pulse, census = sources
+    return false unless current?(census, MAX_CENSUS_AGE)
+    entry = linked(pulse, census.fetch('sessions')).find { |item| item[:id] == id }
     return false unless entry
     Timeout.timeout(LOOKUP_TIMEOUT) do
       api = @bridge || CultivFleet::JumpCli
@@ -50,18 +58,22 @@ class Fleet
   private
 
   def sources
-    pulse = read('pulse.json', MAX_PULSE_AGE)
-    census = read('census/latest.json', MAX_CENSUS_AGE)
+    pulse = read('pulse.json')
+    raise ArgumentError unless current?(pulse, MAX_PULSE_AGE)
+    census = read('census/latest.json')
     raise ArgumentError if census['live_error']
     raise ArgumentError unless pulse['sessions'].is_a?(Array) && census['sessions'].is_a?(Hash)
-    [pulse, census.fetch('sessions')]
+    [pulse, census]
   end
 
-  def read(file, limit)
-    data = JSON.parse(File.read(File.join(@root, file)))
+  def current?(data, limit)
+    Time.now - Time.iso8601(data.fetch('generated_at')) <= limit
+  end
+
+  def read(file)
+    data = JSON.parse(File.read(File.join(@root, file), encoding: 'UTF-8'))
     raise ArgumentError unless data.is_a?(Hash)
-    age = Time.now - Time.iso8601(data.fetch('generated_at'))
-    raise ArgumentError unless (0..limit).cover?(age)
+    raise ArgumentError if Time.iso8601(data.fetch('generated_at')) > Time.now
     data
   end
 

@@ -40,6 +40,29 @@ class FleetTest < Minitest::Test
     assert_equal ['pane'], @opened
   end
 
+  def test_old_pane_map_can_display_a_current_session_but_cannot_reveal_it
+    path = File.join(@dir, 'census/latest.json')
+    census = JSON.parse(File.read(path))
+    census['generated_at'] = (Time.now - Fleet::MAX_CENSUS_AGE - 1).iso8601
+    File.write(path, JSON.generate(census))
+    result = @fleet.snapshot
+    assert_equal census['generated_at'], result[:pane_snapshot]
+    assert_equal ['one'], result[:rows].map { |row| row[:id] }
+    assert result[:rows].first[:unverified_pane]
+    refute @fleet.reveal('one')
+    assert_empty @opened
+    write_inventory
+    refute @fleet.snapshot[:rows].first[:unverified_pane]
+    assert @fleet.reveal('one')
+  end
+
+  def test_future_dates_never_authorize_reveal
+    write_inventory(time: Time.now + 60)
+    assert_empty @fleet.snapshot[:rows]
+    refute @fleet.reveal('one')
+    assert_empty @opened
+  end
+
   def test_rejects_reused_processes_stale_snapshots_and_ambiguous_panes
     write_inventory(pid:12)
     assert_empty @fleet.snapshot[:rows]

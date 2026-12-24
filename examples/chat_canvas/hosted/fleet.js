@@ -62,6 +62,10 @@ function inspectFlight(selected,rows){
   if(!selected)return
   const open=button(selected.external?'Reveal in iTerm ↗':'Open session →',()=>openFlight(selected))
   open.className='launch'
+  if(selected.unverified_pane){
+    open.disabled=true
+    open.textContent='Awaiting fresh iTerm pane map'
+  }
   pane.append(node('small','',selected.path),node('h2','',selected.name),
     node('small',selected.alert?'alert':'',[selected.provider,selected.host,selected.state].join(' · ')))
   if(selected.detail)pane.append(node('p','detail',selected.detail))
@@ -71,7 +75,7 @@ function inspectFlight(selected,rows){
 async function openFlight(row){
   const tab=model.tabs.find(t=>t.id===row.id)
   if(tab)return select(tab,!!tab.reason||!!tab.questions)
-  if(!row.external)return
+  if(!row.external||row.unverified_pane)return
   try{
     const res=await fetch('/fleet',{method:'POST',headers,body:JSON.stringify({id:row.id})})
     if(res.ok&&(await res.json()).opened)return
@@ -109,7 +113,8 @@ async function refreshFleet(){
     if(!res.ok)throw Error()
     const data=await res.json()
     const stamp=data.checked?'　 /　iTerm snapshot '+new Date(data.checked).toLocaleTimeString():''
-    $('telemetry').textContent=data.error||'Red Leader · live'+stamp
+    const paneStamp=data.pane_snapshot?' · Last known panes: '+new Date(data.pane_snapshot).toLocaleString():''
+    $('telemetry').textContent=data.error||'Red Leader · live'+stamp+paneStamp
     if(JSON.stringify(data.rows)===JSON.stringify(fleetView.rows))return
     fleetView.rows=data.rows
   }catch{
