@@ -993,9 +993,12 @@ static NSString *trimmed(NSString *text) {
     BOOL named = NO;
     NSURL *link = _command && _inside && _cellWidth ? [self linkAt:[self cellAt:_pointer] cells:&cells named:&named] : nil;
     if ((link == _link || [link isEqual:_link]) && (cells == _linked || [cells isEqual:_linked])) return;
+    BOOL changed = !link != !_link;
     _link = link; _linked = cells; _named = named;
     self.needsDisplay = YES;
+    if (!changed) return;
     [self.window invalidateCursorRectsForView:self];
+    [self.pointer set];
 }
 
 - (void)pointAt:(NSEvent *)event {
@@ -1012,7 +1015,9 @@ static NSString *trimmed(NSString *text) {
     [super flagsChanged:event];
 }
 - (void)mouseExited:(NSEvent *)event { _inside = NO; [self findLink]; }
-- (void)resetCursorRects { if (_link) [self addCursorRect:self.bounds cursor:NSCursor.pointingHandCursor]; }
+// Nothing else sets a pointer over this view, so without the arrow the hand would stay.
+- (NSCursor *)pointer { return _link ? NSCursor.pointingHandCursor : NSCursor.arrowCursor; }
+- (void)resetCursorRects { [self addCursorRect:self.bounds cursor:self.pointer]; }
 - (void)openLink:(NSURL *)link { [NSWorkspace.sharedWorkspace openURL:link]; }
 
 - (void)mouseDown:(NSEvent *)event {

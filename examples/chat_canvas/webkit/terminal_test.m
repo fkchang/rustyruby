@@ -54,6 +54,7 @@ static NSEvent *mouse(TerminalPane *pane, NSEventType type, double col, double r
 }
 static void wheel(TerminalPane *pane, int lines) {
     CGEventRef event = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitLine, 1, lines);
+    CGEventSetFlags(event, 0); // Or it takes the keys someone is holding right now.
     [pane scrollWheel:[NSEvent eventWithCGEvent:event]];
     CFRelease(event);
 }
@@ -188,6 +189,7 @@ static void mouse_reports(void) {
     // AppKit cannot make a middle-click in a window, so this one has no position.
     for (int down = 1; down >= 0; down--) {
         CGEventRef click = CGEventCreateMouseEvent(NULL, down ? kCGEventOtherMouseDown : kCGEventOtherMouseUp, CGPointZero, kCGMouseButtonCenter);
+        CGEventSetFlags(click, 0);
         NSEvent *event = [NSEvent eventWithCGEvent:click];
         if (down) [pane otherMouseDown:event]; else [pane otherMouseUp:event];
         CFRelease(click);
@@ -218,6 +220,13 @@ static NSString *open_at(TerminalPane *pane, double x1, double y1, double x2, do
 static NSString *open_link(TerminalPane *pane, double x, double y) { return open_at(pane, x, y, x, y, NSEventModifierFlagCommand); }
 static NSUInteger linked(TerminalPane *pane) { return [[pane valueForKey:@"_linked"] count]; }
 
+static NSCursor *asked;
+static NSString *pointer(TerminalPane *pane) {
+    asked = nil;
+    [pane resetCursorRects];
+    return asked == NSCursor.pointingHandCursor ? @"hand" : asked == NSCursor.arrowCursor ? @"arrow" : @"none";
+}
+
 static void links(void) {
     NSEventModifierFlags command = NSEventModifierFlagCommand;
     TerminalPane *pane = new_pane(YES);
@@ -242,6 +251,13 @@ static void links(void) {
     [pane mouseMoved:mouse(pane, NSEventTypeMouseMoved, 3, row, 0, 0)]; check(@"letting go of Command clears it", [pane.picture isEqual:plain] ? @"yes" : @"no", @"yes");
     [pane mouseMoved:mouse(pane, NSEventTypeMouseMoved, 3, row, command, 0)];
     feed(pane, "\x1b[2J"); wait_for(.05); check(@"clearing the screen clears the mark", @(linked(pane)).stringValue, @"0");
+
+    // Opening a link switches to the browser, so the window never sees Command let go.
+    feed(pane, "\x1b[H\x1b[2Jhttps://example.com/x");
+    [pane mouseMoved:mouse(pane, NSEventTypeMouseMoved, 3, 0, command, 0)]; check(@"a link has the hand pointer", pointer(pane), @"hand");
+    [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidResignKeyNotification object:window];
+    check(@"switching to another app brings the arrow back", pointer(pane), @"arrow");
+    check(@"at once", NSCursor.currentCursor == NSCursor.arrowCursor ? @"yes" : @"no", @"yes");
 
     feed(pane, "\x1b[H\x1b[2J");
     NSString *address = [@"https://example.com/" stringByPaddingToLength:200 withString:@"abcdefghij" startingAtIndex:0];
@@ -399,6 +415,7 @@ int main(void) {
         method_setImplementation(class_getInstanceMethod(TerminalPane.class, @selector(reply:bytes:length:)),
             imp_implementationWithBlock(^(id me, NSString *kind, const void *data, size_t length) { [sent appendBytes:data length:length]; }));
         method_setImplementation(class_getInstanceMethod(TerminalPane.class, @selector(openLink:)), imp_implementationWithBlock(^(id me, NSURL *link) { opened = link.absoluteString; }));
+        class_addMethod(TerminalPane.class, @selector(addCursorRect:cursor:), imp_implementationWithBlock(^(id me, NSRect box, NSCursor *cursor) { asked = cursor; }), "v@:{CGRect=dddd}@");
         class_addMethod(TerminalPane.class, @selector(interpretKeyEvents:),
             imp_implementationWithBlock(^(TerminalPane *me, NSArray<NSEvent *> *events) {
                 NSString *text = events[0].characters;
