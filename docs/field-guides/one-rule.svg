@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" id="overtime" class="sgr-diagram" data-sgr-theme="light" data-sgr-style="ruby" data-sgr-display-scale="1.143" role="img" aria-labelledby="overtime-title overtime-desc" viewBox="0 0 1072 644" width="1226" height="736" style="display:block;margin:0 auto;width:100%;height:auto;max-width:1226px;min-width:1226px"><title id="overtime-title">One rule. Three interfaces.</title><desc id="overtime-desc">architecture. resource.rb: Overtime after 35 h; Build the apps: Compile the rule; SQLite: Grace worked 36 h; Terminal: Ratcn; Mac desktop: GPUI Kit; Web: Topcoat. Connections: resource.rb to Build the apps; Build the apps to Terminal; SQLite to Terminal; Build the apps to Mac desktop; SQLite to Mac desktop; Build the apps to Web; SQLite to Web.</desc><style>#overtime{--sgr-paper:#faf6ee;--sgr-secondary:#f0e9de;--sgr-ink:#241d1d;--sgr-muted:#625353;--sgr-rule:#baaba5;--sgr-link:#356c9c;--sgr-accent:#ad1733;--sgr-tint:#f5e2e4;--sgr-concern-security:#ad1733;--sgr-concern-quality:#526f8a;--sgr-concern-product:#667b38;--sgr-concern-analysis:#94741b;--sgr-payload-ls:#7c8f6f;--sgr-payload-db:#5e7a9b;--sgr-payload-tb:#b8915a;--sgr-payload-fl:#9c6b50;--sgr-payload-wb:#6e6479;--sgr-payload-web:#6e6479;--sgr-payload-dataset:#5e7a9b;--sgr-payload-table:#b8915a;--sgr-payload-file:#9c6b50;--sgr-payload-stream:#497d78;--sgr-high-chevron-a:#241d1d;--sgr-high-chevron-b:#625353;--sgr-high-chevron-label:#faf6ee;--sgr-node-radius:6;--sgr-node-inset:20;--sgr-border-width:1;--sgr-emphasis-width:1.5;color:var(--sgr-ink);font-family:Geist,'Helvetica Neue',Arial,sans-serif}
+<svg xmlns="http://www.w3.org/2000/svg" id="overtime" class="sgr-diagram" data-sgr-theme="light" data-sgr-style="ruby" data-sgr-display-scale="1" role="img" aria-labelledby="overtime-title overtime-desc" viewBox="0 0 1072 644" width="1072" height="644" style="display:block;margin:0 auto;width:100%;height:auto;min-width:1072px"><title id="overtime-title">One rule. Three interfaces.</title><desc id="overtime-desc">architecture. resource.rb: Overtime after 35 h; Build the apps: Compile the rule; SQLite: Grace worked 36 h; Terminal: Ratcn; Mac desktop: GPUI Kit; Web: Topcoat. Connections: resource.rb to Build the apps; Build the apps to Terminal; SQLite to Terminal; Build the apps to Mac desktop; SQLite to Mac desktop; Build the apps to Web; SQLite to Web.</desc><style>#overtime{--sgr-paper:#faf6ee;--sgr-secondary:#f0e9de;--sgr-ink:#241d1d;--sgr-muted:#625353;--sgr-rule:#baaba5;--sgr-link:#356c9c;--sgr-accent:#ad1733;--sgr-tint:#f5e2e4;--sgr-concern-security:#ad1733;--sgr-concern-quality:#526f8a;--sgr-concern-product:#667b38;--sgr-concern-analysis:#94741b;--sgr-payload-ls:#7c8f6f;--sgr-payload-db:#5e7a9b;--sgr-payload-tb:#b8915a;--sgr-payload-fl:#9c6b50;--sgr-payload-wb:#6e6479;--sgr-payload-web:#6e6479;--sgr-payload-dataset:#5e7a9b;--sgr-payload-table:#b8915a;--sgr-payload-file:#9c6b50;--sgr-payload-stream:#497d78;--sgr-high-chevron-a:#241d1d;--sgr-high-chevron-b:#625353;--sgr-high-chevron-label:#faf6ee;--sgr-node-radius:6;--sgr-node-inset:20;--sgr-border-width:1;--sgr-emphasis-width:1.5;color:var(--sgr-ink);font-family:Geist,'Helvetica Neue',Arial,sans-serif}
 
 #overtime text{fill:var(--sgr-ink);font-size:14px}
 #overtime .sgr-title{font-family:Geist,'Helvetica Neue',Arial,sans-serif;font-size:30px;font-weight:700}
@@ -82,7 +82,7 @@
 #overtime .sgr-data-flow-name{font-size:14px;font-weight:600}
 #overtime .sgr-data-flow-detail-title{font-size:12px;font-weight:600}
 #overtime .sgr-data-flow-tool{fill:var(--sgr-muted);font-size:12px}
-#overtime .sgr-data-flow-detail{fill:var(--sgr-muted);font-size:10px}
+#overtime .sgr-data-flow-detail{fill:var(--sgr-muted);font-size:12px}
 #overtime .sgr-data-flow-payload{fill:#fff;font-size:12px;font-weight:700}
 #overtime .sgr-data-flow-route-label{fill:var(--sgr-accent);font-size:12px;font-weight:700;letter-spacing:.08em}
 #overtime .sgr-data-flow-legend{fill:var(--sgr-muted);font-size:12px}
@@ -163,7 +163,7 @@
 #overtime .sgr-quadrant-focal{fill:var(--sgr-accent);font-weight:600}
 #overtime .sgr-quadrant-caption{fill:var(--sgr-muted);font-size:10px}
 #overtime .sgr-venn-set-label{font-size:16px;font-weight:600}
-#overtime .sgr-venn-set-subtitle{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--sgr-muted);font-size:9px;letter-spacing:.08em}
+#overtime .sgr-venn-set-subtitle{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--sgr-muted);font-size:12px;letter-spacing:.08em}
 #overtime .sgr-venn-region-label{font-size:12px;font-weight:600}
 #overtime .sgr-venn-focal{fill:var(--sgr-accent)}
 #overtime .sgr-venn-caption{fill:var(--sgr-muted);font-size:14px}
