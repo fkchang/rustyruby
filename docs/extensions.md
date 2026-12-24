@@ -30,6 +30,11 @@ rustyrb skills install --to .claude/skills   # Claude Code
 | [rustyruby](../.agents/skills/rustyruby/SKILL.md) | “Port this script to RustyRuby. Compare its behavior with CRuby on empty and missing input.” |
 | [rustyruby-feature](../.agents/skills/rustyruby-feature/SKILL.md) | “Add Integer#abs2 to my app. Test its supported range and preview the contribution.” |
 | [rustyruby-gpui-component](../.agents/skills/rustyruby-gpui-component/SKILL.md) | “Generate a priority picker, test disabled and reset states, and wire it into my desktop editor.” |
+| [rustyruby-optimize](../.agents/skills/rustyruby-optimize/SKILL.md) | “Revisit the saved release benchmark after this compiler update. Separate compiler gains from Ruby changes.” |
+
+Use audit mode for findings, optimize mode for measured edits, and revisit
+mode to compare against an earlier run. The [Red Leader case study](../examples/chat_canvas/scale/matcher/README.md)
+includes a runnable example and raw samples in the source checkout.
 
 A compiler check, a CRuby comparison and a UI test answer different questions.
 Ask the agent to show which cases it checked. Example comparisons cover the

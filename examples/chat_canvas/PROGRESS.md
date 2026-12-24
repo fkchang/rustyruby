@@ -19,6 +19,13 @@ The [lifecycle policy](hosted/history.rb) stays in Ruby while we test it.
 Measure close latency and search cost with a large archive before claiming
 a performance gain or moving more of the policy.
 
+## Matcher baseline
+
+The [matcher study](scale/matcher/README.md) measures topic extraction
+and search with the original and edited Ruby under the same compiler.
+Use its replay command when the compiler changes. The desktop measurements
+below cover a different workload.
+
 ## Current architecture
 
 Baseline at RustyRuby commit `4cf35d8`. Follow the links to see what is

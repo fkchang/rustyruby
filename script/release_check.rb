@@ -172,7 +172,7 @@ class ReleaseCheck
 
   def check_skills
     paths = run(@app, @cli, "skills").lines.map(&:chomp)
-    names = %w[rustyruby rustyruby-feature rustyruby-gpui-component]
+    names = %w[rustyruby rustyruby-feature rustyruby-gpui-component rustyruby-optimize]
     raise "Incomplete agent skills" unless paths.map { |p| File.basename(File.dirname(p)) }.sort == names
     2.times { run(@app, @cli, "skills", "install") }
     paths.each do |source|

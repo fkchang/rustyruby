@@ -1,8 +1,9 @@
 # Writing applications with rustyruby
 
-Run `rustyrb skills` for the paths to three short guides in the compiler gem.
+Run `rustyrb skills` for the paths to four short guides in the compiler gem.
 Use `rustyruby` for application work, `rustyruby-feature` for a local method
-binding and `rustyruby-gpui-component` for a desktop component. In an app,
+binding, `rustyruby-gpui-component` for a desktop component, and
+`rustyruby-optimize` for a release benchmark or compiler revisit. In an app,
 `rustyrb skills install` copies these into `.agents/skills` on request.
 
 [Design types and ownership](application-guide.md#design-types-and-ownership)

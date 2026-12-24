@@ -1,6 +1,8 @@
 # Spike 3.5 · measuring a desktop with 5–80 sessions
 
 [Open the interactive results](results.html) or inspect [the raw measurements](results.jsonl).
+For an offline compiler comparison, use the separate [matcher baseline](matcher/README.md).
+
 Run from examples/chat_canvas on this Mac after building with ./run --claude.
 The test opens one temporary native window per size. Do not type into the
 benchmark window. It closes automatically.

@@ -5,7 +5,7 @@ require "fileutils"
 module RustyRuby
   module Skills
     ROOT = File.expand_path("../../.agents/skills", __dir__)
-    NAMES = %w[rustyruby rustyruby-feature rustyruby-gpui-component].freeze
+    NAMES = %w[rustyruby rustyruby-feature rustyruby-gpui-component rustyruby-optimize].freeze
 
     module_function
 

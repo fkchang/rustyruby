@@ -238,4 +238,6 @@ files locally. [Contribute the same files upstream](docs/extensions.md#send-the-
 
 `rustyrb skills` lists the bundled guides. Run `rustyrb skills install` in
 your app for Codex or `rustyrb skills install --to .claude/skills` for Claude Code.
+Use `rustyruby-optimize` to audit an app, benchmark an edit or revisit a
+baseline after a compiler change. Try the [Red Leader matcher study](examples/chat_canvas/scale/matcher/README.md).
 [See example prompts](docs/extensions.md#agent-skills).

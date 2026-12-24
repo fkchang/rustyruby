@@ -8,6 +8,8 @@ checks remain in force; do not treat this as a blanket compiler exemption.
 ## Working with RustyRuby
 
 For application code and CRuby comparisons, use [rustyruby](.agents/skills/rustyruby/SKILL.md).
+For application performance audits and baseline comparisons, use
+[rustyruby-optimize](.agents/skills/rustyruby-optimize/SKILL.md).
 For a missing Ruby method, use [rustyruby-feature](.agents/skills/rustyruby-feature/SKILL.md).
 For a desktop adapter, use [rustyruby-gpui-component](.agents/skills/rustyruby-gpui-component/SKILL.md).
 Run the local check before proposing upstream changes. A preview is local.
