@@ -187,6 +187,7 @@ end
 
 if $PROGRAM_NAME == __FILE__
   abort 'Usage: ./run [--fixture | --claude | --codex | --pi | --shell]' unless ARGV.empty? || (ARGV.size == 1 && %w[--fixture --claude --codex --pi --shell].include?(ARGV.first))
+  platform = RedLeaderPlatform.new
   hosted = %w[--claude --codex --pi --shell].include?(ARGV.first)
   File.umask(0o077)
   server = WEBrick::HTTPServer.new(BindAddress: '127.0.0.1', Port: 0, AccessLog: [])
@@ -197,12 +198,11 @@ if $PROGRAM_NAME == __FILE__
     ENV['RUSTYCANVAS_HOME'] = if ARGV == ['--fixture'] || ENV['CANVAS_SMOKE']
                          scratch
                        else
-                         File.expand_path('~/Library/Application Support/RustyRuby Canvas')
+                         platform.standalone
                        end
     if hosted
       # Keep the legacy path when present. It also labels live Herdr terminals.
-      home = File.expand_path('~/Library/Application Support/RustyRuby Claude')
-      home = File.expand_path('~/Library/Application Support/RustyCanvas') unless File.directory?(home)
+      home = platform.sessions
       FileUtils.mkdir_p(home, mode: 0700)
       ENV['RUSTYCANVAS_HOME'] = home
       kind = ARGV.first.delete_prefix('--')

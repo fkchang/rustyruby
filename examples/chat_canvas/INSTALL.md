@@ -47,7 +47,7 @@ The earlier standalone experiment remains available as `--codex-chat`.
 The kit includes StreamWeaver, SlimGraphR, local JavaScript assets and the
 compiled RustyRuby programs. No npm, Rust toolchain, Kiln checkout or
 Cultiv installation is needed. The demo and the Claude app work with no
-config file. The optional settings file is ~/.config/rustycanvas/config.yml.
+config file. The optional settings file is ~/.config/redleader/config.yml.
 
 ## Preview limits
 

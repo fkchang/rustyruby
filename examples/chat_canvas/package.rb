@@ -25,7 +25,7 @@ end
 out = File.expand_path('.build/preview')
 FileUtils.mkdir_p(out)
 Dir.mktmpdir do |stage|
-  files = %w[agent.rb setup.rb config.rb direction.rb isolate.rb journal.rb preview.rb render_ui.rb renderer.rb
+  files = %w[agent.rb setup.rb platform.rb config.rb direction.rb isolate.rb journal.rb preview.rb render_ui.rb renderer.rb
              server.rb session.rb layout.json diagram-guide.md workspace.html view.html smoke.js panels.js details.js client.js view.js]
   files += Dir['hosted/*.{rb,md,html,js,mjs,css}', 'vendor/assets/*', '.build/Red Leader.app/Contents/**/*',
                '.build/{turn,match}/target/release/rustyruby_program'].reject { |f| File.directory?(f) }

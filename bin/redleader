@@ -13,7 +13,7 @@ case "${1:-}" in
     exec "${SW_RUBY:-ruby}" -EUTF-8 -r ./source_gems -e 'SourceGems.activate; Dir["*test.rb"].each { |f| require_relative f }' ;;
   --codex-chat) shift; exec "$app/run" "$@" ;;
   --fixture|--claude|--codex|--pi|--shell) exec "$app/run" "$@" ;;
-  --help|-h) echo 'Usage: bin/redleader [install [--yes] | doctor | build | test | --fixture | --codex [DIR] | --codex-chat | --pi [DIR] | --shell [DIR] | [--claude] [DIR]]' ;;
+  --help|-h) echo 'Usage: bin/redleader [install [--yes] [--no-launcher] | doctor | build | test | --fixture | --codex [DIR] | --codex-chat | --pi [DIR] | --shell [DIR] | [--claude] [DIR]]' ;;
   -*) echo "Unknown option: $1" >&2; exit 2 ;;
   *) exec "$app/run" --claude "$@" ;;
 esac

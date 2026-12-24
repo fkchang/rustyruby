@@ -1,5 +1,9 @@
 #!/bin/bash
 set -eu
+if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]]; then
+  echo 'Red Leader desktop requires Apple Silicon macOS.' >&2
+  exit 1
+fi
 if [[ ${1:-} =~ ^--(claude|codex|pi|shell)$ && $# == 2 ]]; then
   RUSTYCANVAS_PROJECT="$(cd "$2" && pwd -P)"
   export RUSTYCANVAS_PROJECT
@@ -9,15 +13,27 @@ fi
 export PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin:$HOME/.local/bin"
 export RUSTYCANVAS_LAUNCH_DIR="$PWD"
 cd "$(dirname "$0")"
-"${BUILD_RUBY:-ruby}" build.rb
-cargo build --release --quiet --manifest-path .build/turn/Cargo.toml
-cargo build --release --quiet --manifest-path .build/match/Cargo.toml
-CARGO_PROFILE_DEV_DEBUG=0 cargo build --manifest-path .build/Cargo.toml
 app=".build/Red Leader.app/Contents"
-mkdir -p "$app/MacOS" "$app/Resources"
-cp "Red Leader.icns" "$app/Resources/"
-cp Info.plist "$app/"
-cp .build/target/debug/rustyruby_program "$app/MacOS/Red Leader.$$"
-mv -f "$app/MacOS/Red Leader.$$" "$app/MacOS/Red Leader"
+stamp=.build/desktop-revision
+revision=$(git rev-parse --verify HEAD 2>/dev/null || true)
+if [[ ${REDLEADER_SPOTLIGHT:-} == 1 ]]; then
+  "${SW_RUBY:-ruby}" -r ./source_gems -e 'abort "Dependencies changed. Run bin/redleader install." unless SourceGems.activate'
+fi
+if [[ ${REDLEADER_SPOTLIGHT:-} != 1 || -z "$revision" || ! -f "$stamp" ||
+      $(cat "$stamp") != "$revision" || ! -x "$app/MacOS/Red Leader" ||
+      ! -x .build/turn/target/release/rustyruby_program || ! -x .build/match/target/release/rustyruby_program ]]; then
+  rm -f "$stamp"
+  "${BUILD_RUBY:-ruby}" build.rb
+  cargo build --release --quiet --manifest-path .build/turn/Cargo.toml
+  cargo build --release --quiet --manifest-path .build/match/Cargo.toml
+  CARGO_PROFILE_DEV_DEBUG=0 cargo build --manifest-path .build/Cargo.toml
+  mkdir -p "$app/MacOS" "$app/Resources"
+  cp "Red Leader.icns" "$app/Resources/"
+  cp Info.plist "$app/"
+  cp .build/target/debug/rustyruby_program "$app/MacOS/Red Leader.$$"
+  mv -f "$app/MacOS/Red Leader.$$" "$app/MacOS/Red Leader"
+  printf '%s\n' "$revision" >"$stamp"
+fi
+unset REDLEADER_SPOTLIGHT
 if [[ ${1:-} == --build-only ]]; then exit 0; fi
 exec "${SW_RUBY:-ruby}" -EUTF-8 -r ./activate.rb server.rb "$@"

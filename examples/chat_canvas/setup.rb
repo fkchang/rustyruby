@@ -1,28 +1,52 @@
 # The gem already includes the compiled programs. The checkout also needs
 # the pinned toolchain and local Ruby dependencies.
 require 'tmpdir'
+require_relative 'platform'
+require_relative 'macos/launcher' if RedLeaderPlatform.new.desktop? && $PROGRAM_NAME == __FILE__
 require_relative '../../lib/rustyruby/toolchain' if $PROGRAM_NAME == __FILE__
 
 class CanvasSetup
-  def initialize(source:, install:, yes: false)
+  def initialize(source:, install:, yes: false, launcher: true, platform: RedLeaderPlatform.new)
+    @platform, @launcher = platform, launcher
     @source, @install, @yes = source, install, yes
     @missing = []
   end
 
   def run
-    abort 'Red Leader currently targets Apple Silicon macOS.' unless RUBY_PLATFORM.start_with?('arm64-darwin')
-    if @source
-      abort "Select Ruby 3.4+ with your Ruby manager (found #{RUBY_VERSION})." if Gem::Version.new(RUBY_VERSION) < Gem::Version.new('3.4')
-      puts "Compiler Ruby #{RUBY_VERSION} at #{RbConfig.ruby}"
-      check('Xcode Command Line Tools', -> { ok?('xcode-select','-p') && ok?('xcrun','--find','clang') }) do
-        system('xcode-select','--install')
-        abort 'Finish the macOS installer and rerun bin/redleader install.'
-      end
-      check_rust
-      check('Checkout gems from RubyGems with pinned Git builds for unpublished versions', method(:runtime?)) do
-        system(runtime_ruby, '-EUTF-8', '-r', './dependencies', '-e', 'Dependencies.install', exception:true)
-      end
+    return unsupported unless @platform.desktop?
+    check_build_tools if @source
+    check_terminals
+    if @missing.any?
+      warn "Missing: #{@missing.join(', ')}"
+      return false
     end
+    build_desktop if @source && @install
+    puts 'Ready. Start Red Leader in a project directory.'
+    true
+  end
+
+  private
+
+  def unsupported
+    warn 'Red Leader desktop requires Apple Silicon macOS. No installation performed.'
+    warn "Session directory: #{@platform.sessions}"
+    false
+  end
+
+  def check_build_tools
+    abort "Select Ruby 3.4+ with your Ruby manager (found #{RUBY_VERSION})." if Gem::Version.new(RUBY_VERSION) < Gem::Version.new('3.4')
+    puts "Compiler Ruby #{RUBY_VERSION} at #{RbConfig.ruby}"
+    check('Xcode Command Line Tools', -> { ok?('xcode-select','-p') && ok?('xcrun','--find','clang') }) do
+      system('xcode-select','--install')
+      abort 'Finish the macOS installer and rerun bin/redleader install.'
+    end
+    check_rust
+    check('Checkout gems from RubyGems with pinned Git builds for unpublished versions', method(:runtime?)) do
+      system(runtime_ruby, '-EUTF-8', '-r', './dependencies', '-e', 'Dependencies.install', exception:true)
+    end
+  end
+
+  def check_terminals
     check('Herdr Core (hc) for terminal tabs', -> { ok?('hc','--version') }) do
       script('https://releases.herdr.dev/core/install.sh','/bin/sh',{'HC_VERSION'=>'0.1.23'})
     end
@@ -30,19 +54,13 @@ class CanvasSetup
       script('https://claude.ai/install.sh','/bin/bash')
     end
     %w[codex pi].each { |name| puts "Optional #{name} · #{find(name) || 'absent'}" }
-    if @missing.any?
-      warn "Missing: #{@missing.join(', ')}"
-      return false
-    end
-    if @source && @install
-      puts 'Building Red Leader from this checkout. Cargo may download dependencies.'
-      system('./run','--build-only',exception:true)
-    end
-    puts 'Ready. Start Red Leader in a project directory.'
-    true
   end
 
-  private
+  def build_desktop
+    puts 'Building Red Leader from this checkout. Cargo may download dependencies.'
+    system('./run','--build-only',exception:true)
+    SpotlightLauncher.new(platform: @platform).install if @launcher
+  end
 
   def find(name)
     ENV.fetch('PATH').split(':').map { |dir| File.join(dir,name) }.find { |file| File.file?(file) && File.executable?(file) }
@@ -101,6 +119,10 @@ class CanvasSetup
 end
 
 if $PROGRAM_NAME == __FILE__
-  abort 'Usage: bin/redleader doctor | install [--yes]' unless [%w[doctor],%w[install],%w[install --yes]].include?(ARGV)
-  exit CanvasSetup.new(source:true,install:ARGV.first=='install',yes:ARGV.last=='--yes').run
+  action = ARGV.shift
+  valid = (action == 'doctor' && ARGV.empty?) ||
+          (action == 'install' && (ARGV - %w[--yes --no-launcher]).empty?)
+  abort 'Usage: bin/redleader doctor | install [--yes] [--no-launcher]' unless valid
+  exit CanvasSetup.new(source: true, install: action == 'install', yes: ARGV.include?('--yes'),
+                       launcher: !ARGV.include?('--no-launcher')).run
 end

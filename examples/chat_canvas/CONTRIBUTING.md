@@ -44,6 +44,43 @@ After pulling changes, rerun install if dependency pins changed.
   prompts in the CLI. No Cultiv, Kiln or npm setup is required by the app.
   Individual CLI installations may have their own requirements.
 
+## Spotlight and updates
+
+On Apple Silicon macOS, run `bin/redleader install` once from the
+checkout you want Spotlight to use. The installer builds a per-user
+`~/Applications/Red Leader.app` with the winged ruby icon. Use
+`bin/redleader install --no-launcher` to leave the launcher untouched.
+Doctor never installs it. A different app with the same filename is
+left alone.
+
+Run `git pull` in that checkout. Quit the viewer and open Red Leader
+from Spotlight. The first launch after a commit change rebuilds the
+native programs. Further launches reuse them. Opening an existing viewer
+brings it forward. Quitting the viewer leaves the terminal processes
+running. For uncommitted native edits, run `bin/redleader build`.
+
+The launcher records the checkout path, compiler and runtime Ruby paths,
+tool search path and selected configuration paths. It never pulls Git
+changes or runs the interactive installer. Rerun install if you move the
+checkout, switch Rubies, update dependency pins or change the launcher
+itself. Installing from another checkout redirects Spotlight there.
+A failed launch offers the log in `~/Library/Logs/Red Leader/launcher.log`.
+
+## Linux path check
+
+The desktop still requires AppKit, WKWebView and macOS process isolation.
+On Linux, run `ruby examples/chat_canvas/platform_test.rb` with Ruby and
+Minitest. The Apple-only app collision test skips there. Run
+`bin/redleader doctor` to see the selected session path and the expected
+unsupported-platform result. Neither doctor nor install makes changes
+on Linux.
+
+Linux defaults are `~/.local/share/redleader/sessions`,
+`~/.local/state/redleader/logs` and `~/.config/redleader/config.yml`.
+Absolute XDG_DATA_HOME, XDG_STATE_HOME and XDG_CONFIG_HOME override
+the corresponding roots. Existing `rustycanvas/config.yml` takes
+precedence to preserve user settings. Mac session paths stay unchanged.
+
 ## Try one real session
 
 From the repo root use `bin/redleader /path/to/project`. With no path
