@@ -76,19 +76,21 @@ class TerminalStream
   # Programs write a screen in small pieces. Sending each alone costs a request
   # and shows half-drawn screens, so send all that is here. If the program marked
   # an update as unfinished, wait briefly for the rest, up to LONGEST in total.
-  # Scan each piece once, with enough of the last one to find a split marker.
+  # Scan each piece once, with enough of the last one to find a split marker. A
+  # long slice would share the buffer's memory and make Ruby copy it on append.
   def gather(data)
     data = data.b
     deadline = now + LONGEST
     unfinished = false
-    scanned = 0
+    recent = data
     while data.bytesize < 1024 * 1024
-      recent = data.byteslice(scanned..)
       start, finish = recent.rindex(START), recent.rindex(FINISH)
       unfinished = (start || -1) > (finish || -1) if start || finish
-      more = @bytes.pop(timeout: unfinished ? (deadline - now).clamp(0, 0.02) : 0)
+      remaining = deadline - now
+      break if remaining <= 0
+      more = @bytes.pop(timeout: unfinished ? [remaining, 0.02].min : 0)
       break unless more
-      scanned = [data.bytesize - (START.bytesize - 1), 0].max
+      recent = (data.byteslice(1 - START.bytesize..) || data) + more
       data << more
     end
     data

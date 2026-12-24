@@ -136,6 +136,19 @@ class HostedTest < Minitest::Test
     end
   end
 
+  def test_terminal_stream_leaves_waiting_output_for_the_next_read_when_time_is_up
+    with_terminal_stream do |stream, send, _|
+      send.('a')
+      queue = stream.instance_variable_get(:@bytes)
+      Timeout.timeout(2) { sleep 0.001 while queue.empty? }
+      %w[b c d].each { |piece| queue << piece.b }
+      times = [0, 0.05, 0.2]
+      stream.define_singleton_method(:now) { times.shift || 1 }
+      assert_equal 'ab', pulled(stream)
+      assert_equal 'cd', pulled(stream)
+    end
+  end
+
   def test_terminal_stream_keeps_every_byte_of_fragmented_output
     random = Random.new(2026)
     text = Array.new(6000) { ["\e[?2026h", "\e[?2026l", "\e[?20", random.bytes(random.rand(12))].sample(random: random).b }.join
