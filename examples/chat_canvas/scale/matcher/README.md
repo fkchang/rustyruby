@@ -125,6 +125,13 @@ It targets the query array used by `letters.fetch(matched)`. The earlier
 8× result concerned streaming the candidate field. The new gains are
 clearest with long query words and many candidates.
 
+## Ownership and escape spike
+
+[Compare three builds of the unchanged matcher](../../../../experiments/ownership/escape/README.md).
+An experimental compiler borrows split fields and keeps nonescaping
+collections local. Most of the topic batch improvement appeared before
+enabling cross-method analysis. The shipping compiler remains unchanged.
+
 ## What to look at next
 
 - Measure how much time repeated query splitting costs before changing

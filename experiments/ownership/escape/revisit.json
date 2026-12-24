@@ -1,0 +1,144 @@
+{
+  "environment": {
+    "utc": "2026-12-24T18:22:42Z",
+    "checkout": "bccef76f190d1c23fefef87498f8a2090f46d8d3",
+    "compiler_sha256": "655d855e4df95bb797cc65add6252308787df6282f491159a0316ea603b85bf9",
+    "harness_sha256": "a6fcee6b11a1e975437e3b9f9490cb17a09ba0f10beea3bea2dce2bc31cbb42b",
+    "ruby": "ruby 3.4.10 (2026-06-30 revision 2b0b7728dc) +PRISM [arm64-darwin23]",
+    "rustyrb": "rustyruby 0.0.1",
+    "rustc": "rustc 1.92.0 (ded5c06cf 2025-12-08)\nbinary: rustc\ncommit-hash: ded5c06cf21d2b93bffd5d884aa6e96934ee4234\ncommit-date: 2025-12-08\nhost: aarch64-apple-darwin\nrelease: 1.92.0\nLLVM version: 21.1.3",
+    "platform": "Darwin 23.6.0 arm64",
+    "cpu": "Apple M3 Pro",
+    "build": "rustyrb build --release",
+    "original": "b1a64e82c28f9a56bf9cb9aee4a4db3a7e3dcd47",
+    "seed": 4512,
+    "rounds": 12,
+    "mode": "full",
+    "experiment_sha256": "727e93e54ff50906361e03d8d6bdb67eee792da5d215e040860139e0865932d9"
+  },
+  "builds": {
+    "original": {
+      "source_sha256": "a19c28481a91b09c19622e4172d184bbc6d0e5c680bb968aaa4ceaac6f77b159",
+      "rust_sha256": "4d217bc65292fe0443e8786c170dc11e1dc768fe929a35c4362ed142014c7463",
+      "binary_bytes": 481928,
+      "clone_sites": 3,
+      "to_string_sites": 3,
+      "decisions": [
+        [55, "borrow split fields"],
+        [42, "unique array"],
+        [27, "borrow split fields"]
+      ]
+    },
+    "current": {
+      "source_sha256": "23a267ad99bc6699e272b5416d1365a9b1e7d96059e0339e5c50a4bbb33add4e",
+      "rust_sha256": "6756b32966e28d790330a920b054eec55872e0581a43e78e791be2417c78538f",
+      "binary_bytes": 482600,
+      "clone_sites": 0,
+      "to_string_sites": 3,
+      "decisions": [
+        [53, "borrow split fields"],
+        [38, "borrow split fields"],
+        [39, "local tally with borrowed keys"],
+        [40, "unique array"],
+        [27, "borrow split fields"]
+      ]
+    }
+  },
+  "parity": {
+    "rows": 509,
+    "input_sha256": "a722f99e766106f0fcc88f147285e4b241f841c775cb91bbb21c82858f2b4d36",
+    "output_sha256": "d821fe3f58e33c29e0b35b03c535e00ccd2415ea00cf38d7c40ca186507fd324"
+  },
+  "workloads": {
+    "topics_short": {
+      "rows": 1,
+      "input_sha256": "65128e3c2a6233a3f51d57236b8a690bafa8ec405695ce522f8f5c4c57078247",
+      "output_sha256": "4519a97177421e2799ea657fb3981e023a8049035ab09eb242f9049053b91b9c",
+      "samples_ns": {
+        "original": [2800000, 2382000, 2618000, 2202000, 2295000, 3015000, 2517000, 5069000, 2852000, 2276000, 2284000, 2582000],
+        "current": [2763000, 2622000, 2408000, 1922000, 2706000, 2163000, 2205000, 2192000, 2947000, 2708000, 2629000, 2330000]
+      }
+    },
+    "topics_unique": {
+      "rows": 1,
+      "input_sha256": "c2741a2d4a8b5b4a4c153d4f06af37ef8cb4dea39de63858c036999521a5414e",
+      "output_sha256": "4519a97177421e2799ea657fb3981e023a8049035ab09eb242f9049053b91b9c",
+      "samples_ns": {
+        "original": [3331000, 3675000, 3324000, 2957000, 3356000, 3948000, 3322000, 3415000, 3494000, 2975000, 3243000, 3637000],
+        "current": [2327000, 2909000, 2537000, 2096000, 2704000, 2116000, 2488000, 2810000, 2437000, 2015000, 2259000, 2506000]
+      }
+    },
+    "topics_repeated": {
+      "rows": 1,
+      "input_sha256": "3fe73f5a472e38b4e4ac55bd02162792a29aa1acd92f5b842e4db14a1b6b3fee",
+      "output_sha256": "4519a97177421e2799ea657fb3981e023a8049035ab09eb242f9049053b91b9c",
+      "samples_ns": {
+        "original": [4927000, 9515000, 2736000, 2447000, 2743000, 3143000, 3010000, 2339000, 2456000, 2510000, 3810000, 4159000],
+        "current": [2852000, 2338000, 2727000, 2377000, 2150000, 2433000, 3077000, 2674000, 2758000, 2718000, 4507000, 5488000]
+      }
+    },
+    "batch_short": {
+      "rows": 250,
+      "input_sha256": "833abf108e30fcd54df8a89ac7d2c857ff01acaf74eee8478074bf3e05e5e32f",
+      "output_sha256": "bcdb193c48049d4b8dcdee357f74201965dff38db5b7195efd132ead5b48d97b",
+      "samples_ns": {
+        "original": [10166000, 6145000, 6627000, 7680000, 9747000, 6277000, 6663000, 7383000, 6835000, 5960000, 7125000, 6252000],
+        "current": [3804000, 3958000, 4272000, 3290000, 3511000, 3360000, 3388000, 2902000, 3532000, 3320000, 3234000, 2683000]
+      }
+    },
+    "batch_unique": {
+      "rows": 250,
+      "input_sha256": "2cf6fe0c5a01a8c03a7608e3c890aa2f4e1e678508e405dbbd58455c81ab47e5",
+      "output_sha256": "bcdb193c48049d4b8dcdee357f74201965dff38db5b7195efd132ead5b48d97b",
+      "samples_ns": {
+        "original": [208754000, 202132000, 270855000, 222489000, 213212000, 209982000, 222630000, 229565000, 214780000, 206725000, 205531000, 225174000],
+        "current": [4991000, 4171000, 4528000, 4782000, 4758000, 4348000, 6714000, 5468000, 4852000, 4740000, 4890000, 5900000]
+      }
+    },
+    "batch_repeated": {
+      "rows": 250,
+      "input_sha256": "0de0ab76b9f479757ad6ff014124e7b7a32d3405c3252f0bbd16cddd9650319c",
+      "output_sha256": "bcdb193c48049d4b8dcdee357f74201965dff38db5b7195efd132ead5b48d97b",
+      "samples_ns": {
+        "original": [16508000, 15184000, 18021000, 15067000, 15760000, 15206000, 15689000, 14953000, 15357000, 15352000, 15798000, 15686000],
+        "current": [4317000, 5171000, 4717000, 4137000, 4096000, 4451000, 4476000, 4269000, 4434000, 4086000, 4498000, 5023000]
+      }
+    },
+    "search_exact": {
+      "rows": 80,
+      "input_sha256": "5460a696016ba4e3497059bb702c7063be70367207fac6aadb0ec0f7a782efc4",
+      "output_sha256": "585762383ff22631291b70431c3ed6efe9d93bdf180ecc8ad191ca67300301c5",
+      "samples_ns": {
+        "original": [3170000, 2858000, 3015000, 2565000, 2847000, 5453000, 2924000, 3429000, 3269000, 2869000, 2695000, 2676000],
+        "current": [8241000, 3338000, 3144000, 2501000, 2632000, 2473000, 3035000, 2804000, 2706000, 2495000, 2783000, 2702000]
+      }
+    },
+    "search_fuzzy": {
+      "rows": 80,
+      "input_sha256": "eba2b1e215d13fd05a40e29de7623c4aa28c11ce7a5a05da1fcf67408d43dc4e",
+      "output_sha256": "4ef05e641bbf0a939ed88c91a6cb3d6192ebaef91b1edacc0c14fb5ac0f01656",
+      "samples_ns": {
+        "original": [2585000, 2776000, 2746000, 2520000, 3339000, 2636000, 2683000, 2598000, 2684000, 2621000, 4265000, 2704000],
+        "current": [2922000, 2910000, 2519000, 2581000, 3106000, 2949000, 3008000, 2516000, 2557000, 2449000, 9979000, 2995000]
+      }
+    },
+    "search_miss": {
+      "rows": 80,
+      "input_sha256": "78f8443b052084aaab9369695608c75886afb59c0001e4ca0c1141a899f3ca56",
+      "output_sha256": "068a0a2ef4b714d9bdd201738d320a3416d2434cf6695c1d2c5587ae1ccb0376",
+      "samples_ns": {
+        "original": [2652000, 2773000, 3371000, 3101000, 3532000, 2876000, 3448000, 2899000, 2515000, 2663000, 2629000, 3241000],
+        "current": [2930000, 2611000, 3020000, 3562000, 2693000, 2586000, 2876000, 2566000, 2762000, 2929000, 3175000, 2890000]
+      }
+    },
+    "search_long_miss": {
+      "rows": 80,
+      "input_sha256": "b59bcded026915c4752bf57f2c2b3d53c8318aec340e50a87f8252075facc522",
+      "output_sha256": "068a0a2ef4b714d9bdd201738d320a3416d2434cf6695c1d2c5587ae1ccb0376",
+      "samples_ns": {
+        "original": [5514000, 5308000, 5962000, 4839000, 5164000, 4991000, 5225000, 4784000, 5295000, 5042000, 5086000, 5030000],
+        "current": [5091000, 5406000, 4457000, 4179000, 4241000, 4063000, 3869000, 3485000, 4371000, 3959000, 4041000, 3524000]
+      }
+    }
+  }
+}

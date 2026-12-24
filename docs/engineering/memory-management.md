@@ -1,7 +1,9 @@
 # How much memory management can the compiler remove?
 
-**Design exploration.** The character index is implemented. The general
-ownership analysis and experiments below are proposals.
+**Design exploration.** The character index ships in the compiler. The
+[ownership and escape spike](../../experiments/ownership/escape/README.md)
+tests a subset of the ideas below in an isolated compiler subclass. Arenas
+and tracing collection remain proposals.
 
 RustyRuby already generates ordinary Rust values with deterministic
 destruction. It uses reference-counted handles where Ruby code needs to

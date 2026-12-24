@@ -6,6 +6,10 @@ The initial spike used handwritten prototypes.
 
 [Read the full investigation and commit history](../../docs/engineering/ruby-to-rust-performance.md), including the application benchmarks that followed this study.
 
+The [next spike](escape/README.md) asks how much more we can save by
+following uses across helpers. It compares the shipping compiler, local
+analysis and cross-method analysis on the same Red Leader matcher.
+
 ## Compiler follow-up
 
 [Optimized samples](optimized.csv) use the compiler changes in this checkout.

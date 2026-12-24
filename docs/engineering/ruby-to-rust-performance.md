@@ -195,3 +195,18 @@ was 2.65× faster for ASCII and 2.80× faster for Unicode. The standard
 short-query cases were inconclusive. The [memory design note](memory-management.md)
 uses this example to ask when the compiler needs to allocate, borrow or
 share storage in the first place.
+
+## 7. Follow the value into the next method
+
+The [ownership and escape spike](../../experiments/ownership/escape/README.md)
+compared three compilers on the same Ruby. For 250 topic requests with 80
+distinct terms, stock took 10.86 ms. Local analysis reduced that to 5.57 ms
+by borrowing the words and simplifying the tally and tag buffer. Following
+the input fields through helper calls brought the median to 5.25 ms, within
+the variation of the local build.
+
+A separate 4 KiB helper loop did benefit from looking across calls. Proving
+that two successive helpers only read their input took it from 11.26 to
+3.37 ms. The practical next step is to test local collection changes in
+isolation and look for real applications with repeated cross-method copies.
+The prototype stays under experiments. No production speedup is implied.
