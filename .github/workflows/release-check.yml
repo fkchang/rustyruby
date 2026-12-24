@@ -41,6 +41,8 @@ jobs:
         run: |
           ruby spec/verify_build_cache.rb
           ruby spec/verify_target_cache.rb
+      - name: Check desktop database paths after the rename
+        run: ruby spec/verify_renamed_desktop_paths.rb
       - name: Check setup menu and terminal controls
         run: ruby spec/verify_setup_menu.rb
       - name: Test local contribution workflow

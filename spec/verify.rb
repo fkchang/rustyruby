@@ -187,6 +187,7 @@ require_relative "verify_phlex"
 require_relative "verify_score_report"
 require_relative "verify_conversions"
 require_relative "verify_native_import"
+require_relative "verify_renamed_desktop_paths"
 require_relative "verify_ratatui"
 require_relative "verify_ratatui_tutorials"
 RatatuiTutorialChecks.verify
