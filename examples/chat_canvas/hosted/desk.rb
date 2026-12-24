@@ -13,7 +13,7 @@ class Desk
   # The terminal places this name in a quoted CSS value. Any installed family
   # is allowed, but nothing that could end the quote or the declaration.
   FONT = /\A[^\p{Cntrl}"'\\;{}<>]{1,100}\z/
-  DEFAULTS = {'font'=>'Menlo', 'size'=>13, 'meta'=>true, 'ligatures'=>true, 'theme'=>'light', 'terminalTheme'=>'Default', 'reopen'=>'important', 'compact'=>false, 'rightHidden'=>false, 'columns'=>nil, 'rows'=>nil}.freeze
+  DEFAULTS = {'font'=>'Menlo', 'size'=>13, 'meta'=>true, 'ligatures'=>true, 'gpu'=>true, 'theme'=>'light', 'terminalTheme'=>'Default', 'reopen'=>'important', 'compact'=>false, 'rightHidden'=>false, 'columns'=>nil, 'rows'=>nil}.freeze
 
   def initialize(home, origin, project: nil, kind: nil, core: HostedTerminal.core, launcher: HostedTerminal, jump: Jump.new)
     @jump = jump
@@ -144,7 +144,7 @@ class Desk
         raise ArgumentError, 'Choose a listed terminal theme.' unless Themes.terminal?(prefs['terminalTheme'])
         raise ArgumentError, 'Use a size from 11 to 24.' unless prefs['size'].is_a?(Integer) && prefs['size'].between?(11,24)
         raise ArgumentError unless %w[important any manual].include?(prefs['reopen'])
-        raise ArgumentError unless %w[meta ligatures compact rightHidden].all? { |key| [true,false].include?(prefs[key]) }
+        raise ArgumentError unless %w[meta ligatures gpu compact rightHidden].all? { |key| [true,false].include?(prefs[key]) }
         raise ArgumentError unless %w[columns rows].all? { |k| prefs[k].nil? || (prefs[k].is_a?(Integer) && prefs[k].between?(10,90)) }
         @layout['preferences'] = prefs
       when 'close' then end_sessions(request)

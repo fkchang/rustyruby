@@ -26,8 +26,10 @@ in the center and a separate six-tab panel and StreamWeaver canvas for each conv
   only a background, its text turns dark or white to stay readable. The
   Default terminal theme changes with the app theme. Pick any other to keep it.
   Light (default) with Default is the original look.
-* **Settings** also changes the font, size and ligatures in every terminal tab.
-  The list shows installed fonts that macOS marks as monospaced, plus SF Mono.
+* **Settings** also changes the font, size and ligatures in every terminal tab,
+  and whether terminals draw with the GPU. Turning that off saves memory, but
+  scrolling and full-screen programs draw more slowly.
+  The font list shows installed fonts that macOS marks as monospaced, plus SF Mono.
   Restart Red Leader after installing a font.
 * **Jump** (⌘K) searches across hosted sessions, including unloaded ones.
   Each word can match anywhere, with exact hits ahead of subsequences.
@@ -242,6 +244,19 @@ rejects quotes and other CSS punctuation. WebKit draws user-installed fonts in
 page text but ignores them in canvas text measurement. The terminal page hides
 OffscreenCanvas so xterm measures page text instead. A hidden terminal cannot
 be measured, so new font settings wait until it is visible.
+
+Each read of the terminal stream returns everything that has arrived. If a
+program marked an update as unfinished (mode 2026), the read waits up to 20 ms
+for each next piece. One request per piece made held keys jerky in btop.
+
+xterm draws with WebGL. That splits ligatures and joined emoji by cell, so
+`terminal.js` marks those runs and WebGL draws each as one shape. Only symbols
+and `www` are marked, so a font that joins other letters shows them apart.
+WebKit's canvas uses installed fonts only while it is in the page, so the glyph
+canvas is attached before xterm draws ahead of time. A loaded terminal keeps
+its WebGL context while hidden and gives it up when the desk unloads it. If
+WebGL fails, xterm draws page text until the pane reloads or the GPU setting is
+turned off and on.
 
 `themes.rb` holds every app theme. Pages use its color names, never literal
 colors. To add a theme, define the same names and list it in `APP` with its
