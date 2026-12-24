@@ -82,7 +82,72 @@ class LiveBridgeTest < Minitest::Test
     end
   end
 
+  def test_original_recorder_captures_merged_stream_and_exit
+    with_recording_repo do |repo, receipt|
+      output, errors, status = run_recorded(repo, receipt)
+      assert status.success?, errors
+      path = Dir.glob(File.join(repo, "log/mass-deploy/*.jsonl")).fetch(0)
+      events = File.readlines(path).map { |line| JSON.parse(line) }
+      assert_recorded_stream(events)
+      assert_includes output, path
+      assert_equal 1, File.readlines(receipt).count { |line| JSON.parse(line)["kind"] == "runner" }
+    end
+  end
+
+  def test_original_recorder_preserves_failure_and_existing_file
+    with_recording_repo do |repo, receipt|
+      path = File.join(repo, "capture.jsonl")
+      File.write(path, "existing")
+      _, errors, status = run_recorded(repo, receipt, "MASS_DEPLOY_RECORD_PATH" => path,
+        "FAKE_RUNNER_MODE" => "nonzero_after_done")
+      assert_equal 7, status.exitstatus, errors
+      assert_equal "existing", File.read(path)
+      assert_equal 7, JSON.parse(File.readlines(File.join(repo, "capture-1.jsonl")).last).fetch("status")
+    end
+  end
+
+  def test_recording_open_failure_or_opt_out_does_not_block_runner
+    with_recording_repo do |repo, receipt|
+      blocked = File.join(repo, "not-a-directory")
+      File.write(blocked, "existing")
+      output, errors, status = run_recorded(repo, receipt, "MASS_DEPLOY_RECORD_PATH" => File.join(blocked, "log.jsonl"))
+      assert status.success?, errors
+      assert_includes errors, "[recording] could not start recording"
+      assert_includes output, "billing-engine deployed"
+      _, errors, status = run_recorded(repo, receipt, "MASS_DEPLOY_RECORD" => "0")
+      assert status.success?, errors
+      assert_empty Dir.glob(File.join(repo, "log/mass-deploy/*.jsonl"))
+    end
+  end
+
   private
+
+  def assert_recorded_stream(events)
+    assert_equal({"type" => "header", "version" => 1,
+      "systems" => %w[admin billing-engine]}, events.first)
+    assert_equal ["deploying admin", "admin deployed in 0.10 seconds",
+      "deploying billing-engine", "billing worker stderr", "billing-engine deployed in 0.10 seconds",
+      "final output without newline"], events[1...-1].map { |event| event.fetch("text") }
+    assert_equal 0, events.last.fetch("status")
+    times = events.drop(1).map { |event| event.fetch("at_ms") }
+    assert_equal times.sort, times
+  end
+
+  def with_recording_repo
+    source = ENV["R2R_MASS_DEPLOY_RECORDER"]
+    skip "Set R2R_MASS_DEPLOY_RECORDER to the original lib/deploy_recorder.rb" unless source
+    with_fixture_repo do |repo, receipt|
+      FileUtils.cp(source, File.join(repo, "lib/deploy_recorder.rb"))
+      yield repo, receipt
+    end
+  end
+
+  def run_recorded(repo, receipt, extra = {})
+    environment = {"FAKE_RECEIPT" => receipt, "FAKE_RUNNER_MODE" => "success",
+      "MASS_DEPLOY_RECORD" => nil, "MASS_DEPLOY_RECORD_PATH" => nil,
+      "PATH" => "#{repo}/bin:#{File.dirname(RbConfig.ruby)}:#{ENV.fetch('PATH')}"}.merge(extra)
+    Open3.capture3(environment, RbConfig.ruby, BRIDGE, "run", repo, "false", "", "admin", "billing-engine")
+  end
 
   def fake_repo
     Dir.mktmpdir("mass-deploy-bridge-") do |repo|

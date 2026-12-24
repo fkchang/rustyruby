@@ -4,6 +4,7 @@ require "open3"
 require "rbconfig"
 require "tmpdir"
 require_relative "../../spec/verify_ratatui_tutorials"
+require_relative "test/support/fake_deploy_repo"
 
 binary = ENV.fetch("R2R_MASS_DEPLOY_BINARY")
 bridge = ENV.fetch("R2R_MASS_DEPLOY_BRIDGE")
@@ -37,20 +38,10 @@ end
 def with_fake(binary, bridge, fixture, discovery: "normal", runner: "success",
               rows: 30, columns: 100, note: "")
   Dir.mktmpdir("mass-deploy-live-") do |repo|
-    FileUtils.cp_r(File.join(fixture, "."), repo)
-    File.chmod(0o755, File.join(repo, "bin/bundle"))
     receipt = File.join(repo, "receipt.jsonl")
     preload_marker = File.join(repo, "preload-used")
-    preload = File.join(repo, "preload.rb")
-    File.write(preload, "File.write(#{preload_marker.inspect}, 'used')\n")
-    environment = {
-      "PATH" => "#{repo}/bin:#{File.dirname(RbConfig.ruby)}:#{ENV.fetch('PATH')}",
-      "FAKE_RECEIPT" => receipt, "FAKE_DISCOVERY_MODE" => discovery,
-      "FAKE_RUNNER_MODE" => runner, "FAKE_NOTE_MODE" => note,
-      "FAKE_CHILD_PID" => File.join(repo, "grandchild.pid"),
-      "BUNDLE_GEMFILE" => File.join(repo, "foreign-Gemfile"),
-      "RUBYOPT" => "-r#{preload}", "JIRA_TOKEN" => "fixture-present"
-    }
+    preload = FakeDeployRepo.prepare(repo, fixture, preload_marker)
+    environment = FakeDeployRepo.environment(repo, preload, receipt, discovery:, runner:, note:)
     app = RatatuiTutorialChecks::Session.new(binary, "--live", repo, bridge,
       rows: rows, columns: columns, env: environment)
     yield app, repo, receipt, preload_marker
@@ -105,6 +96,14 @@ with_fake(binary, bridge, fixture, discovery: "delayed") do |app, repo, receipt,
   check(runner_row.fetch("bundle_gemfile") == File.join(repo, "Gemfile"), "runner Gemfile")
   check(!runner_row.fetch("rubyopt_present") && runner_row.fetch("token_present"), "runner env presence")
   check(!File.exist?(preload), "foreign RUBYOPT executed before bridge")
+  if ENV["R2R_MASS_DEPLOY_RECORDER"]
+    recordings = Dir.glob(File.join(repo, "log/mass-deploy/*.jsonl"))
+    check(recordings.length == 1, "expected exactly one recording")
+    events = receipts(recordings.first)
+    check(events.first.fetch("systems") == %w[admin billing-engine] &&
+      events.last.fetch("status") == 0 && events.any? { |event| event["text"] == "billing worker stderr" },
+      "recording did not preserve the batch stream")
+  end
 end
 with_fake(binary, bridge, fixture, discovery: "multi", runner: "interleaved") do |app, _repo, receipt, _preload|
   start(app)

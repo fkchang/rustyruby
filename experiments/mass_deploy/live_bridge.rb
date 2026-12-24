@@ -37,10 +37,56 @@ def run_deploy(repo, cms_skipped, spoken_note, systems)
   args = ["exec", "ruby", runner, "--systems", systems.join(",")]
   args << "--cms-skipped" if cms_skipped == "true"
   args.push("--also-say", spoken_note) unless spoken_note.empty?
-  exec({"BUNDLE_GEMFILE" => File.join(repo, "Gemfile"), "RUBYOPT" => nil},
-    "bundle", *args, chdir: repo)
+  environment = {"BUNDLE_GEMFILE" => File.join(repo, "Gemfile"), "RUBYOPT" => nil}
+  recorder = open_recorder(repo, systems)
+  exec(environment, "bundle", *args, chdir: repo) unless recorder
+
+  exit stream_recorded_deploy(environment, ["bundle", *args], repo, recorder)
 rescue SystemCallError => error
   abort "Deployment runner unavailable (#{error.class})"
+end
+
+def open_recorder(repo, systems)
+  return if ENV["MASS_DEPLOY_RECORD"] == "0"
+
+  require File.join(repo, "lib/deploy_recorder")
+  path = ENV["MASS_DEPLOY_RECORD_PATH"]
+  path = DeployRecorder.path_from_argv([], by_default: true) if path.nil? || path.empty?
+  recorder = DeployRecorder.open(File.expand_path(path), systems)
+  $stdout.sync = true
+  return nil if report_recording_error(recorder)
+
+  puts "[recording] #{recorder.path}"
+  recorder
+rescue LoadError, StandardError => error
+  warn "[recording] unavailable; continuing without recording (#{error.class})"
+  nil
+end
+
+def report_recording_error(recorder)
+  error = recorder.take_error
+  warn "[recording] #{error}" if error
+  !error.nil?
+end
+
+# Keep the original command and its process group. Only mirror its merged
+# output to the same recorder the StreamWeaver UI uses. Never retry a deploy.
+def stream_recorded_deploy(environment, command, repo, recorder)
+  status = 1
+  IO.popen(environment, command, chdir: repo, err: [:child, :out]) do |io|
+    io.each_line do |line|
+      $stdout.write(line.end_with?("\n") ? line : "#{line}\n")
+      recorder.line(line.chomp)
+      report_recording_error(recorder)
+    end
+  end
+  status = $?.exitstatus || 1
+  status
+ensure
+  recorder.exit_status(status)
+  recorder.close
+  report_recording_error(recorder)
+  puts "[recording] #{recorder.path}"
 end
 
 command, repo, *arguments = ARGV
