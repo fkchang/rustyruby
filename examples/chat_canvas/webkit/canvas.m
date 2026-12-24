@@ -43,6 +43,14 @@
     [self evaluateJavaScript:@"openFromMenu('edit')" completionHandler:nil];
 }
 
+- (void)nextTab:(id)sender {
+    [self evaluateJavaScript:@"openFromMenu('next')" completionHandler:nil];
+}
+
+- (void)previousTab:(id)sender {
+    [self evaluateJavaScript:@"openFromMenu('previous')" completionHandler:nil];
+}
+
 - (void)openSettings:(id)sender {
     [self evaluateJavaScript:@"openFromMenu('settings')" completionHandler:nil];
 }
@@ -173,6 +181,12 @@ void attach_canvas(void *parent, const char *url, const char *left, const char *
         NSMenuItem *last = [window addItemWithTitle:@"Review Last Closed Tab" action:@selector(reviewLast:) keyEquivalent:@"t"];
         last.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
         last.target = canvas;
+        NSMenuItem *next = [window addItemWithTitle:@"Next Tab" action:@selector(nextTab:) keyEquivalent:@"\t"];
+        next.keyEquivalentModifierMask = NSEventModifierFlagControl;
+        next.target = canvas;
+        NSMenuItem *previous = [window addItemWithTitle:@"Previous Tab" action:@selector(previousTab:) keyEquivalent:@"\t"];
+        previous.keyEquivalentModifierMask = NSEventModifierFlagControl | NSEventModifierFlagShift;
+        previous.target = canvas;
     }
     canvas.page = [NSURL URLWithString:[NSString stringWithUTF8String:url]];
     canvas.navigationDelegate = canvas;

@@ -80,8 +80,8 @@ Preserve ⌘K for fuzzy navigation. Try a leading > for actions. Compare
 discoverability and focus behavior with Herdr, T3 and Rex before finalizing.
 Candidates are ⌘B and ⌘⌥B for sidebars, and ⌘⇧Return to expand or restore the
 focused panel. Escape already restores an expanded panel. The hosted window uses
-⌘N for a workspace, ⌘T for a tab, ⌘E to edit it, ⌘, for Settings, ⌘W for tab
-close, ⌘⇧W for detach and ⌘⇧T for review.
+⌘N for a workspace, ⌘T for a tab, ⌘E to edit it, ⌘, for Settings, ⌃Tab and
+⌃⇧Tab to move between tabs, ⌘W for tab close, ⌘⇧W for detach and ⌘⇧T for review.
 
 For splits, consider an optional Emacs-style prefix inspired by
 [Herdr's configurable prefix](https://herdr.dev/tui/docs/config-reference/).

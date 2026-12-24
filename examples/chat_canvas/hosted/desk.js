@@ -313,6 +313,16 @@ $('prefs').onclick=()=>{
   openDialog($('settings'))
 }
 $('prefCancel').onclick=()=>$('settings').close()
+// Move along the current workspace's tabs, unless the side panel has the keyboard.
+function stepTab(by){
+  const field=panes.get(active)?.contentDocument?.activeElement
+  if(field?.closest('body *')&&!field.closest('#terminal'))return
+  const tab=model.tabs.find(t=>t.id===model.selected)
+  if(!tab)return
+  const tabs=groupTabs(groupOf(tab.group)).filter(t=>t.key)
+  const next=tabs[(tabs.indexOf(tab)+by+tabs.length)%tabs.length]
+  if(next&&next!==tab)select(next)
+}
 // The native menu's commands. A dialog that is already open keeps its text.
 function openFromMenu(what){
   if(!model||document.querySelector('dialog[open]'))return
@@ -323,6 +333,7 @@ function openFromMenu(what){
   // Fleet covers the current tab.
   if(model.review||!$('fleet').hidden)return
   if(what==='edit')return $('edit').click()
+  if(what==='next'||what==='previous')return stepTab(what==='next'?1:-1)
   const group=groupOf(model.tabs.find(t=>t.id===model.selected)?.group)
   if(group)edit('new',group)
   else edit('create')
