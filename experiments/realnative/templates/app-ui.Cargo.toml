@@ -1,0 +1,9 @@
+[package]
+name = "app-ui"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+realnative = { path = "../../../crates/realnative" }
+app-logic = { path = "../app-logic" }

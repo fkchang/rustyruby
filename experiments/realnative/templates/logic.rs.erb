@@ -1,0 +1,233 @@
+use std::sync::Mutex;
+use storage::rusqlite::{params, Connection};
+
+uniffi::setup_scaffolding!();
+realnative_l10n::setup!(source = "en");
+
+// Translated from counter.rb by RustyRuby::Program, then embedded without rewriting.
+<%= increment %>
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct <%= @logic %>Vm {
+    pub label: String,
+    pub can_reset: bool,
+}
+
+#[derive(uniffi::Enum, Clone, Debug)]
+pub enum <%= @logic %>Event { Increment, Reset }
+
+#[derive(uniffi::Object, Default)]
+pub struct <%= @logic %> { count: Mutex<i64> }
+
+#[uniffi::export]
+impl <%= @logic %> {
+    #[uniffi::constructor]
+    pub fn new() -> Self { Self::default() }
+
+    pub fn view(&self) -> <%= @logic %>Vm {
+        let count = *self.count.lock().unwrap();
+        <%= @logic %>Vm { label: format!("Count: {count}"), can_reset: count != 0 }
+    }
+
+    pub fn handle(&self, event: <%= @logic %>Event) -> <%= @logic %>Vm {
+        let mut count = self.count.lock().unwrap();
+        match event {
+            <%= @logic %>Event::Increment => *count = rule_increment(*count),
+            <%= @logic %>Event::Reset => *count = 0,
+        }
+        drop(count);
+        self.view()
+    }
+}
+
+const MIGRATIONS: [&str; 1] = ["CREATE TABLE IF NOT EXISTS tasks (
+    id INTEGER PRIMARY KEY, title TEXT NOT NULL, project TEXT NOT NULL,
+    assignee TEXT NOT NULL, status TEXT NOT NULL, priority INTEGER NOT NULL CHECK(priority >= <%= @fields.find { |f| f.name == :priority }.min %>)
+);"];
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct TaskRowVm { pub id: i64, pub label: String, pub priority: i64 }
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct TasksVm {
+    pub search: String,
+    pub tasks: Vec<TaskRowVm>,
+    pub editing: bool,
+    pub detail: String,
+<% @fields.each do |field| -%>
+    pub <%= field.name %>: String,
+<% end -%>
+    pub error: String,
+}
+
+#[derive(uniffi::Enum, Clone, Debug)]
+pub enum TasksEvent {
+    SearchChanged(String), Select(i64), Cancel,
+<% @fields.each do |field| -%>
+    <%= field.name.to_s.split('_').map(&:capitalize).join %>Changed(String),
+<% end -%>
+    Save,
+}
+
+#[derive(Default)]
+struct Draft {
+    selected: Option<i64>, search: String,
+<% @fields.each do |field| -%>
+    <%= field.name %>: String,
+<% end -%>
+    error: String,
+}
+
+impl Draft {
+    fn select(&mut self, db: &Connection, id: i64) {
+        let task = db.query_row(
+            "SELECT title, project, assignee, status, priority FROM tasks WHERE id = ?1", [id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get::<_, i64>(4)?)));
+        if let Ok((title, project, assignee, status, priority)) = task {
+            self.selected = Some(id);
+            self.title = title;
+            self.project = project;
+            self.assignee = assignee;
+            self.status = status;
+            self.priority = priority.to_string();
+            self.error.clear();
+        }
+    }
+
+    fn validated_priority(&self) -> Option<i64> {
+        let required = [&self.title, &self.project, &self.assignee, &self.status];
+        if required.iter().any(|field| field.trim().is_empty()) {
+            return None;
+        }
+        self.priority.trim().parse::<i64>().ok().filter(|value| *value >= <%= @fields.last.min %>)
+    }
+
+    fn save(&mut self, db: &Connection) {
+        let Some(priority) = self.validated_priority() else {
+            self.error = "Fill every field; priority must be a nonnegative integer".into();
+            return;
+        };
+        let Some(id) = self.selected else { return };
+        let result = db.execute("UPDATE tasks SET title=?1, project=?2, assignee=?3, status=?4, priority=?5 WHERE id=?6",
+            params![self.title.trim(), self.project.trim(), self.assignee.trim(), self.status.trim(), priority, id]);
+        if matches!(result, Ok(1)) {
+            self.selected = None;
+            self.error.clear();
+        } else {
+            self.error = "Could not save task".into();
+        }
+    }
+}
+
+#[derive(uniffi::Object)]
+pub struct Tasks { db: Mutex<Connection>, draft: Mutex<Draft> }
+
+impl Tasks {
+    fn matching_tasks(&self, search: &str) -> Vec<TaskRowVm> {
+        let db = self.db.lock().unwrap();
+        let query = format!("%{}%", search.to_lowercase());
+        let mut stmt = db.prepare("SELECT id, title, project, assignee, status, priority FROM tasks
+            WHERE <%= @resource_screen.search_fields.map { |name| "lower(#{name}) LIKE ?1" }.join(' OR ') %>
+            ORDER BY priority, id").unwrap();
+        let rows = stmt.query_map([query], |row| Ok(TaskRowVm {
+            id: row.get(0)?, label: format!("{} · {} · {} · {} · {}",
+                row.get::<_, String>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?,
+                row.get::<_, String>(4)?, row.get::<_, i64>(5)?), priority: row.get(5)?
+        })).unwrap();
+        rows.collect::<Result<Vec<_>, _>>().unwrap()
+    }
+
+    fn with_db(db: Connection) -> Self {
+        db.execute_batch(MIGRATIONS[0]).expect("create task table");
+        let count: i64 = db.query_row("SELECT count(*) FROM tasks", [], |row| row.get(0)).expect("count tasks");
+        if count == 0 {
+<% @seeds.each do |seed| -%>
+            db.execute("INSERT INTO tasks (title, project, assignee, status, priority) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![<%= @fields.map { |field| field.type == :integer ? seed.fetch(field.name) : seed.fetch(field.name).dump }.join(', ') %>]).unwrap();
+<% end -%>
+        }
+        Self { db: Mutex::new(db), draft: Mutex::new(Draft::default()) }
+    }
+}
+
+#[uniffi::export]
+impl Tasks {
+    #[uniffi::constructor]
+    pub fn new() -> Self {
+        let db = storage::open_db("rustyruby-project-manager.db", &MIGRATIONS)
+            .expect("open persistent project manager database");
+        Self::with_db(db)
+    }
+
+    pub fn view(&self) -> TasksVm {
+        let draft = self.draft.lock().unwrap();
+        let tasks = self.matching_tasks(&draft.search);
+        TasksVm {
+            search: draft.search.clone(), tasks, editing: draft.selected.is_some(),
+            detail: draft.selected.map(|id| format!("Task #{id}")).unwrap_or_default(),
+<% @fields.each do |field| -%>
+            <%= field.name %>: draft.<%= field.name %>.clone(),
+<% end -%>
+            error: draft.error.clone(),
+        }
+    }
+
+    pub fn handle(&self, event: TasksEvent) -> TasksVm {
+        let mut draft = self.draft.lock().unwrap();
+        match event {
+            TasksEvent::SearchChanged(value) => draft.search = value,
+            TasksEvent::Select(id) => draft.select(&self.db.lock().unwrap(), id),
+            TasksEvent::Cancel => { draft.selected = None; draft.error.clear(); }
+<% @fields.each do |field| -%>
+            TasksEvent::<%= field.name.to_s.split('_').map(&:capitalize).join %>Changed(value) => draft.<%= field.name %> = value,
+<% end -%>
+            TasksEvent::Save => draft.save(&self.db.lock().unwrap()),
+        }
+        drop(draft);
+        self.view()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counter_increments_and_resets() {
+        let counter = <%= @logic %>::new();
+        assert_eq!(counter.handle(<%= @logic %>Event::Increment).label, "Count: 1");
+        assert!(!counter.handle(<%= @logic %>Event::Reset).can_reset);
+    }
+
+    #[test]
+    fn task_search_edit_validation() {
+        let tasks = Tasks::with_db(Connection::open_in_memory().unwrap());
+        assert_eq!(tasks.view().tasks.len(), 3);
+        assert_eq!(tasks.handle(TasksEvent::SearchChanged("changelog".into())).tasks.len(), 1);
+        let id = tasks.view().tasks[0].id;
+        tasks.handle(TasksEvent::Select(id));
+        assert!(tasks.handle(TasksEvent::PriorityChanged("-1".into())).editing);
+        assert!(!tasks.handle(TasksEvent::Save).error.is_empty());
+        tasks.handle(TasksEvent::PriorityChanged("4".into()));
+        tasks.handle(TasksEvent::TitleChanged("Updated changelog".into()));
+        assert!(!tasks.handle(TasksEvent::Save).editing);
+        assert!(tasks.handle(TasksEvent::SearchChanged("updated".into())).tasks[0].label.contains("Updated"));
+    }
+
+    #[test]
+    fn saved_edit_survives_database_reopen() {
+        let path = std::env::temp_dir().join(format!("rustyruby-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let tasks = Tasks::with_db(storage::open_db_at(path.clone(), &MIGRATIONS).unwrap());
+            let id = tasks.view().tasks[0].id;
+            tasks.handle(TasksEvent::Select(id));
+            tasks.handle(TasksEvent::TitleChanged("Persisted title".into()));
+            assert!(!tasks.handle(TasksEvent::Save).editing);
+        }
+        let tasks = Tasks::with_db(storage::open_db_at(path.clone(), &MIGRATIONS).unwrap());
+        assert_eq!(tasks.handle(TasksEvent::SearchChanged("Persisted title".into())).tasks.len(), 1);
+        drop(tasks);
+        let _ = std::fs::remove_file(&path);
+    }
+}

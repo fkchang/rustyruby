@@ -1,0 +1,46 @@
+use app_logic::{<%= @logic %>Event, <%= @logic %>Vm, TasksEvent, TasksVm};
+use realnative::prelude::*;
+
+#[rn::app]
+pub fn app() -> App {
+    tabs![<%= @definition.tabs.map { |name, title| "tab(#{name}, #{title.dump})" }.join(', ') %>]
+}
+
+#[rn::screen(logic = <%= @logic %>)]
+pub fn counter(vm: &<%= @logic %>Vm, ui: &Ui<<%= @logic %>Event>) -> View {
+    ui.title(<%= @counter_screen.title_text.dump %>);
+    vstack![
+<% @counter_screen.items.each do |item| -%>
+<% if item[0] == :label -%>
+        text(&vm.<%= item[1] %>).style(TextStyle::<%= item[2].to_s.capitalize %>),
+<% elsif item[0] == :button -%>
+        button(<%= item[1].dump %>)<%= ".enabled(vm.#{item[3]})" if item[3] %>.on_press(ui.send(<%= @logic %>Event::<%= item[2] %>)),
+<% end -%>
+<% end -%>
+    ].gap(16.0).padding(16.0)
+}
+
+#[rn::screen(logic = Tasks)]
+pub fn tasks(vm: &TasksVm, ui: &Ui<TasksEvent>) -> View {
+    ui.title(<%= @resource_screen.title.dump %>);
+    vstack![
+        input(&vm.search).placeholder(<%= @resource_screen.search_label.dump %>)
+            .on_change(ui.send_with(TasksEvent::SearchChanged)),
+        if vm.editing {
+            scroll(vstack![
+                text(&vm.detail).style(TextStyle::Headline),
+<% @fields.each do |field| -%>
+                input(&vm.<%= field.name %>).placeholder(<%= field.label.dump %>)
+                    .on_change(ui.send_with(TasksEvent::<%= field.name.to_s.split('_').map(&:capitalize).join %>Changed)),
+<% end -%>
+                text(&vm.error),
+                button("Save").on_press(ui.send(TasksEvent::Save)),
+                button("Cancel").on_press(ui.send(TasksEvent::Cancel)),
+            ].gap(8.0))
+        } else {
+            list(&vm.tasks, |task| {
+                button(&task.label).on_press(ui.send(TasksEvent::Select(task.id)))
+            }).empty(text("No matching tasks"))
+        },
+    ].gap(12.0).padding(16.0)
+}

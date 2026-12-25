@@ -1,0 +1,15 @@
+[app]
+name = "RustyRubyPrototype"
+bundle_id = "dev.realnative.examples.rustyruby"
+kotlin_package = "dev.realnative.examples.rustyruby"
+start_screen = "counter"
+source_language = "en"
+
+[ios]
+min_version = "18.0"
+
+[android]
+min_sdk = 24
+
+[framework]
+path = "../.."
