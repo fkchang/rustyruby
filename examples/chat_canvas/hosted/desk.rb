@@ -15,7 +15,7 @@ class Desk
   FONT = /\A[^\p{Cntrl}"'\\;{}<>]{1,100}\z/
   DEFAULTS = {'font'=>'Menlo', 'size'=>13, 'meta'=>true, 'ligatures'=>true, 'gpu'=>true, 'theme'=>'light', 'terminalTheme'=>'Default', 'reopen'=>'important', 'compact'=>false, 'rightHidden'=>false, 'columns'=>nil, 'rows'=>nil}.freeze
 
-  def initialize(home, origin, project: nil, kind: nil, core: HostedTerminal.core, launcher: HostedTerminal, jump: Jump.new)
+  def initialize(home, origin, first_theme: 'flight-manual', project: nil, kind: nil, core: HostedTerminal.core, launcher: HostedTerminal, jump: Jump.new)
     @jump = jump
     @hot = {}
     @home, @origin, @core, @launcher = home, origin, core, launcher
@@ -26,6 +26,7 @@ class Desk
     raise 'The Red Leader workspace is already open.' unless @lock.flock(File::LOCK_EX | File::LOCK_NB)
     first_launch = !File.exist?(@path)
     load_layout(first_launch)
+    @layout['preferences']['theme'] = Themes.name(first_theme) if first_launch
     restore_tabs(project, kind, first_launch)
     save
     @events = FleetEvents.new(core, home) { |address, status| report_activity(address, status) }

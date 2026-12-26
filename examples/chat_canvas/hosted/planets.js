@@ -11,7 +11,9 @@ function planetArt(name){
     '<g fill="#142636" fill-opacity=".22"><ellipse cx="53" cy="41" rx="10" ry="8"/><ellipse cx="87" cy="65" rx="13" ry="8"/><circle cx="86" cy="32" r="5"/><circle cx="62" cy="68" r="4"/></g>'
   ]
   const key='planet'+seed
-  const art=node('div','')
+  const art=node('div','world-art')
+  art.setAttribute('aria-hidden','true')
+  art.style.setProperty('--world-position', ['0% 0%','100% 0%','0% 100%','100% 100%'][seed%4])
   art.innerHTML=`<svg viewBox="0 0 146 105" aria-hidden="true" stroke="${ink}" stroke-linejoin="round" stroke-linecap="round" stroke-width="2">
     <defs><clipPath id="${key}"><circle cx="72" cy="51" r="35"/></clipPath></defs>
     <g fill="none" stroke="${paper}" stroke-width="1.3"><path d="M17 21l3 6 6 1-6 2-2 6-2-6-5-1 5-2zM114 77l2 4 5 1-5 1-2 5-1-5-4-1 4-1z"/><ellipse cx="72" cy="52" rx="68" ry="17" transform="rotate(-22 72 52)" stroke-dasharray="5 6"/></g>
@@ -23,5 +25,5 @@ function planetArt(name){
     ${seed%3===0?'<path d="M36 59Q-9 98 86 55Q152 24 106 25L103 21Q169 11 86 62Q-23 112 35 54Z" fill="#f6cf8d"/>':''}
     <path d="M115 27L134 12 128 33 123 27Z" fill="#fc6454" stroke="#ffe6b1" stroke-width="1.3"/>
     </svg>`
-  return art.firstChild
+  return art
 }

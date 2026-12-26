@@ -16,6 +16,29 @@ module Themes
     'fleet-text'=>'#17364a', 'fleet-line'=>'#b9cbc9'
   }.freeze
 
+  FLIGHT_MANUAL = LIGHT.merge(
+    'page'=>'#fff9eb', 'sunken'=>'#f0e5cc', 'chrome'=>'#f7eedc', 'text'=>'#182b36',
+    'muted'=>'#5f594b', 'line'=>'#c8bda7', 'field-line'=>'#a99b80', 'hover'=>'#eadfc9',
+    'active'=>'#e7dcc4', 'active-text'=>'#182b36', 'active-line'=>'#ae432c',
+    'accent'=>'#93402c', 'tint'=>'#f4e7cf', 'primary'=>'#223b4a', 'primary-hover'=>'#304d5e',
+    'focus'=>'#a23e27', 'masthead'=>'#142637', 'masthead-hover'=>'#294454',
+    'masthead-line'=>'#978e78', 'fleet-text'=>'#203440', 'fleet-line'=>'#ab9a7d'
+  ).freeze
+
+  FLIGHT_APRICOT = FLIGHT_MANUAL.merge(
+    'page'=>'#fffbf6', 'chrome'=>'#fbf0e6', 'sunken'=>'#f8e8d9', 'text'=>'#192c37',
+    'working'=>'#27663d', 'muted'=>'#615c57', 'line'=>'#d3cbc3', 'field-line'=>'#af9787', 'hover'=>'#f5e1d0',
+    'active'=>'#f1d9c5', 'active-line'=>'#ab3241', 'accent'=>'#93313d', 'focus'=>'#a33343',
+    'tint'=>'#fae9db', 'fleet-line'=>'#bba593'
+  ).freeze
+
+  FLIGHT_WHITE = FLIGHT_MANUAL.merge(
+    'page'=>'#fffefd', 'chrome'=>'#f8f9f8', 'sunken'=>'#f0f2f2', 'text'=>'#192c37',
+    'muted'=>'#525d63', 'line'=>'#d1d7d9', 'field-line'=>'#a7b1b5', 'hover'=>'#e7ecee',
+    'active'=>'#e0e7e9', 'active-line'=>'#ac233c', 'accent'=>'#98243b', 'focus'=>'#a52640',
+    'tint'=>'#f0f3f4', 'masthead-line'=>'#9ca9b0', 'fleet-line'=>'#acb8bc'
+  ).freeze
+
   DARK = {
     'page'=>'#172322', 'text'=>'#e2ebe8', 'muted'=>'#a3b6b1', 'chrome'=>'#1c2a29', 'sunken'=>'#1f2e2c',
     'line'=>'#31433f', 'field-line'=>'#48605a', 'hover'=>'#2a3e3a', 'tint'=>'#21403a',
@@ -28,6 +51,16 @@ module Themes
     'figure'=>'#1f2e2c', 'split'=>'#273734', 'split-hover'=>'#4a7d70', 'backdrop'=>'#00000099',
     'fleet-text'=>'#e2ebe8', 'fleet-line'=>'#48605a'
   }.freeze
+
+  EMPIRE = DARK.merge(
+    'page'=>'#15181c', 'chrome'=>'#202429', 'sunken'=>'#191c21', 'text'=>'#edf0f3',
+    'muted'=>'#b4bdc6', 'line'=>'#41464d', 'field-line'=>'#687078', 'hover'=>'#30353b',
+    'tint'=>'#272b31', 'active'=>'#353a41', 'active-text'=>'#ffffff', 'active-line'=>'#e64739',
+    'accent'=>'#ff9589', 'primary'=>'#a6322b', 'primary-hover'=>'#b7372e', 'focus'=>'#ff998b',
+    'masthead'=>'#101215', 'masthead-hover'=>'#30353b', 'masthead-line'=>'#737982',
+    'figure'=>'#202429', 'split'=>'#363b42', 'split-hover'=>'#747b84',
+    'fleet-text'=>'#edf0f3', 'fleet-line'=>'#687078'
+  ).freeze
 
   # Based on Nord by Sven Greb. Some shades are adjusted to keep text readable.
   NORD = {
@@ -89,7 +122,11 @@ module Themes
   # terminal the app has always had, so Match system has the same one either way.
   APP = {
     'system'=>{label: 'Match system', terminal: 'Red Leader'},
-    'light'=>{label: 'Light (default)', palette: LIGHT, terminal: 'Red Leader'},
+    'light'=>{label: 'Light', palette: LIGHT, terminal: 'Red Leader'},
+    'flight-manual'=>{label: 'Red Leader (default)', palette: FLIGHT_MANUAL, terminal: 'Flight Paper'},
+    'flight-apricot'=>{label: 'Red Leader Light', palette: FLIGHT_APRICOT, terminal: 'Flight Apricot'},
+    'red-leader-light'=>{label: 'Red Leader White', palette: FLIGHT_WHITE, terminal: 'Flight White'},
+    'empire'=>{label: 'Empire', palette: EMPIRE, terminal: 'Empire'},
     'dark'=>{label: 'Dark', palette: DARK, terminal: 'Red Leader'},
     'nord'=>{label: 'Nord', palette: NORD, terminal: 'Nord'},
     'ink'=>{label: 'Ink', palette: INK, terminal: 'Ink'},

@@ -77,7 +77,7 @@ function details() {
     if(!current)body.append(element('h3','Nothing needs you'))
     if(!brief)body.append(element('p',reviewing?'No brief was recorded.':hosted?'Check '+terminalName+' on the left. After your first turn, the brief and decisions appear here.':'Your first message starts the session.'))
     else for(const key of ['changed','goal','now','next']) {
-      const row = element('p')
+      const row = element('p',null,'brief-line')
       row.append(element('strong',key[0].toUpperCase()+key.slice(1)+'  '),brief[key])
       body.append(row)
     }
