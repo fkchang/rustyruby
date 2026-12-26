@@ -31,3 +31,122 @@ main{position:relative}
 #fleet .launch{width:100%;background:#ffcd80;color:#192f3d;font-weight:700;border:none;margin:3px 0 12px}
 #fleet .launch:hover{background:#ffe7b6;color:#152d3d}
 #fleet .detail{color:#dce8ea;overflow-wrap:anywhere;white-space:pre-wrap}
+
+/* Printed navigation and copperplate illustrations in the Flight Manual skin. */
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) aside {
+  background:repeating-linear-gradient(105deg,#8b775604 0 1px,transparent 1px 4px),var(--sunken);
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) aside .caption {
+  border-bottom:1px solid var(--field-line); padding-bottom:4px;
+  font:bold italic 13px/1.5 Georgia,serif; color:var(--text);
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) :is(.session.active,#fleetButton[aria-expanded=true]) {
+  box-shadow:inset 3px 0 var(--active-line); border-radius:3px;
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #sky.chart {
+  align-items:end;
+  background-color:#102331;
+  background-image:repeating-radial-gradient(ellipse at 50% 115%,transparent 0 74px,#d5c69a21 75px,transparent 76px),
+    repeating-linear-gradient(82deg,transparent 0 118px,#d5c69a1a 119px,transparent 120px),
+    radial-gradient(#e8d9ac75 .7px,transparent 1px);
+  background-size:auto,auto,53px 61px;
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) .chart .world-art {
+  width:var(--world-size); aspect-ratio:1;
+  background:url('/flight-worlds.webp') var(--world-position)/200% 200% no-repeat;
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) .world-art svg { display:none }
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #sky.chart strong {
+  font:bold italic 15px/1.25 Georgia,serif; white-space:normal; overflow-wrap:anywhere;
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #sky.chart button[aria-pressed=true] {
+  border-radius:4px; border:1px solid #cb8062; background:#ffebc407;
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #inspector:not(:empty)::before {
+  content:""; display:block; height:clamp(84px,13vh,140px); margin-bottom:12px;
+  background:#112535 url('/flight-pilot.webp') center / contain no-repeat;
+  border-bottom:1px solid #977f59;
+}
+
+#flightGrid.atlas-wide { grid-template-columns:minmax(0,1fr) }
+.atlas-wide #inspector { display:none }
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #sky.atlas-sky {
+  display:block; min-width:0; padding:0;
+}
+.sector-atlas {
+  position:relative; min-width:740px;
+  height:max(100%,calc(var(--plates) * 650px));
+  background:repeating-radial-gradient(ellipse at 49% 49%,transparent 0 112px,#b4cbd811 113px,transparent 114px);
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #sky .sector-atlas button {
+  position:absolute; transform:translate(-50%,-50%); width:18%;
+  display:flex; gap:0; padding:2px; color:#f1e6ca;
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #sky .sector-atlas button:not(:hover):not(:focus-visible):not([aria-pressed=true]) { background:transparent }
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #sky .sector-atlas strong { font-size:clamp(13px,1.15vw,18px) }
+.sector-atlas .world-art { max-width:100% }
+.sector-atlas small.alert { background:#3f3528; border-radius:3px; padding:0 5px }
+
+/* The manifest reads like a printed dispatch sheet beside the navy inspector. */
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) :is(aside header strong,.flightBar h2) {
+  font:italic 800 1.22rem/1.1 system-ui,sans-serif; text-transform:uppercase; letter-spacing:-.045em;
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #sky.board-sky {
+  min-width:0; padding:0; background:var(--page); color:var(--text);
+}
+.dispatch-board { width:100%; border-collapse:separate; border-spacing:0; font-size:13px; line-height:1.35 }
+.dispatch-board :is(th,td) { padding:7px 8px; border-bottom:1px solid var(--line); text-align:left; overflow-wrap:anywhere }
+.dispatch-board th { position:sticky; top:0; z-index:1; background:var(--chrome); font-size:11px;
+  text-transform:uppercase; letter-spacing:.045em; border-bottom:2px solid var(--text) }
+.dispatch-board th:first-child { width:29% }
+.dispatch-board tbody tr { cursor:pointer }
+.dispatch-board tr:hover { background:var(--hover) }
+.dispatch-board .selected { background:var(--active) }
+.dispatch-board .selected td:first-child { box-shadow:inset 3px 0 var(--active-line) }
+#fleet .dispatch-board button { text-align:left; padding:3px 0; font-weight:680; border:0; background:transparent; color:inherit; overflow-wrap:anywhere }
+.dispatch-board .request { display:inline-block; color:var(--warn-text); background:var(--warn-bg); padding:2px 5px; border:1px solid var(--warn-line); border-radius:3px }
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #inspector .project-name { color:#deccb0; margin-top:10px }
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #inspector .launch { background:#f5e8cd; color:#162936 }
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #fleet :is(#mapMode,#boardMode)[aria-pressed=true] {
+  background:#f5e8cd; color:#162936; border-color:#f5e8cd; box-shadow:inset 0 -3px #ba4931;
+}
+/* A full-width atlas leaves room for engraved labels beside the worlds. */
+@media(min-width:1250px) {
+  :root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) .atlas-wide #sky .sector-atlas button {
+    display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto auto;
+    column-gap:5px; text-align:left; align-content:center; width:19%;
+  }
+  .atlas-wide .sector-atlas .world-art { grid-row:1/3; max-width:10vw }
+  .atlas-wide .sector-atlas strong { align-self:end }
+  .atlas-wide .sector-atlas small { align-self:start; justify-self:start }
+}
+
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) body:not(.compact) {
+  grid-template-columns:clamp(216px,20vw,310px) minmax(760px,1fr);
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) aside header strong,
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) aside .caption,
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #fleetButton {
+  font-family:"DIN Condensed","Arial Narrow","Liberation Sans Narrow",system-ui,sans-serif;
+  font-style:italic; font-weight:800; letter-spacing:.035em; text-transform:uppercase;
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) aside header strong { font-size:23px }
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) aside .caption,
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #fleetButton { font-size:16px }
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) .group>.row { margin-top:13px; padding-block:4px }
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) .session { padding-block:11px }
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) main>header nav .active { border-color:var(--active-line); border-radius:5px }
+
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) body {
+  box-sizing:border-box; padding-bottom:9px;
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) body::after {
+  content:""; position:fixed; inset:auto 0 0; height:9px; pointer-events:none;
+  background:linear-gradient(var(--active-line),var(--active-line)) left center / calc(100% - 48px) 1px no-repeat,
+    repeating-linear-gradient(120deg,transparent 0 4px,var(--active-line) 4px 9px) right 8px center / 32px 7px no-repeat,var(--chrome);
+}
+:root[data-theme=empire] :is(#fleet,.flightBar,#inspector,#sky.chart) {background-color:var(--page);color:var(--text)}
+:root[data-theme=empire] .world-art, :root[data-theme=empire] #inspector::before {filter:grayscale(.9)}
+:root[data-theme=empire] #sky .sector-atlas button {color:var(--text)}
+:root[data-theme=empire] #inspector .launch,
+:root[data-theme=empire] #fleet :is(#mapMode,#boardMode)[aria-pressed=true] {background:var(--active);color:var(--text);border-color:var(--active-line)}

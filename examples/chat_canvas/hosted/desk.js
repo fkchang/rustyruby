@@ -167,9 +167,9 @@ async function refresh(payload,attention){
     $('toggle').setAttribute('aria-expanded',!model.preferences.compact)
     const root=document.documentElement
     root.dataset.theme=model.preferences.theme
-    // Only the native window has this. It accepts light, dark or system.
+    // The native desk accepts the manual title treatment or a system color scheme.
     window.webkit?.messageHandlers?.appearance?.postMessage(
-      root.dataset.theme==='system'?'system':getComputedStyle(root).colorScheme)
+      ['flight-manual','red-leader-light','flight-apricot','system'].includes(root.dataset.theme)?root.dataset.theme:getComputedStyle(root).colorScheme)
     document.querySelectorAll('iframe').forEach(sendTheme)
     sendPreferences()
   }

@@ -74,6 +74,36 @@ main>section>header strong{min-width:87px!important}
 .archive footer,.archive #activity,.archive #example,.archive #design{display:none!important}
 .archive #placeholder p{display:none}
 .archive #placeholder:after{content:'No saved rendering'}
+
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) main>section>header {
+  background:var(--chrome); border-bottom:3px solid var(--active-line);
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #provider {
+  font:italic 800 clamp(21px,2.25vw,31px)/1.12 "DIN Condensed","Arial Narrow",system-ui,sans-serif; text-transform:uppercase; letter-spacing:-.035em;
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) main.hosted #provider {
+  display:flex; align-items:center; gap:9px;
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) main.hosted #provider::before {
+  content:''; flex:0 0 57px; height:51px; border-radius:3px;
+  background:#112535 url('/flight-pilot.webp') center / cover;
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) :is(.disclose,#detail h3) {
+  font:italic 800 17px/1.3 "DIN Condensed","Arial Narrow",system-ui,sans-serif; text-transform:uppercase;
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #tabs .active { box-shadow:inset 0 -2px var(--active-line) }
+ :root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) .brief-line {
+  display:grid; grid-template-columns:minmax(55px,16%) minmax(0,1fr); gap:8px;
+  margin:4px 0 17px; line-height:1.4;
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) .brief-line strong {
+  font:italic 800 18px/1.2 "DIN Condensed","Arial Narrow",system-ui,sans-serif; text-transform:uppercase;
+}
+:root:is([data-theme=flight-manual],[data-theme=red-leader-light],[data-theme=flight-apricot],[data-theme=empire]) #canvas header { border-top:2px solid var(--active-line) }
+:root[data-theme=empire] main.hosted #provider::before {filter:grayscale(1)}
+:root[data-theme=flight-apricot] #status.is-done {color:var(--working)}
+:root[data-theme=flight-apricot] #canvas {background:var(--page)}
+:root[data-theme=flight-apricot] #canvas header {border-top:1px solid var(--line)}
 </style>
 <main>
 <section>

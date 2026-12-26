@@ -89,8 +89,8 @@ class DeskTest < Minitest::Test
     assert_equal [false,false], snapshot['preferences'].values_at('ligatures','gpu')
   end
 
-  def test_themes_default_to_the_original_look_and_reject_unknown_names
-    assert_equal ['light','Default'], snapshot['preferences'].values_at('theme','terminalTheme')
+  def test_themes_default_to_red_leader_and_reject_unknown_names
+    assert_equal ['flight-manual','Default'], snapshot['preferences'].values_at('theme','terminalTheme')
     update('preferences', preferences: {'theme'=>'dark','terminalTheme'=>'Dracula'})
     [{'theme'=>'neon'}, {'theme'=>nil}, {'terminalTheme'=>'neon'}, {'terminalTheme'=>'"><script>'}].each do |bad|
       assert_raises(ArgumentError, bad.inspect) { update('preferences', preferences: bad) }
@@ -102,7 +102,7 @@ class DeskTest < Minitest::Test
 
   def test_the_default_terminal_follows_the_app_theme
     page = desk_request('GET', '/canvas', 'root')
-    assert_includes page, '<option value="light" data-terminal="Red Leader">Light (default)</option>'
+    assert_includes page, '<option value="flight-manual" data-terminal="Flight Paper">Red Leader (default)</option>'
     assert_includes page, '<option value="ink" data-terminal="Ink">Ink</option>'
     assert_includes page, '<option value="Default">Default</option><option value="Red Leader">'
     update('preferences', preferences: {'terminalTheme'=>'Dracula'})

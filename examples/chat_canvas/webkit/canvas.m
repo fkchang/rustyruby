@@ -2,6 +2,9 @@
 
 @interface Canvas : WKWebView <WKNavigationDelegate, WKScriptMessageHandler>
 @property(copy) NSURL *page;
+@property(strong) NSColor *previousWindowColor;
+@property BOOL previousTransparentTitle;
+@property NSWindowTitleVisibility previousTitleVisibility;
 @end
 
 // Only the hosted desk may request a folder. Return a path, never file contents.
@@ -46,6 +49,29 @@
       didReceiveScriptMessage:(WKScriptMessage *)message {
     NSDictionary *names = @{@"light": NSAppearanceNameAqua, @"dark": NSAppearanceNameDarkAqua};
     if (!message.frameInfo.isMainFrame || ![message.body isKindOfClass:NSString.class]) return;
+    NSWindow *window = self.window;
+    if (!window) return;
+    BOOL lightPaper = [message.body isEqual:@"red-leader-light"];
+    BOOL apricot = [message.body isEqual:@"flight-apricot"];
+    if (apricot || lightPaper || [message.body isEqual:@"flight-manual"]) {
+        if (!self.previousWindowColor) {
+            self.previousWindowColor = window.backgroundColor;
+            self.previousTransparentTitle = window.titlebarAppearsTransparent;
+            self.previousTitleVisibility = window.titleVisibility;
+        }
+        window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+        window.backgroundColor = apricot ? [NSColor colorWithSRGBRed:0.984 green:0.941 blue:0.902 alpha:1] : lightPaper ? [NSColor colorWithSRGBRed:0.973 green:0.976 blue:0.973 alpha:1] : [NSColor colorWithSRGBRed:0.97 green:0.93 blue:0.85 alpha:1];
+        window.titleVisibility = NSWindowTitleHidden;
+        window.titlebarAppearsTransparent = YES;
+        return;
+    }
+    if (!names[message.body] && ![message.body isEqual:@"system"]) return;
+    if (self.previousWindowColor) {
+        window.backgroundColor = self.previousWindowColor;
+        window.titlebarAppearsTransparent = self.previousTransparentTitle;
+        window.titleVisibility = self.previousTitleVisibility;
+        self.previousWindowColor = nil;
+    }
     if ([message.body isEqual:@"system"]) self.window.appearance = nil;
     else if (names[message.body]) self.window.appearance = [NSAppearance appearanceNamed:names[message.body]];
 }

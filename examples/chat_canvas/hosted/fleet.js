@@ -1,11 +1,11 @@
 'use strict'
-const fleetView={map:true,waiting:false,project:null,id:null,rows:[]}
+const fleetView={map:true,waiting:false,project:null,id:null,rows:[],atlasDetail:false}
 const fleetRefreshMs=30000
 function flight(tab){
   const state=status(tab)[1]
   const project=tab.path?.split('/').pop()||groupOf(tab.group).name
   return {id:tab.id,project,path:tab.path,name:title(tab),host:'Red Leader',provider:provider(tab),
-    state:tab.questions?'Decision · '+state:state,alert:!!(tab.reason||tab.questions),
+    state,decision:!!tab.questions,alert:!!(tab.reason||tab.questions),
     detail:tab.decision||tab.reason||tab.goal,group:groupOf(tab.group).name}
 }
 function visitor(item){
@@ -22,11 +22,12 @@ function visibleFlights(all){
   const words=$('locate').value.toLowerCase().trim().split(/\s+/)
   return all.filter(t=>{
     if(fleetView.waiting&&!t.alert)return false
-    const field=[t.name,t.project,t.group,t.host,t.provider,t.state,t.detail].join(' ').toLowerCase()
+    const field=[t.name,t.project,t.group,t.host,t.provider,t.state,t.decision?'Decision':'',t.detail].join(' ').toLowerCase()
     return words.every(word=>field.includes(word))
   })
 }
 function chooseFlight(row){
+  fleetView.atlasDetail=true
   fleetView.project=row.path
   fleetView.id=row.id
   updateFleet()
@@ -36,13 +37,39 @@ function flightButton(row){
   b.className='flight'
   b.setAttribute('aria-pressed',row.id===fleetView.id)
   b.append(node('strong','',row.name),node('small',row.alert?'alert':'',
-    [row.project,row.provider,row.host,row.state].join(' · ')))
+    [row.project,row.provider,row.host,row.decision?'Decision · '+row.state:row.state].join(' · ')))
   return b
+}
+function flightBoard(rows){
+  const table=node('table','dispatch-board')
+  table.setAttribute('aria-label','Fleet sessions')
+  const header=table.createTHead().insertRow()
+  for(const label of ['Session','Project','Provider','Host','Activity','Needs you']){
+    const th=node('th','',label)
+    th.scope='col'
+    header.append(th)
+  }
+  const body=table.createTBody()
+  for(const row of rows){
+    const tr=body.insertRow()
+    const selected=row.id===fleetView.id
+    tr.classList.toggle('selected',selected)
+    const pick=button(row.name,()=>chooseFlight(row),row.name+' · '+row.project)
+    pick.setAttribute('aria-pressed',selected)
+    tr.insertCell().append(pick)
+    for(const value of [row.project,row.provider,row.host,row.state])tr.insertCell().textContent=value
+    const attention=tr.insertCell()
+    if(row.alert)attention.append(node('span','request',row.decision?'Decision':'Input'))
+    else attention.textContent='—'
+    tr.onclick=e=>{if(!pick.contains(e.target))pick.click()}
+  }
+  return table
 }
 function planetButton(rows){
   const row=rows[0], needs=rows.filter(t=>t.alert).length
   const b=button('',()=>chooseFlight(row),row.path)
   b.setAttribute('aria-pressed',row.path===fleetView.project)
+  b.style.setProperty('--world-size', Math.min(128, 48 + Math.round(18 * Math.sqrt(rows.length)))+'px')
   b.append(planetArt(row.path),node('strong','cut',row.project),
     node('small',needs?'alert':'',rows.length+(rows.length===1?' session':' sessions')+
       (needs?' · '+needs+' need you':'')))
@@ -56,17 +83,49 @@ function sector(rows){
   }
   return [...projects.values()].sort((a,b)=>a[0].path.localeCompare(b[0].path))
 }
+// A chart plate has fixed anchors. Filtering hides planets in place.
+const chartAnchors=[
+  [48,48], [19,32], [80,39], [23,68], [66,70],
+  [10,12], [33,14], [56,12], [81,14], [39,30],
+  [66,31], [11,50], [86,60], [10,87], [39,85], [62,90], [85,84]
+]
+function sectorAtlas(rows,all){
+  const groups=sector(all).sort((a,b)=>b.length-a.length||a[0].path.localeCompare(b[0].path))
+  const visible=new Map(sector(rows).map(group=>[group[0].path,group]))
+  const chart=node('div','sector-atlas')
+  const plates=Math.ceil(groups.length/chartAnchors.length)
+  chart.style.setProperty('--plates',plates)
+  groups.forEach((group,index)=>{
+    const matches=visible.get(group[0].path)
+    if(!matches)return
+    const b=planetButton(matches)
+    const [x,y]=chartAnchors[index%chartAnchors.length]
+    const plate=Math.floor(index/chartAnchors.length)
+    b.style.left=x+'%'
+    b.style.top=(100*plate+y)/plates+'%'
+    b.style.setProperty('--world-size',Math.min(148,30+group.length*7)+'px')
+    b.setAttribute('aria-pressed',fleetView.atlasDetail&&group[0].path===fleetView.project)
+    chart.append(b)
+  })
+  return chart
+}
 function inspectFlight(selected,rows){
   const pane=$('inspector')
   pane.replaceChildren()
   if(!selected)return
+  if(fleetView.map&&['flight-manual','red-leader-light','flight-apricot','empire'].includes(document.documentElement.dataset.theme)){
+    const close=button('Back to chart',()=>{fleetView.atlasDetail=false;updateFleet();$('sky').querySelector('button')?.focus()})
+    pane.append(close)
+  }
   const open=button(selected.external?'Reveal in iTerm ↗':'Open session →',()=>openFlight(selected))
   open.className='launch'
   if(selected.unverified_pane){
     open.disabled=true
     open.textContent='Awaiting fresh iTerm pane map'
   }
-  pane.append(node('small','',selected.path),node('h2','',selected.name),
+  const project=node('small','project-name',selected.project)
+  project.title=selected.path
+  pane.append(project,node('h2','',selected.name),
     node('small',selected.alert?'alert':'',[selected.provider,selected.host,selected.state].join(' · ')))
   if(selected.detail)pane.append(node('p','detail',selected.detail))
   pane.append(open)
@@ -82,13 +141,20 @@ async function openFlight(row){
   }catch{}
   $('telemetry').textContent='Could not verify and reveal this iTerm pane. Check that it is still open.'
 }
-function drawFlights(rows){
+function drawFlights(rows,all){
   const pane=$('sky'),scroll=pane.scrollTop,detail=$('inspector').scrollTop
   const selected=rows.find(t=>t.id===fleetView.id)||rows[0]
   fleetView.project=selected?.path
   fleetView.id=selected?.id
   pane.classList.toggle('chart',fleetView.map)
-  pane.replaceChildren(...(fleetView.map?sector(rows).map(planetButton):rows.map(flightButton)))
+  const atlas=fleetView.map&&['flight-manual','red-leader-light','flight-apricot','empire'].includes(document.documentElement.dataset.theme)
+  $('flightGrid').classList.toggle('atlas-wide',atlas&&(!fleetView.atlasDetail||!rows.length))
+  pane.classList.toggle('atlas-sky',atlas)
+  const board=!fleetView.map&&['flight-manual','red-leader-light','flight-apricot','empire'].includes(document.documentElement.dataset.theme)
+  pane.classList.toggle('board-sky',board)
+  if(board&&rows.length)pane.replaceChildren(flightBoard(rows))
+  else if(atlas&&rows.length)pane.replaceChildren(sectorAtlas(rows,all))
+  else pane.replaceChildren(...(fleetView.map?sector(rows).map(planetButton):rows.map(flightButton)))
   if(!rows.length)pane.append(node('p','','No matching sessions'))
   inspectFlight(selected,rows)
   pane.scrollTop=scroll
@@ -96,6 +162,7 @@ function drawFlights(rows){
 }
 function updateFleet(){
   if(!model)return
+  const focusedRow=$('sky').querySelector('.dispatch-board button:focus')
   const all=roster()
   $('fleetButton').textContent='✧　Fleet · '+all.length
   if($('fleet').hidden)return
@@ -105,7 +172,8 @@ function updateFleet(){
   $('mapMode').setAttribute('aria-pressed',fleetView.map)
   $('boardMode').setAttribute('aria-pressed',!fleetView.map)
   $('waiting').setAttribute('aria-pressed',fleetView.waiting)
-  drawFlights(rows)
+  drawFlights(rows,all)
+  if(focusedRow)$('sky').querySelector('.dispatch-board .selected button')?.focus({preventScroll:true})
 }
 async function refreshFleet(){
   try{

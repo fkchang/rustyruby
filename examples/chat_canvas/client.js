@@ -64,7 +64,7 @@ function display(a) {
 }
 let disconnected=false
 function activity(){
-  if(reviewing){$('status').textContent='Read only';return}
+  if(reviewing){$('status').classList.remove('is-done');$('status').textContent='Read only';return}
   const busy=state && state.status!=='Ready'
   const started=Date.parse(state?.started)
   const ended=Date.parse(state?.finished)
@@ -72,6 +72,7 @@ function activity(){
   const waiting=hosted && (state?.status.startsWith('Waiting for ') || state.status.startsWith('Check ') || ['Status unavailable','Session ended'].includes(state?.status))
   const label=disconnected?'Disconnected':waiting?(state.status.startsWith('Waiting for ')?'Needs you':state.status):busy?'Working':sending?'Sending':state?.error?'Failed':
     !hosted&&state?.questions.length?'Needs you':ended?(terminalName==='Codex'?'Done':'Done · '+seconds+'s'):state?'Ready':'Connecting…'
+  $('status').classList.toggle('is-done',label==='Done'||label.startsWith('Done · '))
   $('status').textContent=label
   $('activity').hidden=!!state&&!busy&&!sending&&!disconnected
   $('activity').className=disconnected||waiting?'offline':'busy'

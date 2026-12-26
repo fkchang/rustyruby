@@ -19,6 +19,7 @@ class CanvasPage
       '/chart.js'=>File.join(__dir__, 'vendor/assets/chart.umd.min.js')
     }
     if hosted
+      @assets['/flight-pilot.webp'] = File.join(__dir__,'vendor/assets/flight-pilot.webp')
       @assets['/lifecycle.js'] = File.join(__dir__,'hosted/lifecycle.js')
       @assets['/jump.js'] = File.join(__dir__,'hosted/jump.js')
       @assets['/gea.js'] = File.join(__dir__,'hosted/gea.js')
@@ -29,6 +30,8 @@ class CanvasPage
     end
     if workspace.is_a?(Desk)
       @fleet = Fleet.new
+      @assets['/flight-worlds.webp'] = File.join(__dir__,'vendor/assets/flight-worlds.webp')
+      @assets['/flight-pilot.webp'] ||= File.join(__dir__,'vendor/assets/flight-pilot.webp')
       %w[desk planets fleet].each { |name| @assets["/#{name}.js"] = File.join(__dir__,"hosted/#{name}.js") }
     end
     @assets.each_value { |path| File.size(path) }
@@ -60,13 +63,14 @@ class CanvasPage
       raise WEBrick::HTTPStatus::Forbidden unless allowed
     end
     if req.request_method == 'GET' && @assets.key?(req.path)
-      res['Content-Type'] = 'application/javascript; charset=utf-8'
+      res['Content-Type'] = req.path.end_with?('.webp') ? 'image/webp' : 'application/javascript; charset=utf-8'
       # Public dependency files are immutable for this process. Keep all
       # authenticated pages and state responses no-store.
-      res['Cache-Control'] = 'private, max-age=3600' if %w[/mermaid.js /chart.js /xterm.js /fit.js /webgl.js].include?(req.path)
+      res['Cache-Control'] = 'private, max-age=3600' if %w[/mermaid.js /chart.js /xterm.js /fit.js /webgl.js /flight-worlds.webp /flight-pilot.webp].include?(req.path)
       res.body = File.binread(@assets.fetch(req.path))
       res.body += ";\n" + File.binread('smoke.js') if ENV['CANVAS_SMOKE'] && req.path == '/view.js'
     elsif req.request_method == 'GET' && req.path == '/canvas' && req['x-workspace'] == @token && @workspace.is_a?(Desk)
+      res['Content-Security-Policy'] += "; img-src 'self'"
       res.body = themed('hosted/desk.html', theme).sub('APP_TOKEN', @token).gsub('NONCE', nonce)
                  .sub('APP_THEMES') { Themes.app_options }
                  .sub('TERMINAL_THEMES') { Themes.terminal_options }
@@ -104,6 +108,7 @@ class CanvasPage
     elsif req.request_method == 'GET' && ((req.path == '/canvas' && req['x-workspace'] == @token) ||
           (@workspace.respond_to?(:terminal) && req.path == "/pane/#{@token}"))
       res['Content-Security-Policy'] = policy + " connect-src 'self'; frame-src 'self'; frame-ancestors 'self'" if req.path.start_with?('/pane/')
+      res['Content-Security-Policy'] += "; img-src 'self'" if @workspace.respond_to?(:terminal) && !@review
       res.body = themed('workspace.html', theme).sub('APP_TOKEN', @token).gsub('NONCE', nonce)
       res.body = res.body.sub('/* SYNTAX */') { Themes.syntax_css }
       if @review
