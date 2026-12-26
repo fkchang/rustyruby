@@ -6,12 +6,13 @@ function flight(tab){
   const project=tab.path?.split('/').pop()||groupOf(tab.group).name
   return {id:tab.id,project,path:tab.path,name:title(tab),host:'Red Leader',provider:provider(tab),
     state,decision:!!tab.questions,alert:!!(tab.reason||tab.questions),
-    detail:tab.decision||tab.reason||tab.goal,group:groupOf(tab.group).name}
+    detail:tab.decision||tab.reason||tab.goal,workspaceId:"local:"+tab.group,group:groupOf(tab.group).name}
 }
 function visitor(item){
   const state=({busy:'Working',idle:'Idle',waiting:'Needs input'})[item.state]||'Unknown'
   return {...item,project:item.path?.split('/').pop()||'Other',provider:'Claude',host:'iTerm',
-    state,alert:item.state==='waiting'}
+    workspaceId:item.window_id?'iterm:'+item.window_id:'iterm:unassigned',
+    group:item.window_name||(item.window_id?'Window '+item.window_id:'Unassigned'),state,alert:item.state==='waiting'}
 }
 function roster(){
   const local=model.tabs.map(flight),ids=new Set(local.map(t=>t.id))
@@ -26,9 +27,15 @@ function visibleFlights(all){
     return words.every(word=>field.includes(word))
   })
 }
+function sectorKey(row){
+  return $('sectorGroup').value==='directory'?row.path:row.workspaceId
+}
+function sectorName(row){
+  return $('sectorGroup').value==='directory'?row.project:row.group
+}
 function chooseFlight(row){
   fleetView.atlasDetail=true
-  fleetView.project=row.path
+  fleetView.project=sectorKey(row)
   fleetView.id=row.id
   updateFleet()
 }
@@ -67,10 +74,10 @@ function flightBoard(rows){
 }
 function planetButton(rows){
   const row=rows[0], needs=rows.filter(t=>t.alert).length
-  const b=button('',()=>chooseFlight(row),row.path)
-  b.setAttribute('aria-pressed',row.path===fleetView.project)
+  const b=button('',()=>chooseFlight(row),sectorName(row))
+  b.setAttribute('aria-pressed',sectorKey(row)===fleetView.project)
   b.style.setProperty('--world-size', Math.min(128, 48 + Math.round(18 * Math.sqrt(rows.length)))+'px')
-  b.append(planetArt(row.path),node('strong','cut',row.project),
+  b.append(planetArt(sectorKey(row)),node('strong','cut',sectorName(row)),
     node('small',needs?'alert':'',rows.length+(rows.length===1?' session':' sessions')+
       (needs?' · '+needs+' need you':'')))
   return b
@@ -78,10 +85,11 @@ function planetButton(rows){
 function sector(rows){
   const projects=new Map()
   for(const row of rows){
-    if(!projects.has(row.path))projects.set(row.path,[])
-    projects.get(row.path).push(row)
+    const key=sectorKey(row)
+    if(!projects.has(key))projects.set(key,[])
+    projects.get(key).push(row)
   }
-  return [...projects.values()].sort((a,b)=>a[0].path.localeCompare(b[0].path))
+  return [...projects.values()].sort((a,b)=>sectorKey(a[0]).localeCompare(sectorKey(b[0])))
 }
 // A chart plate has fixed anchors. Filtering hides planets in place.
 const chartAnchors=[
@@ -90,13 +98,13 @@ const chartAnchors=[
   [66,31], [11,50], [86,60], [10,87], [39,85], [62,90], [85,84]
 ]
 function sectorAtlas(rows,all){
-  const groups=sector(all).sort((a,b)=>b.length-a.length||a[0].path.localeCompare(b[0].path))
-  const visible=new Map(sector(rows).map(group=>[group[0].path,group]))
+  const groups=sector(all).sort((a,b)=>b.length-a.length||sectorKey(a[0]).localeCompare(sectorKey(b[0])))
+  const visible=new Map(sector(rows).map(group=>[sectorKey(group[0]),group]))
   const chart=node('div','sector-atlas')
   const plates=Math.ceil(groups.length/chartAnchors.length)
   chart.style.setProperty('--plates',plates)
   groups.forEach((group,index)=>{
-    const matches=visible.get(group[0].path)
+    const matches=visible.get(sectorKey(group[0]))
     if(!matches)return
     const b=planetButton(matches)
     const [x,y]=chartAnchors[index%chartAnchors.length]
@@ -104,7 +112,7 @@ function sectorAtlas(rows,all){
     b.style.left=x+'%'
     b.style.top=(100*plate+y)/plates+'%'
     b.style.setProperty('--world-size',Math.min(148,30+group.length*7)+'px')
-    b.setAttribute('aria-pressed',fleetView.atlasDetail&&group[0].path===fleetView.project)
+    b.setAttribute('aria-pressed',fleetView.atlasDetail&&sectorKey(group[0])===fleetView.project)
     chart.append(b)
   })
   return chart
@@ -120,21 +128,20 @@ function inspectFlight(selected,rows){
   const open=button(selected.external?'Reveal in iTerm ↗':'Open session →',()=>openFlight(selected))
   open.className='launch'
   if(selected.unverified_pane){
-    open.disabled=true
-    open.textContent='Awaiting fresh iTerm pane map'
+    open.title='Verify the current iTerm pane before bringing it forward'
   }
-  const project=node('small','project-name',selected.project)
+  const project=node('small','project-name',fleetView.map?sectorName(selected):selected.project)
   project.title=selected.path
   pane.append(project,node('h2','',selected.name),
     node('small',selected.alert?'alert':'',[selected.provider,selected.host,selected.state].join(' · ')))
   if(selected.detail)pane.append(node('p','detail',selected.detail))
   pane.append(open)
-  if(fleetView.map)pane.append(...rows.filter(t=>t.path===selected.path).map(flightButton))
+  if(fleetView.map)pane.append(...rows.filter(t=>sectorKey(t)===sectorKey(selected)).map(flightButton))
 }
 async function openFlight(row){
   const tab=model.tabs.find(t=>t.id===row.id)
   if(tab)return select(tab,!!tab.reason||!!tab.questions)
-  if(!row.external||row.unverified_pane)return
+  if(!row.external)return
   try{
     const res=await fetch('/fleet',{method:'POST',headers,body:JSON.stringify({id:row.id})})
     if(res.ok&&(await res.json()).opened)return
@@ -144,7 +151,7 @@ async function openFlight(row){
 function drawFlights(rows,all){
   const pane=$('sky'),scroll=pane.scrollTop,detail=$('inspector').scrollTop
   const selected=rows.find(t=>t.id===fleetView.id)||rows[0]
-  fleetView.project=selected?.path
+  fleetView.project=selected?sectorKey(selected):null
   fleetView.id=selected?.id
   pane.classList.toggle('chart',fleetView.map)
   const atlas=fleetView.map&&['flight-manual','red-leader-light','flight-apricot','empire'].includes(document.documentElement.dataset.theme)
@@ -167,8 +174,9 @@ function updateFleet(){
   $('fleetButton').textContent='✧　Fleet · '+all.length
   if($('fleet').hidden)return
   const rows=visibleFlights(all)
-  $('manifest').textContent=rows.length+' of '+all.length+' sessions　 /　'+sector(rows).length+
-    ' projects　 /　'+all.filter(t=>t.alert).length+' need you'
+  $('sectorGroup').hidden=!fleetView.map
+  $('manifest').textContent=rows.length+' of '+all.length+' sessions　 /　'+(fleetView.map?sector(rows).length:new Set(rows.map(row=>row.path)).size)+
+    (fleetView.map&&$('sectorGroup').value==='workspace'?' workspaces':' directories')+'　 /　'+all.filter(t=>t.alert).length+' need you'
   $('mapMode').setAttribute('aria-pressed',fleetView.map)
   $('boardMode').setAttribute('aria-pressed',!fleetView.map)
   $('waiting').setAttribute('aria-pressed',fleetView.waiting)
@@ -211,6 +219,7 @@ $('leave').onclick=hideFleet
 $('mapMode').onclick=()=>{fleetView.map=true;updateFleet()}
 $('boardMode').onclick=()=>{fleetView.map=false;updateFleet()}
 $('waiting').onclick=()=>{fleetView.waiting=!fleetView.waiting;updateFleet()}
+$('sectorGroup').onchange=()=>{fleetView.atlasDetail=false;updateFleet()}
 $('locate').oninput=updateFleet
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&!$('locate').value)hideFleet()
