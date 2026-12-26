@@ -11,7 +11,7 @@ class FleetTest < Minitest::Test
     @panes = [{session_id:'pane'}]
     bridge = Struct.new(:iterm_topology, :iterm_raise)
     api = bridge.new(-> { @panes }, ->(id) { @opened << id; [true, nil] })
-    @fleet = Fleet.new(root:@dir, bridge:api)
+    @fleet = Fleet.new(root:@dir, bridge:api, pane_owner: ->(pane,pid) { @owner == [pane,pid] })
     @row = {session_id:'one', pid:11, alive:true, cwd:'/tmp/garden', status:'waiting',
             name:'Orchard', command:'private', recap:'private'}
     write_inventory
@@ -40,7 +40,7 @@ class FleetTest < Minitest::Test
     assert_equal ['pane'], @opened
   end
 
-  def test_old_pane_map_can_display_a_current_session_but_cannot_reveal_it
+  def test_old_pane_map_requires_a_live_process_to_pane_match
     path = File.join(@dir, 'census/latest.json')
     census = JSON.parse(File.read(path))
     census['generated_at'] = (Time.now - Fleet::MAX_CENSUS_AGE - 1).iso8601
@@ -51,6 +51,9 @@ class FleetTest < Minitest::Test
     assert result[:rows].first[:unverified_pane]
     refute @fleet.reveal('one')
     assert_empty @opened
+    @owner = ["pane",11]
+    assert @fleet.reveal("one")
+    assert_equal ["pane"], @opened
     write_inventory
     refute @fleet.snapshot[:rows].first[:unverified_pane]
     assert @fleet.reveal('one')
