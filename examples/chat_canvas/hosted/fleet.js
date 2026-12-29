@@ -4,13 +4,13 @@ const fleetRefreshMs=30000
 function flight(tab){
   const state=status(tab)[1]
   const project=tab.path?.split('/').pop()||groupOf(tab.group).name
-  return {id:tab.id,project,path:tab.path,name:title(tab),host:'Red Leader',provider:provider(tab),
+  return {id:tab.id,project,path:tab.path,name:title(tab),host:'Red Leader',kind:tab.kind||'claude',provider:provider(tab),
     state,decision:!!tab.questions,alert:!!(tab.reason||tab.questions),
     detail:tab.decision||tab.reason||tab.goal,workspaceId:"local:"+tab.group,group:groupOf(tab.group).name}
 }
 function visitor(item){
   const state=({busy:'Working',idle:'Idle',waiting:'Needs input'})[item.state]||'Unknown'
-  return {...item,project:item.path?.split('/').pop()||'Other',provider:'Claude',host:'iTerm',
+  return {...item,project:item.path?.split('/').pop()||'Other',provider:'Claude',kind:'claude',host:'iTerm',
     workspaceId:item.window_id?'iterm:'+item.window_id:'iterm:unassigned',
     group:item.window_name||(item.window_id?'Window '+item.window_id:'Unassigned'),state,alert:item.state==='waiting'}
 }
@@ -119,6 +119,7 @@ function sectorAtlas(rows,all){
 }
 function inspectFlight(selected,rows){
   const pane=$('inspector')
+  pane.dataset.pilot=selected?.kind||''
   pane.replaceChildren()
   if(!selected)return
   if(fleetView.map&&['flight-manual','red-leader-light','flight-apricot','empire'].includes(document.documentElement.dataset.theme)){
