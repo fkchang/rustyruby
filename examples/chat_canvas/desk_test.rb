@@ -48,8 +48,9 @@ class DeskTest < Minitest::Test
     tab = snapshot['tabs'].first
     note = {'url'=>'http://localhost:3000/', 'text'=>'Test cart', 'selector'=>'#pay', 'tag'=>'button'}
     request = tab.slice('key','run','id').merge('notes'=>[note])
-    id = @desk.send_notes(request)
-    assert id
+    response = desk_request('POST', '/browser-notes', 'root', JSON.generate(request), @origin)
+    id = JSON.parse(response).fetch('request')
+    assert_match(/\A[0-9a-f]{16}\z/, id)
     wait_until { snapshot['tabs'].first.dig('browserReceipt','status') == 'pending' }
     record = JSON.parse(File.readlines(@host.journal).last)
     assert_equal id, record['request']
@@ -363,11 +364,21 @@ class DeskTest
     assert_equal @host.id,@desk.search('flow','default').first[:id]
   end
 
-  def desk_request(method, path, key)
+  def test_browser_feedback_requires_desk_origin_and_a_batch
+    assert_raises(WEBrick::HTTPStatus::Forbidden) do
+      desk_request('POST', '/browser-notes', 'root', '{}', 'http://localhost:3000')
+    end
+    response = desk_request('POST', '/browser-notes', 'root', 'null', @origin)
+    assert_equal 'Invalid or oversized browser feedback.', JSON.parse(response)['error']
+    refute File.exist?(@host.journal)
+  end
+
+  def desk_request(method, path, key, body = '', origin = nil)
     server = CanvasPage.new(@desk, 'root', @origin, hosted: true)
     req = WEBrick::HTTPRequest.new(WEBrick::Config::HTTP)
-    headers = "Host: 127.0.0.1:4567\r\nX-Workspace: #{key}\r\nContent-Length: 0"
-    req.parse(StringIO.new("#{method} #{path} HTTP/1.1\r\n#{headers}\r\n\r\n"))
+    headers = "Host: 127.0.0.1:4567\r\nX-Workspace: #{key}\r\nContent-Length: #{body.bytesize}"
+    headers << "\r\nOrigin: #{origin}" if origin
+    req.parse(StringIO.new("#{method} #{path} HTTP/1.1\r\n#{headers}\r\n\r\n#{body}"))
     res = WEBrick::HTTPResponse.new(WEBrick::Config::HTTP)
     server.serve(req, res)
     res.body

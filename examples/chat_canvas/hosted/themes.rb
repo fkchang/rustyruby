@@ -17,6 +17,7 @@ module Themes
   }.freeze
 
   FLIGHT_MANUAL = LIGHT.merge(
+    'attention'=>'#a55508',
     'page'=>'#fff9eb', 'sunken'=>'#f0e5cc', 'chrome'=>'#f7eedc', 'text'=>'#182b36',
     'muted'=>'#5f594b', 'line'=>'#c8bda7', 'field-line'=>'#a99b80', 'hover'=>'#eadfc9',
     'active'=>'#e7dcc4', 'active-text'=>'#182b36', 'active-line'=>'#ae432c',

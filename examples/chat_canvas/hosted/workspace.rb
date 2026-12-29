@@ -139,19 +139,22 @@ class HostedWorkspace < Workspace
 
   private
 
+  def verify_destination(terminal, tab)
+    identity = terminal.dig('labels','conversation')
+    if tab && (identity != @host.id || terminal.dig('labels','workspace') != File.dirname(@host.journal) ||
+               terminal['pid'] != tab['pid'] || terminal['created_ms'] != tab['created'])
+      raise HerdrCore::Error, 'Conversation changed'
+    end
+    if terminal['state'] != 'live' || (identity && identity != @host.id) ||
+       %w[working blocked error].include?(terminal.dig('status','state'))
+      raise HerdrCore::Error, 'Terminal unavailable'
+    end
+  end
+
   def deliver(attempt, tab = nil)
     begin
       @host.core.connect do |client|
-        terminal = client.get(@host.address)
-        identity = terminal.dig('labels','conversation')
-        if tab && (identity != @host.id || terminal.dig('labels','workspace') != File.dirname(@host.journal) ||
-                   terminal['pid'] != tab['pid'] || terminal['created_ms'] != tab['created'])
-          raise HerdrCore::Error, 'Conversation changed'
-        end
-        if terminal['state'] != 'live' || (identity && identity != @host.id) ||
-           %w[working blocked error].include?(terminal.dig('status','state'))
-          raise HerdrCore::Error, 'Terminal unavailable'
-        end
+        verify_destination(client.get(@host.address), tab)
         client.submit(@host.address, attempt.fetch(:message))
       end
     rescue HerdrCore::Error, Timeout::Error, IOError, SystemCallError => e

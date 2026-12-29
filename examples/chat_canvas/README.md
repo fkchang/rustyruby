@@ -11,6 +11,13 @@ project argument to reconnect. The old `bin/rustycanvas` command still works.
 Both use the same local layout, History, configuration and terminal server.
 Close the old viewer first. Your agents can stay running.
 
+Use **Browser** (⌘L) to open a local HTTP app for the current session.
+**Go** opens the typed address and **Refresh** reloads the current page.
+Choose **Annotate**, select an element and review your comments before sending.
+Start a fresh agent tab for the new browser tools. Existing agents keep the
+tools they started with. Try the [two-app demo](browser_lab/README.md) to
+switch between projects without touching your regular workspace.
+
 Open [Fleet](hosted/README.md#fleet) to browse projects on a sector map
 or search the flight board. No external account or plugin is needed.
 

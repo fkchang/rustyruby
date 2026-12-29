@@ -76,17 +76,7 @@ class CanvasPage
                  .sub('TERMINAL_THEMES') { Themes.terminal_options }
       res.body = res.body.sub('</style>') { %w[fleet browser].map { |name| File.read(File.join(__dir__, "hosted/#{name}.css")) }.join + '</style>' }
     elsif @fleet && req.path == '/browser-notes' && req['x-workspace'] == @token
-      raise WEBrick::HTTPStatus::Forbidden unless req.request_method == 'POST' && req['origin'] == @origin
-      raise WEBrick::HTTPStatus::BadRequest if req.body.to_s.bytesize > 4_300_000
-      res['Content-Type'] = 'application/json; charset=utf-8'
-      begin
-        request = @workspace.send_notes(JSON.parse(req.body))
-        res.status = 409 unless request
-        res.body = JSON.generate(request:request)
-      rescue ArgumentError, TypeError, KeyError, JSON::ParserError
-        res.status = 422
-        res.body = JSON.generate(error:'Invalid or oversized browser feedback.')
-      end
+      browser_feedback(req, res)
     elsif @fleet && req.path == '/fleet' && req['x-workspace'] == @token
       res['Content-Type'] = 'application/json; charset=utf-8'
       res.body = JSON.generate(fleet_response(req))
@@ -195,6 +185,20 @@ class CanvasPage
     raise WEBrick::HTTPStatus::BadRequest
   end
   private
+
+  def browser_feedback(req, res)
+    raise WEBrick::HTTPStatus::Forbidden unless req.request_method == 'POST' && req['origin'] == @origin
+    raise WEBrick::HTTPStatus::BadRequest if req.body.to_s.bytesize > 4_300_000
+    res['Content-Type'] = 'application/json; charset=utf-8'
+    batch = JSON.parse(req.body)
+    raise ArgumentError unless batch.is_a?(Hash)
+    request = @workspace.send_notes(batch)
+    res.status = 409 unless request
+    res.body = JSON.generate(request:request)
+  rescue ArgumentError, TypeError, KeyError, JSON::ParserError
+    res.status = 422
+    res.body = JSON.generate(error:'Invalid or oversized browser feedback.')
+  end
 
   def themed(path, theme)
     File.read(File.join(__dir__, path)).sub('/* THEMES */') { Themes.css }
