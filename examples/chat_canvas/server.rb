@@ -21,8 +21,12 @@ class CanvasPage
       '/mermaid.js'=>File.join(__dir__, 'vendor/assets/mermaid.min.js'),
       '/chart.js'=>File.join(__dir__, 'vendor/assets/chart.umd.min.js')
     }
+    if hosted || workspace.is_a?(Desk)
+      (['flight-pilot'] + Themes::PILOTS.map { |kind| "pilot-#{kind}" }).each do |name|
+        @assets["/#{name}.webp"] = File.join(__dir__, "vendor/assets/#{name}.webp")
+      end
+    end
     if hosted
-      @assets['/flight-pilot.webp'] = File.join(__dir__,'vendor/assets/flight-pilot.webp')
       @assets['/lifecycle.js'] = File.join(__dir__,'hosted/lifecycle.js')
       @assets['/jump.js'] = File.join(__dir__,'hosted/jump.js')
       @assets['/gea.js'] = File.join(__dir__,'hosted/gea.js')
@@ -34,7 +38,6 @@ class CanvasPage
     if workspace.is_a?(Desk)
       @fleet = Fleet.new
       @assets['/flight-worlds.webp'] = File.join(__dir__,'vendor/assets/flight-worlds.webp')
-      @assets['/flight-pilot.webp'] ||= File.join(__dir__,'vendor/assets/flight-pilot.webp')
       %w[desk planets fleet browser].each { |name| @assets["/#{name}.js"] = File.join(__dir__,"hosted/#{name}.js") }
     end
     @assets.each_value { |path| File.size(path) }

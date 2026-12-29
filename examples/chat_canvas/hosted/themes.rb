@@ -137,8 +137,11 @@ module Themes
   PALETTES = APP.filter_map { |name, theme| [name, theme[:palette]] if theme[:palette] }.to_h.freeze
   TERMINAL = JSON.parse(File.read(File.join(__dir__, '../vendor/assets/terminal-themes.json'))).freeze
 
+  PILOTS = %w[claude codex pi].freeze
+
   def self.css
-    ":root{color-scheme:light;#{variables(LIGHT)}}\n" +
+    PILOTS.map { |kind| "[data-pilot=#{kind}]{--pilot-art:url('/pilot-#{kind}.webp')}" }.join + "\n" +
+      ":root{color-scheme:light;#{variables(LIGHT)}}\n" +
       rules { |scope, palette| "#{scope}{color-scheme:#{scheme(palette)};#{variables(palette)}}" }
   end
 

@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id)
 const reviewing=!!document.querySelector('main.archive')
 const hosted = !!$('terminal')
 const terminalName = ({shell:'Shell',pi:'Pi',codex:'Codex'})[window.frameElement?.kind] || 'Claude Code'
+if(hosted)$('provider').dataset.pilot=window.frameElement?.kind||'claude'
 const frame = document.querySelector('iframe')
 const labels = ['Decide','Brief','Findings','Decided','Artifacts','Trail']
 let state, current, selected, sending = false
