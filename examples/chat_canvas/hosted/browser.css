@@ -3,8 +3,10 @@
 #browserTools{display:flex;align-items:center;gap:4px;flex-wrap:wrap;background:var(--chrome);border-bottom:1px solid var(--line);padding:6px 10px}
 #browserTools input{margin:0;min-width:110px;flex:1;font:13px ui-monospace,monospace}
 #browserTools button{padding:6px 9px}
-#backPage,#nextPage,#reloadPage{font-size:17px}
-#browserStatus:not(:empty){flex-basis:100%;padding:0 6px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+#backPage,#nextPage{font-size:17px}
+.browserInfo{flex-basis:100%;padding:0 6px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+#browserHint:not(:empty)::before{content:' · '}
+#browserHint{color:var(--text)}
 #surface{position:absolute;inset:0 0 0 42%;border-left:1px solid var(--line);background:var(--page);color:var(--muted);display:grid;place-content:center;text-align:center;padding:20px}
 body.browsing #panes>iframe{width:42%}
 body.pageFocus{grid-template-columns:0 minmax(760px,1fr)!important}

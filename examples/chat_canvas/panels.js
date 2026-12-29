@@ -19,8 +19,11 @@ const panels=(()=>{
       byId(id).hidden=hidden
       const toggle=byId('toggle-'+id)
       toggle.setAttribute('aria-expanded',!folded)
-      toggle.title=(folded?'Open ':'Collapse ')+id
-      byId(id==='session'?'expand-session':'expand').textContent=expanded===id?'Restore':'Expand'
+      const name=id==='session'?'Session Tabs':'the working canvas'
+      toggle.title=(folded?'Open ':'Collapse ')+name
+      const expand=byId(id==='session'?'expand-session':'expand')
+      expand.textContent=expanded===id?'Restore':'Expand'
+      expand.title=expanded===id?'Restore the previous panel layout.':'Give '+name+' the full view.'
     }
     document.body.classList.toggle('wide',!!expanded)
     document.body.classList.toggle('only-chat',window.frameElement?.kind==='shell'||!!prefs()?.rightHidden)

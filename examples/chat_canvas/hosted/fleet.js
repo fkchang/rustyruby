@@ -122,10 +122,10 @@ function inspectFlight(selected,rows){
   pane.replaceChildren()
   if(!selected)return
   if(fleetView.map&&['flight-manual','red-leader-light','flight-apricot','empire'].includes(document.documentElement.dataset.theme)){
-    const close=button('Back to chart',()=>{fleetView.atlasDetail=false;updateFleet();$('sky').querySelector('button')?.focus()})
+    const close=button('Back to chart',()=>{fleetView.atlasDetail=false;updateFleet();$('sky').querySelector('button')?.focus()},'Return to the full Fleet map.')
     pane.append(close)
   }
-  const open=button(selected.external?'Reveal in iTerm ↗':'Open session →',()=>openFlight(selected))
+  const open=button(selected.external?'Reveal in iTerm ↗':'Open session →',()=>openFlight(selected),selected.external?'Bring this iTerm pane forward.':'Switch to this tab in Red Leader.')
   open.className='launch'
   if(selected.unverified_pane){
     open.title='Verify the current iTerm pane before bringing it forward'
@@ -179,6 +179,7 @@ function updateFleet(){
     (fleetView.map&&$('sectorGroup').value==='workspace'?' workspaces':' directories')+'　 /　'+all.filter(t=>t.alert).length+' need you'
   $('mapMode').setAttribute('aria-pressed',fleetView.map)
   $('boardMode').setAttribute('aria-pressed',!fleetView.map)
+  $('waiting').title=fleetView.waiting?'Show all sessions.':'Show only sessions that need your attention.'
   $('waiting').setAttribute('aria-pressed',fleetView.waiting)
   drawFlights(rows,all)
   if(focusedRow)$('sky').querySelector('.dispatch-board .selected button')?.focus({preventScroll:true})

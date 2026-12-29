@@ -3,7 +3,7 @@ require_relative '../hosted/report'
 STDOUT.sync=true
 journal,url=ARGV
 puts "Offline test · feedback receiver (no model)\n#{url}"
-puts 'Click Browser, then Inspect and select an element.'
+puts 'Click Browser, then Annotate and select an element.'
 STDIN.each_line do |line|
   text=line.strip
   Report.append(journal,'prompt',text:text)

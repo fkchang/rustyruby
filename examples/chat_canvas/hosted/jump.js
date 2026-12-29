@@ -52,7 +52,7 @@ async function search(){
     if(number!==searchNumber || !picker.open)return
     found=rows
     for(const [i,row] of rows.entries()){
-      const item=button('',()=>jumpTo(i),row.path)
+      const item=button('',()=>jumpTo(i),(row.history?'Review in History · ':'Switch to session · ')+row.path)
       item.setAttribute('role','option')
       const label=node('span','cut',row.name)
       label.prepend(node('span','dot '+(row.history?'ended':row.needs?'attention':row.status==='Ready'?'':'working')))

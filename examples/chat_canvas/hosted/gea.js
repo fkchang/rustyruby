@@ -1,11 +1,11 @@
 'use strict'
 ;(()=>{
   const panel=element('dialog',null,'gea')
-  const open=button('GEA',()=>{panel.showModal();refresh()})
+  const open=button('GEA',()=>{panel.showModal();refresh()},'','Review agent sessions and suggested actions.')
   $('status').before(open)
   const header=element('header')
-  const reload=button('Refresh',()=>refresh())
-  header.append(element('strong','Session review','grow'),reload,button('Close',()=>panel.close()))
+  const reload=button('Refresh',()=>refresh(),'','Check for updated session information.')
+  header.append(element('strong','Session review','grow'),reload,button('Close',()=>panel.close(),'','Return to this session.'))
   const body=element('div',null,'scroll')
   panel.append(header,body)
   document.body.append(panel)
@@ -23,7 +23,7 @@
       if(item.terminal && parent!==window)row.append(button('Open session',()=>{
         panel.close()
         parent.postMessage({type:'open-session',id:item.id},location.origin)
-      }))
+      },'','Switch to this session.'))
       section.append(row)
     }
     body.append(section)
@@ -46,7 +46,7 @@
         const stage=button('Insert '+cmd+' in Claude',()=>{
           panel.close()
           document.dispatchEvent(new CustomEvent('stage-command',{detail:cmd}))
-        })
+        },'','Insert the command for review without sending it.')
         stage.disabled=state?.status!=='Ready'||disconnected||$('connection').textContent!=='Herdr · attached'
         const line=element('div',null,'row')
         line.append(stage,element('small','Review in the prompt before pressing Return.'))

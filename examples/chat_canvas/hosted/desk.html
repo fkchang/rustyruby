@@ -104,56 +104,56 @@ nav .tab-wrap{flex-shrink:0}
 <path fill="#ffdb91" d="M33 74L77 85 65 104 48 99ZM48 105L66 110 82 132 60 125ZM64 133L85 140 102 159 79 151ZM223 74L179 85 191 104 208 99ZM208 105L190 110 174 132 196 125ZM192 133L171 140 154 159 177 151Z"/>
 <path fill="#d61939" stroke="#ffd78b" stroke-width="6" d="M71 108L94 74H162L185 108 128 176Z"/>
 <path fill="#ff7568" d="M77 108L97 78 105 108 128 78 151 108H105L128 169Z"/></svg>
-<strong>Red Leader</strong><button id=jump>Jump ⌘K</button></header>
+<strong>Red Leader</strong><button id=jump title="Search sessions by name or path (⌘K).">Jump ⌘K</button></header>
 <div id=rail>
 <div class=caption id=count>Needs you</div><div id=attention></div>
 <details id=decisions><summary class=caption id=decision-count>Decisions</summary><div id=outstanding></div></details>
-<button id=fleetButton aria-expanded=false>✧　Fleet</button>
+<button id=fleetButton aria-expanded=false title="See which sessions are working or waiting for you.">✧　Fleet</button>
 <div class=caption>Workspaces</div><div id=groups></div>
 </div>
-<footer><button id=history>History</button><button id=create>＋ New workspace</button><small id=summary>Connecting to Herdr…</small></footer>
+<footer><button id=history title="Search closed sessions and review them without restarting.">History</button><button id=create title="Choose a project folder and start its first tab.">＋ New workspace</button><small id=summary>Connecting to Herdr…</small></footer>
 </aside>
 <main>
-<header><button id=toggle title="Toggle sidebar" aria-label="Toggle sidebar">◧</button>
+<header><button id=toggle aria-label="Toggle sidebar" title="Hide or show the workspace list.">◧</button>
 <nav id=tabs aria-label="Sessions"></nav><button id=add title="Start a tab in this workspace">＋ New tab ⌘T</button>
 <button id=edit title="Rename or move this tab">Edit tab ⌘E</button><button id=prefs title="Themes, terminal font, Option key and panel behavior">Settings ⌘,</button>
-<button id=browserToggle hidden title="Open local preview (⌘L)">Browser</button>
-<button id=right title="Toggle StreamWeaver sidebar" aria-label="Toggle StreamWeaver sidebar">◨</button></header>
+<button id=browserToggle hidden title="Preview a local app alongside this chat (⌘L).">Browser</button>
+<button id=right aria-label="Toggle StreamWeaver sidebar" title="Hide or show Session Tabs and the working canvas.">◨</button></header>
 <form id=browserTools hidden>
-<button type=button id=backPage aria-label="Back" title="Back">←</button>
-<button type=button id=nextPage aria-label="Forward" title="Forward">→</button>
-<button type=button id=reloadPage aria-label="Reload" title="Reload">↻</button>
+<button type=button id=backPage aria-label="Back" title="Go back one page in this tab.">←</button>
+<button type=button id=nextPage aria-label="Forward" title="Go forward one page in this tab.">→</button>
+<button type=button id=reloadPage aria-label="Refresh" title="Reload the current page even if you edited the address.">↻ Refresh</button>
 <input id=address aria-label="Preview URL" placeholder="localhost:3000" autocomplete=off spellcheck=false>
-<button type=submit>Go</button>
-<button type=button id=pickElement aria-pressed=false>⌖ Inspect</button>
-<button type=button id=reviewNotes>Notes</button>
-<button type=button id=focusBrowser>Expand</button>
-<button type=button id=leaveBrowser>Panels</button>
-<div role=status id=browserStatus></div>
+<button type=submit title="Open the typed address in this tab (Return).">Go</button>
+<button type=button id=pickElement aria-pressed=false title="Select an element to leave a comment for the agent. Review before sending.">⌖ Annotate</button>
+<button type=button id=reviewNotes title="Review, edit or send annotations for this tab.">Notes</button>
+<button type=button id=focusBrowser title="Hide chat and give the page the full window.">Expand</button>
+<button type=button id=leaveBrowser title="Return to Session Tabs and the working canvas.">Panels</button>
+<div class=browserInfo><span role=status id=browserStatus></span><span aria-hidden=true id=browserHint></span></div>
 </form>
 <div id=notice role=status></div>
 <div id=review hidden>
-<button id=back>← Back</button><div class="grow cut"><strong id=reviewName></strong><small class=cut id=reviewInfo></small></div>
-<small>Read only</small><button class=primary id=resume></button></div>
+<button id=back title="Leave History and return to your workspace.">← Back</button><div class="grow cut"><strong id=reviewName></strong><small class=cut id=reviewInfo></small></div>
+<small>Read only</small><button class=primary id=resume title="Reopen this conversation in a live tab."></button></div>
 <div id=panes><div id=surface hidden>Enter a local development URL above.</div><div id=reviewFrame hidden></div><div id=empty>Connecting to workspace…</div></div>
 <section id=fleet hidden aria-label="Fleet overview">
-<div class=flightBar><h2>Fleet</h2><button id=mapMode>Sector map</button><button id=boardMode>Flight board</button>
+<div class=flightBar><h2>Fleet</h2><button id=mapMode title="Explore sessions grouped on a map.">Sector map</button><button id=boardMode title="Compare sessions and their status in a list.">Flight board</button>
 <select id=sectorGroup aria-label="Group sector map by"><option value=workspace>Workspace</option><option value=directory>Directory</option></select>
 <input type=search id=locate aria-label="Search fleet" placeholder="Find a workspace, directory or session">
-<button id=waiting>Needs you</button><button id=leave>Back to session</button></div>
+<button id=waiting title="Show only sessions that need your attention.">Needs you</button><button id=leave title="Return to the active session.">Back to session</button></div>
 <div id=manifest></div><div id=flightGrid><div id=sky></div><div id=inspector></div></div>
 <div id=telemetry role=status></div></section>
 </main>
 <dialog id=noteDialog aria-labelledby=noteHeading>
-<div class=row><h2 id=noteHeading class=grow>Browser feedback</h2><button id=keepNotes>Done</button></div>
+<div class=row><h2 id=noteHeading class=grow>Browser feedback</h2><button id=keepNotes title="Keep these drafts in this tab without sending. Reopen them with Notes.">Done</button></div>
 <div id=noteList></div><p role=alert id=noteIssue></p>
-<div class=row><small class=grow>Review page details before sharing.</small><button id=pickMore>+ Add another</button><button id=sendNotes class=primary>Send</button></div>
+<div class=row><small class=grow>Review page details before sharing.</small><button id=pickMore title="Keep your drafts and select another element on the page.">+ Add another</button><button id=sendNotes class=primary title="Send all comments, element details and any selected screenshots to this agent.">Send</button></div>
 </dialog>
 <dialog id=closing aria-labelledby=closeTitle>
 <h2 id=closeTitle></h2><div id=stopList></div>
 <p>This ends the terminal process and can interrupt unsaved work. History keeps the session record and saved canvases. Your project files stay on disk.</p>
 <label id=stopWarning><input type=checkbox id=acceptStop>Stop even if work is running or activity is uncertain.</label>
-<div class=row><button id=cancelClose>Cancel</button><button id=finish>Close tab</button></div></dialog>
+<div class=row><button id=cancelClose title="Keep the sessions running.">Cancel</button><button id=finish title="Stop the selected sessions and keep their history.">Close tab</button></div></dialog>
 <dialog id=settings>
 <form id=preferences>
 <h2>Workspace settings</h2>
@@ -173,12 +173,12 @@ nav .tab-wrap{flex-shrink:0}
 <option value=manual>Only when I open them</option>
 </select></label>
 <p class=small>Applies to all terminal tabs. Updates never take keyboard focus.</p>
-<div class=row><button id=prefCancel type=button>Cancel</button><button class=primary>Save settings</button></div>
+<div class=row><button id=prefCancel type=button title="Discard settings changes.">Cancel</button><button class=primary title="Save and apply these settings.">Save settings</button></div>
 </form></dialog>
 <dialog id=picker aria-label="Jump to session">
 <header><input id=query type=search placeholder="Find a session, workspace or canvas…" maxlength=128 autocomplete=off aria-label="Search sessions">
 <select id=scope aria-label="Search scope"><option value="default">Sessions</option><option value="history">History</option><option value="effort">Effort</option><option value="all">All fields</option></select>
-<button id=dismiss>Esc</button></header>
+<button id=dismiss title="Close the search without switching sessions.">Esc</button></header>
 <div id=results><div id=choices role=listbox></div><div id=peek></div></div>
 <footer><small id=matches role=status></small><small>↑ ↓ Navigate · ↵ Open · Ctrl E / S / D scope</small></footer></dialog>
 <dialog id=editor><form id=form>
@@ -186,11 +186,11 @@ nav .tab-wrap{flex-shrink:0}
 <label id=kindLabel>Start<select id=kind><option value=claude>Claude Code</option><option value=codex>Codex</option><option value=pi>Pi · experimental</option><option value=shell>Shell</option></select></label>
 <div id=directory>
 <label class=grow>Project folder<input id=path placeholder="~/work/project" autocomplete=off></label>
-<button type=button id=chooseFolder hidden>Choose folder…</button>
+<button type=button id=chooseFolder hidden title="Pick the working directory for this workspace.">Choose folder…</button>
 </div>
 <label id=destination>Workspace<select id=target></select></label>
 <div id=reuse></div><p id=description class=small></p><div id=problem role=alert></div>
-<div class=row><button type=button id=closeWorkspace>Close workspace…</button><button type=button id=remove>Remove empty group</button><button type=button id=cancel>Cancel</button><button id=save class=primary>Save</button></div>
+<div class=row><button type=button id=closeWorkspace title="Review the tabs that will stop before closing this workspace.">Close workspace…</button><button type=button id=remove title="Remove this empty workspace from the list. Files stay on disk.">Remove empty group</button><button type=button id=cancel title="Discard changes and close this dialog.">Cancel</button><button id=save class=primary title="Apply changes to this workspace or tab.">Save</button></div>
 </form></dialog>
 <script nonce="NONCE" data-token="APP_TOKEN" src="/desk.js"></script>
 <script nonce="NONCE" src="/lifecycle.js"></script>

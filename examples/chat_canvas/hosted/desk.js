@@ -72,7 +72,7 @@ function paint(){
       if(target&&t?.group!==g.id)return select(target)
       if(folded.has(g.id))folded.delete(g.id);else folded.add(g.id)
       paint()
-    },g.path)
+    },'Switch workspace or fold its tabs · '+g.path)
     choose.className='grow cut'
     row.append(choose,button('＋',()=>edit('new',g),'New tab in '+g.name),button('•••',()=>edit('rename',g),'Edit '+g.name))
     group.append(row)
@@ -112,7 +112,7 @@ function display(attention){
   $('empty').hidden=!!t||!!model.review
   if(model.review){active=null;return}
   if(!t){
-    $('empty').replaceChildren(node('h2','','No open sessions'),button('New workspace',()=>edit('create')),button('Review History',()=>openPicker('history')))
+    $('empty').replaceChildren(node('h2','','No open sessions'),button('New workspace',()=>edit('create'),'Choose a project folder and start its first tab.'),button('Review History',()=>openPicker('history'),'Browse closed sessions without restarting them.'))
     active=null
     return
   }
@@ -252,6 +252,7 @@ function edit(action,group,tab){
   $('title').textContent={create:'New workspace',new:'New tab',rename:'Edit workspace',edit:'Edit tab'}[mode]
   $('kindLabel').hidden=!['create','new'].includes(mode)
   $('kind').value='claude'
+  $('save').title=['create','new'].includes(mode)?'Start the selected harness in this folder.':'Apply your changes.'
   $('save').textContent=['create','new'].includes(mode)?'Start':'Save'
   $('directory').hidden=mode!=='create'
   $('path').required=mode==='create'

@@ -20,7 +20,7 @@ function decision(q) {
   const row = element('div',null,'row'), note = element('textarea')
   note.rows=1;note.placeholder='Optional note'; note.value=draft.note; note.maxLength=1000
   note.oninput = () => draft.note = note.value
-  row.append(note,button('Send answer',()=>answer([q]),'primary'))
+  row.append(note,button('Send answer',()=>answer([q]),'primary','Send this answer to the agent.'))
   if(!q.snoozed)card.append(row)
   if(hosted){
     const local=element('div',null,'local')
@@ -53,26 +53,29 @@ function trailEntry(item){
       if(older)older.open=true
       target.scrollIntoView({block:'nearest'})
       target.animate([{background:getComputedStyle(document.documentElement).getPropertyValue('--flash')},{background:'transparent'}],1700)
-    },'source'))
+    },'source','Find this answer in Decided.'))
   }else if(item.kind==='canvas'){
     row.append(button('View revision',()=>{
       panels.show('canvas')
       display(state.artifacts.find(a=>a.id===item.artifact))
-    },'source'))
+    },'source','Show this version in the working canvas.'))
   }else row.append(link(item.turn))
   return row
 }
+const tabHints=['Review and answer pending questions.','See the goal, current work and next steps.',
+  'Read discoveries from this session.','Review previous decisions and answers.',
+  'Browse canvas versions and open documents.','Follow progress, decisions and canvas updates in order.']
 function details() {
   const {questions,brief,findings,decided,artifacts,trail} = state
   const count = questions.filter(q=>q.blocking&&!q.review&&!q.snoozed).length
   $('tabs').replaceChildren(...labels.map((label,n)=>button(label+(!n&&questions.length?
-    ' ('+(count&&!hosted?count+' blocking':questions.length)+')':''),()=>{current=n;details();$('detail').scrollTop=0},current===n?'active':'')))
+    ' ('+(count&&!hosted?count+' blocking':questions.length)+')':''),()=>{current=n;details();$('detail').scrollTop=0},current===n?'active':'',tabHints[n])))
   const body = $('detail')
   body.replaceChildren()
   if(current===0 && questions.length) {
     questions.forEach(q=>body.append(decision(q)))
     const active=questions.filter(q=>!q.snoozed)
-    if(!reviewing&&active.length>1)body.append(button('Send all answers',()=>answer(active),'primary'))
+    if(!reviewing&&active.length>1)body.append(button('Send all answers',()=>answer(active),'primary','Send answers for all active questions together.'))
   } else if(current<2) {
     if(!current)body.append(element('h3','Nothing needs you'))
     if(!brief)body.append(element('p',reviewing?'No brief was recorded.':hosted?'Check '+terminalName+' on the left. After your first turn, the brief and decisions appear here.':'Your first message starts the session.'))
@@ -83,11 +86,11 @@ function details() {
     }
   } else if(current===4) {
     const actions=element('div',null,'row')
-    actions.append(button('Design note',openDesign),button('Open .rb, .md or .org…',()=>$('file').click()))
+    actions.append(button('Design note',openDesign,'','Open the design note in the canvas.'),button('Open .rb, .md or .org…',()=>$('file').click(),'','View a local Ruby, Markdown or Org file.'))
     if(!reviewing)body.append(actions)
     for(const [index,a] of [...artifacts].reverse().entries()) {
       const row=element('p')
-      row.append(button('v'+(artifacts.length-index)+' · '+a.title,()=>{panels.show('canvas');display(a)}),button('Ruby',()=>source(a),'source'))
+      row.append(button('v'+(artifacts.length-index)+' · '+a.title,()=>{panels.show('canvas');display(a)},'','Show this version in the working canvas.'),button('Ruby',()=>source(a),'source','View this version’s Ruby source.'))
       body.append(row)
     }
   } else {

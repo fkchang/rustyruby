@@ -19,9 +19,9 @@ Code processes with the user's permissions. There is no automatic prompt.
 Both modes run two loopback HTTP servers and a separate viewer, with no
 changes to the regular Herdr server. Only the two lab pages auto-open.
 
-* **Orchard** is a produce shop. Add a bag of apples, then use Inspect on
+* **Orchard** is a produce shop. Add a bag of apples, then use Annotate on
   **Reserve my box**. Ask for a different button color.
-* **Orbit** is a release checklist. Tick an item and use Expand. Inspect
+* **Orbit** is a release checklist. Tick an item and use Expand. Annotate
   **Ship release** and ask to disable it until all checks pass.
 * Use **Show chat** or ⌘K to switch. The remaining cart and checklist state
   should be independent. Use **↻** to see a change made to index.html.
@@ -54,7 +54,7 @@ assets, third-party auth, other ports and iframe targets are out of scope.
 
 ## Sending feedback
 
-Inspect changes the next click into a selection. Review the target, write
+Annotate changes the next click into a selection. Review the target, write
 a comment and optionally include its cropped screenshot. **Add another**
 queues more targets, up to eight. **Done** keeps drafts in memory. **Send**
 is the only action that delivers the batch. Page text is untrusted.

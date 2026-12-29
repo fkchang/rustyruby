@@ -25,8 +25,9 @@ function element(tag, text, cls) {
   if (cls) el.className = cls
   return el
 }
-function button(text, action, cls) {
+function button(text, action, cls, hint) {
   const el = element('button', text, cls)
+  if(hint) el.title = hint
   el.onclick = action
   return el
 }
@@ -40,7 +41,7 @@ function jump(turn) {
   line.scrollIntoView({block:'center'})
   line.animate([{background:getComputedStyle(document.documentElement).getPropertyValue('--flash')}, {background:'transparent'}], 1700)
 }
-const link = turn => button('In chat ↗', () => jump(turn), 'source')
+const link = turn => button('In chat ↗', () => jump(turn), 'source', 'Jump to this turn in the conversation.')
 // The canvas has no access to this page, so it is told the theme by name.
 function sendTheme(){
   frame.contentWindow.postMessage({type:'theme',value:document.documentElement.dataset.theme},'*')

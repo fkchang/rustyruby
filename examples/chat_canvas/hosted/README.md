@@ -7,7 +7,7 @@ in the center and a separate six-tab panel and StreamWeaver canvas for each conv
 
 **⌘L** opens the local browser for this conversation. **Expand** gives the
 page the whole work area. **Panels** restores the StreamWeaver view.
-Use **Inspect** to pick an element and review a comment or screenshot
+Use **Annotate** to pick an element and review a comment or screenshot
 before sending it to the session. See the [two-app demo](../browser_lab/README.md)
 for the agent tools, privacy boundaries and cache behavior.
 

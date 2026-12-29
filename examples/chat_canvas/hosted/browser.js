@@ -31,6 +31,15 @@ function placeBrowser(navigate=false){
   lastPlacement=signature
   bridge.postMessage({op:'place',...next,...(visible?{url:p.url,position:p.position||[],navigate}:{})})
 }
+// Keep hints inside the toolbar, above the separate native page view.
+const tools=$('browserTools')
+function showBrowserHint(){
+  const control=tools.querySelector('button:hover')||tools.querySelector('button:focus-visible')
+  $('browserHint').textContent=control?.title||''
+}
+for(const event of ['pointerover','pointerleave','focusin','focusout']){
+  tools.addEventListener(event,showBrowserHint)
+}
 function labelBrowser(){
   const p=currentPage
   if(!p)return
@@ -39,18 +48,26 @@ function labelBrowser(){
   const suggestion=t.previewRequest
   const proposed=suggestion&&suggestion.at!==p.seen&&localURL(suggestion.url)
   $('browserToggle').textContent=proposed?'Preview :'+new URL(proposed).port:'Browser'
-  $('browserToggle').title=proposed?'Agent suggests '+proposed:'Local preview · ⌘L'
+  $('browserToggle').title=proposed?'Open the agent’s suggested page at '+proposed:
+    p.open?'Hide the preview and return to this session.':'Open this tab’s local preview (⌘L).'
   $('browserToggle').setAttribute('aria-pressed',!!p.open)
   $('pickElement').disabled=!p.url||!!p.loading||p.notes.length>=8||!!p.sending
   $('pickElement').setAttribute('aria-pressed',!!p.inspect)
-  $('pickElement').textContent=p.inspect?'Cancel inspect':'⌖ Inspect'
+  $('pickElement').textContent=p.inspect?'Cancel annotation':'⌖ Annotate'
+  $('pickElement').title=p.inspect?'Stop selecting elements (Esc).':
+    p.notes.length>=8?'Send or remove a note before adding more.':
+    !p.url?'Open a page first to annotate it.':'Select an element to comment on. Review before sending.'
+  $('reviewNotes').title=p.notes.length?'Review, edit or send this tab’s annotations.':'Use Annotate to create a note first.'
   $('reviewNotes').textContent='Notes · '+p.notes.length
   $('reviewNotes').disabled=!p.notes.length||!!p.sending
   $('focusBrowser').textContent=p.focus?'Show chat':'Expand'
+  $('focusBrowser').title=p.focus?'Show chat beside the page.':'Hide chat and give the page the full window.'
+  $('leaveBrowser').title=t.kind==='shell'?'Hide the page and return to the terminal.':'Return to Session Tabs and the working canvas.'
   $('leaveBrowser').textContent=t.kind==='shell'?'Terminal':'Panels'
   $('backPage').disabled=!p.back
   $('nextPage').disabled=!p.forward
   $('reloadPage').disabled=!p.url
+  showBrowserHint()
   $('browserStatus').textContent=p.error||(p.inspect?'Click an element to comment. Esc cancels.':
     p.loading?'Loading…':p.receipt||('Preview · '+groupOf(t.group).name))
 }
@@ -171,7 +188,7 @@ new MutationObserver(()=>placeBrowser()).observe(document.body,{subtree:true,att
 
 function noteCard(note,i,p){
   const card=node('article','')
-  const remove=button('Remove',()=>{p.notes.splice(i,1);if(p.notes.length)reviewNotes(p);else composer.close();labelBrowser()})
+  const remove=button('Remove',()=>{p.notes.splice(i,1);if(p.notes.length)reviewNotes(p);else composer.close();labelBrowser()},'Discard this annotation and its screenshot.')
   remove.disabled=p.sending
   card.append(remove,node('strong','',(i+1)+' · '+note.tag+' '+(note.element_text||note.label||'')),node('small','',note.url))
   const editor=node('textarea','')
@@ -195,7 +212,10 @@ function noteCard(note,i,p){
 }
 function sendAvailability(p){
   const t=chosenTab()
-  $('sendNotes').disabled=p.sending||t.kind==='shell'||t.restricted||p.notes.some(n=>!n.text.trim())
+  const reason=p.sending?'Sending feedback…':t.kind==='shell'||t.restricted?'An agent tab is required.':
+    p.notes.some(n=>!n.text.trim())?'Write a comment for each element before sending.':''
+  $('sendNotes').disabled=!!reason
+  $('sendNotes').title=reason||'Send all comments, element details and selected screenshots to '+provider(t)+'.'
   $('pickMore').disabled=p.sending||p.notes.length>=8
 }
 function reviewNotes(p){

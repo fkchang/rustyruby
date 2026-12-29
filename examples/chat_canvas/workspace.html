@@ -115,28 +115,28 @@ body.with-preview header{flex-wrap:wrap;gap:5px;padding:8px}
 </header>
 <div id=intro><small>SESSION WORKSPACE</small><h2>What are we working on?</h2>
 <p>Chat here. Decisions and the brief update alongside you. Ask for a visual to build on the canvas.</p>
-<button id=example>Explain StreamWeaver in two tabs with Mermaid diagrams for architecture and timing. Ask me which one to expand.</button></div>
+<button id=example title="Fill the prompt with an example you can edit before sending.">Explain StreamWeaver in two tabs with Mermaid diagrams for architecture and timing. Ask me which one to expand.</button></div>
 <div class="scroll grow" id=messages hidden></div>
 <div id=activity hidden><strong id=stage class=grow role=status></strong><span id=elapsed></span><small id=hint hidden></small></div>
 <div id=error role=alert></div>
-<footer><textarea id=prompt rows=3 placeholder="Message Codex  ·  Shift + Return for a new line" aria-label="Chat message"></textarea><button id=send class=primary disabled>Send</button></footer>
+<footer><textarea id=prompt rows=3 placeholder="Message Codex  ·  Shift + Return for a new line" aria-label="Chat message"></textarea><button id=send class=primary disabled title="Send your message to Codex.">Send</button></footer>
 </section>
 <div id=vertical title="Drag to resize chat"></div>
 <aside>
-<article id=session><div class=pane-actions><button class=disclose id=toggle-session>Session tabs</button>
+<article id=session><div class=pane-actions><button class=disclose id=toggle-session title="Hide or show Session Tabs.">Session tabs</button>
 <button id=expand-session title="Expand session tabs">Expand</button>
 </div><nav id=tabs></nav><div id=receipt role=status></div><div id=detail class="grow scroll"></div></article>
 <div id=horizontal title="Drag to resize canvas"></div>
 <article id=canvas>
-<header><button class="grow disclose" id=toggle-canvas><span id=title>Working canvas</span></button><button id=latest hidden>Latest</button><button id=source disabled>Ruby</button><button id=expand title="Expand working canvas">Expand</button></header>
-<div id=placeholder><h2>StreamWeaver</h2><p class=muted>Diagrams, reports and interactive views will stay here as you chat.</p><button id=design>Open design note</button></div>
+<header><button class="grow disclose" id=toggle-canvas title="Hide or show the working canvas."><span id=title>Working canvas</span></button><button id=latest hidden title="Show the newest version of this canvas.">Latest</button><button id=source disabled title="View the Ruby source for this version.">Ruby</button><button id=expand title="Expand working canvas">Expand</button></header>
+<div id=placeholder><h2>StreamWeaver</h2><p class=muted>Diagrams, reports and interactive views will stay here as you chat.</p><button id=design title="Read the design note in the working canvas.">Open design note</button></div>
 <iframe hidden sandbox="allow-scripts" title="Working canvas"></iframe>
 </article></aside>
 </main>
 <dialog id=reader>
 <header><strong id=reader-title class=grow>Document</strong>
 <select aria-label="View format" id=format><option value=ruby>Ruby</option><option value=markdown>Markdown</option><option value=org>Org</option><option value=text>Plain text</option></select>
-<button id=close>Close</button></header><div id=document></div></dialog>
+<button id=close title="Close the document viewer.">Close</button></header><div id=document></div></dialog>
 <input type=file hidden id=file accept=".md,.markdown,.org,.rb,.txt">
 <script nonce="NONCE" src="/panels.js"></script>
 <script nonce="NONCE" src="/details.js"></script>
