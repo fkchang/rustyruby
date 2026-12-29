@@ -63,6 +63,12 @@ begin
   desk = Desk.new(dir,origin,core: core,launcher: Simulation,
                   jump: Jump.new(census: "#{dir}/empty", guidance: Guidance.new(nil)))
   page = CanvasPage.new(desk,token,origin,hosted:true)
+  workload = if ENV['PREVIEW_WALK']
+               urls = JSON.parse(ENV.fetch('PREVIEW_WALK'))
+               "const TEST_ORIGINS=#{JSON.generate(urls)};"+ File.read('browser_lab/walk.js')
+             else
+               File.binread('scale/workload.js')
+             end
   server.mount_proc('/') do |req,res|
     if req.path == '/sample' && req['x-workspace'] == token
       sample = JSON.parse(req.body)
@@ -70,7 +76,7 @@ begin
       res.body = '{}'
     else
       page.serve(req,res)
-      res.body += "\n;" + File.binread('scale/workload.js') if req.path == '/desk.js'
+      res.body += "\n;" + workload if req.path == '/desk.js'
     end
   end
   thread = Thread.new { server.start }

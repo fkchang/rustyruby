@@ -1,0 +1,29 @@
+#browserToggle{white-space:nowrap;border:1px solid var(--field-line)}
+#browserToggle[aria-pressed=true],#pickElement[aria-pressed=true]{background:var(--primary);color:var(--on-primary)}
+#browserTools{display:flex;align-items:center;gap:4px;flex-wrap:wrap;background:var(--chrome);border-bottom:1px solid var(--line);padding:6px 10px}
+#browserTools input{margin:0;min-width:110px;flex:1;font:13px ui-monospace,monospace}
+#browserTools button{padding:6px 9px}
+#backPage,#nextPage,#reloadPage{font-size:17px}
+#browserStatus:not(:empty){flex-basis:100%;padding:0 6px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+#surface{position:absolute;inset:0 0 0 42%;border-left:1px solid var(--line);background:var(--page);color:var(--muted);display:grid;place-content:center;text-align:center;padding:20px}
+body.browsing #panes>iframe{width:42%}
+body.pageFocus{grid-template-columns:0 minmax(760px,1fr)!important}
+body.pageFocus>aside{visibility:hidden}
+body.pageFocus #surface{left:0}
+body.pageFocus #panes>iframe{visibility:hidden}
+#noteDialog{width:min(610px,90vw);max-height:84vh;padding:0}
+#noteDialog[open]{display:flex;flex-direction:column}
+#noteDialog .row{padding:13px 17px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+#noteDialog h2{margin:0;font-size:16px}
+#noteList{overflow:auto;padding:0 17px;min-height:80px}
+#noteList article{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#noteList article>button{float:right;color:var(--danger-text)}
+#noteList textarea{width:100%;resize:vertical;font:inherit;background:var(--page);color:inherit;border:1px solid var(--field-line);border-radius:6px;padding:9px;margin-top:7px}
+#noteList img{display:block;max-width:100%;max-height:125px;border:1px solid var(--line);margin:7px 0}
+#noteList input{width:auto;display:inline}
+#noteList label{margin:4px 0}
+#noteList summary{cursor:pointer;color:var(--accent);font-size:12px}
+#noteList pre{white-space:pre-wrap;font-size:12px}
+#noteIssue{margin:0 17px;color:var(--warn-text)}
+
+#noteList article>small{display:block;margin:3px 0 6px}

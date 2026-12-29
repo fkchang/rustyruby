@@ -7,6 +7,7 @@ class AnswerDelivery
   def pending? = @receipt&.fetch(:status) == 'pending'
 
   def start(row)
+    @browser = row['browser'] && row['request']
     @attempt = row
     @receipt = {status: 'pending', at: row.fetch('at')}
   end
@@ -39,6 +40,10 @@ class AnswerDelivery
     return if remaining.size == @attempt['answers'].size
     @attempt = @attempt.merge('answers'=>remaining)
     @attempt = @receipt = nil if remaining.empty?
+  end
+
+  def browser_receipt
+    @receipt.merge(id: @browser) if @browser && @receipt
   end
 
   def state

@@ -34,7 +34,13 @@
 }
 @end
 
+#include "browser.inc"
 @implementation Canvas
+- (void)previewLocation:(id)sender {
+    [self.window makeFirstResponder:self];
+    [self evaluateJavaScript:@"window.previewLocation?.()" completionHandler:nil];
+}
+
 #include "smoke.inc"
 
 - (void)toggleSidebar:(NSButton *)button {
@@ -193,7 +199,7 @@ static void add_monospaced_fonts(WKUserContentController *controller) {
         injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
 }
 
-void attach_canvas(void *parent, const char *url, const char *left, const char *right) {
+void attach_canvas(void *parent, const char *url, const char *left, const char *right, size_t previewLimit) {
     install_edit_menu();
     NSURL *icon = [NSBundle.mainBundle URLForResource:@"Red Leader" withExtension:@"icns"];
     if (icon) NSApp.applicationIconImage = [[NSImage alloc] initWithContentsOfURL:icon];
@@ -208,6 +214,12 @@ void attach_canvas(void *parent, const char *url, const char *left, const char *
         if (@available(macOS 11.0, *)) {
             [canvas.configuration.userContentController addScriptMessageHandlerWithReply:[WorkspaceFolderPicker new]
                 contentWorld:WKContentWorld.pageWorld name:@"chooseFolder"];
+            BrowserHost *browser = [BrowserHost new];
+            browser.desk = canvas;
+            browser.limit = previewLimit;
+            browser.pages = [NSMutableDictionary new];
+            browser.recent = [NSMutableArray new];
+            [canvas.configuration.userContentController addScriptMessageHandler:browser name:@"preview"];
             if (host.window) {
                 add_sidebar(host.window, canvas, YES, @(left));
                 add_sidebar(host.window, canvas, NO, @(right));
@@ -224,6 +236,7 @@ void attach_canvas(void *parent, const char *url, const char *left, const char *
         [file addItemWithTitle:@"New Tab…" action:@selector(newTab:) keyEquivalent:@"t"].target = canvas;
         [file addItemWithTitle:@"Edit Tab…" action:@selector(editTab:) keyEquivalent:@"e"].target = canvas;
         [NSApp.mainMenu insertItemWithTitle:@"File" action:NULL keyEquivalent:@"" atIndex:1].submenu = file;
+        [file addItemWithTitle:@"Open Local Preview…" action:@selector(previewLocation:) keyEquivalent:@"l"].target = canvas;
         NSMenu *edit = [NSApp.mainMenu itemWithTitle:@"Edit"].submenu;
         NSMenuItem *jump = [edit addItemWithTitle:@"Jump to Session" action:@selector(jumpToSession:) keyEquivalent:@"k"];
         jump.target = canvas;

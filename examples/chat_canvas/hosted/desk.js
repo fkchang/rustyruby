@@ -177,6 +177,7 @@ async function refresh(payload,attention){
   paint()
   display(attention)
   updateFleet()
+  updateBrowser()
 }
 // WebKit drops the keyboard focus when a dialog closes. Give it back to the
 // field that had it, unless the tab changed or something else took it.

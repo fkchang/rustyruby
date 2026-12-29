@@ -4,6 +4,7 @@ require_relative 'stream'
 require_relative 'report'
 require_relative 'decisions'
 require_relative 'gea'
+require_relative 'preview_notes'
 
 # The agent owns the conversation. Its hooks and the display-only MCP tool
 # append events even while the desktop is detached. Cache one projection per
@@ -75,7 +76,7 @@ class HostedWorkspace < Workspace
                  @error
                end
       {status: status, reason: reason, blocked: blocked, questions: @decisions.visible.size, decision: @decisions.visible.first&.dig('question'),
-       goal: @brief&.fetch('goal', nil).to_s[0,90], version: @version}
+       browserReceipt: @delivery.browser_receipt, goal: @brief&.fetch('goal', nil).to_s[0,90], version: @version}
     end
   end
 
@@ -118,10 +119,35 @@ class HostedWorkspace < Workspace
       @sending = row[:request]
       row
     end
+    deliver(attempt)
+  end
+
+  def send_notes(notes, origin, tab)
+    return false if review? || agent_name == 'Shell' || @host.profile == 'v2'
+    attempt = @mutex.synchronize do
+      return false unless display_status == 'Ready' && !@sending && !@delivery.pending?
+      id = SecureRandom.hex(8)
+      message = PreviewNotes.new(@host, origin).message(notes, id)
+      row = {message: message, answers: [], request: id, browser: true}
+      Report.append(@host.journal, 'answer_requested', **row)
+      @sending = row[:request]
+      row
+    end
+    deliver(attempt, tab)
+    attempt[:request]
+  end
+
+  private
+
+  def deliver(attempt, tab = nil)
     begin
       @host.core.connect do |client|
         terminal = client.get(@host.address)
         identity = terminal.dig('labels','conversation')
+        if tab && (identity != @host.id || terminal.dig('labels','workspace') != File.dirname(@host.journal) ||
+                   terminal['pid'] != tab['pid'] || terminal['created_ms'] != tab['created'])
+          raise HerdrCore::Error, 'Conversation changed'
+        end
         if terminal['state'] != 'live' || (identity && identity != @host.id) ||
            %w[working blocked error].include?(terminal.dig('status','state'))
           raise HerdrCore::Error, 'Terminal unavailable'
@@ -134,8 +160,6 @@ class HostedWorkspace < Workspace
     end
     true
   end
-
-  private
 
   def reconcile
     @mutex.synchronize do

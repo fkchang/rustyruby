@@ -1,0 +1,27 @@
+(async()=>{
+  const sleep=ms=>new Promise(done=>setTimeout(done,ms))
+  async function wait(ok){
+    const start=performance.now()
+    while(!ok()){
+      if(performance.now()-start>12000)throw Error('Timeout '+ok)
+      await sleep(40)
+    }
+  }
+  const mark=phase=>fetch('/sample',{method:'POST',headers,body:JSON.stringify({phase})})
+  const settle=async label=>{await sleep(1500);await mark(label);await sleep(2600);await mark('walk')}
+  try{
+    await wait(()=>model?.tabs.length===8&&window.visit)
+    await settle('baseline')
+    for(const [i,t] of model.tabs.entries()){
+      if(active!==t.id)await select(t)
+      visit(TEST_ORIGINS[i%2]+'/page/'+i)
+      await wait(()=>currentPage?.position?.length===2&&!currentPage.loading)
+      if(currentPage.error)throw Error(currentPage.error)
+      if([1,2,8].includes(i+1))await settle('visited'+(i+1))
+    }
+    await select(model.tabs[0])
+    await wait(()=>currentPage.url.endsWith('/page/0')&&!currentPage.loading)
+    await settle('return')
+    await mark('done')
+  }catch(e){await mark('error');console.error(e)}
+})()

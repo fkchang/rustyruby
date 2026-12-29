@@ -7,7 +7,7 @@ impl Render for Canvas {
     }
 }
 
-fn launch(title: &'static str, width: f32, height: f32, sidebars: [&'static str; 2]) {
+fn launch(title: &'static str, width: f32, height: f32, sidebars: [&'static str; 2], preview_limit: usize) {
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .with_quit_mode(QuitMode::LastWindowClosed)
@@ -25,7 +25,7 @@ fn launch(title: &'static str, width: f32, height: f32, sidebars: [&'static str;
                 cx,
                 move |window, cx| {
                     window.set_window_title(title);
-                    canvas_webkit::attach(window, sidebars);
+                    canvas_webkit::attach(window, sidebars, preview_limit);
                     cx.new(|_| Canvas)
                 },
             )

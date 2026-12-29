@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orchard · Saturday market</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fbf6e9;color:#213f32;font:15px/1.45 system-ui}main{max-width:800px;margin:auto;padding:5%}header,article,footer{display:flex;align-items:center;justify-content:space-between;gap:14px}header{border-bottom:2px solid;padding-bottom:15px}header strong{font:bold italic 29px Georgia}a{color:inherit}h1{font:normal clamp(42px,8vw,68px)/1 Georgia;margin:35px 0 12px}p{margin:6px 0 16px}article{padding:18px 0;border-bottom:1px solid #cfceb9}article div{flex:1}h2{font:normal 24px Georgia;margin:0}small{color:#766451}button{font:600 14px system-ui;border:1px solid #315946;color:inherit;border-radius:40px;padding:11px 16px;background:transparent;cursor:pointer}button:hover{background:#efe2c2}footer{margin-top:26px;font-size:19px}#checkout{background:#204938;color:white;font-size:16px}svg{width:80px;height:80px;border-radius:42px;background:#f5e7cd}
+</style>
+<main><header><strong>Orchard</strong><a href="/pickup">Pickup hours →</a></header>
+<h1>Saturday market</h1><p>Choose your produce for this week’s box.</p>
+<section id=produce></section>
+<footer><strong id=total>Box · $0</strong><button id=checkout>Reserve my box →</button></footer>
+<p id=message role=status></p></main>
+<script>
+if(location.pathname==='/pickup')document.querySelector('main').innerHTML='<a href="/">← Market</a><h1>Pickup hours</h1><p>Saturday, 9 am – noon at the garden gate.</p>'
+else {
+let amount=0
+for(const [id,name,color,price] of [['apple','Honeycrisp apples','#db593b',6],['pear','Bartlett pears','#b3b54b',5],['orange','Cara Cara oranges','#f39628',8]]){
+ const card=document.createElement('article')
+ card.innerHTML='<svg viewBox="0 0 100 100"><circle cx="50" cy="59" r="30" fill="'+color+'"/><path d="M50 32 Q23 34 21 11 Q49 10 50 32" fill="#57815b"/><path d="M50 36l8-20" stroke="#593a2a" stroke-width="4"/></svg><div><h2>'+name+'</h2><small>One bag · $'+price+'</small></div><button id="add-'+id+'">+ Add</button>'
+ let count=0
+ card.querySelector('button').onclick=e=>{amount+=price;e.currentTarget.textContent='Add · '+(++count);total.textContent='Box · $'+amount}
+ produce.append(card)
+}
+checkout.onclick=()=>message.textContent=amount?'Reserved locally for Saturday.':'Add something to your box first.'
+}
+</script></html>

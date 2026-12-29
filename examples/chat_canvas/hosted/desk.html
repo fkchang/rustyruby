@@ -117,12 +117,25 @@ nav .tab-wrap{flex-shrink:0}
 <header><button id=toggle title="Toggle sidebar" aria-label="Toggle sidebar">◧</button>
 <nav id=tabs aria-label="Sessions"></nav><button id=add title="Start a tab in this workspace">＋ New tab ⌘T</button>
 <button id=edit title="Rename or move this tab">Edit tab ⌘E</button><button id=prefs title="Themes, terminal font, Option key and panel behavior">Settings ⌘,</button>
+<button id=browserToggle hidden title="Open local preview (⌘L)">Browser</button>
 <button id=right title="Toggle StreamWeaver sidebar" aria-label="Toggle StreamWeaver sidebar">◨</button></header>
+<form id=browserTools hidden>
+<button type=button id=backPage aria-label="Back" title="Back">←</button>
+<button type=button id=nextPage aria-label="Forward" title="Forward">→</button>
+<button type=button id=reloadPage aria-label="Reload" title="Reload">↻</button>
+<input id=address aria-label="Preview URL" placeholder="localhost:3000" autocomplete=off spellcheck=false>
+<button type=submit>Go</button>
+<button type=button id=pickElement aria-pressed=false>⌖ Inspect</button>
+<button type=button id=reviewNotes>Notes</button>
+<button type=button id=focusBrowser>Expand</button>
+<button type=button id=leaveBrowser>Panels</button>
+<div role=status id=browserStatus></div>
+</form>
 <div id=notice role=status></div>
 <div id=review hidden>
 <button id=back>← Back</button><div class="grow cut"><strong id=reviewName></strong><small class=cut id=reviewInfo></small></div>
 <small>Read only</small><button class=primary id=resume></button></div>
-<div id=panes><div id=reviewFrame hidden></div><div id=empty>Connecting to workspace…</div></div>
+<div id=panes><div id=surface hidden>Enter a local development URL above.</div><div id=reviewFrame hidden></div><div id=empty>Connecting to workspace…</div></div>
 <section id=fleet hidden aria-label="Fleet overview">
 <div class=flightBar><h2>Fleet</h2><button id=mapMode>Sector map</button><button id=boardMode>Flight board</button>
 <select id=sectorGroup aria-label="Group sector map by"><option value=workspace>Workspace</option><option value=directory>Directory</option></select>
@@ -131,6 +144,11 @@ nav .tab-wrap{flex-shrink:0}
 <div id=manifest></div><div id=flightGrid><div id=sky></div><div id=inspector></div></div>
 <div id=telemetry role=status></div></section>
 </main>
+<dialog id=noteDialog aria-labelledby=noteHeading>
+<div class=row><h2 id=noteHeading class=grow>Browser feedback</h2><button id=keepNotes>Done</button></div>
+<div id=noteList></div><p role=alert id=noteIssue></p>
+<div class=row><small class=grow>Review page details before sharing.</small><button id=pickMore>+ Add another</button><button id=sendNotes class=primary>Send</button></div>
+</dialog>
 <dialog id=closing aria-labelledby=closeTitle>
 <h2 id=closeTitle></h2><div id=stopList></div>
 <p>This ends the terminal process and can interrupt unsaved work. History keeps the session record and saved canvases. Your project files stay on disk.</p>
@@ -177,4 +195,5 @@ nav .tab-wrap{flex-shrink:0}
 <script nonce="NONCE" data-token="APP_TOKEN" src="/desk.js"></script>
 <script nonce="NONCE" src="/lifecycle.js"></script>
 <script nonce="NONCE" src="/planets.js"></script><script nonce="NONCE" src="/fleet.js"></script>
+<script nonce="NONCE" src="/browser.js"></script>
 <script nonce="NONCE" src="/jump.js"></script></html>

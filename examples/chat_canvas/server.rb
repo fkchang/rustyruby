@@ -32,7 +32,7 @@ class CanvasPage
       @fleet = Fleet.new
       @assets['/flight-worlds.webp'] = File.join(__dir__,'vendor/assets/flight-worlds.webp')
       @assets['/flight-pilot.webp'] ||= File.join(__dir__,'vendor/assets/flight-pilot.webp')
-      %w[desk planets fleet].each { |name| @assets["/#{name}.js"] = File.join(__dir__,"hosted/#{name}.js") }
+      %w[desk planets fleet browser].each { |name| @assets["/#{name}.js"] = File.join(__dir__,"hosted/#{name}.js") }
     end
     @assets.each_value { |path| File.size(path) }
   end
@@ -70,11 +70,23 @@ class CanvasPage
       res.body = File.binread(@assets.fetch(req.path))
       res.body += ";\n" + File.binread('smoke.js') if ENV['CANVAS_SMOKE'] && req.path == '/view.js'
     elsif req.request_method == 'GET' && req.path == '/canvas' && req['x-workspace'] == @token && @workspace.is_a?(Desk)
-      res['Content-Security-Policy'] += "; img-src 'self'"
+      res['Content-Security-Policy'] += "; img-src 'self' data:"
       res.body = themed('hosted/desk.html', theme).sub('APP_TOKEN', @token).gsub('NONCE', nonce)
                  .sub('APP_THEMES') { Themes.app_options }
                  .sub('TERMINAL_THEMES') { Themes.terminal_options }
-      res.body = res.body.sub('</style>') { File.read(File.join(__dir__, 'hosted/fleet.css')) + '</style>' }
+      res.body = res.body.sub('</style>') { %w[fleet browser].map { |name| File.read(File.join(__dir__, "hosted/#{name}.css")) }.join + '</style>' }
+    elsif @fleet && req.path == '/browser-notes' && req['x-workspace'] == @token
+      raise WEBrick::HTTPStatus::Forbidden unless req.request_method == 'POST' && req['origin'] == @origin
+      raise WEBrick::HTTPStatus::BadRequest if req.body.to_s.bytesize > 4_300_000
+      res['Content-Type'] = 'application/json; charset=utf-8'
+      begin
+        request = @workspace.send_notes(JSON.parse(req.body))
+        res.status = 409 unless request
+        res.body = JSON.generate(request:request)
+      rescue ArgumentError, TypeError, KeyError, JSON::ParserError
+        res.status = 422
+        res.body = JSON.generate(error:'Invalid or oversized browser feedback.')
+      end
     elsif @fleet && req.path == '/fleet' && req['x-workspace'] == @token
       res['Content-Type'] = 'application/json; charset=utf-8'
       res.body = JSON.generate(fleet_response(req))

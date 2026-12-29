@@ -58,7 +58,7 @@ class CanvasContextTest < Minitest::Test
   end
 
   def test_readback_and_matching_render_receipt
-    assert_equal %w[publish inspect_canvas],mcp('tools/list').dig('result','tools').map { |t| t['name'] }
+    assert_equal %w[publish inspect_canvas preview_browser browser_notes],mcp('tools/list').dig('result','tools').map { |t| t['name'] }
     canvas = {title:'Demo',dsl:'text "Café"'}
     Report.append(@journal,'published',data:{canvas:canvas,questions:[{question:'private question'}]})
     row = JSON.parse(File.read(@journal))

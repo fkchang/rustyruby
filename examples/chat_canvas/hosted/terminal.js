@@ -32,6 +32,18 @@
   const fit=new FitAddon.FitAddon()
   term.loadAddon(fit)
   term.open($('terminal'))
+  if(parent!==window&&window.webkit?.messageHandlers?.preview)term.registerLinkProvider({
+    provideLinks(y,done){
+      const line=term.buffer.active.getLine(y-1)?.translateToString(true)||''
+      const links=[]
+      for(const m of line.matchAll(/\b(?:http:\/\/)?(?:localhost|127\.0\.0\.1):\d{1,5}(?:\/[^\s<>"']*)?/gi)){
+        const text=m[0].replace(/[),.;]+$/,'')
+        links.push({text,range:{start:{x:m.index+1,y},end:{x:m.index+text.length,y}},
+          activate:()=>parent.postMessage({type:'local-link',url:text},location.origin)})
+      }
+      done(links)
+    }
+  })
   term.registerCharacterJoiner(runs(emoji))
   ligatures(initial)
   // A loaded terminal keeps WebGL while hidden. Starting it again would show page

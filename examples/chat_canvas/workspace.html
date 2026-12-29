@@ -104,6 +104,10 @@ main>section>header strong{min-width:87px!important}
 :root[data-theme=flight-apricot] #status.is-done {color:var(--working)}
 :root[data-theme=flight-apricot] #canvas {background:var(--page)}
 :root[data-theme=flight-apricot] #canvas header {border-top:1px solid var(--line)}
+body.with-preview main{grid-template-columns:minmax(0,1fr)!important;min-width:0}
+body.with-preview main>aside,body.with-preview #vertical{display:none}
+body.with-preview main>section{display:flex}
+body.with-preview header{flex-wrap:wrap;gap:5px;padding:8px}
 </style>
 <main>
 <section>

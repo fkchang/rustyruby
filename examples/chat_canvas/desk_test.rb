@@ -44,6 +44,31 @@ class DeskTest < Minitest::Test
     snapshot['selected']
   end
 
+  def test_submitted_browser_feedback_and_echo_belong_to_one_tab
+    tab = snapshot['tabs'].first
+    note = {'url'=>'http://localhost:3000/', 'text'=>'Test cart', 'selector'=>'#pay', 'tag'=>'button'}
+    request = tab.slice('key','run','id').merge('notes'=>[note])
+    id = @desk.send_notes(request)
+    assert id
+    wait_until { snapshot['tabs'].first.dig('browserReceipt','status') == 'pending' }
+    record = JSON.parse(File.readlines(@host.journal).last)
+    assert_equal id, record['request']
+    other = update('new', group:@group, name:'Other')
+    Report.append(@host.journal,'prompt',text:record['message'])
+    wait_until { snapshot['tabs'].first.dig('browserReceipt','status') == 'confirmed' }
+    assert_nil snapshot['tabs'].find { |t| t['id'] == other }['browserReceipt']
+  end
+
+  def test_preview_rejects_cross_session_and_old_render_keys
+    tab = snapshot['tabs'].first
+    request = tab.slice('key','run','id').merge('notes'=>[])
+    refute @desk.send_notes(request.merge('run'=>'older'))
+    refute @desk.send_notes(request.merge('key'=>'incorrect'))
+    update('new',group:@group,name:'Other')
+    refute @desk.send_notes(request)
+    refute File.exist?(@host.journal)
+  end
+
   def test_group_and_focus_restore_by_identity
     other = update('new', group: @group, name: 'Review')
     lab = update('create', path: @dir, name: 'Lab')

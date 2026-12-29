@@ -101,6 +101,16 @@ class Desk
 
   def theme = Themes.name(@mutex.synchronize { @layout['preferences']['theme'] })
 
+  # A delayed browser callback may belong to a previously selected tab.
+  def send_notes(request)
+    @mutex.synchronize do
+      id = request.fetch('id')
+      return false if @review || id != @layout['selected'] || !@hot.key?(id)
+      return false unless @keys.fetch(id) == request.fetch('key') && @layout['tabs'].fetch(id)['run'] == request.fetch('run')
+      @hot.fetch(id).send_notes(request.fetch('notes'), @origin, @layout['tabs'].fetch(id))
+    end
+  end
+
   def snapshot
     @mutex.synchronize do
       sync_exits
@@ -130,7 +140,7 @@ class Desk
       index&.refresh
       info = @hot[id]&.summary || index&.summary || {status: 'Session ended'}
       guarded = !%w[idle done].include?(index&.reported&.fetch('state',nil)) || info[:status]!='Ready' || info[:questions].to_i.positive?
-      tab.merge(info).merge(id: id, key: @keys[id], protected: guarded)
+      tab.merge(info).merge(previewRequest: index&.preview_request, id: id, key: @keys[id], protected: guarded)
     end
   end
 

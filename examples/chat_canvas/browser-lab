@@ -1,0 +1,17 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export PATH="$PATH:$HOME/.cargo/bin:$HOME/.local/bin"
+export REDLEADER_CONFIG="$PWD/.build/preview-lab/no-config.yml"
+./run --build-only
+app=".build/Red Leader Preview.app"
+mkdir -p "$app/Contents/"{MacOS,Resources}
+cp Info.plist "$app/Contents/"
+cp "Red Leader.icns" "$app/Contents/Resources/"
+for field in CFBundleName CFBundleExecutable; do
+  plutil -replace "$field" -string 'Red Leader Preview' "$app/Contents/Info.plist"
+done
+plutil -replace CFBundleIdentifier -string dev.rustyruby.preview-lab "$app/Contents/Info.plist"
+cp ".build/Red Leader.app/Contents/MacOS/Red Leader" "$app/Contents/MacOS/Red Leader Preview"
+codesign -s - --force "$app"
+exec "${SW_RUBY:-ruby}" -EUTF-8 -r ./activate.rb browser_lab/launch.rb "${1:---fixture}"

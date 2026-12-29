@@ -7,7 +7,7 @@ require_relative 'jump'
 class SessionIndex
   REPLY_LIMIT = 240
   DESCRIPTION_LIMIT = 700
-  attr_reader :host, :reported, :touched, :brief, :artifacts
+  attr_reader :preview_request, :host, :reported, :touched, :brief, :artifacts
 
   def initialize(host)
     @host = host
@@ -27,6 +27,8 @@ class SessionIndex
       @touched = row['at']
       @decisions.apply(row)
       case row['type']
+      when 'preview_request'
+        @preview_request = row.slice('url','at')
       when 'prompt'
         @goal ||= row['text'].to_s[0,90]
         @working = true
