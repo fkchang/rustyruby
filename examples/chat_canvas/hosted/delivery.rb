@@ -49,4 +49,31 @@ class AnswerDelivery
   def state
     @receipt&.merge(answers: @attempt&.fetch('answers'))
   end
+
+  def submit(host, attempt, tab: nil)
+    begin
+      host.core.connect do |client|
+        verify_destination(host, client.get(host.address), tab)
+        client.submit(host.address, attempt.fetch(:message))
+      end
+    rescue HerdrCore::Error, Timeout::Error, IOError, SystemCallError => e
+      warn "Answer transport unconfirmed (#{e.class})"
+      Report.append(host.journal, 'answer_failed', request: attempt.fetch(:request))
+    end
+    true
+  end
+
+  private
+
+  def verify_destination(host, terminal, tab)
+    identity = terminal.dig('labels','conversation')
+    if tab && (identity != host.id || terminal.dig('labels','workspace') != File.dirname(host.journal) ||
+               terminal['pid'] != tab['pid'] || terminal['created_ms'] != tab['created'])
+      raise HerdrCore::Error, 'Conversation changed'
+    end
+    if terminal['state'] != 'live' || (identity && identity != host.id) ||
+       %w[working blocked error].include?(terminal.dig('status','state'))
+      raise HerdrCore::Error, 'Terminal unavailable'
+    end
+  end
 end

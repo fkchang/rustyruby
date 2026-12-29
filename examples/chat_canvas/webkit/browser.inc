@@ -1,6 +1,7 @@
 // Each cached view has its own nonpersistent data store and a single origin.
 // Only the desk can navigate, select a tab, or arm the inspector.
 #import "inspection.h"
+static const NSUInteger MaxPreviewJPEGBytes = 384 * 1024; // PreviewNotes::MAX_IMAGE
 @class BrowserHost;
 @interface BrowserPage : NSObject <WKNavigationDelegate, WKScriptMessageHandler>
 @property(weak) BrowserHost *host;
@@ -109,7 +110,7 @@ static BOOL sameSite(NSURL *a, NSURL *b) {
         if (self.view.hidden || ![self.host.active isEqual:self.key] || ![url isEqual:self.view.URL]) return;
         NSBitmapImageRep *rep = !error && image ? [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation] : nil;
         NSData *jpeg = [rep representationUsingType:NSBitmapImageFileTypeJPEG properties:@{NSImageCompressionFactor:@0.8}];
-        if (jpeg.length && jpeg.length <= 384*1024) note[@"image"] = [jpeg base64EncodedStringWithOptions:0];
+        if (jpeg.length && jpeg.length <= MaxPreviewJPEGBytes) note[@"image"] = [jpeg base64EncodedStringWithOptions:0];
         [self publish:@{@"target":note}];
     }];
 }

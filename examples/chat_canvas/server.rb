@@ -7,6 +7,9 @@ require_relative 'hosted/fleet'
 require_relative 'hosted/themes'
 
 class CanvasPage
+  # Eight base64 JPEGs plus comments and element metadata.
+  MAX_FEEDBACK_BYTES = 4_300_000
+
   def initialize(workspace, token, origin, hosted: workspace.respond_to?(:terminal))
     @workspace, @token, @origin = workspace, token, origin
     @review = workspace.respond_to?(:review?) && workspace.review?
@@ -188,7 +191,7 @@ class CanvasPage
 
   def browser_feedback(req, res)
     raise WEBrick::HTTPStatus::Forbidden unless req.request_method == 'POST' && req['origin'] == @origin
-    raise WEBrick::HTTPStatus::BadRequest if req.body.to_s.bytesize > 4_300_000
+    raise WEBrick::HTTPStatus::BadRequest if req.body.to_s.bytesize > MAX_FEEDBACK_BYTES
     res['Content-Type'] = 'application/json; charset=utf-8'
     batch = JSON.parse(req.body)
     raise ArgumentError unless batch.is_a?(Hash)

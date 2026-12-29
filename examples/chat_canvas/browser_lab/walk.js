@@ -1,14 +1,20 @@
 (async()=>{
+  const timeoutMs=12000, pollMs=40, settleMs=1500, sampleMs=2600
   const sleep=ms=>new Promise(done=>setTimeout(done,ms))
   async function wait(ok){
     const start=performance.now()
     while(!ok()){
-      if(performance.now()-start>12000)throw Error('Timeout '+ok)
-      await sleep(40)
+      if(performance.now()-start>timeoutMs)throw Error('Timeout '+ok)
+      await sleep(pollMs)
     }
   }
   const mark=(phase,error)=>fetch('/sample',{method:'POST',headers,body:JSON.stringify({phase,error})})
-  const settle=async label=>{await sleep(1500);await mark(label);await sleep(2600);await mark('walk')}
+  async function settle(label){
+    await sleep(settleMs)
+    await mark(label)
+    await sleep(sampleMs)
+    await mark('walk')
+  }
   function checkDelayedReceipt(){
     const tab=chosenTab(), page=currentPage
     Object.assign(page,{request:'first',sending:true,notes:[{text:'original'}]})
