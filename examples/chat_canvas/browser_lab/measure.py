@@ -66,7 +66,7 @@ def walk(directory):
             if events[-1]['phase']=='done':
                 break
             if events[-1]['phase']=='error':
-                raise RuntimeError('UI failed after '+phase)
+                raise RuntimeError(f"UI failed after {phase}: {events[-1]['data']['error']}")
             if phase!=events[-1]['phase']:
                 phase = events[-1]['phase']
                 app = events[0]['viewer']

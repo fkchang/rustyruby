@@ -103,6 +103,8 @@ function updateBrowser(navigate=false){
       p.notes=[];p.sending=false;p.request=null
     }else if(status==='unconfirmed'){
       p.receipt='Delivery unconfirmed. Check the terminal before resending.'
+      // A late echo must never clear drafts once the user can edit them again.
+      p.request=null
       p.sending=false
     }
   }
