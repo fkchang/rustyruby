@@ -50,8 +50,8 @@ module MatcherStudy
       "search_long_miss" => search("zzz rpt vrfy", width: FIELD_LIMIT) }
   end
 
-  def parity_cases
-    random = Random.new(SEED)
+  def parity_cases(seed: SEED)
+    random = Random.new(seed)
     tokens = Array.new(40) { |i| "word#{i}" } + %w[茶 café naïve]
     examples = ["\t", "\tred blue green red blue white", "人工\t人工知能", "fr ch\tfirst chart",
                 "zz\t", "zzz rpt\treport", "茶\t抹茶", "a b\tab", "rpt\treport"]

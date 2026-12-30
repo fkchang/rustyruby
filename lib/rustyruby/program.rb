@@ -41,7 +41,7 @@ module RustyRuby
       @conversions = conversions
     end
 
-    def compile
+    def compile(method_map: nil)
       @ruby_lines = File.readlines(@path, encoding: "UTF-8")
       parsed = Prism.parse_file(@path)
       if (error = parsed.errors.first)
@@ -52,9 +52,10 @@ module RustyRuby
           @conversions&.statement_rewrite?(node)
         } || plugin_call?(parsed.value)
         require_relative "application"
-        return Application.new(@path, conversions: @conversions).compile
+        return Application.new(@path, conversions: @conversions).compile(method_map: method_map)
       end
       if statements.any? { |statement| statement.is_a?(Prism::ClassNode) }
+        raise ArgumentError, "map does not cover Phlex templates" if method_map
         return PhlexProgram.new(@path, @ruby_lines).compile(statements)
       end
       @methods = {}
@@ -83,7 +84,7 @@ module RustyRuby
         else reject(node, "unsupported program statement #{node.type}")
         end
       end
-      emit_helpers
+      emit_helpers(method_map)
       main_body = @lines.each_with_index.map { |line, index| [line, @mapping[index + 1]] }
       @lines = []
       @mapping = {}
@@ -179,7 +180,7 @@ module RustyRuby
       emit("")
     end
 
-    def emit_helpers
+    def emit_helpers(method_map)
       @helpers = []
       @methods.each do |name, method|
         callsites = @callsites.fetch(name, [])
@@ -188,6 +189,11 @@ module RustyRuby
         reject(method, "conflicting argument types for #{name}") unless callsites.all? { |args| args == types }
         reject(method, "expected a search method with one [i64] parameter") unless types.count("[i64]") == 1
         source = @compiler.compile_search_method(method, param_types: types)
+        if method_map
+          method_map.define(name, [@path, method.location.start_line])
+          method_map.signature(name, types.map { |t| t == "[i64]" ? "Array<Integer>" : "Integer" }, "Optional<Integer>")
+          method_map.link(nil, name)
+        end
         @helpers << [source, method]
         predicate = method.body.body.first
         find_line = predicate.location.start_line

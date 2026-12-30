@@ -5,6 +5,7 @@ module RustyRuby
       method = @methods[call.name]
       return nil unless method && call.receiver.nil?
       return block_helper_call(call, env, method) if call.block
+      @method_map&.link(@helper_compiling&.last, method.name)
 
       parameters = helper_parameters(method)
       @helper_signatures ||= {}
@@ -500,6 +501,7 @@ module RustyRuby
         result = @app_active_return || inferred
         reject(method, "cannot infer helper return type") unless result
         check_contract_result(method, result)
+        @method_map&.signature(identity, types.map { |type| type_name(type) }, type_name(result))
         @helper_returns[key] = result
         signature = parameters.zip(types).map do |param, type|
           "mut #{var(param.name)}: #{rust_type(type)}"

@@ -155,7 +155,8 @@ module RustyRuby
       @dependencies = {}
     end
 
-    def compile
+    def compile(method_map: nil)
+      @method_map = method_map
       main = []
       declarations = []
       env = {}
@@ -214,6 +215,7 @@ module RustyRuby
         raise Unsupported, "#{@path}: native tests require declarations at top level" if main.any? { |code| !code.empty? }
         test_items = compile_tests
       end
+      map_definitions if method_map
       compile_unused_contracts
       settle_always_nil_fields
       records = @records.filter_map do |name, record|
@@ -305,6 +307,22 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     end
 
     private
+
+    def map_definitions
+      @methods.each { |name, node| map_definition(name, node) }
+      [@objects, @records].each do |registry|
+        registry.each do |owner, info|
+          info.fetch(:methods).each { |name, node| map_definition([owner, name], node) }
+        end
+      end
+    end
+
+    def map_definition(key, node)
+      @method_map.define(key, location_for(node))
+      if (contract = @contracts[node])
+        @method_map.signature(key, contract.inputs.map { |type| type_name(type) }, type_name(contract.result))
+      end
+    end
 
     def load_file(path, cause = nil, &consume)
       real = File.realpath(path)
