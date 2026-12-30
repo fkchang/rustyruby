@@ -32,6 +32,7 @@
   const fit=new FitAddon.FitAddon()
   term.loadAddon(fit)
   term.open($('terminal'))
+  bindPaneNavigation(term)
   if(parent!==window&&window.webkit?.messageHandlers?.preview)term.registerLinkProvider({
     provideLinks(y,done){
       const line=term.buffer.active.getLine(y-1)?.translateToString(true)||''
@@ -173,6 +174,7 @@
       if(window.frameElement?.hidden)return
       resize()
       if(event.data.decide)document.querySelector('#detail input:checked')?.focus()
+      else if(window.restorePaneFocus)window.restorePaneFocus()
       else term.focus()
     })
   })
@@ -237,7 +239,7 @@
         attached=true
         push({size:[term.cols,term.rows]})
         connection.textContent='Herdr · attached'
-        if(!window.frameElement?.hidden&&!parent.document.querySelector('dialog[open]'))term.focus()
+        if(!window.restorePaneFocus&&!window.frameElement?.hidden&&!parent.document.querySelector('dialog[open]'))term.focus()
       }
       if(packet.bytes){
         // The replay clears the screen but not the older lines above it.

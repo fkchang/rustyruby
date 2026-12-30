@@ -57,6 +57,12 @@ form .row{justify-content:flex-end;margin-top:18px}
 #summary{font-size:11px;margin:3px 6px 0;display:block}
 #jump{margin-left:auto;color:var(--masthead-text);border-color:var(--masthead-line);padding:4px 9px}
 #jump:hover{background:var(--masthead-hover)}
+#layouts{width:min(470px,94vw);padding:12px}
+#layouts input{margin:0}
+#layouts footer{padding:10px 4px 0}
+#layoutRows{margin:10px 0;max-height:59vh;overflow:auto}
+#layoutRows button{display:flex;width:100%;justify-content:space-between;padding:7px 10px}
+#layoutRows .selected{background:var(--active);color:var(--active-text)}
 #picker{width:min(960px,94vw);height:min(610px,85vh);padding:0;overflow:hidden}
 #picker[open]{display:flex;flex-direction:column}
 #picker input{margin:0;font-weight:500;padding:10px 14px}
@@ -117,6 +123,7 @@ nav .tab-wrap{flex-shrink:0}
 <header><button id=toggle aria-label="Toggle sidebar" title="Hide or show the workspace list.">◧</button>
 <nav id=tabs aria-label="Sessions"></nav><button id=add title="Start a tab in this workspace">＋ New tab ⌘T</button>
 <button id=edit title="Rename or move this tab">Edit tab ⌘E</button><button id=prefs title="Themes, terminal font, Option key and panel behavior">Settings ⌘,</button>
+<button id=layoutButton disabled title="Layouts (⌘⇧L anywhere or Ctrl-X in app controls)">Layout ⌘⇧L</button>
 <button id=browserToggle hidden title="Preview a local app alongside this chat (⌘L).">Browser</button>
 <button id=right aria-label="Toggle StreamWeaver sidebar" title="Hide or show Session Tabs and the working canvas.">◨</button></header>
 <form id=browserTools hidden>
@@ -143,7 +150,34 @@ nav .tab-wrap{flex-shrink:0}
 <button id=waiting title="Show only sessions that need your attention.">Needs you</button><button id=leave title="Return to the active session.">Back to session</button></div>
 <div id=manifest></div><div id=flightGrid><div id=sky></div><div id=inspector></div></div>
 <div id=telemetry role=status></div></section>
+<div id=navGuide>
+<button id=focusButton disabled title="Move focus between panels (⌘⇧F)">Focus ⌘⇧F</button>
+<span id=panelHint class=cut></span>
+<button id=helpButton title="Show keyboard shortcuts (⌘/)">Keyboard Help ⌘/</button>
+</div>
 </main>
+<dialog id=keyboardHelp aria-labelledby=helpTitle>
+<div class=row><h2 class=grow id=helpTitle>Keyboard shortcuts</h2><button id=closeHelp autofocus>Done</button></div>
+<h3>Move focus <kbd>⌘⇧F</kbd></h3>
+<p>Release the keys. Use Tab, Shift-Tab or the arrows to highlight a panel. Enter focuses it. Escape cancels.</p>
+<dl>
+<dt>← / →</dt><dd>Workspaces / last right panel</dd>
+<dt>↑ / ↓</dt><dd>Session Tabs / Working Canvas</dd>
+<dt>J / B</dt><dd>Terminal / browser</dd>
+</dl>
+<h3>Switch sessions and tabs</h3>
+<dl>
+<dt>⌘K</dt><dd>Find a session across workspaces</dd>
+<dt>Ctrl-Tab / Ctrl-Shift-Tab</dt><dd>Next / previous session in this workspace</dd>
+<dt>⌘⇧] / ⌘⇧[</dt><dd>Next / previous tab in the visible canvas</dd>
+<dt>← / →</dt><dd>Switch tabs on a focused tab strip</dd>
+<dt>⌘L</dt><dd>Open the browser and select the address</dd>
+</dl>
+<p>In Workspaces, use ↑ / ↓ or Ctrl-P / N to browse, ← / → to fold or expand, and Enter to switch. Tab stays in the current panel. Terminals and web pages keep their own Tab behavior.</p>
+<h3>Change the layout <kbd>⌘⇧L</kbd></h3>
+<p>In an agent session, search for a layout or use a shortcut below after opening the palette. Ctrl-X also opens it from app controls. In the terminal, Ctrl-X stays with your program.</p>
+<dl id=layoutHelp></dl>
+</dialog>
 <dialog id=noteDialog aria-labelledby=noteHeading>
 <div class=row><h2 id=noteHeading class=grow>Browser feedback</h2><button id=keepNotes title="Keep these drafts in this tab without sending. Reopen them with Notes.">Done</button></div>
 <div id=noteList></div><p role=alert id=noteIssue></p>
@@ -175,6 +209,12 @@ nav .tab-wrap{flex-shrink:0}
 <p class=small>Applies to all terminal tabs. Updates never take keyboard focus.</p>
 <div class=row><button id=prefCancel type=button title="Discard settings changes.">Cancel</button><button class=primary title="Save and apply these settings.">Save settings</button></div>
 </form></dialog>
+<dialog id=layouts aria-label="Session layout">
+<div class=row><input id=layoutSearch autofocus autocomplete=off spellcheck=false placeholder="Search layouts…" aria-label="Search layouts" role=combobox aria-expanded=true aria-controls=layoutRows>
+<button id=layoutCancel>Cancel</button></div>
+<div id=layoutRows role=listbox aria-label="Layouts"></div>
+<footer><small>Ctrl-X in app controls · ⇧⌘L anywhere<br>↑ ↓ or Ctrl-N / P to move · Return to apply · Esc to cancel</small></footer>
+</dialog>
 <dialog id=picker aria-label="Jump to session">
 <header><input id=query type=search placeholder="Find a session, workspace or canvas…" maxlength=128 autocomplete=off aria-label="Search sessions">
 <select id=scope aria-label="Search scope"><option value="default">Sessions</option><option value="history">History</option><option value="effort">Effort</option><option value="all">All fields</option></select>
@@ -196,4 +236,6 @@ nav .tab-wrap{flex-shrink:0}
 <script nonce="NONCE" src="/lifecycle.js"></script>
 <script nonce="NONCE" src="/planets.js"></script><script nonce="NONCE" src="/fleet.js"></script>
 <script nonce="NONCE" src="/browser.js"></script>
+<script nonce="NONCE" src="/navigation.js"></script>
+<script nonce="NONCE" src="/layout.js"></script>
 <script nonce="NONCE" src="/jump.js"></script></html>

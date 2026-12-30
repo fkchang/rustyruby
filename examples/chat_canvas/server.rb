@@ -17,6 +17,7 @@ class CanvasPage
       '/panels.js'=>File.join(__dir__,'panels.js'),
       '/details.js'=>File.join(__dir__, 'details.js'),
       '/client.js'=>File.join(__dir__, 'client.js'),
+      '/canvas-navigation.js'=>File.join(__dir__, 'hosted/canvas-navigation.js'),
       '/view.js'=>File.join(__dir__, 'view.js'),
       '/mermaid.js'=>File.join(__dir__, 'vendor/assets/mermaid.min.js'),
       '/chart.js'=>File.join(__dir__, 'vendor/assets/chart.umd.min.js')
@@ -30,6 +31,7 @@ class CanvasPage
       @assets['/lifecycle.js'] = File.join(__dir__,'hosted/lifecycle.js')
       @assets['/jump.js'] = File.join(__dir__,'hosted/jump.js')
       @assets['/gea.js'] = File.join(__dir__,'hosted/gea.js')
+      @assets['/pane-navigation.js'] = File.join(__dir__,'hosted/pane-navigation.js')
       @assets['/terminal.js'] = File.join(__dir__,'hosted/terminal.js')
       @assets['/xterm.js'] = File.join(__dir__,'vendor/assets/xterm.js')
       @assets['/fit.js'] = File.join(__dir__,'vendor/assets/addon-fit.js')
@@ -38,7 +40,7 @@ class CanvasPage
     if workspace.is_a?(Desk)
       @fleet = Fleet.new
       @assets['/flight-worlds.webp'] = File.join(__dir__,'vendor/assets/flight-worlds.webp')
-      %w[desk planets fleet browser].each { |name| @assets["/#{name}.js"] = File.join(__dir__,"hosted/#{name}.js") }
+      %w[desk planets fleet browser navigation layout].each { |name| @assets["/#{name}.js"] = File.join(__dir__,"hosted/#{name}.js") }
     end
     @assets.each_value { |path| File.size(path) }
   end
@@ -80,7 +82,7 @@ class CanvasPage
       res.body = themed('hosted/desk.html', theme).sub('APP_TOKEN', @token).gsub('NONCE', nonce)
                  .sub('APP_THEMES') { Themes.app_options }
                  .sub('TERMINAL_THEMES') { Themes.terminal_options }
-      res.body = res.body.sub('</style>') { %w[fleet browser].map { |name| File.read(File.join(__dir__, "hosted/#{name}.css")) }.join + '</style>' }
+      res.body = res.body.sub('</style>') { %w[fleet browser navigation].map { |name| File.read(File.join(__dir__, "hosted/#{name}.css")) }.join + '</style>' }
     elsif @fleet && req.path == '/browser-notes' && req['x-workspace'] == @token
       browser_feedback(req, res)
     elsif @fleet && req.path == '/fleet' && req['x-workspace'] == @token
@@ -123,7 +125,7 @@ class CanvasPage
         res.body = res.body.sub('<main>', '<main class="archive">')
       elsif @workspace.respond_to?(:terminal)
         css = File.read(File.join(__dir__, 'vendor/assets/xterm.css'))
-        names = %w[xterm fit webgl terminal]
+        names = %w[xterm fit webgl pane-navigation terminal]
         names << 'gea' if CanvasConfig.cultiv? && @workspace.agent_name == 'Claude'
         scripts = %(<script nonce="#{nonce}">const terminalThemes=#{JSON.generate(Themes::TERMINAL)}</script>) +
                   names.map { |name| %(<script nonce="#{nonce}" src="/#{name}.js"></script>) }.join

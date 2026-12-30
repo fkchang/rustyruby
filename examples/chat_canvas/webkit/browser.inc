@@ -208,10 +208,23 @@ static BOOL sameSite(NSURL *a, NSURL *b) {
     if (!message.frameInfo.isMainFrame || message.webView != self.desk || ![self.desk.URL isEqual:self.desk.page]) return;
     NSDictionary *args = message.body;
     NSString *op = args[@"op"], *key = args[@"key"];
+    if ([op isEqual:@"layouts"]) {
+        NSMenu *menu = self.desk.layoutMenu;
+        while (menu.numberOfItems > 1) [menu removeItemAtIndex:1];
+        [menu addItem:NSMenuItem.separatorItem];
+        for (NSDictionary *entry in args[@"items"]) {
+            NSMenuItem *item = [menu addItemWithTitle:entry[@"name"] action:@selector(chooseLayout:) keyEquivalent:@""];
+            item.tag = [entry[@"key"] characterAtIndex:0];
+            item.target = self.desk;
+        }
+        return;
+    }
     if ([op isEqual:@"place"]) { [self place:args]; return; }
     if ([op isEqual:@"forget"]) { [self forget:key]; return; }
     if (![self.active isEqual:key]) return;
     BrowserPage *page = self.pages[key];
+    if ([op isEqual:@"focusDesk"]) [self.desk.window makeFirstResponder:self.desk];
+    if ([op isEqual:@"focusPage"] && page && !page.view.hidden) [self.desk.window makeFirstResponder:page.view];
     if ([op isEqual:@"back"]) [page.view goBack];
     if ([op isEqual:@"forward"]) [page.view goForward];
     if ([op isEqual:@"reload"]) [page.view reload];

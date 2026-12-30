@@ -29,3 +29,7 @@
 /* xterm paints this black and gives it a second scrollbar. Both show below
    the last whole row. The terminal keeps its own scrollbar. */
 .terminal-frame .xterm .xterm-viewport{background:transparent;scrollbar-width:none}
+main>section:focus-within,#session:focus-within,#canvas:focus-within{outline:3px solid var(--focus);outline-offset:-3px}
+#canvas:has(iframe:focus){outline:3px solid var(--focus);outline-offset:-3px}
+#tabs button:focus,#detail :focus{outline:2px solid var(--focus);outline-offset:-2px}
+#canvas iframe{margin:0 4px 4px;width:calc(100% - 8px)}

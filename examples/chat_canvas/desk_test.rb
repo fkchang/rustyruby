@@ -249,6 +249,20 @@ class DeskTest < Minitest::Test
     assert_equal 'light', Themes.name('"><script>')
   end
 
+  def test_keyboard_help_and_navigation_load_in_the_hosted_desk
+    key = snapshot.fetch('tabs').first.fetch('key')
+    desk = Nokogiri::HTML5(desk_request('GET', '/canvas', 'root'))
+    assert_includes desk.at_css('#focusButton').text, '⌘⇧F'
+    assert_includes desk.at_css('#keyboardHelp').text, 'Ctrl-Tab'
+    scripts = desk.css('script[src]').map { |script| script['src'] }
+    assert_operator scripts.index('/navigation.js'), :<, scripts.index('/layout.js')
+    assert_operator scripts.index('/layout.js'), :<, scripts.index('/jump.js')
+    pane = Nokogiri::HTML5(desk_request('GET', "/pane/#{key}", key))
+    scripts = pane.css('script[src]').map { |script| script['src'] }
+    assert_operator scripts.index('/pane-navigation.js'), :<, scripts.index('/terminal.js')
+    assert_equal 'allow-scripts', pane.at_css('#canvas iframe')['sandbox']
+  end
+
   def test_unselected_decision_and_scoped_routes
     other = update('new', group: @group, name: 'Separate')
     Report.append(@host.journal, 'prompt', text: 'Build a diagram')

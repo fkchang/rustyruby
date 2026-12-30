@@ -9,8 +9,6 @@
 #browserHint{color:var(--text)}
 #surface{position:absolute;inset:0 0 0 42%;border-left:1px solid var(--line);background:var(--page);color:var(--muted);display:grid;place-content:center;text-align:center;padding:20px}
 body.browsing #panes>iframe{width:42%}
-body.pageFocus{grid-template-columns:0 minmax(760px,1fr)!important}
-body.pageFocus>aside{visibility:hidden}
 body.pageFocus #surface{left:0}
 body.pageFocus #panes>iframe{visibility:hidden}
 #noteDialog{width:min(610px,90vw);max-height:84vh;padding:0}

@@ -63,6 +63,8 @@ function paint(){
     b.append(node('span','cut',title(item)),node('small','',item.decision))
     return b
   }))
+  // Status polling rebuilds the list while someone may be navigating it.
+  const focused=$('groups').contains(document.activeElement)?document.activeElement.dataset:null
   $('groups').replaceChildren()
   for(const g of model.groups){
     const group=node('div','group')
@@ -74,6 +76,7 @@ function paint(){
       paint()
     },'Switch workspace or fold its tabs · '+g.path)
     choose.className='grow cut'
+    choose.dataset.group=g.id
     row.append(choose,button('＋',()=>edit('new',g),'New tab in '+g.name),button('•••',()=>edit('rename',g),'Edit '+g.name))
     group.append(row)
     if(!folded.has(g.id))for(const item of list){
@@ -81,6 +84,8 @@ function paint(){
     }
     $('groups').append(group)
   }
+  if(focused?.id)$('groups').querySelector('[data-id="'+CSS.escape(focused.id)+'"]')?.focus()
+  if(focused?.group)$('groups').querySelector('[data-group="'+CSS.escape(focused.group)+'"]')?.focus()
   const tabs=$('tabs'),offset=tabs.scrollLeft
   tabs.replaceChildren()
   if(t)for(const item of groupTabs(groupOf(t.group)).filter(s=>s.key))tabs.append(closeControl(item,false))
@@ -123,7 +128,13 @@ function display(attention){
     frame.title=title(t)
     frame.checkpoint=saved.get(t.id);saved.delete(t.id)
     frame.className='loading'
-    frame.onload=()=>{frame.className='';sendTheme(frame);if(!frame.hidden)focusPane(t,attention)}
+    frame.onload=()=>{
+      frame.className=''
+      sendTheme(frame)
+      layouts.bind(frame,t.run)
+      layouts.sync()
+      if(!frame.hidden)focusPane(t,attention)
+    }
     frame.src='/pane/'+t.key
     panes.set(t.id,frame)
     $('panes').append(frame)
@@ -162,9 +173,7 @@ async function refresh(payload,attention){
   const changed=JSON.stringify(model?.preferences)!==JSON.stringify(next.preferences)
   model=next
   if(changed){
-    document.body.classList.toggle('compact',model.preferences.compact)
     $('right').setAttribute('aria-expanded',!model.preferences.rightHidden)
-    $('toggle').setAttribute('aria-expanded',!model.preferences.compact)
     const root=document.documentElement
     root.dataset.theme=model.preferences.theme
     // The native desk accepts the manual title treatment or a system color scheme.
@@ -284,9 +293,12 @@ $('right').onclick=()=>{
     $('notice').textContent=model.review?'Review keeps both panels available.':'Shell tabs have no agent panels.'
     return
   }
-  change({action:'preferences',preferences:{rightHidden:!model.preferences.rightHidden}})
+  layouts.open('t')
 }
-$('toggle').onclick=()=>change({action:'preferences',preferences:{compact:!model.preferences.compact}})
+$('toggle').onclick=()=>{
+  if(currentPage?.layout)return layouts.open('g')
+  change({action:'preferences',preferences:{compact:!model.preferences.compact}})
+}
 // The native window supplies the installed monospaced families. A browser keeps
 // the static list. macOS leaves out SF Mono, which the terminal can still use.
 const fonts=[...new Set([...(window.monospacedFonts||[...$('family').options].map(o=>o.value)),'SF Mono'])]
@@ -315,10 +327,9 @@ $('prefs').onclick=()=>{
   openDialog($('settings'))
 }
 $('prefCancel').onclick=()=>$('settings').close()
-// Move along the current workspace's tabs, unless the side panel has the keyboard.
+// Switching sessions preserves drafts. An open panel dialog keeps the keyboard.
 function stepTab(by){
-  const field=panes.get(active)?.contentDocument?.activeElement
-  if(field?.closest('body *')&&!field.closest('#terminal'))return
+  if(panes.get(active)?.contentDocument?.querySelector('dialog[open]'))return
   const tab=model.tabs.find(t=>t.id===model.selected)
   if(!tab)return
   const tabs=groupTabs(groupOf(tab.group)).filter(t=>t.key)
@@ -350,6 +361,7 @@ window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==panes.get(active)?.contentWindow)return
   if(e.data?.type==='split'){
     const {key,value}=e.data
+    if(currentPage?.layout)return
     if(['columns','rows'].includes(key))change({action:'preferences',preferences:{[key]:value}})
     return
   }

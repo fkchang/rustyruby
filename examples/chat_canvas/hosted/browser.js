@@ -72,7 +72,8 @@ function labelBrowser(){
     p.loading?'Loading…':p.receipt||('Preview · '+groupOf(t.group).name))
 }
 function updateBrowser(navigate=false){
-  if(!bridge||!model)return
+  if(!model)return
+  if(!bridge)return layouts.sync()
   for(const key of previews.keys())if(!model.tabs.some(t=>t.run===key)){
     previews.delete(key)
     bridge.postMessage({op:'forget',key})
@@ -116,6 +117,7 @@ function updateBrowser(navigate=false){
   document.body.classList.toggle('browsing',show)
   document.body.classList.toggle('pageFocus',show&&!!p.focus)
   panes.get(active)?.contentDocument?.body?.classList.toggle('with-preview',show)
+  layouts.sync()
   labelBrowser()
   placeBrowser(navigate)
 }
@@ -152,10 +154,15 @@ $('browserToggle').onclick=()=>{
 $('address').oninput=()=>{if(currentPage)currentPage.draft=$('address').value}
 $('browserTools').onsubmit=e=>{e.preventDefault();visit($('address').value)}
 $('leaveBrowser').onclick=()=>{
+  if(currentPage.layout?.key==='b'&&!layouts.open('r'))return
   currentPage.open=false;updateBrowser()
   focusPane(chosenTab(),false)
 }
-$('focusBrowser').onclick=()=>{currentPage.focus=!currentPage.focus;updateBrowser()}
+$('focusBrowser').onclick=()=>{
+  if(!currentPage.focus&&chosenTab().kind!=='shell')return layouts.open('b')
+  currentPage.focus=!currentPage.focus
+  updateBrowser()
+}
 for(const [buttonId,op] of [['backPage','back'],['nextPage','forward'],['reloadPage','reload']]){
   $(buttonId).onclick=()=>command(op)
 }

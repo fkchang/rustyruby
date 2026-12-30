@@ -1,6 +1,7 @@
 fn main() {
     println!("cargo:rerun-if-changed=canvas.m");
     println!("cargo:rerun-if-changed=smoke.inc");
+    println!("cargo:rerun-if-changed=keyboard.inc");
     println!("cargo:rustc-link-lib=framework=WebKit");
     println!("cargo:rerun-if-changed=browser.inc");
     println!("cargo:rerun-if-changed=inspect.js");

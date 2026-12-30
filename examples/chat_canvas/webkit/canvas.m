@@ -1,7 +1,11 @@
 #import <WebKit/WebKit.h>
+#import <Carbon/Carbon.h>
 
 @interface Canvas : WKWebView <WKNavigationDelegate, WKScriptMessageHandler>
 @property(copy) NSURL *page;
+@property(strong) NSMenu *layoutMenu;
+- (void)chooseLayout:(NSMenuItem *)sender;
+- (void)changeCanvasTab:(BOOL)previous;
 @property(strong) NSColor *previousWindowColor;
 @property BOOL previousTransparentTitle;
 @property NSWindowTitleVisibility previousTitleVisibility;
@@ -41,6 +45,7 @@
     [self evaluateJavaScript:@"window.previewLocation?.()" completionHandler:nil];
 }
 
+#include "keyboard.inc"
 #include "smoke.inc"
 
 - (void)toggleSidebar:(NSButton *)button {
@@ -240,6 +245,7 @@ void attach_canvas(void *parent, const char *url, const char *left, const char *
         NSMenu *edit = [NSApp.mainMenu itemWithTitle:@"Edit"].submenu;
         NSMenuItem *jump = [edit addItemWithTitle:@"Jump to Session" action:@selector(jumpToSession:) keyEquivalent:@"k"];
         jump.target = canvas;
+        install_keyboard_menu(canvas);
         NSMenu *window = [NSApp.mainMenu itemWithTitle:@"Window"].submenu;
         NSMenuItem *close = [window itemWithTitle:@"Close"];
         close.title = @"Close Window";
@@ -252,7 +258,7 @@ void attach_canvas(void *parent, const char *url, const char *left, const char *
         NSMenuItem *next = [window addItemWithTitle:@"Next Tab" action:@selector(nextTab:) keyEquivalent:@"\t"];
         next.keyEquivalentModifierMask = NSEventModifierFlagControl;
         next.target = canvas;
-        NSMenuItem *previous = [window addItemWithTitle:@"Previous Tab" action:@selector(previousTab:) keyEquivalent:@"\t"];
+        NSMenuItem *previous = [window addItemWithTitle:@"Previous Tab" action:@selector(previousTab:) keyEquivalent:@"\x19"];
         previous.keyEquivalentModifierMask = NSEventModifierFlagControl | NSEventModifierFlagShift;
         previous.target = canvas;
     }
@@ -266,6 +272,7 @@ void attach_canvas(void *parent, const char *url, const char *left, const char *
         NSResponder *target = host.window.isKeyWindow ? host.window.firstResponder : nil;
         BOOL ours = [target isKindOfClass:NSView.class] && target != host && [(NSView *)target isDescendantOf:host];
         NSEventModifierFlags flags = event.modifierFlags;
+        if (handle_panel_key(canvas, event)) return nil;
         if (!ours || !(flags & NSEventModifierFlagFunction) || flags & NSEventModifierFlagCommand) return event;
         [target keyDown:event];
         return nil;

@@ -43,7 +43,7 @@ for the agent tools, privacy boundaries and cache behavior.
 * **⌘N** starts a workspace, **⌘T** starts a tab in the current workspace,
   **⌘E** edits the current tab and **⌘,** opens Settings. **⌘Q** quits the viewer. Sessions keep running.
 * **⌃Tab** and **⌃⇧Tab** move to the next and previous tab in the current workspace.
-  They do nothing while you type in the side panel.
+  They work from the terminal and panel fields. An open dialog keeps focus.
 * **Jump** (⌘K) searches across hosted sessions, including unloaded ones.
   Each word can match anywhere, with exact hits ahead of subsequences.
   Use ↑/↓ or Ctrl-P/N to preview, Return to switch and Esc to cancel.
@@ -65,6 +65,45 @@ for the agent tools, privacy boundaries and cache behavior.
   `rustyruby-claude` Herdr session. Other iTerm or standalone CLI sessions
   can appear in GEA but are not adopted. A legacy demo tab is marked
   Restricted. New tabs use the normal profile.
+
+## Keyboard navigation
+
+Click **Focus ⌘⇧F** in the bottom bar or press **⌘⇧F** and release.
+Tab, Shift-Tab and the arrows move the outline without typing in a panel.
+Return focuses the highlighted panel. Escape returns to the original control.
+Click a panel name in the chooser to go there directly.
+
+| First key after ⌘⇧F | Destination |
+| --- | --- |
+| ← or → | Workspace list or last visible right panel |
+| ↑ or ↓ | Session Tabs or Working Canvas |
+| J or B | Terminal or browser |
+| Tab or Shift-Tab | Next or previous visible panel |
+
+In the workspace list, use ↑ and ↓ or Ctrl-P and Ctrl-N to browse.
+Left folds a group, Right expands it and Return switches sessions.
+Use ← and → on a Session Tabs or canvas tab strip. **⌘⇧]** and **⌘⇧[**
+switch tabs in the visible canvas even from a form field.
+Tab and Shift-Tab move between controls in the current panel. The terminal
+and browser keep their own Tab behavior. Press **⌘/** for Keyboard Help.
+
+**⌘⇧L** opens the layout palette in an agent session. Ctrl-X also opens it
+from app controls. The terminal, page and text fields keep Ctrl-X.
+Search by name or alias, move with ↑ and ↓ or Ctrl-P and Ctrl-N, then
+press Return. You can also use these shortcuts while the palette is open.
+
+| Key | Layout |
+| --- | --- |
+| Ctrl-A | Show all panels |
+| Ctrl-B | Maximize browser |
+| Ctrl-L | Show both right panels only |
+| Ctrl-C | Show chat only |
+| Ctrl-S or Ctrl-W | Maximize Session Tabs or Working Canvas |
+| Ctrl-G or Ctrl-T | Toggle workspace sidebar or both right panels |
+| Ctrl-R | Restore the layout and focus from before the first change |
+
+Temporary layouts belong to the session. Switching sessions leaves the
+other session’s panels alone. Shell tabs have no agent panels.
 
 ## Fleet
 

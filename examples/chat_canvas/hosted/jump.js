@@ -69,7 +69,7 @@ async function search(){
 }
 $('jump').onclick=()=>openPicker('default')
 function openPicker(scope){
-  if($('editor').open||$('settings').open||$('closing').open)return
+  if(document.querySelector('dialog[open]:not(#picker)'))return
   if(!picker.open){
     query.value='';$('scope').value=scope
     openDialog(picker)

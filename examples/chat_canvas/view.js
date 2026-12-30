@@ -192,17 +192,7 @@ for(const svg of all(page,'svg.sgr-diagram')){
   svg.replaceWith(figure,tools)
   figure.append(svg)
 }
-let group=0
-for(const tabs of all(page,'.sw-tabs')){
-  const buttons=all(tabs,':scope > .sw-tabs-list > button')
-  const panels=all(tabs,':scope > .sw-tab-panel')
-  function activate(n){
-    panels.forEach((p,i)=>p.hidden=i!==n)
-    buttons.forEach((b,i)=>{b.classList.toggle('sw-tab-active',n===i);b.setAttribute('aria-pressed',n===i)})
-  }
-  buttons.forEach((b,i)=>b.onclick=()=>{activate(i);draw()})
-  activate(active[group++]||0)
-}
+canvasKeys.hydrate(active)
 for(const box of all(page,'.sw-collapsible')){
   const header=box.querySelector('.sw-collapsible-header'), content=box.querySelector('.sw-collapsible-content')
   if(!header||!content)continue
@@ -253,6 +243,7 @@ if(fields.length&&!buttons.length){
   apply.textContent='Apply';apply.className='sw-button';page.append(apply);buttons.push(apply)
 }
 for(const button of buttons)button.onclick=()=>{
+  canvasKeys.submitting(button)
   const values=Object.create(null)
   for(const f of fields){
     if(f.type==='radio'&&!f.checked)continue
@@ -276,9 +267,12 @@ window.addEventListener('message',event=>{
   }
   const active=all(page,'.sw-tabs-list').map(list=>Array.from(list.children).findIndex(b=>b.classList.contains('sw-tab-active')))
   all(page,'canvas').forEach(el=>window.Chart?.getChart(el)?.destroy())
+  const restore=canvasKeys.shouldRestore()
   page.innerHTML=event.data.html
   hydrate(active)
+  if(restore)parent.postMessage({type:'canvas-applied'},'*')
 })
+const canvasKeys=bindCanvasKeys(page,draw)
 hydrate()
 
 // Keep only field values and chosen tab numbers for a cold return in this

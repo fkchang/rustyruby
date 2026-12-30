@@ -11,6 +11,11 @@ project argument to reconnect. The old `bin/rustycanvas` command still works.
 Both use the same local layout, History, configuration and terminal server.
 Close the old viewer first. Your agents can stay running.
 
+Press **⌘⇧F** once to move between panels. Tab or use the arrows to
+highlight a destination, then press Return. Escape cancels. Click **Keyboard
+Help** in the bottom bar or press **⌘/** for the
+[keyboard guide](hosted/README.md#keyboard-navigation).
+
 Use **Browser** (⌘L) to open a local HTTP app for the current session.
 **Go** opens the typed address and **Refresh** reloads the current page.
 Choose **Annotate**, select an element and review your comments before sending.
