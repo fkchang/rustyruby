@@ -10,6 +10,7 @@ are indexed in [examples](../examples/README.md).
 | --- | --- | --- |
 | [Conversions](conversions/README.md) | Verified fixture | Can local plugins add typed collection methods? |
 | [Debugger](debug_workflow/README.md) | Proof preserved; IDE work paused | Can LLDB navigate from Ruby source lines? |
+| [Fast feedback](fast_feedback/README.md) | Measured pilot | Which edits benefit from Ruby-only checking and source-selected tests? |
 | [GPUI Kit](gpui_kit/README.md) | Native desktop DSL and packaged examples | Can concise Ruby intentions drive stateful native editors? |
 | [Loco](loco/README.md) | Prototype | Can Ruby declarations drive one native web scaffold? |
 | [Map build and repair](map_build/README.md) | Measured pilot | How does focused compiler context affect live edits, builds, repairs and uncached tokens? |

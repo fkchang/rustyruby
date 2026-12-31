@@ -4,6 +4,79 @@
 
 [Follow the performance investigation](engineering/ruby-to-rust-performance.md) from type inference through ownership and concurrency to Red Leader’s UTF-8 matcher.
 
+## Check an edit before building
+
+Use `check` for quick feedback while editing a supported Ruby application.
+
+```sh
+bin/rustyrb check examples/score_report/list.rb
+bin/rustyrb check --json examples/chat_canvas/hosted/match.rb
+bin/rustyrb check --watch examples/score_report/list.rb
+```
+
+The command uses the same Ruby compiler path as `emit`. It parses the
+entry, follows supported imports, checks types, contracts and ownership
+during lowering, and discards the generated Rust. It never needs rustc or
+Cargo for an ordinary program. Run only trusted projects and plugins.
+As with `emit`, compile-time conversions can execute Ruby code.
+
+Success means the Ruby stage completed. Unused bodies can remain unchecked.
+Rust type checking, linking, native dependencies and runtime behavior still
+need a build or test. A failing assertion can pass `check --test` because
+checking does not execute tests.
+
+Use `--json` for one report per line. A single run exits 0 on success
+and 1 on a failed check. The first compiler error for each failing entry
+has a kind, source path, line when known, and message. For example, after
+an edit to a file required by an entry, the diagnostic can name that file.
+Command usage errors go to stderr.
+
+```json
+{"version":1,"stage":"ruby","ok":true,"checked":["app.rb"],"entries":[{"entry":"app.rb","ok":true}]}
+```
+
+`--watch` checks immediately and polls source metadata every 50 ms between
+passes. Save a change in `examples/score_report/rules.rb` to recheck the
+list program. Ctrl-C stops the watcher. For a test directory, `checked`
+lists the entries rechecked in this pass. `entries` and `ok` cover the
+whole current selection, including previously reported failures.
+
+The watcher keeps syntax trees for unchanged files in memory. It reruns
+analysis for each affected entry, including that entry's dependencies.
+There is no method-level type cache or persistent cache. Restart after
+changing compiler code, plugin implementations, package configuration
+or external inputs. Only the Ruby source graph and test file membership
+are watched.
+
+## Select native tests for a source edit
+
+```sh
+bin/rustyrb check --test examples/team_strength_percentage/test
+bin/rustyrb test --list --affected examples/team_strength_percentage/lib/team.rb examples/team_strength_percentage/test
+bin/rustyrb test --affected examples/team_strength_percentage/lib/team.rb examples/team_strength_percentage/test
+bin/rustyrb test examples/team_strength_percentage/test
+```
+
+`--test` accepts a Minitest file or a test directory. Use it with
+`--watch --json` to follow changes across a suite. Both `check` and
+`test` accept the existing `--plugin PATH_OR_FEATURE` option.
+
+`test --affected FILE` selects test entry files that load the changed
+Ruby source directly or transitively, including via `require_relative`.
+Repeat the option for the union of several edits. `--list` prints one
+selected file per line without invoking Rust. A selection still lowers
+every candidate to discover dependencies, so a Ruby error in an unrelated
+entry can stop discovery. Only selected entries get native builds and
+execution. To filter individual names in a run, use `--name` without
+`--list`.
+
+The selector falls back to all candidates for unknown or missing paths,
+custom plugins and external packages. A missing required source is still
+a compilation error. The graph cannot see runtime file reads, environment
+changes or other external state. Treat filtered runs as development
+feedback. Run the full suite before shipping. No prior test result is
+reused.
+
 ## Local ownership
 
 The compiler indexes definitions and reads by scope, including branches.
