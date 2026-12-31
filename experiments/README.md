@@ -12,6 +12,7 @@ are indexed in [examples](../examples/README.md).
 | [Debugger](debug_workflow/README.md) | Proof preserved; IDE work paused | Can LLDB navigate from Ruby source lines? |
 | [GPUI Kit](gpui_kit/README.md) | Native desktop DSL and packaged examples | Can concise Ruby intentions drive stateful native editors? |
 | [Loco](loco/README.md) | Prototype | Can Ruby declarations drive one native web scaffold? |
+| [Method map](map_matched/README.md) | Paired pilot | Does compiler context help agents navigate and edit Ruby applications? |
 | [Mass deploy](mass_deploy/README.md) | [Production-validated pilot](mass_deploy/production-case-study-2026-12-23.md) | Can Ruby policy and installed packages drive a deployment TUI? |
 | [Ownership](ownership/README.md) | Measured spike | How much do inline types, borrowing and local storage buy us? |
 | [REPL](repl/README.md) | Optional backend prototype | Can Evcxr retain scalar native state across submissions? |
