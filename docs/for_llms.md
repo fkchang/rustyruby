@@ -12,6 +12,11 @@ test files with `rustyrb test --list --affected lib/rules.rb test`. Drop
 `--list` to build and run those tests. A Ruby check does not verify native
 code or behavior. [Scope and limitations](compiler-guide.md#check-an-edit-before-building).
 
+For repeated edits, `rustyrb test --cached --list test` previews individual
+test decisions. Drop `--list` to run changed and uncertain cases, then use
+`rustyrb test test` for uncached verification. Use `rustyrb map --effects`
+with an entry file to see which dependencies can affect a method.
+
 For a supported application, `rustyrb map --compact ENTRY.rb` lists method IDs
 and locations. Use `rustyrb map --focus 'Owner#method' ENTRY.rb` for a
 one-hop view with signatures. Neighbors may have additional callers outside

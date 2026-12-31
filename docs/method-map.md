@@ -57,6 +57,23 @@ bin/rustyrb map --json --focus 'Team#available_hours' examples/team_strength_per
 An unknown ID fails with a diagnostic and empty stdout. A bare name refers
 only to a top-level helper. The flags can appear in any order before the file.
 
+## Inspect inferred effects
+
+```sh
+bin/rustyrb map --effects --compact examples/score_report/list.rb
+bin/rustyrb map --json --effects --focus classify examples/score_report/list.rb
+```
+
+Each row gains an `effects` array in JSON or a bracketed label in text.
+An empty array displays as `pure`. The compiler follows resolved helpers
+transitively, including calls outside the focused display. Both branches
+of a conditional count. For example, `classify` and `qualifies?` use
+ordinary values, while `read_scores` can read stdin and emit warnings.
+Effects name broad categories, not access permissions. Unknown syntax,
+unresolved operations and the separate search-only lowering can show
+`unknown`. A method label alone cannot authorize reuse. See
+[the test cache](compiler-guide.md#reuse-individual-native-test-passes).
+
 ## Reading JSON version 1
 
 With `--focus` the JSON object includes the selected ID in `focus`.

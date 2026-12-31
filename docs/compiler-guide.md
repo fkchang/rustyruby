@@ -74,8 +74,51 @@ The selector falls back to all candidates for unknown or missing paths,
 custom plugins and external packages. A missing required source is still
 a compilation error. The graph cannot see runtime file reads, environment
 changes or other external state. Treat filtered runs as development
-feedback. Run the full suite before shipping. No prior test result is
-reused.
+feedback. The file selector never reuses a result.
+
+## Reuse individual native test passes
+
+```sh
+bin/rustyrb map --effects --compact examples/score_report/list.rb
+bin/rustyrb test --cached experiments/spec_workflow/test
+bin/rustyrb test --cached --list experiments/spec_workflow/test
+bin/rustyrb test --cached experiments/spec_workflow/test
+bin/rustyrb test experiments/spec_workflow/test
+```
+
+The first cached run establishes results. The preview lists each example
+with its source location and a decision. The next cached run should report
+`0 run, 3 reused` if nothing changed. The final command runs everything
+without consulting the cache. Use that path before shipping.
+
+Choose `--affected FILE` for a quick subset of files. Choose `--cached`
+for automatic selection across the suite with no changed-file argument.
+Even a file untouched by the edit may contain tests that depend on the
+outside world. Combining the two flags could skip those tests. The cached
+runner also rejects native output format and name filters.
+
+The compiler follows resolved calls from each test and inspects all branches.
+A known value operation on ordinary data can be pure. File access, environment
+reads, time, randomness, output and unknown operations require execution.
+Unknown syntax defaults to execution. The initial cache covers ordinary
+top-level helpers and both Minitest styles. Entries with application classes,
+records, external packages, plugins, native dependencies or unsupported
+compiler layouts run in full. Testing these paths stays supported.
+
+The runner lowers each entry and checks the toolchain. It reuses a pass
+only for the same generated test, reachable helper bodies, shared runtime,
+compiler and toolchain context. Changing a leaf helper invalidates its
+transitive callers. A changed Rust unit must compile even if individual
+examples can be reused. A wholly reused, identical unit skips the native
+build. Changed line numbers or generated names may cause extra reruns.
+Failures are never saved as passes. The preview does not write receipts.
+
+Receipts live under `$XDG_CACHE_HOME/rustyruby/test-passes-v1` or
+`~/.cache/rustyruby/test-passes-v1` and contain hashes and test identifiers.
+Only use a trusted local cache. A checksum detects accidental damage but
+does not authenticate a receipt. Use a fresh absolute `XDG_CACHE_HOME`
+for isolated runs. This is a development convenience, not a guarantee
+against compiler bugs or a replacement for an uncached verification run.
 
 ## Local ownership
 

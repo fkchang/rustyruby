@@ -50,6 +50,27 @@ module TestCacheChecks
     APP
   end
 
+  def verify_uncertain
+    File.write("test.rb", <<~APP)
+      require "minitest/autorun"
+      def stamp
+        Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
+      end
+      def draw
+        rng = Random.new(42)
+        rng.rand(6)
+      end
+      describe "untracked" do
+        it("clock") { assert stamp >= 0 }
+        it("entropy") { assert draw >= 0 }
+        it("visible") { puts "hello" }
+        it("unsupported inference") { assert_equal 2, [1, 2].count }
+      end
+    APP
+    includes(run("--list"), "clock — run (process", "entropy — run (random", "visible — run (output)", "unsupported inference — run (unknown)")
+    2.times { raise "uncertain result reused" if run.include?("reused") }
+  end
+
   def verify
     fixtures
     rows = JSON.parse(cli("map", "--effects", "--json", "main.rb"))["methods"].to_h { |row| [row["id"],row["effects"]] }
@@ -85,6 +106,7 @@ module TestCacheChecks
     includes(run, "0 run, 1 reused")
     File.write("leaf.rb", "def discount(n) = n.no_such_method\n")
     run(success: false)
+    verify_uncertain
     puts "Effect propagation, pure passes, file changes, transitive edits, failures and corrupt receipts passed."
   end
 end
