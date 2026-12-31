@@ -6,6 +6,7 @@ module RustyRuby
       return nil unless method && call.receiver.nil?
       return block_helper_call(call, env, method) if call.block
       @method_map&.link(@helper_compiling&.last, method.name)
+      @effects&.resolve(call, method.name, method)
 
       parameters = helper_parameters(method)
       @helper_signatures ||= {}

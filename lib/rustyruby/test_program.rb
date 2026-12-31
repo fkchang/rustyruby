@@ -55,6 +55,7 @@ module RustyRuby
       @test_metadata << {name: name, groups: groups, description: description, location: location_for(node)}
       env = {}
       body = statements.map { |part| test_assertion(part, env) || statement(part, env) }
+      @effects&.example(statements)
       "#[test]\nfn #{name}() {\n#{body.join("\n")}\n}"
     end
 
@@ -62,6 +63,7 @@ module RustyRuby
       return unless node.is_a?(Prism::CallNode)
       if !node.receiver && %i[assert refute assert_equal].include?(node.name)
         values = args(node)
+        @effects&.assertion(node)
         equal = node.name == :assert_equal
         reject(node, "unexpected assertion arguments") unless !node.block && values.size == (equal ? 2 : 1)
         return test_comparison(node, values, env, negate: false) if equal
@@ -76,6 +78,7 @@ module RustyRuby
           args(wrapper).one? && !wrapper.block && args(node).one? && !node.block && !node.safe_navigation?
         reject(node, "expected _(actual).#{node.name}(expected)")
       end
+      @effects&.assertion(node, wrapper)
       test_comparison(node, [args(node).first, args(wrapper).first], env, negate: node.name == :wont_equal, actual_first: true)
     end
 

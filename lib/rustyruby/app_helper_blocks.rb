@@ -9,6 +9,7 @@ module RustyRuby
 
     def block_helper_call(call, env, method, key: method.name, function: app_helper_name(method), receiver: nil, extra_env: {})
       @method_map&.link(@helper_compiling&.last, key)
+      @effects&.resolve(call, key, method)
       @helper_compiling ||= []
       reject(call, "recursive method #{call.name}") if @helper_compiling.include?(key)
       parameters = helper_parameters(method)

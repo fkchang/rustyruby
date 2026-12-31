@@ -7,7 +7,13 @@ module RustyRuby
       @filter = name
       @groups = []
       @total = 0
+      @reused = 0
       @failures = 0
+    end
+
+    def reuse(count)
+      @total += count
+      @reused += count
     end
 
     def run(binary, tests)
@@ -19,7 +25,10 @@ module RustyRuby
         @total += 1
         @failures += 1 unless status.success?
         puts "#{'  ' * @groups.length}#{example[:description]}#{' (FAILED)' unless status.success?}"
-        next if status.success?
+        if status.success?
+          yield example[:name] if block_given? && out.match?(/^test result: ok\. 1 passed; 0 failed;/)
+          next
+        end
         puts "    #{example[:location].join(':')}"
         puts out
         warn err unless err.empty?
@@ -29,6 +38,7 @@ module RustyRuby
     def finish
       raise ArgumentError, "no examples matched #{@filter.inspect}" if @total.zero?
       puts "\n#{@total} example#{'s' unless @total == 1}, #{@failures} failure#{'s' unless @failures == 1}"
+      puts "#{@total - @reused} run, #{@reused} reused" if @reused.positive?
       @failures.zero?
     end
 

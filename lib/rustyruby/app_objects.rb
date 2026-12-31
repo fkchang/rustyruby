@@ -127,6 +127,7 @@ module RustyRuby
       check_contract_inputs(method, values)
       key = [owner, method.name]
       @method_map&.link(@helper_compiling&.last, key)
+      @effects&.resolve(call, key, method)
       reject(call, "recursive method #{call.name}") if @helper_compiling&.include?(key)
       signature = values.map(&:first)
       @helper_signatures ||= {}

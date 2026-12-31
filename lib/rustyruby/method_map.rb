@@ -9,7 +9,9 @@ module RustyRuby
     ENTRY = "<entry>"
     COVERAGE = "Direct helper and instance calls resolved during lowering. Uncompiled bodies have no inferred links."
 
-    def initialize(entry, compact: false, focus: nil)
+    def initialize(entry, compact: false, focus: nil, effects: nil)
+      @effects = effects
+      @keys = {}
       @compact = compact
       @focus = focus
       @entry = Pathname(entry).realpath
@@ -22,6 +24,7 @@ module RustyRuby
     def define(key, location)
       path, line = location
       file = Pathname(path).realpath.relative_path_from(@entry.dirname)
+      @keys[id(key)] = key if @effects
       @definitions[id(key)] = {file: file.to_s, line: line}
     end
 
@@ -53,12 +56,12 @@ module RustyRuby
     def to_s
       data = report
       if @compact
-        return data[:methods].map { |r| "#{r[:id]} #{r[:file]}:#{r[:line]}" }.join("\n")
+        return data[:methods].map { |r| "#{r[:id]} #{r[:file]}:#{r[:line]}#{effect_label(r)}" }.join("\n")
       end
       lines = [data[:coverage], "#{ENTRY} #{data[:entry]} calls: #{list(data[:callees])}"]
       data[:methods].each do |row|
         signatures = row[:signatures].empty? ? "unknown" : row[:signatures].join(" | ")
-        lines << "#{row[:id]} #{signatures}  #{row[:file]}:#{row[:line]}"
+        lines << "#{row[:id]} #{signatures}  #{row[:file]}:#{row[:line]}#{effect_label(row)}"
         lines << "  callers: #{list(row[:callers])}  callees: #{list(row[:callees])}"
       end
       lines.join("\n")
@@ -74,11 +77,17 @@ module RustyRuby
 
     def row(name, names)
       result = {id: name, **@definitions.fetch(name)}
+      result[:effects] = @effects.methods.fetch(@keys.fetch(name), [:unknown]) if @effects
       return result if @compact
       result[:signatures] = @signatures[name].sort
       result[:callers] = @callers[name].select { |id| id == ENTRY || names.include?(id) }.sort
       result[:callees] = (@callees[name] & names).sort
       result
+    end
+
+    def effect_label(row)
+      return "" unless @effects
+      " [#{row[:effects].empty? ? 'pure' : row[:effects].join(', ')}]"
     end
 
     def id(key)

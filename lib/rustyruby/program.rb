@@ -41,7 +41,7 @@ module RustyRuby
       @conversions = conversions
     end
 
-    def compile(method_map: nil, sources: nil)
+    def compile(method_map: nil, sources: nil, effects: nil)
       @ruby_lines = File.readlines(@path, encoding: "UTF-8")
       parsed = (sources || Prism).parse_file(@path)
       if (error = parsed.errors.first)
@@ -52,7 +52,7 @@ module RustyRuby
           @conversions&.statement_rewrite?(node)
         } || plugin_call?(parsed.value)
         require_relative "application"
-        return Application.new(@path, conversions: @conversions).compile(method_map: method_map, sources: sources)
+        return Application.new(@path, conversions: @conversions).compile(method_map: method_map, sources: sources, effects: effects)
       end
       if statements.any? { |statement| statement.is_a?(Prism::ClassNode) }
         raise ArgumentError, "map does not cover Phlex templates" if method_map

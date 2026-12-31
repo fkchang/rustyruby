@@ -155,7 +155,8 @@ module RustyRuby
       @dependencies = {}
     end
 
-    def compile(method_map: nil, sources: nil)
+    def compile(method_map: nil, sources: nil, effects: nil)
+      @effects = effects
       @sources = sources
       @method_map = method_map
       main = []
@@ -257,6 +258,10 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         inspectors = record_inspector_items
         break if @functions.size == known
       end
+      if @effects && @tests
+        simple = @objects.empty? && @records.empty? && @views.empty? && !entry && inspectors.empty?
+        @effects.layout(@functions.keys, @runtime.size, simple)
+      end
       definitions.concat(inspectors)
       sources = ["#![forbid(unsafe_code)]", "#![allow(non_snake_case, non_camel_case_types, unused_variables, unused_parens, unused_mut)]",
                  *definitions, "fn main() {\n#{main.join("\n")}\n}"]
@@ -320,6 +325,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
 
     def map_definition(key, node)
       @method_map.define(key, location_for(node))
+      @effects&.describe(key, node)
       if (contract = @contracts[node])
         @method_map.signature(key, contract.inputs.map { |type| type_name(type) }, type_name(contract.result))
       end

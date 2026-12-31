@@ -28,7 +28,7 @@ module RustyRuby
       "doctor" => "Usage: rustyrb doctor\nDiagnose tools with temporary build/run checks; never install or reconfigure them.",
       "repl" => "Usage: rustyrb repl [--evcxr PATH] [--rust-backtrace]\nExperimental Ruby prompt over Evcxr 0.23: scalars, collections, and one-time classes. Commands: \\rust, \\reset, \\quit.",
       "check" => "Usage: rustyrb check [--json] [--watch] [--test] [--plugin PATH_OR_FEATURE ...] ENTRY.rb\nCheck Ruby lowering without invoking Rust or running the program. --test also accepts a test directory.",
-      "test" => "Usage: rustyrb test [--list] [--affected FILE ...] [--plugin PATH_OR_FEATURE ...] [--format documentation|native] [--name TEXT] [FILE_OR_DIRECTORY ...]\nDocumentation output is the default; both Minitest::Spec and Minitest::Test are supported.\n--affected follows Ruby source dependencies at file level. --list prints selected files without running them.",
+      "test" => "Usage: rustyrb test [--list] [--cached | --affected FILE ...] [--plugin PATH_OR_FEATURE ...] [--format documentation|native] [--name TEXT] [FILE_OR_DIRECTORY ...]\nDocumentation output is the default; both Minitest::Spec and Minitest::Test are supported.\n--affected follows Ruby source dependencies at file level. --list prints selected files. --cached reuses proven pure passes and --cached --list previews individual tests.",
       "debug-build" => "Usage: rustyrb debug-build [--test] FILE.rb --out NEW_DIRECTORY\nKeep the executable, generated Rust, source map, and LLDB commands.",
       "script" => "Usage: rustyrb FILE.rb [-- ARGS...]",
       "loco-controller" => "Usage: rustyrb loco-controller FILE.rb|APP_DIR\nPrint the posts controller for a SQLite Loco scaffold.",
@@ -37,7 +37,7 @@ module RustyRuby
       "examples" => "Usage: rustyrb examples [--ui tui|desktop] [--workspace PATH] [--build-only] [--rebuild]\nBuild and open the native examples browser. --workspace selects the learner copy directory.\n--build-only prints artifact and workspace paths without opening a UI.",
       "university" => "Usage: rustyrb university [--ui tui|desktop] [--workspace PATH] [--build-only] [--rebuild]\nStart or resume RustyRuby University. Both interfaces share lesson copies and progress in the selected workspace.\nAlias: rustyrb tutorial.",
       "emit" => "Usage: rustyrb emit [--pretty] [--test] [--line-map] [--plugin PATH_OR_FEATURE ...] FILE.rb\nPrint generated Rust without running it. --pretty uses rustfmt when available. --line-map prefixes a tab-separated source map record.",
-      "map" => "Usage: rustyrb map [--json] [--compact] [--focus METHOD] ENTRY.rb\nList application methods and direct calls resolved by the compiler.\n--compact prints only names and locations. --focus keeps one method and its direct neighbors.",
+      "map" => "Usage: rustyrb map [--json] [--effects] [--compact] [--focus METHOD] ENTRY.rb\nList application methods and direct calls resolved by the compiler.\n--effects adds inferred effects. --compact prints names and locations. --focus keeps one method and its direct neighbors.",
       "explain" => "Usage: rustyrb explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE\nShow the Rust generated for a Ruby source line."
     }.freeze
 
@@ -132,6 +132,9 @@ module RustyRuby
         case arguments.first
         when "--json" then json = true
         when "--compact" then options[:compact] = true
+        when "--effects"
+          require_relative "effects"
+          options[:effects] = Effects.new
         when "--focus"
           arguments.shift
           raise ArgumentError, HELP.fetch("map") if options[:focus] || arguments.empty? || arguments.first.start_with?("-")
@@ -142,20 +145,20 @@ module RustyRuby
       end
       raise ArgumentError, HELP.fetch("map") unless arguments.one? && !arguments.first.start_with?("-")
       map = MethodMap.new(arguments.first, **options)
-      program(arguments.first, method_map: map)
+      program(arguments.first, method_map: map, effects: options[:effects])
       return puts map.to_s unless json
       puts(options[:compact] ? JSON.generate(map.report) : JSON.pretty_generate(map.report))
     end
 
-    def self.program(path, plugins: [], tests: false, method_map: nil, sources: nil)
+    def self.program(path, plugins: [], tests: false, method_map: nil, sources: nil, effects: nil)
       raise ArgumentError, "source file does not exist: #{path}" unless File.file?(path)
       registry = RustyRuby::Conversions.new
       plugins.each { |spec| registry.load(spec) }
       if tests
         require_relative "application"
-        return Application.new(path, tests: true, conversions: registry).compile(sources: sources)
+        return Application.new(path, tests: true, conversions: registry).compile(sources: sources, effects: effects)
       end
-      RustyRuby::Program.new(path, conversions: registry).compile(method_map: method_map, sources: sources)
+      RustyRuby::Program.new(path, conversions: registry).compile(method_map: method_map, sources: sources, effects: effects)
     end
 
     def self.toolchain
@@ -196,22 +199,29 @@ module RustyRuby
       plugins = []
       format = "documentation"
       name = nil
+      cached = false
       affected = []
       list = false
       parser = OptionParser.new do |options|
         options.on("--plugin PATH_OR_FEATURE") { |value| plugins << value }
         options.on("--format FORMAT", %w[native documentation]) { |value| format = value }
+        options.on("--cached") { cached = true }
         options.on("--list") { list = true }
         options.on("--affected FILE") { |path| affected << path }
         options.on("--name TEXT") { |value| name = value }
       end
       arguments.each do |argument|
         next unless argument.start_with?("--")
-        raise OptionParser::InvalidOption, argument unless %w[--plugin --format --name --affected --list].include?(argument.split("=", 2).first)
+        raise OptionParser::InvalidOption, argument unless %w[--plugin --format --name --affected --list --cached].include?(argument.split("=", 2).first)
       end
       parser.parse!(arguments)
       raise ArgumentError, "--list selects files and cannot filter individual tests by --name" if list && name
       files = test_files(arguments)
+      if cached
+        raise ArgumentError, "--cached supports --list and --plugin, not --affected, --name or native format" if !affected.empty? || name || format == "native"
+        require_relative "test_cache"
+        return TestCache.run(files, plugins, list)
+      end
       if list || !affected.empty?
         require_relative "check"
         selected = Check.select_tests(files, affected, plugins)

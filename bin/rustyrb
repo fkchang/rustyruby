@@ -81,7 +81,7 @@ elsif ARGV.first == "--help" || ARGV.first == "-h"
       repl [--evcxr PATH]                  Experimental Ruby prompt with scalars and classes
       check [--json] [--watch] [--test] [--plugin PATH] ENTRY.rb
                                            Check Ruby without building or running
-      test [--list] [--affected FILE] [--format documentation] [--name TEXT] [--plugin PATH] [FILE_OR_DIRECTORY ...]
+      test [--list] [--cached | --affected FILE] [--format documentation] [--name TEXT] [--plugin PATH] [FILE_OR_DIRECTORY ...]
                                            Compile and run native Minitest tests/specs
       debug-build [--test] FILE.rb --out DIR
                                            Keep a native debug build and Ruby source map
@@ -95,7 +95,7 @@ elsif ARGV.first == "--help" || ARGV.first == "-h"
                                            Start or resume RustyRuby University (alias: tutorial)
       emit [--plugin PATH_OR_FEATURE ...] FILE.rb
                                            Print complete standalone Rust source
-      map [--json] [--compact] [--focus METHOD] ENTRY.rb
+      map [--json] [--effects] [--compact] [--focus METHOD] ENTRY.rb
                                            List methods and resolved calls
       explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE
                                            Explain generated Rust for a Ruby line
