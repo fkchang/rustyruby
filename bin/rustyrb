@@ -93,7 +93,8 @@ elsif ARGV.first == "--help" || ARGV.first == "-h"
                                            Start or resume RustyRuby University (alias: tutorial)
       emit [--plugin PATH_OR_FEATURE ...] FILE.rb
                                            Print complete standalone Rust source
-      map [--json] ENTRY.rb                List methods and resolved calls
+      map [--json] [--compact] [--focus METHOD] ENTRY.rb
+                                           List methods and resolved calls
       explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE
                                            Explain generated Rust for a Ruby line
       loco-controller FILE.rb|APP_DIR      Print the generated Loco controller

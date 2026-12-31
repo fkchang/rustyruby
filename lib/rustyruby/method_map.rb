@@ -9,7 +9,9 @@ module RustyRuby
     ENTRY = "<entry>"
     COVERAGE = "Direct helper and instance calls resolved during lowering. Uncompiled bodies have no inferred links."
 
-    def initialize(entry)
+    def initialize(entry, compact: false, focus: nil)
+      @compact = compact
+      @focus = focus
       @entry = Pathname(entry).realpath
       @definitions = {}
       @signatures = Hash.new { |hash, key| hash[key] = Set.new }
@@ -35,16 +37,25 @@ module RustyRuby
     end
 
     def report
-      methods = @definitions.keys.sort.map do |name|
-        {id: name, **@definitions.fetch(name), signatures: @signatures[name].sort,
-          callers: @callers[name].sort, callees: @callees[name].sort}
+      names = selected_names
+      data = {version: 1, entry: @entry.basename.to_s}
+      data[:focus] = @focus if @focus
+      if @compact
+        data[:compact] = true
+      else
+        data[:coverage] = @focus ? "#{COVERAGE} Only links inside the selected neighborhood are shown." : COVERAGE
+        data[:callees] = (@callees[ENTRY] & names).sort
       end
-      {version: 1, entry: @entry.basename.to_s, coverage: COVERAGE, callees: @callees[ENTRY].sort, methods: methods}
+      data[:methods] = names.sort.map { |name| row(name, names) }
+      data
     end
 
     def to_s
       data = report
-      lines = [COVERAGE, "#{ENTRY} #{data[:entry]} calls: #{list(data[:callees])}"]
+      if @compact
+        return data[:methods].map { |r| "#{r[:id]} #{r[:file]}:#{r[:line]}" }.join("\n")
+      end
+      lines = [data[:coverage], "#{ENTRY} #{data[:entry]} calls: #{list(data[:callees])}"]
       data[:methods].each do |row|
         signatures = row[:signatures].empty? ? "unknown" : row[:signatures].join(" | ")
         lines << "#{row[:id]} #{signatures}  #{row[:file]}:#{row[:line]}"
@@ -54,6 +65,21 @@ module RustyRuby
     end
 
     private
+
+    def selected_names
+      return @definitions.keys.to_set unless @focus
+      raise ArgumentError, "unknown method #{@focus.inspect} (use the exact map ID)" unless @definitions.key?(@focus)
+      (@callers[@focus] | @callees[@focus]).add(@focus).delete(ENTRY)
+    end
+
+    def row(name, names)
+      result = {id: name, **@definitions.fetch(name)}
+      return result if @compact
+      result[:signatures] = @signatures[name].sort
+      result[:callers] = @callers[name].select { |id| id == ENTRY || names.include?(id) }.sort
+      result[:callees] = (@callees[name] & names).sort
+      result
+    end
 
     def id(key)
       key.is_a?(Array) ? key.join("#") : key.to_s

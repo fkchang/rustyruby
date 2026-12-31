@@ -6,6 +6,11 @@ binding, `rustyruby-gpui-component` for a desktop component, and
 `rustyruby-optimize` for a release benchmark or compiler revisit. In an app,
 `rustyrb skills install` copies these into `.agents/skills` on request.
 
+For a supported application, `rustyrb map --compact ENTRY.rb` lists method IDs
+and locations. Use `rustyrb map --focus 'Owner#method' ENTRY.rb` for a
+one-hop view with signatures. Neighbors may have additional callers outside
+that view. Check the source before editing. See [the map guide](method-map.md).
+
 [Design types and ownership](application-guide.md#design-types-and-ownership)
 before implementing a method. Record known signatures with inline RBS, decide
 what can escape or mutate, and verify the emitted Rust. Use the rbs 4.x gem for

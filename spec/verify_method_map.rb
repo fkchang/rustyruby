@@ -17,6 +17,34 @@ module MethodMapChecks
     raise "expected a diagnostic for #{args}" unless !status.success? && out.empty? && !err.empty?
   end
 
+  def self.verify_focus(entry, rows)
+    compact = run("--compact", entry)
+    expected = rows.values.map { |r| "#{r['id']} #{r['file']}:#{r['line']}\n" }.join
+    raise compact unless compact == expected
+    raw = run("--compact", "--focus", "A#length", "--json", entry)
+    raise raw unless raw.lines.one? && raw == run("--json", "--focus", "A#length", "--compact", entry)
+    data = JSON.parse(raw)
+    raise raw unless data["focus"] == "A#length" && data["compact"] && !data.key?("callees")
+    raise raw unless data["methods"] == %w[A#length score].map { |id| rows[id].slice("id", "file", "line") }
+    raise compact unless run("--focus", "length", "--compact", entry) == "length app.rb:5\n"
+    raise compact unless run("--compact", "--focus", "unused", entry) == "unused lib/a.rb:4\n"
+    reject("--focus", "B#missing", entry)
+    reject("--focus", "score", "--focus", "length", entry)
+    reject("--focus", "--compact", entry)
+    reject("--focus", entry)
+  end
+
+  def self.verify_neighborhood(sample)
+    data = JSON.parse(run("--json", "--focus", "cost", sample))
+    raise data.inspect unless data["focus"] == "cost" && data["callees"] == ["match_lines"]
+    rows = data["methods"].to_h { |r| [r["id"], r] }
+    raise data.inspect unless rows.keys == %w[cost match_lines word_cost]
+    raise data.inspect unless rows["match_lines"]["callees"] == ["cost"] && rows["word_cost"]["callers"] == ["cost"]
+    raise data.inspect unless rows["cost"]["signatures"] == ["(String, String) -> Integer"]
+    leaf = JSON.parse(run("--focus", "word_cost", "--json", sample))
+    raise leaf.inspect unless leaf["callees"].empty? && leaf["methods"].map { |m| m["id"] } == %w[cost word_cost]
+  end
+
   def self.verify_blocks(entry)
     File.write(entry, <<~APP)
       class Idle
@@ -72,6 +100,7 @@ module MethodMapChecks
       raise raw unless rows["score"]["callees"] == ["A#length"] && rows["B#length"]["callers"] == ["<entry>"]
       raise raw unless rows["unused"]["signatures"].empty? && rows["unused"]["callees"].empty?
       raise "text location missing" unless run(entry).include?("lib/a.rb:2")
+      verify_focus(entry, rows)
       verify_blocks(entry)
       File.write(entry, "def known(n) = n\nputs missing(1)\n")
       reject("--json", entry)
@@ -86,7 +115,8 @@ module MethodMapChecks
     rows = JSON.parse(run("--json", sample)).fetch("methods")
     raise rows.inspect unless rows.to_h { |r| [r["id"], r["callees"]] } ==
       {"cost" => ["word_cost"], "match_lines" => %w[cost topics], "topics" => [], "word_cost" => []}
-    puts "Method map passed for helpers, typed receivers, relative files and Red Leader."
+    verify_neighborhood(sample)
+    puts "Compact and focused method map passed for helpers, typed receivers, relative files and Red Leader."
   end
 end
 

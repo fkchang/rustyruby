@@ -36,7 +36,7 @@ module RustyRuby
       "examples" => "Usage: rustyrb examples [--ui tui|desktop] [--workspace PATH] [--build-only] [--rebuild]\nBuild and open the native examples browser. --workspace selects the learner copy directory.\n--build-only prints artifact and workspace paths without opening a UI.",
       "university" => "Usage: rustyrb university [--ui tui|desktop] [--workspace PATH] [--build-only] [--rebuild]\nStart or resume RustyRuby University. Both interfaces share lesson copies and progress in the selected workspace.\nAlias: rustyrb tutorial.",
       "emit" => "Usage: rustyrb emit [--pretty] [--test] [--line-map] [--plugin PATH_OR_FEATURE ...] FILE.rb\nPrint generated Rust without running it. --pretty uses rustfmt when available. --line-map prefixes a tab-separated source map record.",
-      "map" => "Usage: rustyrb map [--json] ENTRY.rb\nList application methods and direct calls resolved by the compiler.",
+      "map" => "Usage: rustyrb map [--json] [--compact] [--focus METHOD] ENTRY.rb\nList application methods and direct calls resolved by the compiler.\n--compact prints only names and locations. --focus keeps one method and its direct neighbors.",
       "explain" => "Usage: rustyrb explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE\nShow the Rust generated for a Ruby source line."
     }.freeze
 
@@ -122,12 +122,25 @@ module RustyRuby
 
     def self.method_map(arguments)
       require_relative "method_map"
-      json = arguments.first == "--json"
-      arguments.shift if json
+      options = {}
+      json = false
+      until arguments.empty?
+        case arguments.first
+        when "--json" then json = true
+        when "--compact" then options[:compact] = true
+        when "--focus"
+          arguments.shift
+          raise ArgumentError, HELP.fetch("map") if options[:focus] || arguments.empty? || arguments.first.start_with?("-")
+          options[:focus] = arguments.first
+        else break
+        end
+        arguments.shift
+      end
       raise ArgumentError, HELP.fetch("map") unless arguments.one? && !arguments.first.start_with?("-")
-      map = MethodMap.new(arguments.first)
+      map = MethodMap.new(arguments.first, **options)
       program(arguments.first, method_map: map)
-      puts(json ? JSON.pretty_generate(map.report) : map.to_s)
+      return puts map.to_s unless json
+      puts(options[:compact] ? JSON.generate(map.report) : JSON.pretty_generate(map.report))
     end
 
     def self.program(path, plugins: [], tests: false, method_map: nil)

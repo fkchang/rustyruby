@@ -23,9 +23,47 @@ Start with `cost` to see its immediate callers. Follow `word_cost` to see how
 one word is scored. Use `bin/rustyrb explain examples/chat_canvas/hosted/match.rb:25`
 to inspect the Rust for the definition.
 
+## Limit the output
+
+Start with `--compact` for a sorted index. Each line has a method ID and
+its definition location. Use JSON for file names containing spaces.
+
+```sh
+bin/rustyrb map --compact examples/chat_canvas/hosted/match.rb
+bin/rustyrb map --focus cost examples/chat_canvas/hosted/match.rb
+bin/rustyrb map --compact --focus cost examples/chat_canvas/hosted/match.rb
+```
+
+The last command prints the method, its direct caller and its direct callee.
+
+```text
+cost match.rb:25
+match_lines match.rb:51
+word_cost match.rb:3
+```
+
+`topics` is a sibling of `cost`, so it is outside this view. Focus filters
+the output after lowering the full application. It keeps only links between
+the selected methods and links from top-level code to those methods. Drop
+`--compact` for the signatures and links. Omit `--focus` before treating a
+neighbor's caller list as complete.
+
+Use exact, case-sensitive IDs, including the receiver for instance methods.
+
+```sh
+bin/rustyrb map --json --focus 'Team#available_hours' examples/team_strength_percentage/team.rb
+```
+
+An unknown ID fails with a diagnostic and empty stdout. A bare name refers
+only to a top-level helper. The flags can appear in any order before the file.
+
 ## Reading JSON version 1
 
-The object has `version`, `entry` (the entry basename), `coverage`, `callees`
+With `--focus` the JSON object includes the selected ID in `focus`.
+With `--compact` it is minified and contains `version`, `entry`, `compact: true`,
+optional `focus`, and `methods` with just `id`, `file` and `line`.
+
+The default object has `version`, `entry` (the entry basename), `coverage`, `callees`
 (direct calls from top-level code) and `methods`. Each method has this shape.
 
 ```json
