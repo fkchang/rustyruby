@@ -27,7 +27,8 @@ module RustyRuby
       "setup" => "Usage: rustyrb setup [--profile nobu|minimal | --with LIST] [--yes] [--no-repl] [--local] [--dry-run]\nChoose tools interactively, or select learn, ratcn, gpui, seaorm, topcoat, resources, ratatui or process-stream. --local uses gems in the current directory.",
       "doctor" => "Usage: rustyrb doctor\nDiagnose tools with temporary build/run checks; never install or reconfigure them.",
       "repl" => "Usage: rustyrb repl [--evcxr PATH] [--rust-backtrace]\nExperimental Ruby prompt over Evcxr 0.23: scalars, collections, and one-time classes. Commands: \\rust, \\reset, \\quit.",
-      "test" => "Usage: rustyrb test [--plugin PATH_OR_FEATURE ...] [--format documentation|native] [--name TEXT] [FILE_OR_DIRECTORY ...]\nDocumentation output is the default; both Minitest::Spec and Minitest::Test are supported.",
+      "check" => "Usage: rustyrb check [--json] [--watch] [--test] [--plugin PATH_OR_FEATURE ...] ENTRY.rb\nCheck Ruby lowering without invoking Rust or running the program. --test also accepts a test directory.",
+      "test" => "Usage: rustyrb test [--list] [--affected FILE ...] [--plugin PATH_OR_FEATURE ...] [--format documentation|native] [--name TEXT] [FILE_OR_DIRECTORY ...]\nDocumentation output is the default; both Minitest::Spec and Minitest::Test are supported.\n--affected follows Ruby source dependencies at file level. --list prints selected files without running them.",
       "debug-build" => "Usage: rustyrb debug-build [--test] FILE.rb --out NEW_DIRECTORY\nKeep the executable, generated Rust, source map, and LLDB commands.",
       "script" => "Usage: rustyrb FILE.rb [-- ARGS...]",
       "loco-controller" => "Usage: rustyrb loco-controller FILE.rb|APP_DIR\nPrint the posts controller for a SQLite Loco scaffold.",
@@ -77,6 +78,9 @@ module RustyRuby
         path = arguments.first
         print(File.directory?(path) ? Loco.project_controller(path) : Loco.controller(path))
       when "script" then script(arguments)
+      when "check"
+        require_relative "check"
+        Check.call(arguments)
       when "test" then tests(arguments)
       when "debug-build"
         require_relative "debug_build"
@@ -143,15 +147,15 @@ module RustyRuby
       puts(options[:compact] ? JSON.generate(map.report) : JSON.pretty_generate(map.report))
     end
 
-    def self.program(path, plugins: [], tests: false, method_map: nil)
+    def self.program(path, plugins: [], tests: false, method_map: nil, sources: nil)
       raise ArgumentError, "source file does not exist: #{path}" unless File.file?(path)
       registry = RustyRuby::Conversions.new
       plugins.each { |spec| registry.load(spec) }
       if tests
         require_relative "application"
-        return Application.new(path, tests: true, conversions: registry).compile
+        return Application.new(path, tests: true, conversions: registry).compile(sources: sources)
       end
-      RustyRuby::Program.new(path, conversions: registry).compile(method_map: method_map)
+      RustyRuby::Program.new(path, conversions: registry).compile(method_map: method_map, sources: sources)
     end
 
     def self.toolchain
@@ -179,29 +183,45 @@ module RustyRuby
       propagate_status($?)
     end
 
+    def self.test_files(arguments, allow_empty: false)
+      files = (arguments.empty? ? ["test"] : arguments).flat_map do |path|
+        File.directory?(path) ? Dir[File.join(path, "**", "{*_test,test_*,*_spec}.rb")].sort : [path]
+      end.uniq
+      raise ArgumentError, "no test or spec files found" if files.empty? && !allow_empty
+      files
+    end
+
     def self.tests(arguments)
       require_relative "application"
       plugins = []
       format = "documentation"
       name = nil
+      affected = []
+      list = false
       parser = OptionParser.new do |options|
         options.on("--plugin PATH_OR_FEATURE") { |value| plugins << value }
         options.on("--format FORMAT", %w[native documentation]) { |value| format = value }
+        options.on("--list") { list = true }
+        options.on("--affected FILE") { |path| affected << path }
         options.on("--name TEXT") { |value| name = value }
       end
       arguments.each do |argument|
         next unless argument.start_with?("--")
-        raise OptionParser::InvalidOption, argument unless %w[--plugin --format --name].include?(argument.split("=", 2).first)
+        raise OptionParser::InvalidOption, argument unless %w[--plugin --format --name --affected --list].include?(argument.split("=", 2).first)
       end
       parser.parse!(arguments)
-      files = (arguments.empty? ? ["test"] : arguments).flat_map do |path|
-        File.directory?(path) ? Dir[File.join(path, "**", "{*_test,test_*,*_spec}.rb")].sort : [path]
-      end.uniq
-      raise ArgumentError, "no test or spec files found" if files.empty?
+      raise ArgumentError, "--list selects files and cannot filter individual tests by --name" if list && name
+      files = test_files(arguments)
+      if list || !affected.empty?
+        require_relative "check"
+        selected = Check.select_tests(files, affected, plugins)
+        return puts selected.keys if list
+        files = selected.keys
+      end
       reporter = TestReporter.new(name: name) if format == "documentation" || name
       failed = false
       files.each do |path|
-        compiled = program(path, plugins: plugins, tests: true)
+        compiled = selected ? selected.fetch(path) : program(path, plugins: plugins, tests: true)
         Dir.mktmpdir("rustyruby-test-") do |directory|
           binary = File.join(directory, "tests")
           compile_native(compiled, path, binary, test: true)

@@ -155,7 +155,8 @@ module RustyRuby
       @dependencies = {}
     end
 
-    def compile(method_map: nil)
+    def compile(method_map: nil, sources: nil)
+      @sources = sources
       @method_map = method_map
       main = []
       declarations = []
@@ -325,9 +326,9 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     end
 
     def load_file(path, cause = nil, &consume)
-      real = File.realpath(path)
+      real = @sources ? @sources.realpath(path) : File.realpath(path)
       return unless @loaded.add?(real)
-      parsed = Prism.parse_file(path)
+      parsed = (@sources || Prism).parse_file(path)
       error = parsed.errors.first
       raise Unsupported.new(error.message, path: path, line: error.location.start_line, kind: :syntax) if error
       locate = lambda do |node|
@@ -362,6 +363,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
           elsif @tests && %w[minitest/autorun minitest/spec].include?(arg.unescaped)
             next
           elsif arg.unescaped != "phlex"
+            @sources&.external!
             package = Packages.resolve(arg.unescaped, @path)
             reject(node, "unsupported library #{arg.unescaped}; no bundled gem declares this rustyruby feature") unless package
             source, binding, @package_root = package

@@ -165,7 +165,7 @@ module RustyRuby
     end
 
     def reject(node, reason)
-      raise Unsupported, "#{@path}:#{node.location.start_line}: #{reason}"
+      raise Unsupported.new(reason, path: @path, line: node.location.start_line)
     end
   end
 end
