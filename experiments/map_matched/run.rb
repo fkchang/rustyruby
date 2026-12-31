@@ -8,6 +8,19 @@ require "timeout"
 module Study
   module_function
 
+  def capture(command, message, dir, timeout)
+    events = []
+    Open3.popen2(*command, message, chdir: dir, pgroup: true, err: File::NULL) do |stdin, stdout, waiter|
+      stdin.close
+      begin
+        Timeout.timeout(timeout) { stdout.each_line { |line| events << JSON.parse(line) } }
+      rescue Timeout::Error
+        Process.kill("KILL", -waiter.pid)
+      end
+    end
+    events
+  end
+
   def fixture(app)
     Dir.mktmpdir("rr-pair") do |dir|
       Cases.sources(app).each do |name, body|
@@ -50,15 +63,7 @@ module Study
     context = arm == "map" ? "Compiler method map for this entry:\n#{map(dir)}" : ""
     message = prompt(task, context)
     launched = clock
-    events = []
-    Open3.popen2(*CMD, message, chdir: dir, pgroup: true, err: File::NULL) do |stdin, stdout, waiter|
-      stdin.close
-      begin
-        Timeout.timeout(90) { stdout.each_line { |line| events << JSON.parse(line) } }
-      rescue Timeout::Error
-        Process.kill("KILL", -waiter.pid)
-      end
-    end
+    events = capture(CMD, message, dir, 90)
     seconds = clock - start
     usage = events.last&.fetch("usage", nil)
     raise events.last(2).inspect unless usage

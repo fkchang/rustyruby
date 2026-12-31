@@ -18,20 +18,7 @@ module RustyRuby
     def self.call(arguments)
       write = arguments.delete("--allow-write")
       raise ArgumentError, Commands::HELP.fetch("mcp") unless arguments.one? && !arguments.first.start_with?("-")
-      server = new(arguments.first, allow_write: !!write)
-      protocol = $stdout.dup
-      begin
-        $stdout.reopen($stderr)
-        $stdin.each_line do |line|
-          reply = server.respond(line)
-          next unless reply
-          protocol.puts JSON.generate(reply)
-          protocol.flush
-        end
-      ensure
-        $stdout.reopen(protocol)
-        protocol.close
-      end
+      CompilerStdio.run(new(arguments.first, allow_write: !!write))
     end
 
     def initialize(entry, allow_write: false)
@@ -45,39 +32,48 @@ module RustyRuby
       request = JSON.parse(line)
       return error(nil,-32600,"Invalid request") unless request.is_a?(Hash) && request["jsonrpc"] == "2.0" && request["method"].is_a?(String)
       method = request["method"]
-      unless request.key?("id")
-        @state = :ready if method == "notifications/initialized" && @state == :starting
-        return
-      end
+      return notification(method) unless request.key?("id")
       id = request["id"]
       return error(nil,-32600,"Invalid id") unless id.is_a?(String) || id.is_a?(Integer)
       params = request.fetch("params",{})
       return error(id,-32602,"Expected parameters object") unless params.is_a?(Hash)
-      result = case method
-      when "initialize"
-        return error(id,-32600,"Already initialized") unless @state == :new
-        version = params["protocolVersion"]
-        return error(id,-32602,"Missing protocol version") unless version.is_a?(String)
-        @state = :starting
-        {protocolVersion: VERSIONS.include?(version) ? version : VERSIONS.first,
-         capabilities: {tools: {}}, serverInfo: {name:"rustyruby",version:"0.0.1"}}
-      when "ping" then {}
-      else
-        return error(id,-32002,"Initialize first") unless @state == :ready
-        case method
-        when "tools/list" then {tools: definitions}
-        when "tools/call" then invoke(params)
-        else return error(id,-32601,"Method not found")
-        end
-      end
-      {jsonrpc:"2.0", id:id, result:result}
+      dispatch(id, method, params)
     rescue JSON::ParserError
-      error(nil,-32700,"Parse error")
+      error(nil, -32700, "Parse error")
     rescue ArgumentError => e
-      error(id,-32602,e.message)
+      error(id, -32602, e.message)
     end
 
     private
+
+    def notification(method)
+      @state = :ready if method == "notifications/initialized" && @state == :starting
+      nil
+    end
+
+    def dispatch(id, method, params)
+      return handshake(id, params) if method == "initialize"
+      return success(id, {}) if method == "ping"
+      return error(id, -32002, "Initialize first") unless @state == :ready
+      case method
+      when "tools/list" then success(id, {tools: definitions})
+      when "tools/call" then success(id, invoke(params))
+      else error(id, -32601, "Method not found")
+      end
+    end
+
+    def handshake(id, params)
+      return error(id, -32600, "Already initialized") unless @state == :new
+      version = params["protocolVersion"]
+      raise ArgumentError, "Missing protocol version" unless version.is_a?(String)
+      @state = :starting
+      success(id, {protocolVersion: VERSIONS.include?(version) ? version : VERSIONS.first,
+                   capabilities: {tools: {}}, serverInfo: {name: "rustyruby", version: "0.0.1"}})
+    end
+
+    def success(id, result)
+      {jsonrpc: "2.0", id: id, result: result}
+    end
 
     def error(id,code,message)
       {jsonrpc:"2.0", id:id, error:{code:code,message:message}}
@@ -97,28 +93,34 @@ module RustyRuby
 
     def invoke(params)
       name = params["name"]
-      _,fields,required = TOOLS.fetch(name) { raise ArgumentError, "Unknown tool" }
-      args = params.fetch("arguments",{})
+      args = arguments_for(name, params)
+      return repair(args) if name == "repair"
+      reply = @compiler.respond(JSON.generate(args.merge("op" => name)))
+      body = reply.fetch(:result, reply.except(:id))
+      content(body.is_a?(String) ? body : JSON.generate(body), reply[:ok])
+    rescue SystemCallError => e
+      content(e.message, false)
+    end
+
+    def arguments_for(name, params)
+      _, fields, required = TOOLS.fetch(name) { raise ArgumentError, "Unknown tool" }
+      args = params.fetch("arguments", {})
       raise ArgumentError, "Invalid arguments" unless args.is_a?(Hash) && (required - args.keys).empty?
-      args.each do |key,value|
+      args.each do |key, value|
         valid = case fields[key]
         when "string" then value.is_a?(String)
-        when "boolean" then [true,false].include?(value)
+        when "boolean" then [true, false].include?(value)
         end
         raise ArgumentError, "Invalid argument: #{key}" unless valid
       end
-      if name == "repair"
-        raise ArgumentError, "Write access disabled" if args.key?("apply") && !@allow_write
-        result = RepairLoop.new(@entry).run(apply: args["apply"] == true)
-        @compiler = CompilerService.new(@entry) if result[:applied].any?
-        content(RepairLoop.format(result),result[:ok])
-      else
-        reply = @compiler.respond(JSON.generate(args.merge("op"=>name)))
-        body = reply.fetch(:result,reply.except(:id))
-        content(body.is_a?(String) ? body : JSON.generate(body),reply[:ok])
-      end
-    rescue SystemCallError => e
-      content(e.message,false)
+      args
+    end
+
+    def repair(args)
+      raise ArgumentError, "Write access disabled" if args.key?("apply") && !@allow_write
+      result = RepairLoop.new(@entry).run(apply: args["apply"] == true)
+      @compiler = CompilerService.new(@entry) if result[:applied].any?
+      content(RepairLoop.format(result), result[:ok])
     end
 
     def content(text,ok)

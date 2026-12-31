@@ -6,6 +6,17 @@ require_relative "../map_build/grade"
 module Replay
   module_function
 
+  def copy_application(source, d, task)
+    target = File.join(d,task.app.to_s)
+    paths = Dir.glob("**/*.rb", base: source) - ["check.rb"]
+    raise "removed fixture" unless (RegressionSuite.files(task.app).keys - paths).empty?
+    paths.each do |file|
+      dest = File.join(target,file)
+      FileUtils.mkdir_p(File.dirname(dest))
+      FileUtils.cp(File.join(source,file),dest)
+    end
+  end
+
   def regressions(dir, cached)
     start = Study.clock
     flags = cached ? ["--cached"] : []
@@ -26,14 +37,7 @@ module Replay
     timings = Dir.mktmpdir do |d|
       RegressionSuite.prepare(d)
       raise "failed to prime" unless regressions(d,true)[:pass]
-      target = File.join(d,task.app.to_s)
-      paths = Dir.chdir(source) { Dir["**/*.rb"] - ["check.rb"] }
-      raise "removed fixture" unless (RegressionSuite.files(task.app).keys - paths).empty?
-      paths.each do |file|
-        dest = File.join(target,file)
-        FileUtils.mkdir_p(File.dirname(dest))
-        FileUtils.cp(File.join(source,file),dest)
-      end
+      copy_application(source, d, task)
       order = first ? [:cached,:full] : [:full,:cached]
       order.to_h { |arm| [arm,regressions(d,arm == :cached)] }
     end

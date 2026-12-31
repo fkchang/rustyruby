@@ -13,17 +13,19 @@ module RustyRuby
       when Prism::LocalVariableWriteNode
         later.delete(node.name)
       when Prism::CallNode
-        receiver = node.receiver
-        if receiver.is_a?(Prism::LocalVariableReadNode)
-          case node.name
-          when :<<, :push, :unshift, :[]=, :store
-            later[receiver.name] = node
-          when :[], :fetch, :key?, :each, :first, :last, :select, :reject, :filter, :map
-            @collection_writes[receiver] = later[receiver.name] if later.key?(receiver.name)
-          end
-        end
+        index_local_use(node, later) if node.receiver.is_a?(Prism::LocalVariableReadNode)
       end
       node.compact_child_nodes.reverse_each { |child| index_collection_writes(child, later) }
+    end
+
+    def index_local_use(call, later)
+      receiver = call.receiver
+      case call.name
+      when :<<, :push, :unshift, :[]=, :store
+        later[receiver.name] = call
+      when :[], :fetch, :key?, :each, :first, :last, :select, :reject, :filter, :map
+        @collection_writes[receiver] = later[receiver.name] if later.key?(receiver.name)
+      end
     end
 
     # In "if xs.empty? || comparison", both the RHS and the immediate
@@ -36,7 +38,7 @@ module RustyRuby
       return unless guard.is_a?(Prism::CallNode) && guard.name == :empty? && !guard.block && args(guard).empty?
       return unless guard.receiver.is_a?(Prism::LocalVariableReadNode)
       return unless index_field_comparison(test.right, guard.receiver.name)
-      index_field_comparison(node.consequent.predicate, guard.receiver.name) if node.consequent.is_a?(Prism::IfNode)
+      index_field_comparison(node.subsequent.predicate, guard.receiver.name) if node.subsequent.is_a?(Prism::IfNode)
     end
 
     def index_field_comparison(test, name)

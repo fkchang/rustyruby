@@ -5,6 +5,37 @@ require_relative "suite"
 module CacheStudy
   module_function
 
+  def prime(dir, mode)
+    start = Study.clock
+    flags = mode == "cached" ? ["--cached"] : []
+    out,err,ok = Open3.capture3({"XDG_CACHE_HOME"=>File.join(dir,".cache"),"CARGO_BUILD_JOBS"=>"1"},
+      RbConfig.ruby, Tasks::CLI,"test",*flags,"test",chdir:dir)
+    raise out + err unless ok.success? && out.include?("15 examples, 0 failures")
+    (Study.clock - start).round(3)
+  end
+
+  def check_results(items)
+    items.filter_map do |event|
+      output = event["aggregated_output"].to_s
+      next unless event["command"].include?("./check")
+      if output.include?("15 examples, 0 failures") && event["exit_code"] == 0
+        {pass: true, reused: output[/([0-9]+) reused/,1].to_i}
+      else
+        {pass: false}
+      end
+    end
+  end
+
+  def record(root, task, mode)
+    dir = File.join(root,"#{task.app}-#{mode}")
+    return if File.exist?(dir+".json")
+    Dir.mkdir(dir)
+    row = trial(dir,task,mode)
+    File.write(dir+".json",JSON.generate(row))
+    puts row.inspect
+    STDOUT.flush
+  end
+
   def setup(dir, task, mode)
     RegressionSuite.prepare(dir)
     app = File.join(dir,task.app.to_s)
@@ -19,12 +50,7 @@ module CacheStudy
       (cd #{task.app} && #{Shellwords.escape(BuildStudy::RUNNER)} check.rb public.json)
       exec #{Shellwords.escape(BuildStudy::RUNNER)} "$RR_CLI" test #{mode == "cached" ? "--cached" : ""} test
     SH
-    start = Study.clock
-    flags = mode == "cached" ? ["--cached"] : []
-    out,err,ok = Open3.capture3({"XDG_CACHE_HOME"=>File.join(dir,".cache"),"CARGO_BUILD_JOBS"=>"1"},
-      RbConfig.ruby, Tasks::CLI,"test",*flags,"test",chdir:dir)
-    raise out + err unless ok.success? && out.include?("15 examples, 0 failures")
-    (Study.clock - start).round(3)
+    prime(dir, mode)
   end
 
   def trial(dir, task, mode)
@@ -34,27 +60,11 @@ module CacheStudy
     message = BuildStudy.prompt(task,info).sub("starting at main.rb","in #{task.app}/ starting at #{task.app}/main.rb").sub(
       "tests both Ruby and native", "tests both Ruby and native plus project regressions from the workspace root")
     message = yield(message, info) if block_given?
-    events = []
-    Open3.popen2(*BuildStudy::CMD,message, chdir:dir,pgroup:true,err:File::NULL) do |stdin,stdout,waiter|
-      stdin.close
-      begin
-        Timeout.timeout(180) { stdout.each_line { |line| events << JSON.parse(line) } }
-      rescue Timeout::Error
-        Process.kill("KILL",-waiter.pid)
-      end
-    end
+    events = Study.capture(BuildStudy::CMD, message, dir, 180)
     elapsed = Study.clock - start
     File.write(dir+".events", events.map { |e| JSON.generate(e) }.join("\n"))
     items = events.filter_map { |e| e["item"] if e["type"] == "item.completed" && e.dig("item","type") == "command_execution" }
-    checks = items.filter_map do |event|
-      output = event["aggregated_output"].to_s
-      next unless event["command"].include?("./check")
-      if output.include?("15 examples, 0 failures") && event["exit_code"] == 0
-        {pass: true, reused: output[/([0-9]+) reused/,1].to_i}
-      else
-        {pass: false}
-      end
-    end
+    checks = check_results(items)
     {app:task.app, mode:mode, prime_s:warm, seconds:elapsed.round(3), commands:items.size,
       checks:checks, **events.last.fetch("usage")}
   end
@@ -65,14 +75,7 @@ module CacheStudy
       2.times do |round|
         pair.map.with_index do |task,i|
           Thread.new do
-            mode = (i+round).even? ? "full" : "cached"
-            dir = File.join(root,"#{task.app}-#{mode}")
-            next if File.exist?(dir+".json")
-            Dir.mkdir(dir)
-            row = trial(dir,task,mode)
-            File.write(dir+".json",JSON.generate(row))
-            puts row.inspect
-            STDOUT.flush
+            record(root, task, (i+round).even? ? "full" : "cached")
           end
         end.each(&:value)
       end

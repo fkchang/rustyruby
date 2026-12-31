@@ -5,25 +5,29 @@ require_relative "effects"
 require_relative "agent_context"
 
 module RustyRuby
+  # Keep compile-time extension output off both JSON protocols.
+  module CompilerStdio
+    def self.run(server)
+      protocol = $stdout.dup
+      $stdout.reopen($stderr)
+      $stdin.each_line do |line|
+        reply = server.respond(line)
+        next unless reply
+        protocol.puts JSON.generate(reply)
+        protocol.flush
+        break if reply[:shutdown]
+      end
+    ensure
+      $stdout.reopen(protocol)
+      protocol.close
+    end
+  end
+
   # One trusted entry per process. All operations are serial and read-only.
   class CompilerService
     def self.call(arguments)
       raise ArgumentError, Commands::HELP.fetch("serve") unless arguments.one? && !arguments.first.start_with?("-")
-      service = new(arguments.first)
-      # Keep output from trusted compile-time extensions off the protocol.
-      protocol = $stdout.dup
-      begin
-        $stdout.reopen($stderr)
-        $stdin.each_line do |line|
-          reply = service.respond(line)
-          protocol.puts JSON.generate(reply)
-          protocol.flush
-          break if reply[:shutdown]
-        end
-      ensure
-        $stdout.reopen(protocol)
-        protocol.close
-      end
+      CompilerStdio.run(new(arguments.first))
     end
 
     def initialize(entry)
@@ -37,13 +41,8 @@ module RustyRuby
       id = request["id"]
       case request["op"]
       when "shutdown" then {id: id, ok: true, shutdown: true}
-      when "reset"
-        reset
-        {id: id, ok: true}
-      when "catalog"
-        query = request["query"]
-        raise ArgumentError, "expected a catalog name" unless query.is_a?(String)
-        {id: id, ok: true, result: Catalog.lookup(query)}
+      when "reset" then reset_session(id)
+      when "catalog" then {id: id, ok: true, result: Catalog.lookup(string(request, "query"))}
       when "check", "map", "context" then inspect_source(id, request)
       else raise ArgumentError, "unknown operation"
       end
@@ -52,6 +51,11 @@ module RustyRuby
     end
 
     private
+
+    def reset_session(id)
+      reset
+      {id: id, ok: true}
+    end
 
     def reset
       @snapshot = @map = @sources = nil
@@ -74,17 +78,23 @@ module RustyRuby
       end
       return reply if request["op"] == "check"
 
-      focus = request["focus"]
-      raise ArgumentError, "expected a method ID" unless focus.nil? || focus.is_a?(String)
+      reply.merge(result: navigation(request))
+    end
+
+    def string(request, key)
+      value = request[key]
+      raise ArgumentError, "expected a string for #{key}" unless value.is_a?(String)
+      value
+    end
+
+    def navigation(request)
+      focus = string(request, "focus") if request.key?("focus")
       if request["op"] == "map"
         compact = request.fetch("compact", false)
         raise ArgumentError, "expected boolean compact" unless [true, false].include?(compact)
-        reply.merge(result: @map.report(focus: focus, compact: compact))
+        @map.report(focus: focus, compact: compact)
       else
-        task = request["task"]
-        raise ArgumentError, "expected a task string" unless task.is_a?(String)
-        prompt = AgentContext.render(task, entry: @entry, focus: focus, map: @map.to_s(focus: focus, compact: true))
-        reply.merge(result: prompt)
+        AgentContext.render(string(request, "task"), entry: @entry, focus: focus, map: @map.to_s(focus: focus, compact: true))
       end
     end
   end

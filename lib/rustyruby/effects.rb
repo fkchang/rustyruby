@@ -58,32 +58,29 @@ module RustyRuby
     private
 
     def analyze(nodes)
-      effects = Set.new
-      calls = Set.new
+      effects, calls = Set.new, Set.new
       pending = nodes.dup
       until pending.empty?
         node = pending.pop
         pending.concat(node.compact_child_nodes)
-        case node
-        when Prism::CallNode
-          next if @assertions[node]
-          if (binding = @resolved[node])
-            key, method = binding
-            if calls.add?(key)
-              pending << method.body if method.body
-              effects << :unknown unless simple_parameters?(method)
-            end
-          else
-            effect = builtin(node)
-            effects << effect if effect
-          end
-        when Prism::ConstantReadNode
-          effects << CONSTANTS.fetch(node.name, :unknown)
+        if node.is_a?(Prism::CallNode) && (resolved = @resolved[node])
+          key, method = resolved
+          next unless calls.add?(key)
+          pending << method.body if method.body
+          effects << :unknown unless simple_parameters?(method)
         else
-          effects << :unknown unless STRUCTURE.include?(node.type)
+          effects << direct_effect(node)
         end
       end
-      [effects.to_a.sort, calls.to_a]
+      [effects.delete(nil).to_a.sort, calls.to_a]
+    end
+
+    def direct_effect(node)
+      case node
+      when Prism::CallNode then builtin(node) unless @assertions[node]
+      when Prism::ConstantReadNode then CONSTANTS.fetch(node.name, :unknown)
+      else :unknown unless STRUCTURE.include?(node.type)
+      end
     end
 
     def simple_parameters?(method)

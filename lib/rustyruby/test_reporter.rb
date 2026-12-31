@@ -29,9 +29,7 @@ module RustyRuby
           yield example[:name] if block_given? && out.match?(/^test result: ok\. 1 passed; 0 failed;/)
           next
         end
-        puts "    #{example[:location].join(':')}"
-        puts out
-        warn err unless err.empty?
+        report_failure(example, out, err)
       end
     end
 
@@ -43,6 +41,12 @@ module RustyRuby
     end
 
     private
+
+    def report_failure(example, out, err)
+      puts "    #{example[:location].join(':')}"
+      puts out
+      warn err unless err.empty?
+    end
 
     def headings(groups)
       common = groups.zip(@groups).take_while { |left, right| left[:id] == right&.fetch(:id) }.length

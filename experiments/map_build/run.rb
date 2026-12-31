@@ -9,6 +9,26 @@ module BuildStudy
   RUBY = File.expand_path("~/.rvm/wrappers/ruby-#{RUBY_VERSION}/ruby")
   RUNNER = File.executable?(RUBY) ? RUBY : RbConfig.ruby
 
+  def command_checks(events)
+    items = events.select { |e| e["type"] == "item.completed" }.map { |e| e.fetch("item") }
+    cmds = items.select { |i| i["type"] == "command_execution" }
+    checks = cmds.filter_map do |cmd|
+      next unless cmd["command"].include?("./check")
+      cmd["aggregated_output"].to_s[/PASS Ruby and compiled|test failed|compile failed|timeout/] || "other"
+    end
+    [cmds, checks]
+  end
+
+  def record(task, arm, root)
+    dir = File.join(root,"#{task.app}-#{arm}")
+    return if File.exist?(dir+".json")
+    Dir.mkdir(dir)
+    result = trial(task,arm,dir)
+    File.write(dir+".json",JSON.generate(result))
+    puts result.inspect
+    STDOUT.flush
+  end
+
   def prepare(task,dir)
     Tasks.files(task.app).each do |name, src|
       file = File.join(dir,name)
@@ -50,23 +70,10 @@ module BuildStudy
     info = context(task,arm,dir)
     message = prompt(task,info)
     prep = Study.clock - start
-    events = []
-    Open3.popen2(*CMD,message, chdir: dir,pgroup: true,err: File::NULL) do |stdin,stdout,waiter|
-      stdin.close
-      begin
-        Timeout.timeout(180) { stdout.each_line { |line| events << JSON.parse(line) } }
-      rescue Timeout::Error
-        Process.kill("KILL",-waiter.pid)
-      end
-    end
+    events = Study.capture(CMD, message, dir, 180)
     elapsed = Study.clock - start
     File.write(File.join(dir,"events.log"), events.map { |e| JSON.generate(e) }.join("\n"))
-    items = events.select { |e| e["type"] == "item.completed" }.map { |e| e.fetch("item") }
-    cmds = items.select { |i| i["type"] == "command_execution" }
-    checks = cmds.filter_map do |cmd|
-      next unless cmd["command"].include?("./check")
-      cmd["aggregated_output"].to_s[/PASS Ruby and compiled|test failed|compile failed|timeout/] || "other"
-    end
+    cmds, checks = command_checks(events)
     {app: task.app,arm: arm,seconds: elapsed.round(3),prep: prep.round(3),context_bytes: info.bytesize,
       commands: cmds.size,checks: checks, **(events.last["usage"] || {})}
   end
@@ -80,13 +87,7 @@ module BuildStudy
         tasks.map.with_index do |task,k|
           Thread.new do
             arm = ARMS.fetch(order[2*i+k][j])
-            dir = File.join(root,"#{task.app}-#{arm}")
-            next if File.exist?(dir+".json")
-            Dir.mkdir(dir)
-            result = trial(task,arm,dir)
-            File.write(dir+".json",JSON.generate(result))
-            puts result.inspect
-            STDOUT.flush
+            record(task, arm, root)
           end
         end.each(&:value)
       end

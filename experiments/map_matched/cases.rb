@@ -3,6 +3,75 @@
 module Cases
   ROOT = File.expand_path("../..", __dir__)
   Task = Data.define(:id, :app, :request, :expected)
+
+  CREW = <<~'APP'
+    require_relative "crew_member"
+    require_relative "policy"
+    STDIN.each_line.with_index(1) do |line, number|
+      parts = line.chomp.split(",", -1)
+      hours = parts.fetch(0)
+      name = parts.fetch(1)
+      department = parts.fetch(2)
+      record = saved_record(1, name, "Driver", department, hours.to_i)
+      puts record.overtime_hours, record.overtime
+      puts unassigned_overtime(hours.to_i, department)
+      puts selected_warning(name, hours)
+      puts saved_details(name, hours)
+    end
+  APP
+
+  ROUTES = <<~'APP'
+    def east(n)
+      Partner.new.quote(n) + Staff.new.fee(n)
+    end
+    def west(n)
+      Retail.new.quote(n) + Partner.new.base(n)
+    end
+    def preview(n)
+      Trial.new.fee(n) + Staff.new.quote(n)
+    end
+    def legacy(n)
+      Archive.new.quote(n)
+    end
+  APP
+
+  def self.plan(owner, index)
+    <<~APP
+      class #{owner}
+        def base(n)
+          n * #{index + 2}
+        end
+        def fee(n)
+          base(n) + #{index + 4}
+        end
+        def quote(n)
+          fee(n) + base(n)
+        end
+      end
+    APP
+  end
+
+  def self.rates
+    files = {"routes.rb" => ROUTES}
+    %w[Retail Partner Staff Trial Archive].each_with_index do |owner, index|
+      files["plan_#{index}.rb"] = plan(owner, index)
+    end
+    files["main.rb"] = (0..4).map { |i| "require_relative 'plan_#{i}'\n" }.join + <<~'APP'
+      require_relative "routes"
+      STDIN.each_line.with_index(1) do |line, number|
+        n = line.to_i
+        puts east(n), west(n), preview(n)
+      end
+    APP
+    files
+  end
+
+  def self.crew(read)
+    body = read.call("ratcn_roster/app.rb")
+    {"main.rb" => CREW, "policy.rb" => body[body.index("def overtime_hours")...body.index("def with_record")],
+     "crew_member.rb" => read.call("ratcn_roster/crew_member.rb")}
+  end
+
   def self.sources(app)
     read = ->(path) { File.read(File.join(ROOT, "examples", path)) }
     case app
@@ -16,63 +85,8 @@ module Cases
       {"main.rb" => read.call("team_strength_percentage/team.rb"),
        "lib/team.rb" => read.call("team_strength_percentage/lib/team.rb")}
     when :crew
-      body = read.call("ratcn_roster/app.rb")
-      {"main.rb" => <<~'APP', "policy.rb" => body[body.index("def overtime_hours")...body.index("def with_record")],
-        require_relative "crew_member"
-        require_relative "policy"
-        STDIN.each_line.with_index(1) do |line, number|
-          parts = line.chomp.split(",", -1)
-          hours = parts.fetch(0)
-          name = parts.fetch(1)
-          department = parts.fetch(2)
-          record = saved_record(1, name, "Driver", department, hours.to_i)
-          puts record.overtime_hours, record.overtime
-          puts unassigned_overtime(hours.to_i, department)
-          puts selected_warning(name, hours)
-          puts saved_details(name, hours)
-        end
-      APP
-       "crew_member.rb" => read.call("ratcn_roster/crew_member.rb")}
-    when :rates
-      # Same-named methods in different receivers and an unused class.
-      files = {}
-      %w[Retail Partner Staff Trial Archive].each_with_index do |owner, index|
-        files["plan_#{index}.rb"] = <<~APP
-          class #{owner}
-            def base(n)
-              n * #{index + 2}
-            end
-            def fee(n)
-              base(n) + #{index + 4}
-            end
-            def quote(n)
-              fee(n) + base(n)
-            end
-          end
-        APP
-      end
-      files["routes.rb"] = <<~'APP'
-        def east(n)
-          Partner.new.quote(n) + Staff.new.fee(n)
-        end
-        def west(n)
-          Retail.new.quote(n) + Partner.new.base(n)
-        end
-        def preview(n)
-          Trial.new.fee(n) + Staff.new.quote(n)
-        end
-        def legacy(n)
-          Archive.new.quote(n)
-        end
-      APP
-      files["main.rb"] = (0..4).map { |i| "require_relative 'plan_#{i}'\n" }.join + <<~'APP'
-        require_relative "routes"
-        STDIN.each_line.with_index(1) do |line, number|
-          n = line.to_i
-          puts east(n), west(n), preview(n)
-        end
-      APP
-      files
+      crew(read)
+    when :rates then rates
     end
   end
 

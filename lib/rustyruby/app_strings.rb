@@ -65,7 +65,6 @@ module RustyRuby
       return string_padding(call, env) if %i[center ljust].include?(call.name)
       return unless %i[upcase downcase strip].include?(call.name)
       unless args(call).empty? && !call.block
-        require_relative "catalog"
         hint = call.name == :downcase ? " #{Catalog::ASCII}" : ""
         if %i[upcase downcase].include?(call.name) && !call.block && args(call).one? &&
             args(call).first.is_a?(Prism::SymbolNode) && args(call).first.unescaped == "ascii"

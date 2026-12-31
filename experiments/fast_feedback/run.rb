@@ -13,6 +13,32 @@ module FeedbackStudy
   ROUNDS = 5
   module_function
 
+  def watch_edits(read)
+    original = File.read("index/main.rb")
+    broken = original.sub('callers = "".split(",")', "callers = [0]")
+    Array.new(ROUNDS * 2) do |i|
+      File.write("next.rb", i.even? ? broken : original)
+      time do
+        File.rename("next.rb", "index/main.rb")
+        result = read.call
+        raise result.inspect unless result.fetch("ok") == i.odd?
+      end
+    end
+  end
+
+  def write_threshold_test
+    File.write("test/threshold_test.rb", <<~APP)
+      require "minitest/autorun"
+      require_relative "../threshold"
+      class Threshold < Minitest::Test
+        def test_boundary
+          assert qualifies?(80)
+          refute qualifies?(79)
+        end
+      end
+    APP
+  end
+
   def tick = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
   def time
@@ -49,16 +75,7 @@ module FeedbackStudy
       begin
         read = -> { JSON.parse(Timeout.timeout(8) { out.readline }) }
         raise "initial check" unless read.call.fetch("ok")
-        original = File.read("index/main.rb")
-        broken = original.sub('callers = "".split(",")', "callers = []")
-        Array.new(ROUNDS * 2) do |i|
-          File.write("next.rb", i.even? ? broken : original)
-          time do
-            File.rename("next.rb", "index/main.rb")
-            result = read.call
-            raise result.inspect unless result.fetch("ok") == i.odd?
-          end
-        end
+        watch_edits(read)
       ensure
         Process.kill("INT", waiter.pid) if waiter.alive?
         Process.kill("KILL", waiter.pid) unless waiter.join(3)
@@ -73,16 +90,7 @@ module FeedbackStudy
     FileUtils.cp(File.join(ROOT, "experiments/spec_workflow/rules.rb"), ".")
     FileUtils.cp(File.join(ROOT, "experiments/spec_workflow/test/rules_spec.rb"), "test")
     FileUtils.cp(File.join(ROOT, "examples/score_report/rules.rb"), "threshold.rb")
-    File.write("test/threshold_test.rb", <<~APP)
-      require "minitest/autorun"
-      require_relative "../threshold"
-      class Threshold < Minitest::Test
-        def test_boundary
-          assert qualifies?(80)
-          refute qualifies?(79)
-        end
-      end
-    APP
+    write_threshold_test
     affected = %w[test --affected rules.rb test]
     raise "selection changed" unless cli(affected + ["--list"]).lines.map(&:chomp) == ["test/rules_spec.rb"]
     compare({all: %w[test test], affected: affected})
@@ -92,10 +100,10 @@ module FeedbackStudy
     FileUtils.cp_r(File.join(ROOT, "experiments/map_build/index"), ".")
     FileUtils.cp(File.join(ROOT, "examples/chat_canvas/hosted/match.rb"), ".")
     results = {index: check_build("index/main.rb"), matcher: check_build("match.rb"), watch_ms: watch}
-    File.write("index/main.rb", File.read("index/main.rb").sub('callers = "".split(",")', "callers = []"))
-    results[:empty_array] = check_build("index/main.rb", "include? expects an Array and matching element")
+    File.write("index/main.rb", File.read("index/main.rb").sub('callers = "".split(",")', "callers = [0]"))
+    results[:incompatible_array] = check_build("index/main.rb", "include? expects an Array and matching element")
     File.write("match.rb", File.read("match.rb").sub("letters = word.chars", "letters = word[1, word.length - 1].chars"))
-    results[:slice] = check_build("match.rb", "array index requires one Integer")
+    results[:slice] = check_build("match.rb", "String slicing is unsupported")
     results[:suite] = suite
     results
   end

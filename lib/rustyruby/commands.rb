@@ -13,6 +13,17 @@ require_relative "setup"
 require_relative "repl"
 
 module RustyRuby
+  # Load command-specific dependencies only when selected.
+  autoload :AgentContext, File.expand_path("agent_context", __dir__)
+  autoload :Catalog, File.expand_path("catalog", __dir__)
+  autoload :Check, File.expand_path("check", __dir__)
+  autoload :CompilerService, File.expand_path("compiler_service", __dir__)
+  autoload :Effects, File.expand_path("effects", __dir__)
+  autoload :MCPServer, File.expand_path("mcp_server", __dir__)
+  autoload :MethodMap, File.expand_path("method_map", __dir__)
+  autoload :RepairLoop, File.expand_path("repair_loop", __dir__)
+  autoload :TestCache, File.expand_path("test_cache", __dir__)
+
   module Commands
     HELP = {
       "new-ruby-feature" => "Usage: rustyrb new-ruby-feature NAME [--directory PATH] [--local]\nEdit binding.rb and example.rb. Run rustyrb feature check PATH, then rustyrb makepr PATH for a local preview.",
@@ -84,16 +95,12 @@ module RustyRuby
         print(File.directory?(path) ? Loco.project_controller(path) : Loco.controller(path))
       when "script" then script(arguments)
       when "repair"
-        require_relative "repair_loop"
         RepairLoop.call(arguments)
       when "mcp"
-        require_relative "mcp_server"
         MCPServer.call(arguments)
       when "serve"
-        require_relative "compiler_service"
         CompilerService.call(arguments)
       when "check"
-        require_relative "check"
         Check.call(arguments)
       when "test" then tests(arguments)
       when "debug-build"
@@ -106,10 +113,8 @@ module RustyRuby
         Learning.call(arguments, university: command == "university")
       when "emit" then emit(arguments)
       when "context"
-        require_relative "agent_context"
         AgentContext.call(arguments)
       when "catalog"
-        require_relative "catalog"
         Catalog.call(arguments)
       when "map" then method_map(arguments)
       when "explain" then explain(arguments)
@@ -145,29 +150,29 @@ module RustyRuby
     end
 
     def self.method_map(arguments)
-      require_relative "method_map"
-      options = {}
-      json = false
-      until arguments.empty?
-        case arguments.first
-        when "--json" then json = true
-        when "--compact" then options[:compact] = true
-        when "--effects"
-          require_relative "effects"
-          options[:effects] = Effects.new
-        when "--focus"
-          arguments.shift
-          raise ArgumentError, HELP.fetch("map") if options[:focus] || arguments.empty? || arguments.first.start_with?("-")
-          options[:focus] = arguments.first
-        else break
-        end
-        arguments.shift
-      end
+      options = map_options(arguments)
+      json = options.delete(:json)
       raise ArgumentError, HELP.fetch("map") unless arguments.one? && !arguments.first.start_with?("-")
       map = MethodMap.new(arguments.first, **options)
       program(arguments.first, method_map: map, effects: options[:effects])
       return puts map.to_s unless json
       puts(options[:compact] ? JSON.generate(map.report) : JSON.pretty_generate(map.report))
+    end
+
+    def self.map_options(arguments)
+      options = {}
+      while arguments.first&.start_with?("-")
+        case arguments.shift
+        when "--json" then options[:json] = true
+        when "--compact" then options[:compact] = true
+        when "--effects" then options[:effects] = Effects.new
+        when "--focus"
+          raise ArgumentError, HELP.fetch("map") if options[:focus] || arguments.empty? || arguments.first.start_with?("-")
+          options[:focus] = arguments.shift
+        else raise ArgumentError, HELP.fetch("map")
+        end
+      end
+      options
     end
 
     def self.program(path, plugins: [], tests: false, method_map: nil, sources: nil, effects: nil)
@@ -214,41 +219,50 @@ module RustyRuby
       files
     end
 
-    def self.tests(arguments)
-      require_relative "application"
-      plugins = []
-      format = "documentation"
-      name = nil
-      cached = false
-      affected = []
-      list = false
-      parser = OptionParser.new do |options|
-        options.on("--plugin PATH_OR_FEATURE") { |value| plugins << value }
-        options.on("--format FORMAT", %w[native documentation]) { |value| format = value }
-        options.on("--cached") { cached = true }
-        options.on("--list") { list = true }
-        options.on("--affected FILE") { |path| affected << path }
-        options.on("--name TEXT") { |value| name = value }
+    def self.test_options(arguments)
+      options = {plugins: [], affected: [], format: "documentation"}
+      parser = OptionParser.new do |opts|
+        opts.on("--plugin PATH_OR_FEATURE") { |v| options[:plugins] << v }
+        opts.on("--format FORMAT", %w[native documentation]) { |v| options[:format] = v }
+        opts.on("--cached") { options[:cached] = true }
+        opts.on("--list") { options[:list] = true }
+        opts.on("--affected FILE") { |v| options[:affected] << v }
+        opts.on("--name TEXT") { |v| options[:name] = v }
       end
+      validate_test_flags(arguments)
+      parser.parse!(arguments)
+      options
+    end
+
+    def self.validate_test_flags(arguments)
+      allowed = %w[--plugin --format --name --affected --list --cached]
       arguments.each do |argument|
         next unless argument.start_with?("--")
-        raise OptionParser::InvalidOption, argument unless %w[--plugin --format --name --affected --list --cached].include?(argument.split("=", 2).first)
+        raise OptionParser::InvalidOption, argument unless allowed.include?(argument.split("=", 2).first)
       end
-      parser.parse!(arguments)
+    end
+
+    def self.tests(arguments)
+      options = test_options(arguments)
+      run_tests(test_files(arguments), **options)
+    end
+
+    def self.run_tests(files, plugins:, format:, name: nil, cached: false, list: false, affected: [])
       raise ArgumentError, "--list selects files and cannot filter individual tests by --name" if list && name
-      files = test_files(arguments)
       if cached
         raise ArgumentError, "--cached supports --list and --plugin, not --affected, --name or native format" if !affected.empty? || name || format == "native"
-        require_relative "test_cache"
         return TestCache.run(files, plugins, list)
       end
       if list || !affected.empty?
-        require_relative "check"
         selected = Check.select_tests(files, affected, plugins)
         return puts selected.keys if list
         files = selected.keys
       end
       reporter = TestReporter.new(name: name) if format == "documentation" || name
+      execute_tests(files, plugins, selected, reporter)
+    end
+
+    def self.execute_tests(files, plugins, selected, reporter)
       failed = false
       files.each do |path|
         compiled = selected ? selected.fetch(path) : program(path, plugins: plugins, tests: true)

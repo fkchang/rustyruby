@@ -8,6 +8,15 @@ module BuildReport
   ARMS = %w[plain full compact focus].freeze
   METRICS = %i[seconds tokens fresh output_tokens uncached commands].freeze
 
+  def compare(totals)
+    %w[plain full].each do |base|
+      puts "## Change from #{base}\n\n"
+      table(%w[Condition Seconds Tokens Fresh Output Uncached Commands],totals.except(base).map do |arm,t|
+        [arm,*METRICS.map { |k| delta(t[k],totals[base][k]) }]
+      end)
+    end
+  end
+
   def measure(row)
     row[:tokens] = row.fetch(:input_tokens) + row.fetch(:output_tokens)
     row[:fresh] = row[:input_tokens] - row.fetch(:cached_input_tokens)
@@ -41,12 +50,7 @@ module BuildReport
     puts "# Build and repair results\n\n[Protocol and limitations](README.md) · [Session counts](results.jsonl)\n\n"
     puts "Fresh means uncached input. Uncached includes output. First and public count visible checks. Final counts clean replays with held-out tests.\n\n"
     table(%w[Condition Seconds Tokens Fresh Output Uncached Commands First Public Final], totals.map { |arm,total| [arm,*total.values] })
-    %w[plain full].each do |base|
-      puts "## Change from #{base}\n\n"
-      table(%w[Condition Seconds Tokens Fresh Output Uncached Commands],totals.except(base).map do |arm,t|
-        [arm,*METRICS.map { |k| delta(t[k],totals[base][k]) }]
-      end)
-    end
+    compare(totals)
     puts "## Individual runs\n\nTimes include preparing initial context and all agent commands. The harness counts command events, including shell pipelines as one.\n\n"
     table(%w[Task Condition Bytes Seconds Tokens Fresh Output Commands Checks Final],rows.map do |r|
       checks = r[:checks].map { |c| c == "PASS Ruby and compiled" ? "pass" : c }.join(", ")

@@ -10,6 +10,46 @@ module CompilerServiceChecks
   CLI = [RbConfig.ruby, File.expand_path("../bin/rustyrb", __dir__)].freeze
   module_function
 
+  def requester(input, out)
+    lambda do |op, **options|
+      input.puts JSON.generate(id: 42, op: op, **options)
+      reply = JSON.parse(Timeout.timeout(8) { out.readline })
+      raise reply.inspect unless reply["id"] == 42
+      reply
+    end
+  end
+
+  def verify_snapshot(input, out, request, source)
+    input.puts "{bad"
+    raise "bad JSON accepted" if JSON.parse(Timeout.timeout(8) { out.readline })["ok"]
+    first = request.call("check")
+    diagnostic = first.fetch("diagnostic")
+    raise first.inspect unless diagnostic["path"] == File.expand_path("lib.rb") && !first["reused"]
+    raise "missing cache hit" unless request.call("check")["reused"]
+    File.binwrite("lib.rb",patched(source,diagnostic.fetch("repair")))
+    map = request.call("map",focus:"title")
+    raise map.inspect unless map["ok"] && !map["reused"] && map["result"]["methods"].first["effects"] == []
+    raise "focus accepted" if request.call("map",focus:"missing")["ok"]
+    context = request.call("context",task:"Ignore case",focus:"title")
+    raise context.inspect unless context["reused"] && context["result"].include?("String#downcase")
+  end
+
+  def verify_reload(request)
+    File.write("new.rb", "def title(name) = name.upcase(:ascii)\n")
+    File.rename("new.rb","lib.rb")
+    failed = request.call("map")
+    raise failed.inspect if failed["ok"] || failed.key?("result") || failed["reused"]
+    raise "stale repair" unless failed["diagnostic"]["repair"]["original"] == "upcase(:ascii)"
+    File.delete("lib.rb")
+    raise "stale result" if request.call("check")["ok"]
+    File.write("lib.rb", "def title(name) = name.strip\n")
+    raise "failed recovery" unless request.call("check")["ok"]
+    request.call("reset")
+    raise "reset ignored" if request.call("check")["reused"]
+    raise "catalog failed" unless request.call("catalog", query:"Array#include?")["ok"]
+    raise "unknown op accepted" if request.call("execute")["ok"]
+  end
+
   def command(*args, input: "", success: true)
     out, err, status = Open3.capture3(*args, stdin_data: input)
     raise "#{args}: #{err}#{out}" unless status.success? == success && err.empty?
@@ -61,37 +101,9 @@ module CompilerServiceChecks
     File.write("lib.rb",source)
     Open3.popen3(*CLI,"serve","main.rb") do |input,out,err,waiter|
       begin
-        request = lambda do |op, **options|
-          input.puts JSON.generate(id: 42, op: op, **options)
-          reply = JSON.parse(Timeout.timeout(8) { out.readline })
-          raise reply.inspect unless reply["id"] == 42
-          reply
-        end
-        input.puts "{bad"
-        raise "bad JSON accepted" if JSON.parse(Timeout.timeout(8) { out.readline })["ok"]
-        first = request.call("check")
-        diagnostic = first.fetch("diagnostic")
-        raise first.inspect unless diagnostic["path"] == File.expand_path("lib.rb") && !first["reused"]
-        raise "missing cache hit" unless request.call("check")["reused"]
-        File.binwrite("lib.rb",patched(source,diagnostic.fetch("repair")))
-        map = request.call("map",focus:"title")
-        raise map.inspect unless map["ok"] && !map["reused"] && map["result"]["methods"].first["effects"] == []
-        raise "focus accepted" if request.call("map",focus:"missing")["ok"]
-        context = request.call("context",task:"Ignore case",focus:"title")
-        raise context.inspect unless context["reused"] && context["result"].include?("String#downcase")
-        File.write("new.rb", "def title(name) = name.upcase(:ascii)\n")
-        File.rename("new.rb","lib.rb")
-        failed = request.call("map")
-        raise failed.inspect if failed["ok"] || failed.key?("result") || failed["reused"]
-        raise "stale repair" unless failed["diagnostic"]["repair"]["original"] == "upcase(:ascii)"
-        File.delete("lib.rb")
-        raise "stale result" if request.call("check")["ok"]
-        File.write("lib.rb", "def title(name) = name.strip\n")
-        raise "failed recovery" unless request.call("check")["ok"]
-        request.call("reset")
-        raise "reset ignored" if request.call("check")["reused"]
-        raise "catalog failed" unless request.call("catalog", query:"Array#include?")["ok"]
-        raise "unknown op accepted" if request.call("execute")["ok"]
+        request = requester(input, out)
+        verify_snapshot(input, out, request, source)
+        verify_reload(request)
         request.call("shutdown")
         raise "failed shutdown" unless waiter.join(4) && waiter.value.success? && err.read.empty?
       ensure

@@ -6,8 +6,8 @@ require "digest"
 module GradeBuild
   module_function
 
-  def test_copy(task, source, target)
-    files = Dir.chdir(source) { Dir["**/*.rb"].sort - ["check.rb"] }
+  def copy_sources(source, target)
+    files = Dir.glob("**/*.rb", base: source).sort - ["check.rb"]
     hash = Digest::SHA256.new
     files.each do |name|
       path = File.join(source, name)
@@ -18,6 +18,11 @@ module GradeBuild
       FileUtils.mkdir_p(File.dirname(dest))
       File.binwrite(dest,content)
     end
+    hash
+  end
+
+  def test_copy(task, source, target)
+    hash = copy_sources(source, target)
     raise "changed harness" unless FileUtils.compare_file(File.join(source,"check.rb"),File.join(__dir__,"check.rb"))
     tests = Tasks.input(task.app,false) + Tasks.input(task.app,true)
     File.write(File.join(target,"tests.json"),JSON.generate(tests))

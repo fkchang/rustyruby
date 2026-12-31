@@ -5,6 +5,13 @@ require_relative "grade"
 module Report
   module_function
 
+  def intervals(rows)
+    puts
+    %i[seconds tokens uncached].each do |key|
+      puts format("* %s 95%% paired bootstrap interval for total change [%+.1f%%, %+.1f%%]", key, *interval(rows,key))
+    end
+  end
+
   def median(values)
     ordered = values.sort
     (ordered[(ordered.length - 1) / 2] + ordered[ordered.length / 2]) / 2.0
@@ -45,10 +52,7 @@ module Report
       puts format("| %s | %s | %s | %+.1f%% | %s | %d |", key, a.sum.round(3), b.sum.round(3),
         change(a,b), med, a.zip(b).count { |x,y| y < x })
     end
-    puts
-    %i[seconds tokens uncached].each do |key|
-      puts format("* %s 95%% paired bootstrap interval for total change [%+.1f%%, %+.1f%%]", key, *interval(rows,key))
-    end
+    intervals(rows)
   end
 
   def by_order(rows)

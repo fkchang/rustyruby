@@ -49,13 +49,8 @@ module RustyRuby
     end
 
     def run(apply: false)
-      loop do
-        failure = diagnose
-        break unless failure
-        return result(:blocked, failure[:message]) unless failure[:repair]
-        return result(:limit, "Repair limit reached (#{LIMIT})") if @edits.size >= LIMIT
-        stage(failure)
-      end
+      failure = prepare
+      return failure if failure
       return result(:clean) if @edits.empty?
       return result(:preview) unless apply
       raise ArgumentError, "Inputs changed during repair" if @overlay.changed?
@@ -67,6 +62,14 @@ module RustyRuby
     end
 
     private
+
+    def prepare
+      while (failure = diagnose)
+        return result(:blocked, failure[:message]) unless failure[:repair]
+        return result(:limit, "Repair limit reached (#{LIMIT})") if @edits.size >= LIMIT
+        stage(failure)
+      end
+    end
 
     def result(status, message = nil)
       {ok: message.nil?, status: status, edits: @edits, applied: @applied, message: message}.compact

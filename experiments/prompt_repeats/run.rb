@@ -2,13 +2,26 @@
 
 require_relative "../effect_cache/run"
 require_relative "../../lib/rustyruby/agent_context"
-require "digest"
 
 module RepeatedStudy
   module_function
 
   WORKFLOW = "Run ./check from the workspace root and fix failures. It compiles and tests Ruby, native output and regressions. Hidden inputs vary. Never edit the harness or hardcode answers. Only use local shell and edits within this directory, no network or delegation. Finish with one sentence."
   ROUNDS = 3
+
+  def record(target, task, mode, round)
+    row = JSON.parse(File.read(target+".json"))
+    failures = File.readlines(target+".events").sum do |line|
+      event = JSON.parse(line)
+      next 0 unless event["type"] == "item.completed" && event.dig("item","type") == "command_execution"
+      event["item"]["aggregated_output"].to_s.scan(/^compile failed: rustyrb:/).size
+    end
+    row.merge!("round"=>round,"condition"=>mode,"compile_failures"=>failures)
+    File.write(target+".json", JSON.generate(row))
+    File.write(target+".done","ok\n")
+    puts [round,task.app,mode,row["seconds"],failures,row["input_tokens"]-row["cached_input_tokens"]+row["output_tokens"]].join(" ")
+    STDOUT.flush
+  end
 
   def proposed(dir, task)
     row = CacheStudy.trial(dir,task,"cached") do |_previous, info|
@@ -35,17 +48,7 @@ module RepeatedStudy
     if dir != target
       ["", ".json", ".events"].each { |suffix| File.rename(dir+suffix,target+suffix) }
     end
-    row = JSON.parse(File.read(target+".json"))
-    failures = File.readlines(target+".events").sum do |line|
-      event = JSON.parse(line)
-      next 0 unless event["type"] == "item.completed" && event.dig("item","type") == "command_execution"
-      event["item"]["aggregated_output"].to_s.scan(/^compile failed: rustyrb:/).size
-    end
-    row.merge!("round"=>round,"condition"=>mode,"compile_failures"=>failures)
-    File.write(target+".json", JSON.generate(row))
-    File.write(target+".done","ok\n")
-    puts [round,task.app,mode,row["seconds"],failures,row["input_tokens"]-row["cached_input_tokens"]+row["output_tokens"]].join(" ")
-    STDOUT.flush
+    record(target, task, mode, round)
   end
 
   def run(root)

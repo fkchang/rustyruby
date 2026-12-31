@@ -11,6 +11,46 @@ module RepairTrial
     match: ["search.rb", {"tags.length"=>"tags.size", "letters.length"=>"letters.size"}]
   }.freeze
 
+  def seed(app, task)
+    relative, edits = SEEDS.fetch(task.app)
+    path = File.join(app, relative)
+    text = File.read(path)
+    edits.each do |original,replacement|
+      raise "missing seed" unless text.include?(original)
+      text = text.gsub(original,replacement)
+    end
+    File.write(path,text)
+  end
+
+  def write_launcher(dir)
+    File.write(File.join(dir,"rustyrb"), <<~SH, perm: 0755)
+      #!/bin/sh
+      exec #{Shellwords.escape(BuildStudy::RUNNER)} #{Shellwords.escape(Tasks::CLI)} "$@"
+    SH
+  end
+
+  def verify_usage(events, counts)
+    usage = events.last.fetch("usage")
+    actual = counts.transpose.map(&:sum)
+    expected = usage.values_at("input_tokens","output_tokens","cached_input_tokens")
+    raise "counts differ: #{actual} / #{expected}" unless actual == expected
+    usage
+  end
+
+  def metrics(events, task, arm, seeded, elapsed, counts, usage)
+    items = events.filter_map { |event| event["item"] if event["type"] == "item.completed" }
+    commands = items.select { |item| item["type"] == "command_execution" }
+    tools = items.select { |item| item["type"] == "mcp_tool_call" }
+    outputs = commands.map { |item| item["aggregated_output"].to_s } + tools.map { |item| item["result"].to_s }
+    checks = commands.select { |item| item["command"].include?("./check") }
+    passed = checks.last && checks.last["exit_code"] == 0 && checks.last["aggregated_output"].include?("15 examples, 0 failures")
+    {app:task.app,arm:arm,seeded:seeded,seconds:elapsed.round(3),model_calls:counts.size,
+      commands:commands.size,mcp:tools.size,help:commands.count { |i| i["command"].include?("--help") },
+      cli_repair:commands.count { |i| i["command"].include?("./rustyrb repair") && i["command"].include?("--apply") },
+      applied:outputs.any? { |out| out.include?("file(s) written") },public:!!passed,
+      failures:outputs.sum { |out| out.scan(/^compile failed: rustyrb:/).size }, **usage}
+  end
+
   def self.requests
     Tasks::ALL.map { |task| [task,false] } + SEEDS.keys.map { |app| [Tasks::ALL.find { |task| task.app == app },true] }
   end
@@ -19,27 +59,13 @@ module RepairTrial
     CacheStudy.setup(dir,task,"cached")
     app = File.join(dir, task.app.to_s)
     info = BuildStudy.context(task,"focus",app)
-    if seeded
-      relative, edits = SEEDS.fetch(task.app)
-      path = File.join(app, relative)
-      text = File.read(path)
-      edits.each do |original,replacement|
-        raise "missing seed" unless text.include?(original)
-        text = text.gsub(original,replacement)
-      end
-      File.write(path,text)
-    end
+    seed(app, task) if seeded
     if arm == "integrated"
       path = File.join(dir,"check")
       command = [BuildStudy::RUNNER, Tasks::CLI, "repair", "--apply", "#{task.app}/main.rb"].shelljoin
       File.write(path, File.read(path).sub("set -e\n") { "set -e\n#{command}\n" })
     end
-    if arm == "cli"
-      File.write(File.join(dir,"rustyrb"), <<~SH, perm: 0755)
-        #!/bin/sh
-        exec #{Shellwords.escape(BuildStudy::RUNNER)} #{Shellwords.escape(Tasks::CLI)} "$@"
-      SH
-    end
+    write_launcher(dir) if arm == "cli"
     info
   end
 
@@ -104,21 +130,12 @@ module RepairTrial
     events, counts = collect(cmd,dir)
     elapsed = Study.clock - start
     File.write(dir+".events",events.map { |event| JSON.generate(event) }.join("\n"))
-    usage = events.last.fetch("usage")
-    actual = counts.transpose.map(&:sum)
-    expected = usage.values_at("input_tokens","output_tokens","cached_input_tokens")
-    raise "counts differ: #{actual} / #{expected}" unless actual == expected
-    items = events.filter_map { |event| event["item"] if event["type"] == "item.completed" }
-    commands = items.select { |item| item["type"] == "command_execution" }
-    tools = items.select { |item| item["type"] == "mcp_tool_call" }
-    outputs = commands.map { |item| item["aggregated_output"].to_s } + tools.map { |item| item["result"].to_s }
-    checks = commands.select { |item| item["command"].include?("./check") }
-    passed = checks.last && checks.last["exit_code"] == 0 && checks.last["aggregated_output"].include?("15 examples, 0 failures")
-    row = {app:task.app,arm:arm,seeded:seeded,seconds:elapsed.round(3),model_calls:counts.size,
-      commands:commands.size,mcp:tools.size,help:commands.count { |i| i["command"].include?("--help") },
-      cli_repair:commands.count { |i| i["command"].include?("./rustyrb repair") && i["command"].include?("--apply") },
-      applied:outputs.any? { |out| out.include?("file(s) written") },public:!!passed,
-      failures:outputs.sum { |out| out.scan(/^compile failed: rustyrb:/).size }, **usage}
+    usage = verify_usage(events, counts)
+    row = metrics(events, task, arm, seeded, elapsed, counts, usage)
+    save(dir, row)
+  end
+
+  def save(dir, row)
     File.write(dir+".json",JSON.generate(row))
     puts row.inspect
     STDOUT.flush

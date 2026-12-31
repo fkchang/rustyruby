@@ -221,7 +221,6 @@ module RustyRuby
         end
         unless values.one?
           if node.name == :[] && borrowing(receiver, env).first == :string
-            require_relative "catalog"
             reject(node, "String slicing is unsupported. #{Catalog::PREFIX} See rustyrb catalog String#[]")
           end
           reject(node, "array index requires one Integer. See rustyrb catalog Array#[]")

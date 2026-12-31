@@ -45,6 +45,11 @@ different scopes, with no claim that the reduced run replaces the full suite.
 
 ## Replay
 
+The original empty-array case now compiles. To revisit the recorded numbers
+use the historical revision named above. On current main the runner uses an
+incompatible Integer array for the negative control and expects the updated
+string slice diagnostic. Keep new receipts separate.
+
 From a checkout with Ruby 3.4+, Rust and a linker, choose a new receipt path.
 
 ```sh

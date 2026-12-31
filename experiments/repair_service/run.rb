@@ -13,6 +13,35 @@ module RepairStudy
   ROUNDS = 7
   module_function
 
+  def client(input, out, mode)
+    lambda do |op = "check"|
+      input.puts JSON.generate(op: op) unless mode == :watch
+      line = Timeout.timeout(8) { out.gets }
+      raise "no reply" unless line
+      JSON.parse(line)
+    end
+  end
+
+  def measure_map(request, data, mode)
+    if mode == :serve
+      data[:map_ms] = Array.new(ROUNDS) do
+        time do
+          reply = request.call("map")
+          raise "map not reused" unless reply["reused"] && reply["result"]["methods"].size == 4
+        end
+      end
+    end
+  end
+
+  def verify_output
+    input = "Ada,95\nMax,80\nCy,72\n"
+    expected = "Ada: 95 (distinction)\nMax: 80 (qualified)\n"
+    [[RbConfig.ruby,"list.rb"],[*CLI,"run","list.rb"]].each do |cmd|
+      out,err,status = Open3.capture3(*cmd, stdin_data: input)
+      raise "parity: #{err}#{out}" unless status.success? && out == expected
+    end
+  end
+
   def tick = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
   def time
@@ -32,12 +61,7 @@ module RepairStudy
     args = mode == :watch ? %w[check --json --watch] : %w[serve]
     start = tick
     Open3.popen3(*CLI, *args, "list.rb") do |input,out,err,waiter|
-      request = lambda do |op = "check"|
-        input.puts JSON.generate(op: op) unless mode == :watch
-        line = Timeout.timeout(8) { out.gets }
-        raise "no reply" unless line
-        JSON.parse(line)
-      end
+      request = client(input, out, mode)
       begin
         raise "initial failure" unless request.call.fetch("ok")
         yield request, ((tick - start) * 1000).round(3)
@@ -81,14 +105,7 @@ module RepairStudy
       repair { request.call }
       cycles = Array.new(ROUNDS) { time { repair { request.call } } }
       data = {startup_ms: startup, cycle_ms: cycles}
-      if mode == :serve
-        data[:map_ms] = Array.new(ROUNDS) do
-          time do
-            reply = request.call("map")
-            raise "map not reused" unless reply["reused"] && reply["result"]["methods"].size == 4
-          end
-        end
-      end
+      measure_map(request, data, mode)
       data
     end
   end
@@ -103,12 +120,7 @@ module RepairStudy
     data = {ruby: RUBY_DESCRIPTION, rust: IO.popen(["rustc", "--version"], &:read).strip,
             revision: revision, rounds: ROUNDS, input_sha256: Digest::SHA256.hexdigest(@broken)}
     %i[cli watch serve].each { |mode| data[mode] = measure(mode) }
-    input = "Ada,95\nMax,80\nCy,72\n"
-    expected = "Ada: 95 (distinction)\nMax: 80 (qualified)\n"
-    [[RbConfig.ruby,"list.rb"],[*CLI,"run","list.rb"]].each do |cmd|
-      out,err,status = Open3.capture3(*cmd, stdin_data: input)
-      raise "parity: #{err}#{out}" unless status.success? && out == expected
-    end
+    verify_output
     data
   end
 end

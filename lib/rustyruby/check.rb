@@ -62,18 +62,23 @@ module RustyRuby
       plugins = Commands.parse_plugins(arguments)
       raise ArgumentError, Commands::HELP.fetch("check") unless arguments.one? && !arguments.first.start_with?("-")
       check = new(arguments.first, plugins: plugins, tests: flags.include?("--test"))
-      loop do
-        report = check.poll
-        if report
-          puts(flags.include?("--json") ? JSON.generate(report) : format_text(report))
-          $stdout.flush
-        end
-        break unless flags.include?("--watch")
-        sleep 0.05
-      end
+      check.run(watch: flags.include?("--watch"), json: flags.include?("--json"))
       exit 1 unless check.ok?
     rescue Interrupt
       exit 130
+    end
+
+    POLL_SECONDS = 0.05
+
+    def run(watch:, json:)
+      loop do
+        if (change = poll)
+          puts(json ? JSON.generate(change) : self.class.format_text(change))
+          $stdout.flush
+        end
+        break unless watch
+        sleep POLL_SECONDS
+      end
     end
 
     def self.format_text(report)
@@ -101,17 +106,19 @@ module RustyRuby
         [file, program]
       end
       return programs if changed.empty?
-      paths = changed.map do |file|
-        File.realpath(file)
-      rescue SystemCallError
-        nil
-      end
-      known = dependencies.values.flatten
-      if external || paths.include?(nil) || !(paths - known).empty?
+      filter_tests(programs, dependencies, changed, external)
+    end
+
+    def self.filter_tests(programs, dependencies, changed, external)
+      paths = changed.map { |file| File.realpath(file) }
+      if external || !(paths - dependencies.values.flatten).empty?
         warn "rustyrb: cannot isolate changed sources, selecting all test files"
         return programs
       end
       programs.select { |file, _| dependencies.fetch(file).intersect?(paths) }
+    rescue SystemCallError => error
+      warn "rustyrb: #{error.message}, selecting all test files"
+      programs
     end
 
     def initialize(entry, plugins: [], tests: false, &compile)
@@ -127,14 +134,7 @@ module RustyRuby
 
     def poll(force: false)
       files = @tests ? Commands.test_files([@entry], allow_empty: true) : [@entry]
-      if files.empty?
-        return if @empty
-        @empty = true
-        @sources.clear
-        @results.clear
-        error = ArgumentError.new("no test or spec files found in #{@entry}")
-        return report([], [failure(@entry, error, :input, @entry, nil)])
-      end
+      return empty_suite if files.empty?
       @empty = false
       removed = @sources.keys - files
       removed.each { |file| @sources.delete(file); @results.delete(file) }
@@ -149,6 +149,15 @@ module RustyRuby
     end
 
     private
+
+    def empty_suite
+      return if @empty
+      @empty = true
+      @sources.clear
+      @results.clear
+      error = ArgumentError.new("no test or spec files found in #{@entry}")
+      return report([], [failure(@entry, error, :input, @entry, nil)])
+    end
 
     def report(checked, entries)
       {version: 1, stage: "ruby", ok: ok?, checked: checked, entries: entries}

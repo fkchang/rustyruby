@@ -5,6 +5,16 @@ require "json"
 module CacheReport
   module_function
 
+  def details(rows)
+    puts "| Task | Mode | Seconds | Uncached | Attempts | Reused on last check | Public | Held-out | Full replay | Cached replay |",
+      "|---|---|---:|---:|---:|---:|---|---|---|---|"
+    rows.each do |row|
+      last = row[:checks].last || {}
+      puts "| #{[row[:app],row[:mode],row[:seconds],totals([row])[:uncached],row[:checks].size,last[:reused],last[:pass],row[:pass],
+        row[:replay][:full][:pass],row[:replay][:cached][:pass]].join(' | ')} |"
+    end
+  end
+
   def totals(rows)
     {seconds:rows.sum { |r| r[:seconds] }.round(3),
      tokens:rows.sum { |r| r[:input_tokens] + r[:output_tokens] },
@@ -27,13 +37,7 @@ module CacheReport
     puts "| Agent measure | Full | Cached | Change |","|---|---:|---:|---:|"
     full.each { |k,v| puts "| #{k} | #{v} | #{cached[k]} | #{change(v,cached[k])} |" }
     puts "\nFresh counts input less cached input. Uncached adds output to fresh input. Times exclude the initial suite run.\n\n"
-    puts "| Task | Mode | Seconds | Uncached | Attempts | Reused on last check | Public | Held-out | Full replay | Cached replay |",
-      "|---|---|---:|---:|---:|---:|---|---|---|---|"
-    rows.each do |row|
-      last = row[:checks].last || {}
-      puts "| #{[row[:app],row[:mode],row[:seconds],totals([row])[:uncached],row[:checks].size,last[:reused],last[:pass],row[:pass],
-        row[:replay][:full][:pass],row[:replay][:cached][:pass]].join(' | ')} |"
-    end
+    details(rows)
     puts "\n## Same-source replay\n\n"
     a,b = %i[full cached].map { |arm| rows.sum { |r| r[:replay][arm][:seconds] }.round(3) }
     hits = rows.sum { |r| r[:replay][:cached][:reused] }
