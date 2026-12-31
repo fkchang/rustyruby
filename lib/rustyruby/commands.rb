@@ -37,6 +37,7 @@ module RustyRuby
       "examples" => "Usage: rustyrb examples [--ui tui|desktop] [--workspace PATH] [--build-only] [--rebuild]\nBuild and open the native examples browser. --workspace selects the learner copy directory.\n--build-only prints artifact and workspace paths without opening a UI.",
       "university" => "Usage: rustyrb university [--ui tui|desktop] [--workspace PATH] [--build-only] [--rebuild]\nStart or resume RustyRuby University. Both interfaces share lesson copies and progress in the selected workspace.\nAlias: rustyrb tutorial.",
       "emit" => "Usage: rustyrb emit [--pretty] [--test] [--line-map] [--plugin PATH_OR_FEATURE ...] FILE.rb\nPrint generated Rust without running it. --pretty uses rustfmt when available. --line-map prefixes a tab-separated source map record.",
+      "context" => "Usage: rustyrb context [--focus METHOD] ENTRY.rb\nRead a task from stdin and print a prompt with method locations and selected catalog notes.",
       "catalog" => "Usage: rustyrb catalog [--json] [Receiver[#method]]\nList the built-in completion subset. Try rustyrb catalog Array#include?",
       "map" => "Usage: rustyrb map [--json] [--effects] [--compact] [--focus METHOD] ENTRY.rb\nList application methods and direct calls resolved by the compiler.\n--effects adds inferred effects. --compact prints names and locations. --focus keeps one method and its direct neighbors.",
       "explain" => "Usage: rustyrb explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE\nShow the Rust generated for a Ruby source line."
@@ -92,6 +93,9 @@ module RustyRuby
         require_relative "learning"
         Learning.call(arguments, university: command == "university")
       when "emit" then emit(arguments)
+      when "context"
+        require_relative "agent_context"
+        AgentContext.call(arguments)
       when "catalog"
         require_relative "catalog"
         Catalog.call(arguments)

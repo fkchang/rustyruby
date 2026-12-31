@@ -185,6 +185,7 @@ and arbitrary gems can require a different design or a binding.
 - **Look up a method.** Run `rustyrb catalog Array` or [inspect a method and its limits](docs/differences-from-ruby.md#look-up-a-method).
 - **Check an edit.** [Watch Ruby changes and select affected native tests](docs/compiler-guide.md#check-an-edit-before-building) with `rustyrb check` and `rustyrb test --affected`.
 - **Recheck a suite.** [Inspect effects and reuse individual test passes](docs/compiler-guide.md#reuse-individual-native-test-passes) with `rustyrb test --cached`.
+- **Prepare an agent prompt.** [Use a compact map and task-specific catalog notes](docs/method-map.md#prepare-a-short-agent-prompt) with `rustyrb context`.
 - **Find callers.** Use [the method map](docs/method-map.md) to follow a Red Leader search through the compiler in text or JSON.
 - **Design a typed helper.** Try [inline RBS and borrowing](docs/tutorials/contracts.md) with an empty array, a missing score and a string lookup.
 - **See what got faster.** [Follow the benchmarks and commits](docs/engineering/ruby-to-rust-performance.md) from a 4 KiB string copy to an 8× speedup on Red Leader’s long-field search test.

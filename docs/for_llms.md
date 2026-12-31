@@ -6,6 +6,10 @@ binding, `rustyruby-gpui-component` for a desktop component, and
 `rustyruby-optimize` for a release benchmark or compiler revisit. In an app,
 `rustyrb skills install` copies these into `.agents/skills` on request.
 
+Pipe a task into `rustyrb context --focus METHOD ENTRY.rb` for a reusable
+prompt with a compact map and up to two automatically selected catalog notes.
+Use a consistent project-relative entry path. [See an example](method-map.md#prepare-a-short-agent-prompt).
+
 Use `rustyrb catalog Array` for method names. Query one method with
 `rustyrb catalog --json 'Array#include?'`. Some entries have tested
 examples and limits. A missing entry means the catalog has no information.

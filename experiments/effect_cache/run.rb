@@ -33,6 +33,7 @@ module CacheStudy
     info = BuildStudy.context(task,"focus",File.join(dir,task.app.to_s))
     message = BuildStudy.prompt(task,info).sub("starting at main.rb","in #{task.app}/ starting at #{task.app}/main.rb").sub(
       "tests both Ruby and native", "tests both Ruby and native plus project regressions from the workspace root")
+    message = yield(message, info) if block_given?
     events = []
     Open3.popen2(*BuildStudy::CMD,message, chdir:dir,pgroup:true,err:File::NULL) do |stdin,stdout,waiter|
       stdin.close

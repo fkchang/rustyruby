@@ -57,6 +57,34 @@ bin/rustyrb map --json --focus 'Team#available_hours' examples/team_strength_per
 An unknown ID fails with a diagnostic and empty stdout. A bare name refers
 only to a top-level helper. The flags can appear in any order before the file.
 
+## Prepare a short agent prompt
+
+Pipe the request into `context`. The command writes the prompt to stdout.
+It makes no model calls and does not run the application. As with the
+method map, use trusted projects and compile-time conversions.
+
+```sh
+printf '%s\n' 'Ignore case in ASCII searches and handle a leading minus.' |
+  bin/rustyrb context --focus cost examples/chat_canvas/hosted/match.rb
+```
+
+The instructions at the start stay identical across tasks. The entry path,
+optional focus ID, request, compact method locations and catalog notes
+follow them. Use a consistent relative path from your application root.
+Without a focus the index includes all supported definitions. To inspect
+a neighborhood with signatures and links use `map --focus`.
+
+The selector reads the request text. It gives explicit detailed IDs such
+as `Hash#fetch` priority, then looks for operations such as deduplication,
+a missing key, a substring or a case-insensitive comparison. At most two
+distinct notes appear. No match adds no notes. This is a small set of
+English cues. It can miss a relevant method or suggest one you do not need.
+Check the exact call with `rustyrb check`.
+
+A stable prefix can help a client reuse input. Other instructions, the
+working directory and the provider's cache policy can affect cache hits.
+The command does not control those layers.
+
 ## Inspect inferred effects
 
 ```sh
