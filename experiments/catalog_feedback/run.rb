@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "fileutils"
 require "rbconfig"
 require_relative "../effect_cache/suite"
 

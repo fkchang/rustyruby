@@ -1,7 +1,6 @@
 require "open3"
 require "tmpdir"
 require "json"
-require "timeout"
 
 def capture(input, *cmd)
   Open3.popen3(*cmd) do |stdin, stdout, stderr, waiter|
