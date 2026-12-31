@@ -7,6 +7,9 @@ description: Add or troubleshoot an app-local Ruby method conversion in RustyRub
 
 Use a trusted application directory. In the RustyRuby repository use
 `bin/rustyrb` and pass `--local` to the generator for app-local paths.
+If available, check `rustyrb catalog 'Receiver#method'` for supported
+forms. An unlisted name is inconclusive. Before adding a conversion for
+an empty array or hash, check whether a later local write supplies its type.
 Run the smallest Ruby example without the plugin first. If it already
 compiles correctly, use the built-in method. Parser changes, new type rules
 and diagnostics usually require a compiler change.

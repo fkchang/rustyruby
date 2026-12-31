@@ -6,41 +6,27 @@ binding, `rustyruby-gpui-component` for a desktop component, and
 `rustyruby-optimize` for a release benchmark or compiler revisit. In an app,
 `rustyrb skills install` copies these into `.agents/skills` on request.
 
-Pipe a task into `rustyrb context --focus METHOD ENTRY.rb` for a reusable
-prompt with a compact map and up to two automatically selected catalog notes.
-Use a consistent project-relative entry path. [See an example](method-map.md#prepare-a-short-agent-prompt).
+Start from the project's usual checks. Choose a compiler tool for the
+question at hand. See [workflow measurements and limits](agent-development.md).
 
-Use `rustyrb catalog Array` for method names. Query one method with
-`rustyrb catalog --json 'Array#include?'`. Some entries have tested
-examples and limits. A missing entry means the catalog has no information.
-Check the actual call with the compiler.
+- **Where is the code?** Use `rustyrb map --compact ENTRY.rb`. Add
+  `--focus 'Owner#method'` when you know the ID. Drop `--compact` for
+  signatures and direct links. A focused neighbor can have other callers.
+- **Is the call supported?** Try `rustyrb catalog 'Array#include?'`, then
+  verify your actual code with `rustyrb check --json ENTRY.rb`. An unlisted
+  method may still compile. Ruby checks skip native compilation and execution.
+- **Did compilation fail?** Read the diagnostic first. Preview an eligible
+  edit with `rustyrb repair ENTRY.rb`. Use `--apply` only for authorized
+  edits. Inspect the diff and verify native behavior.
+- **Running repeated checks?** Choose `rustyrb check --watch ENTRY.rb` for
+  saves or [a persistent service](compiler-guide.md#keep-a-compiler-session-open)
+  for requests. Preview file selection with `rustyrb test --list --affected
+  lib/rules.rb test` or individual reuse with `rustyrb test --cached --list test`.
+  Drop `--list` to run. Finish with the uncached suite.
 
-When the compiler rejects an idiom, try `rustyrb repair --help`.
-Preview with `rustyrb repair ENTRY.rb`. When edits are authorized, run
-`rustyrb repair --apply ENTRY.rb` and then verify the diff and native
-behavior. An [MCP client](compiler-guide.md#connect-a-local-mcp-client)
-can call check, map, catalog, context and repair.
-
-For repeated edits, keep a `rustyrb serve ENTRY.rb` process open and send
-one JSON line such as `{"id":1,"op":"check"}` after saving. Review
-`diagnostic.repair` only after validating its source hash and original
-byte range. [Repair and service protocol](compiler-guide.md#review-a-suggested-repair).
-
-For fast Ruby diagnostics run `rustyrb check --json app.rb` or keep
-`rustyrb check --watch --json --test test` open. Preview source-dependent
-test files with `rustyrb test --list --affected lib/rules.rb test`. Drop
-`--list` to build and run those tests. A Ruby check does not verify native
-code or behavior. [Scope and limitations](compiler-guide.md#check-an-edit-before-building).
-
-For repeated edits, `rustyrb test --cached --list test` previews individual
-test decisions. Drop `--list` to run changed and uncertain cases, then use
-`rustyrb test test` for uncached verification. Use `rustyrb map --effects`
-with an entry file to see which dependencies can affect a method.
-
-For a supported application, `rustyrb map --compact ENTRY.rb` lists method IDs
-and locations. Use `rustyrb map --focus 'Owner#method' ENTRY.rb` for a
-one-hop view with signatures. Neighbors may have additional callers outside
-that view. Check the source before editing. See [the map guide](method-map.md).
+For a client that needs structured access, [MCP](compiler-guide.md#connect-a-local-mcp-client)
+is optional. [Prompt generation](method-map.md#prepare-a-short-agent-prompt)
+can supply catalog notes. Neither requires changing your normal check script.
 
 [Design types and ownership](application-guide.md#design-types-and-ownership)
 before implementing a method. Record known signatures with inline RBS, decide

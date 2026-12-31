@@ -12,6 +12,24 @@ For the matching language guide, locate the installed files with
 `gem contents rustyruby | grep '/docs/'`. In the checkout read the relevant
 section of `docs/differences-from-ruby.md` or `docs/for_llms.md`.
 
+## Ask the compiler a specific question
+
+Keep the project's usual check command. If the pinned CLI lists these
+commands in `--help`, use them when useful:
+
+- Locate a method with `rustyrb map --compact --focus cost app.rb`. Omit
+  `--focus cost` to discover IDs. Inspect source before editing. No callers
+  in the map does not establish dead code.
+- Look up an unfamiliar call with `rustyrb catalog 'Array#include?'`.
+  For Ruby-level diagnostics use `rustyrb check --json app.rb`. A native
+  build already performs that check.
+- After a rejection, preview `rustyrb repair app.rb`. Use `--apply` only
+  for authorized edits, review the diff and run native tests. Avoid adding
+  a mandatory repair step or an MCP dependency.
+- During iteration choose `rustyrb test --affected lib/rules.rb test` for
+  changed source files or `rustyrb test --cached test` for automatic reuse.
+  Keep the final suite uncached. See `docs/agent-development.md` for evidence.
+
 ## Design the types before writing the body
 
 For new application methods, decide the argument and result types up front,

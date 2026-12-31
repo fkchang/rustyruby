@@ -10,10 +10,12 @@ source = File.expand_path("..", __dir__)
 Dir.mktmpdir("rustyruby-clean-install-") do |tmp|
   pkg=File.join(tmp,"package"); apps=File.join(tmp,"apps"); gemhome=File.join(tmp,"gems")
   FileUtils.mkdir_p([pkg,apps,gemhome])
-  %w[lib bin LICENSE README.md rustyruby.gemspec].each { |file| FileUtils.cp_r(File.join(source, file), pkg) }
-  FileUtils.mkdir_p(File.join(pkg, "docs"))
-  %w[for_llms differences-from-ruby runtime-errors-and-recovery result-model installed-workflow].each do |name|
-    FileUtils.cp(File.join(source, "docs/#{name}.md"), File.join(pkg, "docs"))
+  # Stage exactly what the gemspec declares, including the bundled guides.
+  files = Dir.chdir(source) { Gem::Specification.load("rustyruby.gemspec").files }
+  (files + ["rustyruby.gemspec"]).each do |name|
+    target = File.join(pkg, name)
+    FileUtils.mkdir_p(File.dirname(target))
+    FileUtils.cp(File.join(source, name), target)
   end
   rubybin=File.dirname(RbConfig.ruby)
   env={"PATH"=>[File.join(gemhome,"bin"),rubybin,File.expand_path("~/.cargo/bin"),"/usr/bin","/bin","/usr/sbin","/sbin"].join(":"),"GEM_HOME"=>gemhome,"GEM_PATH"=>gemhome,"RUBYLIB"=>nil,"RUBYOPT"=>nil,"BUNDLE_GEMFILE"=>nil,"BUNDLE_USER_HOME"=>File.join(tmp,"bundle"),"CARGO_NET_OFFLINE"=>"true"}
@@ -35,6 +37,11 @@ Dir.mktmpdir("rustyruby-clean-install-") do |tmp|
   legacy_cli=File.join(gemhome,"bin","ruby2rust")
   abort "missing executable alias" unless File.executable?(cli) && File.executable?(legacy_cli)
   abort "alias help differs" unless run.call(apps, cli, "--help") == run.call(apps, legacy_cli, "--help")
+  guides = run.call(apps, cli, "skills", "install").lines.map(&:chomp)
+  abort "missing installed skills" unless guides.size == 4 && guides.all? { |path| File.file?(path) }
+  guide = File.join(gemhome, "gems/rustyruby-0.0.1/docs/agent-development.md")
+  abort "missing agent guide" unless File.file?(guide)
+  abort "missing map guidance" unless File.read(File.join(apps, ".agents/skills/rustyruby/SKILL.md")).include?("map --compact")
   attempt=lambda do |name,files,expected,bundled=false|
     dir=File.join(apps,name); FileUtils.mkdir_p(dir)
     files.each {|path,body| pathname=File.join(dir,path); FileUtils.mkdir_p(File.dirname(pathname)); File.write(pathname,body) }

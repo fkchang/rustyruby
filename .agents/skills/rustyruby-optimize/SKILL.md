@@ -10,6 +10,12 @@ Read the build script. Separate compiled Ruby from CRuby orchestration,
 handwritten Rust, native bindings and subprocess startup. Choose a measurable
 operation and check which layer owns its cost.
 
+For a supported entry, use `rustyrb map --focus METHOD --effects ENTRY.rb`
+to find direct callers and outside dependencies. Unobserved calls can be
+absent. The map provides no allocation count. Measure the actual hot path.
+Keep compiler latency, native runtime and agent usage separate in reports.
+See `docs/agent-development.md` for examples.
+
 ## Choose the mode
 
 - **Audit** when asked for opportunities. Use temporary builds and report

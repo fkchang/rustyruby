@@ -40,7 +40,8 @@ handles on their owning thread. Release I/O locks before UI callbacks or
 worker joins. Serialize writes to a shared path and test cancellation while
 work is in flight. See `docs/compiler-guide.md` under Concurrency review.
 
-The check compiles and runs native tests. Use the demo to check behavior
+Use `rustyrb check` only for a supported Ruby entry. It cannot validate the
+Rust adapter or visual behavior. The component check compiles and runs native tests. Use the demo to check behavior
 visually where available and report whether it was exercised. Prefer
 `rustyrb cache info` to deleting build output. Checks execute trusted
 bundle code. Review the manifest and local preview before sharing anything.

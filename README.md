@@ -8,7 +8,7 @@ RustyRuby compiles a statically checked [subset of Ruby](docs/differences-from-r
 to Rust. Write the Ruby you want to read. Ship a native executable that
 runs without Ruby installed.
 
-[Run the card](#get-started) · [Three apps, one rule](docs/field-guides/one-rule.org) · [Agent skills](#agent-skills) · [Join the crew](#add-a-ruby-feature-or-gpui-kit-component)
+[Run the card](#get-started) · [Three apps, one rule](docs/field-guides/one-rule.org) · [Agent results](#working-with-an-ai-agent) · [Agent skills](#agent-skills) · [Join the crew](#add-a-ruby-feature-or-gpui-kit-component)
 
 Ruby’s blocks and expressive DSLs. Rust’s memory safety and native performance.
 Expensive taste. **We know a guy.**
@@ -146,7 +146,7 @@ For `priority >= 0`, both languages take **4 tokens**.
 Fewer tokens can lower usage charges and shorten generation time. The gain
 depends on what the agent reads, writes and retries. Asking it to read the
 entire generated Rust file can erase the saving. Measure a complete change
-before projecting the cost of an application.
+before projecting the cost of an application. [See the measured agent workflows](#working-with-an-ai-agent).
 
 </details>
 
@@ -182,13 +182,6 @@ and arbitrary gems can require a different design or a binding.
 
 - **Ship a tool.** Turn [a report](docs/application-guide.md#write-package-and-test-a-three-class-app) into a native command. Call Rust crates through typed bindings and [test Rust with Ruby specs](experiments/spec_workflow/README.md#test-hand-written-rust).
 - **Bring your Ruby.** Try [Data records](docs/getting-started.md#try-a-data-record), pattern matching and collection pipelines. Compare an existing method under both runtimes before porting more.
-- **Look up a method.** Run `rustyrb catalog Array` or [inspect a method and its limits](docs/differences-from-ruby.md#look-up-a-method).
-- **Automate a repair.** [Preview or apply compiler edits](docs/compiler-guide.md#repair-a-program-before-running-tests) with `rustyrb repair` or [connect an MCP client](docs/compiler-guide.md#connect-a-local-mcp-client).
-- **Repair an edit.** [Review compiler suggestions and keep a local session open](docs/compiler-guide.md#review-a-suggested-repair) with `rustyrb serve`.
-- **Check an edit.** [Watch Ruby changes and select affected native tests](docs/compiler-guide.md#check-an-edit-before-building) with `rustyrb check` and `rustyrb test --affected`.
-- **Recheck a suite.** [Inspect effects and reuse individual test passes](docs/compiler-guide.md#reuse-individual-native-test-passes) with `rustyrb test --cached`.
-- **Prepare an agent prompt.** [Use a compact map and task-specific catalog notes](docs/method-map.md#prepare-a-short-agent-prompt) with `rustyrb context`.
-- **Find callers.** Use [the method map](docs/method-map.md) to follow a Red Leader search through the compiler in text or JSON.
 - **Design a typed helper.** Try [inline RBS and borrowing](docs/tutorials/contracts.md) with an empty array, a missing score and a string lookup.
 - **See what got faster.** [Follow the benchmarks and commits](docs/engineering/ruby-to-rust-performance.md) from a 4 KiB string copy to an 8× speedup on Red Leader’s long-field search test.
 - **Build with an agent.** Give it the [skills](#agent-skills), ask for a working change and review the behavior in Ruby.
@@ -241,6 +234,29 @@ and add `--local` to the generator commands.
 
 Run `rustyrb makepr PATH` on a trusted bundle to check it and preview the
 files locally. [Contribute the same files upstream](docs/extensions.md#send-the-same-files-upstream).
+
+## Working with an AI agent
+
+When you know the method, give the agent its location and direct callers.
+For example, this shows where Red Leader scores a search, who calls it and
+which helper scores each word.
+
+```sh
+bin/rustyrb map --focus cost examples/chat_canvas/hosted/match.rb
+```
+
+We ran six studies covering 160 agent sessions. Here are four results
+that changed how we use the compiler. Each row has its own baseline.
+
+| Workflow | Agent time | Uncached tokens | What else happened |
+|---|---:|---:|---|
+| [Focused map vs no map](experiments/map_build/results.md) | −8.2% | **−25.2%** | All six changes passed in both groups. |
+| [Catalog guidance and inference vs earlier compiler](experiments/catalog_feedback/results.md) | −11.4% | +24.6% | Failed builds fell from five to zero. |
+| [Cached vs full native tests](experiments/effect_cache/results.md) | +9.1% | +15.6% | Identical-code replays ran the tests 51.6% faster. |
+| [CLI repair vs MCP repair](experiments/mcp_repair/results.md) | −3.1% | −10.8% | The original check workflow beat both on time and usage. |
+
+Uncached tokens count fresh input plus output. These small pilots measure
+RustyRuby workflows. [Compare coverage with Blood, see the limits and try the commands](docs/agent-development.md).
 
 ## Agent skills
 
