@@ -51,7 +51,9 @@ module RustyRuby
     def unsupported_call(node, env)
       type = env[node.receiver.name] if node.receiver.is_a?(Prism::LocalVariableReadNode)
       suffix = type ? " for #{type_name(type)}" : ""
-      reject(node, "unsupported call #{node.name}#{suffix}; this call is not implemented for these arguments in rustyruby.")
+      repair = Repair.size(node, type)
+      repair ||= Repair.each_line(node) if node.equal?(@discarded_expression)
+      reject(node, "unsupported call #{node.name}#{suffix}; this call is not implemented for these arguments in rustyruby.", repair: repair)
     end
   end
 end

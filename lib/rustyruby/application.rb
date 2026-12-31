@@ -20,6 +20,7 @@ require_relative "app_views"
 require_relative "conversions"
 require_relative "app_print"
 require_relative "app_diagnostics"
+require_relative "repair"
 require_relative "app_runtime_diagnostics"
 require_relative "app_owned_values"
 require_relative "app_local_ownership"
@@ -1053,11 +1054,12 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         local_types: local_types, class_members: class_members, live_owned: live_owned)
     end
 
-    def reject(node, reason, kind: :unsupported)
+    def reject(node, reason, kind: :unsupported, repair: nil)
       path, line = location_for(node)
       site = node.is_a?(Prism::CallNode) && node.message_loc || node.location
       offset = site.start_offset unless @source_origins.key?(node)
-      raise Unsupported.new(reason, path: path, line: line, offset: offset, kind: kind)
+      repair = nil unless @locations.key?(node) && !@source_origins.key?(node)
+      raise Unsupported.new(reason, path: path, line: line, offset: offset, kind: kind, repair: repair)
     end
   end
 end

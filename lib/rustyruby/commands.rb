@@ -27,6 +27,7 @@ module RustyRuby
       "setup" => "Usage: rustyrb setup [--profile nobu|minimal | --with LIST] [--yes] [--no-repl] [--local] [--dry-run]\nChoose tools interactively, or select learn, ratcn, gpui, seaorm, topcoat, resources, ratatui or process-stream. --local uses gems in the current directory.",
       "doctor" => "Usage: rustyrb doctor\nDiagnose tools with temporary build/run checks; never install or reconfigure them.",
       "repl" => "Usage: rustyrb repl [--evcxr PATH] [--rust-backtrace]\nExperimental Ruby prompt over Evcxr 0.23: scalars, collections, and one-time classes. Commands: \\rust, \\reset, \\quit.",
+      "serve" => "Usage: rustyrb serve ENTRY.rb\nLocal JSON lines on stdin and stdout. Operations: check, map, catalog, context, reset, shutdown.",
       "check" => "Usage: rustyrb check [--json] [--watch] [--test] [--plugin PATH_OR_FEATURE ...] ENTRY.rb\nCheck Ruby lowering without invoking Rust or running the program. --test also accepts a test directory.",
       "test" => "Usage: rustyrb test [--list] [--cached | --affected FILE ...] [--plugin PATH_OR_FEATURE ...] [--format documentation|native] [--name TEXT] [FILE_OR_DIRECTORY ...]\nDocumentation output is the default; both Minitest::Spec and Minitest::Test are supported.\n--affected follows Ruby source dependencies at file level. --list prints selected files. --cached reuses proven pure passes and --cached --list previews individual tests.",
       "debug-build" => "Usage: rustyrb debug-build [--test] FILE.rb --out NEW_DIRECTORY\nKeep the executable, generated Rust, source map, and LLDB commands.",
@@ -80,6 +81,9 @@ module RustyRuby
         path = arguments.first
         print(File.directory?(path) ? Loco.project_controller(path) : Loco.controller(path))
       when "script" then script(arguments)
+      when "serve"
+        require_relative "compiler_service"
+        CompilerService.call(arguments)
       when "check"
         require_relative "check"
         Check.call(arguments)

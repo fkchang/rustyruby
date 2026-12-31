@@ -3,9 +3,10 @@ require "prism"
 module RustyRuby
   class Unsupported < StandardError
     LABELS = {syntax: "Syntax error", type_mismatch: "Type mismatch", missing_value: "Missing-value check", unsupported: "Unsupported feature", ownership: "Ownership error"}.freeze
-    attr_reader :detail, :path, :line, :kind, :offset
+    attr_reader :detail, :path, :line, :kind, :offset, :repair
 
-    def initialize(detail, path: nil, line: nil, offset: nil, kind: :unsupported, rendered: false)
+    def initialize(detail, path: nil, line: nil, offset: nil, kind: :unsupported, rendered: false, repair: nil)
+      @repair = repair
       @detail, @path, @line, @kind, @offset = detail, path, line, kind, offset
       message = rendered || kind == :unsupported ? detail : "#{LABELS.fetch(kind)}: #{detail}"
       super(path && line ? "#{path}:#{line}: #{message}" : message)

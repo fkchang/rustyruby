@@ -79,7 +79,12 @@ module RustyRuby
     def self.format_text(report)
       report[:entries].map do |row|
         error = row[:diagnostic]
-        error ? "rustyrb: #{error[:message]}" : "OK #{row[:entry]} (Ruby checks only)"
+        next "OK #{row[:entry]} (Ruby checks only)" unless error
+        text = "rustyrb: #{error[:message]}"
+        if (edit = error[:repair])
+          text += "\nSuggested replacement for #{edit[:original].inspect}: #{edit[:replacement]}"
+        end
+        text
       end.join("\n")
     end
 
@@ -109,7 +114,8 @@ module RustyRuby
       programs.select { |file, _| dependencies.fetch(file).intersect?(paths) }
     end
 
-    def initialize(entry, plugins: [], tests: false)
+    def initialize(entry, plugins: [], tests: false, &compile)
+      @compile = compile
       @entry, @plugins, @tests = entry, plugins, tests
       @sources = {}
       @results = {}
@@ -119,7 +125,7 @@ module RustyRuby
       !@results.empty? && @results.values.all? { |row| row[:ok] }
     end
 
-    def poll
+    def poll(force: false)
       files = @tests ? Commands.test_files([@entry], allow_empty: true) : [@entry]
       if files.empty?
         return if @empty
@@ -133,7 +139,7 @@ module RustyRuby
       removed = @sources.keys - files
       removed.each { |file| @sources.delete(file); @results.delete(file) }
       checked = files.filter_map do |file|
-        next if @sources[file] && !@sources[file].changed?
+        next if !force && @sources[file] && !@sources[file].changed?
         sources = @sources[file] ||= CheckSources.new
         @results[file] = inspect_entry(file, sources)
         file
@@ -151,7 +157,11 @@ module RustyRuby
     def inspect_entry(file, sources)
       sources.refresh do
         sources.realpath(file)
-        Commands.program(file, tests: @tests, plugins: @plugins, sources: sources)
+        if @compile
+          @compile.call(file, sources)
+        else
+          Commands.program(file, tests: @tests, plugins: @plugins, sources: sources)
+        end
       end
       {entry: file, ok: true}
     rescue Unsupported => error
@@ -161,7 +171,9 @@ module RustyRuby
     end
 
     def failure(file, error, kind, path, line)
-      {entry: file, ok: false, diagnostic: {kind: kind, path: path || file, line: line, message: error.message}}
+      diagnostic = {kind: kind, path: path || file, line: line, message: error.message}
+      diagnostic[:repair] = error.repair if error.is_a?(Unsupported) && error.repair
+      {entry: file, ok: false, diagnostic: diagnostic}
     end
   end
 end

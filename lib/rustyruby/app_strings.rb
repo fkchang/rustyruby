@@ -67,7 +67,11 @@ module RustyRuby
       unless args(call).empty? && !call.block
         require_relative "catalog"
         hint = call.name == :downcase ? " #{Catalog::ASCII}" : ""
-        reject(call, "#{call.name} takes no arguments or block; locale/options are not supported.#{hint} See rustyrb catalog String##{call.name}")
+        if %i[upcase downcase].include?(call.name) && !call.block && args(call).one? &&
+            args(call).first.is_a?(Prism::SymbolNode) && args(call).first.unescaped == "ascii"
+          repair = Repair.ascii(call) if borrowing(call.receiver, env).first == :string
+        end
+        reject(call, "#{call.name} takes no arguments or block; locale/options are not supported.#{hint} See rustyrb catalog String##{call.name}", repair: repair)
       end
       type, receiver = borrowing(call.receiver, env)
       require_present(call.receiver, type, call.name)

@@ -39,23 +39,23 @@ module RustyRuby
       @callers[to] << from
     end
 
-    def report
-      names = selected_names
+    def report(focus: @focus, compact: @compact)
+      names = selected_names(focus)
       data = {version: 1, entry: @entry.basename.to_s}
-      data[:focus] = @focus if @focus
-      if @compact
+      data[:focus] = focus if focus
+      if compact
         data[:compact] = true
       else
-        data[:coverage] = @focus ? "#{COVERAGE} Only links inside the selected neighborhood are shown." : COVERAGE
+        data[:coverage] = focus ? "#{COVERAGE} Only links inside the selected neighborhood are shown." : COVERAGE
         data[:callees] = (@callees[ENTRY] & names).sort
       end
-      data[:methods] = names.sort.map { |name| row(name, names) }
+      data[:methods] = names.sort.map { |name| row(name, names, compact) }
       data
     end
 
-    def to_s
-      data = report
-      if @compact
+    def to_s(focus: @focus, compact: @compact)
+      data = report(focus: focus, compact: compact)
+      if compact
         return data[:methods].map { |r| "#{r[:id]} #{r[:file]}:#{r[:line]}#{effect_label(r)}" }.join("\n")
       end
       lines = [data[:coverage], "#{ENTRY} #{data[:entry]} calls: #{list(data[:callees])}"]
@@ -69,16 +69,16 @@ module RustyRuby
 
     private
 
-    def selected_names
-      return @definitions.keys.to_set unless @focus
-      raise ArgumentError, "unknown method #{@focus.inspect} (use the exact map ID)" unless @definitions.key?(@focus)
-      (@callers[@focus] | @callees[@focus]).add(@focus).delete(ENTRY)
+    def selected_names(focus)
+      return @definitions.keys.to_set unless focus
+      raise ArgumentError, "unknown method #{focus.inspect} (use the exact map ID)" unless @definitions.key?(focus)
+      (@callers[focus] | @callees[focus]).add(focus).delete(ENTRY)
     end
 
-    def row(name, names)
+    def row(name, names, compact)
       result = {id: name, **@definitions.fetch(name)}
       result[:effects] = @effects.methods.fetch(@keys.fetch(name), [:unknown]) if @effects
-      return result if @compact
+      return result if compact
       result[:signatures] = @signatures[name].sort
       result[:callers] = @callers[name].select { |id| id == ENTRY || names.include?(id) }.sort
       result[:callees] = (@callees[name] & names).sort
