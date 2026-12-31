@@ -183,6 +183,7 @@ and arbitrary gems can require a different design or a binding.
 - **Ship a tool.** Turn [a report](docs/application-guide.md#write-package-and-test-a-three-class-app) into a native command. Call Rust crates through typed bindings and [test Rust with Ruby specs](experiments/spec_workflow/README.md#test-hand-written-rust).
 - **Bring your Ruby.** Try [Data records](docs/getting-started.md#try-a-data-record), pattern matching and collection pipelines. Compare an existing method under both runtimes before porting more.
 - **Look up a method.** Run `rustyrb catalog Array` or [inspect a method and its limits](docs/differences-from-ruby.md#look-up-a-method).
+- **Repair an edit.** [Review compiler suggestions and keep a local session open](docs/compiler-guide.md#review-a-suggested-repair) with `rustyrb serve`.
 - **Check an edit.** [Watch Ruby changes and select affected native tests](docs/compiler-guide.md#check-an-edit-before-building) with `rustyrb check` and `rustyrb test --affected`.
 - **Recheck a suite.** [Inspect effects and reuse individual test passes](docs/compiler-guide.md#reuse-individual-native-test-passes) with `rustyrb test --cached`.
 - **Prepare an agent prompt.** [Use a compact map and task-specific catalog notes](docs/method-map.md#prepare-a-short-agent-prompt) with `rustyrb context`.

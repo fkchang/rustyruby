@@ -21,6 +21,7 @@ are indexed in [examples](../examples/README.md).
 | [Ownership](ownership/README.md) | Measured spike | How much do inline types, borrowing and local storage buy us? |
 | [REPL](repl/README.md) | Optional backend prototype | Can Evcxr retain scalar native state across submissions? |
 | [Prompt repeats](prompt_repeats/README.md) | Repeated matched pilot | Does a stable prompt with automatic catalog selection reduce uncached tokens? |
+| [Repair service](repair_service/README.md) | Local prototype | How long does a failed check, source repair and recheck take through a persistent compiler session? |
 | [Result model](result_model/README.md) | Rust semantic reference; core Result implemented | Can explicit propagation preserve native errors and ownership? |
 | [SeaORM](seaorm/README.md) | In-progress checkpoint | Can two application schemas share a generic database adapter? |
 | [Specs](spec_workflow/README.md) | Compiler feature proof | Can one small Minitest::Spec subset test Ruby and handwritten Rust? |

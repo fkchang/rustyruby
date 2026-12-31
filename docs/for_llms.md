@@ -15,6 +15,11 @@ Use `rustyrb catalog Array` for method names. Query one method with
 examples and limits. A missing entry means the catalog has no information.
 Check the actual call with the compiler.
 
+For repeated edits, keep a `rustyrb serve ENTRY.rb` process open and send
+one JSON line such as `{"id":1,"op":"check"}` after saving. Review
+`diagnostic.repair` only after validating its source hash and original
+byte range. [Repair and service protocol](compiler-guide.md#review-a-suggested-repair).
+
 For fast Ruby diagnostics run `rustyrb check --json app.rb` or keep
 `rustyrb check --watch --json --test test` open. Preview source-dependent
 test files with `rustyrb test --list --affected lib/rules.rb test`. Drop

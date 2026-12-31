@@ -48,6 +48,72 @@ changing compiler code, plugin implementations, package configuration
 or external inputs. Only the Ruby source graph and test file membership
 are watched.
 
+## Review a suggested repair
+
+`rustyrb check` prints a suggested replacement when it recognizes a
+supported equivalent. For example, `word.downcase(:ascii)` can use
+`word.tr("A-Z", "a-z")`. The compiler leaves the file untouched.
+
+The first rules cover parenthesized `:ascii` case conversion on strings,
+`size` on known string, array and hash locals, and simple statement-form
+`STDIN.each_line` blocks with one named parameter. The loop suggestion
+adds `with_index(1)` and a fresh unused block parameter. Other options,
+ambiguous slices and unknown receiver types can receive diagnostics with
+no edit. An edit addresses one rejection. The rest of the program may
+still have errors.
+
+In JSON, look for `diagnostic.repair`. Read the file named by
+`diagnostic.path` as bytes, verify its SHA-256 against `source_sha256`,
+and check that the half-open range `start_byte...end_byte` matches
+`original`. Offsets are zero-based bytes, including any preceding UTF-8
+characters and line endings. If either check fails, request a new
+diagnostic. After reviewing and applying `replacement`, check again and
+verify native behavior. The [local experiment](../experiments/repair_service/README.md)
+shows a client doing this on temporary copies.
+
+## Keep a compiler session open
+
+For an editor or agent doing repeated checks, start one local process per
+trusted, map-compatible application. Keep its pipes open. A shell example
+with four requests follows.
+
+```sh
+bin/rustyrb serve examples/chat_canvas/hosted/match.rb <<'JSON'
+{"id":1,"op":"check"}
+{"id":2,"op":"map","focus":"cost","compact":true}
+{"id":3,"op":"context","task":"Ignore case for ASCII","focus":"cost"}
+{"id":4,"op":"shutdown"}
+JSON
+```
+
+Write one JSON object per line to stdin. Read one flushed reply per line
+from stdout. Each reply echoes the optional `id` and includes `ok`.
+An invalid request returns `error`. Compiler failures return `diagnostic`
+with the same fields as `check --json`. A failed check clears the previous
+map. Correct the file and send another request in the same session.
+
+| Operation | Request fields | Reply |
+| --- | --- | --- |
+| `check` | None | Ruby check status |
+| `map` | Optional `focus` and Boolean `compact` | Method map with effects in `result` |
+| `context` | String `task`, optional `focus` | Agent prompt in `result` |
+| `catalog` | String `query`, such as `Array#include?` | Catalog data in `result`, independent of application errors |
+| `reset` | None | Discard state and recheck on next source request |
+| `shutdown` | None | Reply and exit. Closing stdin also ends the process. |
+
+Source requests include `reused` when reporting compiler state. It is true
+if the previous check or error was used again. The process checks source
+metadata on request, with no background polling. Changed entries go through
+Ruby lowering again, reusing unchanged syntax trees. External package
+resolution forces another check. Restart after changing extensions,
+compiler code or configuration. Source must already be on disk.
+
+The service has no network listener and does not build or run the application.
+Use trusted inputs because compile-time conversions can execute code.
+Standalone Phlex templates, test directories and explicit plugin flags
+are outside this prototype. Use ordinary `check` for those workflows.
+Use `check --watch` when an editor cannot send a request after saving.
+
 ## Select native tests for a source edit
 
 ```sh
