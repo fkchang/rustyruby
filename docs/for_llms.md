@@ -6,6 +6,11 @@ binding, `rustyruby-gpui-component` for a desktop component, and
 `rustyruby-optimize` for a release benchmark or compiler revisit. In an app,
 `rustyrb skills install` copies these into `.agents/skills` on request.
 
+Use `rustyrb catalog Array` for method names. Query one method with
+`rustyrb catalog --json 'Array#include?'`. Some entries have tested
+examples and limits. A missing entry means the catalog has no information.
+Check the actual call with the compiler.
+
 For fast Ruby diagnostics run `rustyrb check --json app.rb` or keep
 `rustyrb check --watch --json --test test` open. Preview source-dependent
 test files with `rustyrb test --list --affected lib/rules.rb test`. Drop

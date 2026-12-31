@@ -120,6 +120,7 @@ module RustyRuby
 
     def requires_application_types?(node)
       return true if node.is_a?(Prism::ArrayNode)
+      return true if node.is_a?(Prism::CallNode) && node.name == :[] && node.arguments&.arguments&.length == 2
       return true if node.is_a?(Prism::CallNode) && %i[split chars capitalize tr squeeze delete_prefix delete_suffix].include?(node.name)
       return true if node.is_a?(Prism::CallNode) &&
         %i[each each_slice each_cons with_index to_enum enum_for flat_map collect_concat min_by max_by collect].include?(node.name)

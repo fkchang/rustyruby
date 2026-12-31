@@ -41,6 +41,59 @@ Local String `+=`, `upcase`/`downcase`/`strip`, String `include?`, and bounded
 Array<String> `join` are implemented. Float `%` and the full Range/Enumerable APIs
 remain incomplete.
 
+## Look up a method
+
+```sh
+rustyrb catalog
+rustyrb catalog Array
+rustyrb catalog 'Array#include?'
+rustyrb catalog --json 'Hash#[]'
+rustyrb catalog 'String#[]'
+```
+
+The index takes method names from the REPL completion tables for common
+receiver types and adds indexing and assignment operators. It is a subset.
+For example, some operations on an integer array do not work on an array
+of records. A detailed lookup can give one signature, limits and a runnable
+example. JSON version 1 uses null for missing details. An explicitly
+unsupported form has `supported: false`. An unindexed name gives a diagnostic
+and a nonzero exit. Plugin and application methods are outside this index.
+Use `rustyrb check` to verify your own calls.
+
+### Empty arrays and hashes
+
+```ruby
+seen = []
+scores = {}
+["Ada", "Cy", "Ada"].each do |name|
+  next if seen.include?(name)
+  seen << name
+  previous = scores[name]
+  scores[name] = 1 if previous.nil?
+end
+puts seen.length
+puts scores.fetch("Cy")
+```
+
+The compiler can learn the element type from the argument to `include?`
+or a later append in the same scope. A later assignment can also establish
+the value type of an earlier hash lookup. An empty local hash with
+`fetch(key, default)` can use a simple typed fallback. A hash can hold
+consistent Data records with scalar fields. A missing key still returns
+nil for an ordinary hash without a default.
+
+The compiler examines literals, known local values and direct record fields.
+It never runs or moves the later write. Rebinding the collection and entering
+another method or block limit this analysis. Conflicting element types
+are rejected. For ambiguous cases, use an inline RBS parameter contract
+or a supported typed hash constructor such as `Hash.of(String, Integer).new`.
+The REPL still needs a type within the current submission.
+
+`first` and `last` can return nil. Guard the result before reading a field.
+The compiler also handles `rows.empty? || rows.last.name != row.name` in
+an if condition and a simple field comparison in the immediate elsif.
+An unguarded `rows.last.name` remains invalid.
+
 ## Numeric helpers
 
 The [dial example](../examples/programs/safe_dial.rb) uses `abs` to measure

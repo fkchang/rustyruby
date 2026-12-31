@@ -151,12 +151,12 @@ module RustyRuby
         end
         if type == [:vec, nil] && %i[string int bool u64].include?(item_type)
           type[1] = item_type
-          list = "{ let typed: &[#{rust_type(item_type)}] = #{list}; typed }"
+          annotation = ": &[#{rust_type(item_type)}]"
         end
         unless type == [:vec, item_type] && %i[string int bool u64].include?(item_type)
           reject(node, "include? expects an Array and matching element. Received #{type_name(type)} and #{type_name(item_type)}. See rustyrb catalog Array#include?")
         end
-        [:bool, "{ let list = #{list}; let needle = #{item}; list.iter().any(|item| item == needle) }"]
+        [:bool, "{ let list#{annotation} = #{list}; let needle = #{item}; list.iter().any(|item| item == needle) }"]
       when :lines
         return unless receiver && values.empty? && !node.block
         type, text = borrowing(receiver, env)
@@ -348,6 +348,7 @@ module RustyRuby
         return "for #{var(names.first)} in (*(#{code})).clone() {\n#{result_iteration(node, env, inner) { body.map { |part| statement(part, inner) }.join("\n") }}\n}"
       end
       reject(node, 'each requires an Array') unless type == :borrowed_fields || array_type?(type)
+      require_array_item(node, type) if array_type?(type)
       reference = direct_local_reference(node.receiver)
       if reference && env[reference.name].is_a?(Array) && env[reference.name].first == :shared
         return array_iteration(node, env, discard: true).last

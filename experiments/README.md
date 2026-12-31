@@ -8,6 +8,7 @@ are indexed in [examples](../examples/README.md).
 
 | Experiment | Status | Question |
 | --- | --- | --- |
+| [Catalog and inference](catalog_feedback/README.md) | Matched agent pilot | Do collection inference and short compiler notes reduce failed builds? |
 | [Conversions](conversions/README.md) | Verified fixture | Can local plugins add typed collection methods? |
 | [Debugger](debug_workflow/README.md) | Proof preserved; IDE work paused | Can LLDB navigate from Ruby source lines? |
 | [Effect cache](effect_cache/README.md) | Matched agent pilot | Can verified native test reuse shorten an edit and repair loop? |

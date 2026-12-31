@@ -53,6 +53,14 @@ module RustyRuby
       @guarded_record_fields.merge(fields.select { |f| f.receiver.is_a?(Prism::CallNode) })
     end
 
+    def guarded_array_field?(call, env, type)
+      return false unless @guarded_record_fields&.include?(call) && optional_value?(type)
+      array = env[call.receiver.receiver.name]
+      array = array.last if array.is_a?(Array) && %i[ref shared].include?(array.first)
+      # Nonempty does not imply a non-nil element in Array[Row?].
+      array_type?(array) && array.last == type.last
+    end
+
     def infer_collection_members(node, env)
       write = @collection_writes[node]
       return unless write
