@@ -43,7 +43,7 @@ module RustyRuby
       type_mismatch(key_node, type[1], kt, context: "hash key") if type[1] && type[1] != kt
       type_mismatch(value_node, type[2], vt, context: "hash value") if type[2] && type[2] != vt
       reject(node, "expected String, Symbol or Integer hash key") unless [:string, :symbol, :int].include?(kt) || hashable_record?(kt)
-      reject(node, "expected scalar or fully typed nested hash value") unless hash_value_type?(vt)
+      reject(node, "expected scalar, Data with scalar fields or fully typed nested hash value") unless hash_value_type?(vt)
       type[1] ||= kt
       type[2] ||= vt
     end
@@ -111,6 +111,10 @@ module RustyRuby
       values = args(call)
       reject(call, "invalid hash lookup arguments") unless values.one?
       kt, k = borrowing(values.first, env)
+      type[1] ||= kt if %i[string symbol int].include?(kt)
+      unless type[2]
+        reject(call, "Cannot infer the value type of #{call.receiver.slice} before #{call.name}. Store a typed value or use Hash.of(#{type_name(kt)}, Integer).new for integer values. See rustyrb catalog Hash#[]")
+      end
       type_mismatch(values.first, type[1], kt, context: "hash key") unless kt == type[1]
       return [:bool, "(#{receiver}).contains_key(#{k})"] if call.name == :key?
       lookup = "h.get(#{k})"

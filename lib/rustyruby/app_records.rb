@@ -531,6 +531,9 @@ module RustyRuby
     def record_field(call, env)
       return unless !call.block && args(call).empty? && @records.each_value.any? { |record| record[:fields].include?(call.name) }
       name, receiver = record_receiver(call, env)
+      if @guarded_record_fields&.include?(call)
+        name, receiver = present_record(call, call.name, name, receiver)
+      end
       type = record_field_type(name, call.name)
       return unless type
       @record_field_reads.add(call)

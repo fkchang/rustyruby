@@ -149,7 +149,13 @@ module RustyRuby
           end
           return [:bool, "{ let r2r_text = #{list}; let r2r_needle: &str = #{item}; r2r_text.contains(r2r_needle) }"]
         end
-        reject(node, "include? expects an Array and matching element") unless type == [:vec, item_type] && [:string, :int, :bool, :u64].include?(item_type)
+        if type == [:vec, nil] && %i[string int bool u64].include?(item_type)
+          type[1] = item_type
+          list = "{ let typed: &[#{rust_type(item_type)}] = #{list}; typed }"
+        end
+        unless type == [:vec, item_type] && %i[string int bool u64].include?(item_type)
+          reject(node, "include? expects an Array and matching element. Received #{type_name(type)} and #{type_name(item_type)}. See rustyrb catalog Array#include?")
+        end
         [:bool, "{ let list = #{list}; let needle = #{item}; list.iter().any(|item| item == needle) }"]
       when :lines
         return unless receiver && values.empty? && !node.block
@@ -213,7 +219,13 @@ module RustyRuby
           end
           return [other_type, "(#{code}).get(#{index.value}).cloned().unwrap_or(#{other})"]
         end
-        reject(node, 'array index requires one Integer') unless values.length == 1
+        unless values.one?
+          if node.name == :[] && borrowing(receiver, env).first == :string
+            require_relative "catalog"
+            reject(node, "String slicing is unsupported. #{Catalog::PREFIX} See rustyrb catalog String#[]")
+          end
+          reject(node, "array index requires one Integer. See rustyrb catalog Array#[]")
+        end
         type, code = borrowing(receiver, env)
         if type == :borrowed_fields && node.name == :fetch
           field = checked_array_fetch(node, code, array_read_index(node, env))
@@ -429,7 +441,7 @@ module RustyRuby
       reject(call, "#{call.name} takes no arguments") unless call.name == :take || values.empty?
       type, source = borrowing(call.receiver, env)
       require_present(call.receiver, type, call.name)
-      reject(call.receiver, "#{call.name} requires a typed Array") unless type.is_a?(Array) && type.first == :vec && type.last
+      require_array_item(call, type)
       item = type.last
       return array_symbol_operation(call, env, type, source) if shorthand
       case call.name

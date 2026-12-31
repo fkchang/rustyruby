@@ -13,6 +13,7 @@ require_relative "app_sets"
 require_relative "test_program"
 require_relative "packages"
 require_relative "app_native"
+require_relative "app_collection_hints"
 require_relative "app_data"
 require_relative "app_processes"
 require_relative "app_views"
@@ -73,6 +74,7 @@ module RustyRuby
     include AppShortCircuit
     include AppNative
     include AppProcesses
+    include AppCollectionHints
     include AppData
     include AppViews
     include AppPrint
@@ -118,6 +120,7 @@ module RustyRuby
       @persistent_locals = persistent_locals
       @inspect_local = inspect_local
       @objects = {}
+      @collection_writes = {}.compare_by_identity
       @expr_cache = {}.compare_by_identity
       @owned_binding_sequence = 0
       @mixins = {}
@@ -342,6 +345,7 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
         node.compact_child_nodes.each { |child| locate.call(child) }
       end
       locate.call(parsed.value)
+      index_collection_writes(parsed.value)
       collect_contracts(parsed)
       reserve_source_names(parsed.value)
       collect_aliases(parsed.value, @top_level_aliases)
@@ -653,7 +657,10 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
     end
 
     def raw_expr(node, env)
-      return local_value(node.name, env, node) if node.is_a?(Prism::LocalVariableReadNode)
+      if node.is_a?(Prism::LocalVariableReadNode)
+        infer_collection_members(node, env)
+        return local_value(node.name, env, node)
+      end
       cache = @expr_cache[env] ||= {}.compare_by_identity
       return cache[node] if cache.key?(node)
       cache[node] = expr_uncached(node, env)
@@ -951,7 +958,8 @@ For an empty hash, declare types with Hash.of(KeyType, ValueType).new.", kind: :
       type_mismatch(node.value, env[node.name], type, context: "local #{node.name}") if env.key?(node.name) && env[node.name] != type
       declaration = env.key?(node.name) ? "" : "let mut "
       env[node.name] = type
-      "#{declaration}#{var(node.name)} = #{value};"
+      hint = collection_annotation(type) unless declaration.empty?
+      "#{declaration}#{var(node.name)}#{hint} = #{value};"
     end
 
     def statement(node, env)

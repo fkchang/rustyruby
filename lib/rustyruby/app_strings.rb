@@ -64,7 +64,11 @@ module RustyRuby
       return string_literal_replace(call, env) if %i[sub gsub].include?(call.name)
       return string_padding(call, env) if %i[center ljust].include?(call.name)
       return unless %i[upcase downcase strip].include?(call.name)
-      reject(call, "#{call.name} takes no arguments or block; locale/options are not supported") unless args(call).empty? && !call.block
+      unless args(call).empty? && !call.block
+        require_relative "catalog"
+        hint = call.name == :downcase ? " #{Catalog::ASCII}" : ""
+        reject(call, "#{call.name} takes no arguments or block; locale/options are not supported.#{hint} See rustyrb catalog String##{call.name}")
+      end
       type, receiver = borrowing(call.receiver, env)
       require_present(call.receiver, type, call.name)
       type_mismatch(call.receiver, :string, type, context: "#{call.name} receiver") unless type == :string

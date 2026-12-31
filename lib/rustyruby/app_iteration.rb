@@ -122,7 +122,7 @@ module RustyRuby
       type, = expr(call.receiver, env)
       base = type.is_a?(Array) && type.first == :ref ? type.last : type
       require_present(call.receiver, base, call.name)
-      reject(call.receiver, "#{call.name} currently requires a typed Array") unless base.is_a?(Array) && base.first == :vec && base.last
+      require_array_item(call, base)
       names, body = iteration_parameters(call, call.name == :each ? 1 : 2)
       reference = direct_local_reference(call.receiver)
       local = env[reference.name] if reference

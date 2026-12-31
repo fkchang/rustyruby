@@ -49,6 +49,11 @@ module RustyRuby
         reject(call, "invalid #{call.name} arguments")
       end
       key_type, key = owned(values.first, env)
+      type[1] ||= key_type if %i[string int symbol].include?(key_type)
+      if !type[2] && values.size == 2
+        fallback = insertion_type(values.last, env)
+        type[2] = fallback if fallback && hash_value_type?(fallback)
+      end
       require_hash_members(call.receiver, type)
       type_mismatch(values.first, type[1], key_type, context: "hash key") unless key_type == type[1]
       setup = "let table = #{source}; let key = #{key};"
