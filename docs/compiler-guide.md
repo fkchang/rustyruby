@@ -55,7 +55,7 @@ supported equivalent. For example, `word.downcase(:ascii)` can use
 `word.tr("A-Z", "a-z")`. The compiler leaves the file untouched.
 
 The first rules cover parenthesized `:ascii` case conversion on strings,
-`size` on known string, array and hash locals, and simple statement-form
+`size` on known string, array and hash locals or instance fields, and simple statement-form
 `STDIN.each_line` blocks with one named parameter. The loop suggestion
 adds `with_index(1)` and a fresh unused block parameter. Other options,
 ambiguous slices and unknown receiver types can receive diagnostics with
@@ -70,6 +70,73 @@ characters and line endings. If either check fails, request a new
 diagnostic. After reviewing and applying `replacement`, check again and
 verify native behavior. The [local experiment](../experiments/repair_service/README.md)
 shows a client doing this on temporary copies.
+
+## Repair a program before running tests
+
+Use the CLI when a build encounters an unsupported Ruby idiom. Its help
+lists the covered cases. Run this in a trusted application checkout.
+
+```sh
+rustyrb repair --help
+rustyrb repair app.rb
+rustyrb repair --apply app.rb && rustyrb test test
+```
+
+The first repair command is a preview. Add `--json` for the sequence of
+edits, written files and final status. The compiler works through the first
+diagnostic, edits a copy in memory and checks again. Offsets in a later
+edit refer to the source after earlier edits. It stops after eight edits
+or the first error without a known replacement. An unresolved error leaves
+the preview unwritten. A clean or repairable preview exits zero. A blocked
+or over-limit repair exits nonzero.
+
+`--apply` permits writes only after the whole Ruby check succeeds. Targets
+must be regular, single-link Ruby files inside the entry directory tree.
+The compiler checks the original byte range, file fingerprint and current
+contents, then replaces each file by rename with its previous mode. There
+is no multi-file transaction. A concurrent edit or filesystem failure
+during publication can leave an earlier file written. Inspect the
+`applied` list in JSON and the working diff. Avoid concurrent writers.
+A Ruby check does not establish native correctness or behavioral parity.
+Run your own build and tests after any repair.
+
+For a check script, place the apply command before the existing verification
+step only when that script is supposed to modify source. This lets an agent
+invoke the existing workflow once. Keep ordinary CI verification read-only.
+
+## Connect a local MCP client
+
+Use `rustyrb mcp ENTRY.rb` with a client that speaks MCP over stdio. Pin the
+entry at launch. The client cannot choose an arbitrary path or submit a
+patch. Source writes are off by default. The tools are:
+
+| Tool | Arguments | Purpose |
+| --- | --- | --- |
+| `check` | None | First diagnostic or success |
+| `map` | Optional `focus` and `compact` | Resolved callers, callees and effects |
+| `catalog` | `query` | Receiver or method lookup |
+| `context` | `task`, optional `focus` | Prepare a focused agent prompt |
+| `repair` | Optional `apply` on write-enabled servers | Preview or apply the CLI repair sequence |
+
+Example [Codex MCP configuration](https://developers.openai.com/codex/mcp)
+for an installed executable. Replace both paths with local absolute paths.
+
+```toml
+[mcp_servers.rustyruby]
+command = "/absolute/path/to/rustyrb"
+args = ["mcp", "/absolute/path/to/app/main.rb"]
+```
+
+For a trusted editable project, add `"--allow-write"` between `"mcp"` and
+the entry. A tool request must also pass `apply: true` to change source.
+Run separate servers for separate entry points. Use a launcher that selects
+the project's Ruby 3.4+ environment. Only open trusted code, since
+compile-time package bindings can execute Ruby even in preview mode.
+
+The server speaks the [MCP tools protocol](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
+over newline-delimited JSON-RPC. It shares the compiler service below and
+refreshes it after a write. It has no HTTP listener or arbitrary command
+tool. Native tests stay with the client's normal shell workflow.
 
 ## Keep a compiler session open
 

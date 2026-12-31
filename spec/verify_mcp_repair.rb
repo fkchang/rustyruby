@@ -41,6 +41,27 @@ module MCPRepairChecks
     raise "limit" unless repair("--apply",success:false)["status"] == "limit" && File.read("app.rb") == many * 9
   end
 
+  def verify_instance_field
+    source = <<~APP
+      class Team
+        def initialize(members)
+          @members = members
+        end
+        def hours
+          @members.size * 40
+        end
+      end
+      puts Team.new(["Ada", "Cy"]).hours
+    APP
+    File.write("app.rb",source)
+    expected, err, status = Open3.capture3(RbConfig.ruby, "app.rb")
+    raise err unless status.success?
+    raise "field" unless repair("--apply")["status"] == "applied"
+    raise "field parity" unless cli("run","app.rb") == expected && expected == "80\n"
+    File.write("app.rb",source.sub('["Ada", "Cy"]', "17"))
+    raise "numeric size" unless repair("--apply",success:false)["status"] == "blocked"
+  end
+
   def verify_scope
     Dir.mkdir("project")
     File.write("outside.rb", "def label(s) = s.upcase(:ascii)\n")
@@ -118,6 +139,7 @@ end
 Dir.mktmpdir do |dir|
   Dir.chdir(dir) do
     MCPRepairChecks.verify_cli
+    MCPRepairChecks.verify_instance_field
     MCPRepairChecks.verify_scope
     [false,true].each { |write| MCPRepairChecks.verify_server(write) }
   end

@@ -15,6 +15,12 @@ Use `rustyrb catalog Array` for method names. Query one method with
 examples and limits. A missing entry means the catalog has no information.
 Check the actual call with the compiler.
 
+When the compiler rejects an idiom, try `rustyrb repair --help`.
+Preview with `rustyrb repair ENTRY.rb`. When edits are authorized, run
+`rustyrb repair --apply ENTRY.rb` and then verify the diff and native
+behavior. An [MCP client](compiler-guide.md#connect-a-local-mcp-client)
+can call check, map, catalog, context and repair.
+
 For repeated edits, keep a `rustyrb serve ENTRY.rb` process open and send
 one JSON line such as `{"id":1,"op":"check"}` after saving. Review
 `diagnostic.repair` only after validating its source hash and original

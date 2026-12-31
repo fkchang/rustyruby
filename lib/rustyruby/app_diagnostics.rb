@@ -50,6 +50,9 @@ module RustyRuby
 
     def unsupported_call(node, env)
       type = env[node.receiver.name] if node.receiver.is_a?(Prism::LocalVariableReadNode)
+      if node.name == :size && node.receiver.is_a?(Prism::InstanceVariableReadNode)
+        type = instance_field_read(node.receiver, env)&.first
+      end
       suffix = type ? " for #{type_name(type)}" : ""
       repair = Repair.size(node, type)
       repair ||= Repair.each_line(node) if node.equal?(@discarded_expression)
