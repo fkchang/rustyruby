@@ -19,13 +19,20 @@ commands in `--help`, use them when useful:
 
 - Locate a method with `rustyrb map --compact --focus cost app.rb`. Omit
   `--focus cost` to discover IDs. Inspect source before editing. No callers
-  in the map does not establish dead code.
+  in the map does not establish dead code. For compiler development use
+  `rustyrb map --source --compact --focus RustyRuby::Commands.run lib/rustyruby`.
+  Source edges are lexical candidates. Keep uncertain calls unresolved.
 - Look up an unfamiliar call with `rustyrb catalog 'Array#include?'`.
   For Ruby-level diagnostics use `rustyrb check --json app.rb`. A native
   build already performs that check.
-- After a rejection, preview `rustyrb repair app.rb`. Use `--apply` only
-  for authorized edits, review the diff and run native tests. Avoid adding
-  a mandatory repair step or an MCP dependency.
+- For authorized application edits, `rustyrb verify --repair app.rb --tests test`
+  builds once on clean input and tries fixes only after an eligible rejection.
+  Omit `--repair` to keep sources unchanged. Inspect edits and run the app
+  separately to check behavior. Preview via `rustyrb repair app.rb` if unsure.
+- For deterministic one-row-in, one-row-out filters, use `rustyrb parity
+  --input rows.txt app.rb`. Preserve failing input before changing code.
+  For a hot native test use `assert_allocations(0) { ... }` around the
+  operation after setup. See `docs/developer-tools.md` for limits.
 - During iteration choose `rustyrb test --affected lib/rules.rb test` for
   changed source files or `rustyrb test --cached test` for automatic reuse.
   Keep the final suite uncached. See `docs/agent-development.md` for evidence.

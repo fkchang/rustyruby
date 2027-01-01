@@ -54,9 +54,36 @@ module RustyRuby
     def compile_test(node, name, groups, description, statements)
       @test_metadata << {name: name, groups: groups, description: description, location: location_for(node)}
       env = {}
-      body = statements.map { |part| test_assertion(part, env) || statement(part, env) }
+      body = statements.map { |part| allocation_block(part, env) || test_assertion(part, env) || statement(part, env) }
+      body = [metered_body(node, @max_allocs, body)] if @max_allocs
       @effects&.example(statements)
       "#[test]\nfn #{name}() {\n#{body.join("\n")}\n}"
+    end
+
+    def allocation_block(node, env)
+      return unless node.is_a?(Prism::CallNode) && !node.receiver && node.name == :assert_allocations
+      limit = args(node).first
+      unless args(node).one? && limit.is_a?(Prism::IntegerNode) && (0..2**64-1).cover?(limit.value)
+        reject(node, "assert_allocations expects one nonnegative integer literal")
+      end
+      _, parts = block_parts(node, 0)
+      reject(node, "use either --max-allocs or assert_allocations") if @max_allocs
+      scope = env.dup
+      body = parts.map { |part| test_assertion(part, scope) || statement(part, scope) }
+      merge_owned_moves(env, scope)
+      metered_body(node, limit.value, body)
+    end
+
+    def metered_body(node, limit, body)
+      @test_metadata.last[:metered] = @test_metadata.last.fetch(:metered, 0) + 1
+      site = rust_string(location_for(node).join(":"))
+      <<~RUST
+        {
+          let r2r_before = rustyrb_allocations::calls();
+          #{body.join("\n")}
+          rustyrb_allocations::check(r2r_before, #{limit}_u64, #{site});
+        }
+      RUST
     end
 
     def test_assertion(node, env)

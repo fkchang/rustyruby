@@ -22,6 +22,9 @@ module RustyRuby
   autoload :MCPServer, File.expand_path("mcp_server", __dir__)
   autoload :MethodMap, File.expand_path("method_map", __dir__)
   autoload :RepairLoop, File.expand_path("repair_loop", __dir__)
+  autoload :Verify, File.expand_path("verify", __dir__)
+  autoload :SourceMap, File.expand_path("source_map", __dir__)
+  autoload :Parity, File.expand_path("parity", __dir__)
   autoload :TestCache, File.expand_path("test_cache", __dir__)
 
   module Commands
@@ -38,11 +41,13 @@ module RustyRuby
       "setup" => "Usage: rustyrb setup [--profile nobu|minimal | --with LIST] [--yes] [--no-repl] [--local] [--dry-run]\nChoose tools interactively, or select learn, ratcn, gpui, seaorm, topcoat, resources, ratatui or process-stream. --local uses gems in the current directory.",
       "doctor" => "Usage: rustyrb doctor\nDiagnose tools with temporary build/run checks; never install or reconfigure them.",
       "repl" => "Usage: rustyrb repl [--evcxr PATH] [--rust-backtrace]\nExperimental Ruby prompt over Evcxr 0.23: scalars, collections, and one-time classes. Commands: \\rust, \\reset, \\quit.",
+      "verify" => "Usage: rustyrb verify [--repair] [--tests PATH [--cached]] [--release] [--out PATH] [--plugin PATH] ENTRY.rb\nBuild without running the application. --repair writes only on eligible Ruby rejections, without plugins. --tests runs native tests after the build.",
+      "parity" => "Usage: rustyrb parity [--seed N] [--cases N] [--generator integers|words] [--input FILE] [--oracle FILE] [--json] ENTRY.rb\nCompare trusted CRuby and native one-line-in, one-line-out programs. Report and shrink the first reproducible difference.",
       "repair" => "Usage: rustyrb repair [--apply] [--json] ENTRY.rb\nPreview up to eight compiler-suggested edits. --apply writes only after all Ruby checks pass.\nUse for unsupported size, ASCII case conversion or STDIN.each_line calls. Run your native tests afterward.",
       "mcp" => "Usage: rustyrb mcp [--allow-write] ENTRY.rb\nServe check, map, catalog, context and repair over MCP stdio. Writes require --allow-write and apply=true.",
       "serve" => "Usage: rustyrb serve ENTRY.rb\nLocal JSON lines on stdin and stdout. Operations: check, map, catalog, context, reset, shutdown.",
       "check" => "Usage: rustyrb check [--json] [--watch] [--test] [--plugin PATH_OR_FEATURE ...] ENTRY.rb\nCheck Ruby lowering without invoking Rust or running the program. --test also accepts a test directory.",
-      "test" => "Usage: rustyrb test [--list] [--cached | --affected FILE ...] [--plugin PATH_OR_FEATURE ...] [--format documentation|native] [--name TEXT] [FILE_OR_DIRECTORY ...]\nDocumentation output is the default; both Minitest::Spec and Minitest::Test are supported.\n--affected follows Ruby source dependencies at file level. --list prints selected files. --cached reuses proven pure passes and --cached --list previews individual tests.",
+      "test" => "Usage: rustyrb test [--list] [--cached | --affected FILE ... | --max-allocs N] [--plugin PATH_OR_FEATURE ...] [--format documentation|native] [--name TEXT] [FILE_OR_DIRECTORY ...]\nDocumentation output is the default; both Minitest::Spec and Minitest::Test are supported.\n--affected follows Ruby source dependencies at file level. --list prints selected files. --cached reuses proven pure passes and --cached --list previews individual tests.\n--max-allocs limits each native test body. Use assert_allocations(N) { ... } to exclude setup.",
       "debug-build" => "Usage: rustyrb debug-build [--test] FILE.rb --out NEW_DIRECTORY\nKeep the executable, generated Rust, source map, and LLDB commands.",
       "script" => "Usage: rustyrb FILE.rb [-- ARGS...]",
       "loco-controller" => "Usage: rustyrb loco-controller FILE.rb|APP_DIR\nPrint the posts controller for a SQLite Loco scaffold.",
@@ -53,7 +58,7 @@ module RustyRuby
       "emit" => "Usage: rustyrb emit [--pretty] [--test] [--line-map] [--plugin PATH_OR_FEATURE ...] FILE.rb\nPrint generated Rust without running it. --pretty uses rustfmt when available. --line-map prefixes a tab-separated source map record.",
       "context" => "Usage: rustyrb context [--focus METHOD] ENTRY.rb\nRead a task from stdin and print a prompt with method locations and selected catalog notes.",
       "catalog" => "Usage: rustyrb catalog [--json] [Receiver[#method]]\nList the built-in completion subset. Try rustyrb catalog Array#include?",
-      "map" => "Usage: rustyrb map [--json] [--effects] [--compact] [--focus METHOD] ENTRY.rb\nList application methods and direct calls resolved by the compiler.\n--effects adds inferred effects. --compact prints names and locations. --focus keeps one method and its direct neighbors.",
+      "map" => "Usage: rustyrb map [--source] [--json] [--effects] [--compact] [--focus METHOD] ENTRY_OR_DIR\nList resolved calls. --source indexes Ruby files with Prism only, including the compiler.\n--effects adds inferred effects. --compact prints names and locations. --focus keeps one method and its direct neighbors.",
       "explain" => "Usage: rustyrb explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE\nShow the Rust generated for a Ruby source line."
     }.freeze
 
@@ -94,6 +99,8 @@ module RustyRuby
         path = arguments.first
         print(File.directory?(path) ? Loco.project_controller(path) : Loco.controller(path))
       when "script" then script(arguments)
+      when "verify" then Verify.call(arguments)
+      when "parity" then Parity.call(arguments)
       when "repair"
         RepairLoop.call(arguments)
       when "mcp"
@@ -153,6 +160,7 @@ module RustyRuby
       options = map_options(arguments)
       json = options.delete(:json)
       raise ArgumentError, HELP.fetch("map") unless arguments.one? && !arguments.first.start_with?("-")
+      return SourceMap.call(arguments.first, json: json, **options) if options.delete(:source)
       map = MethodMap.new(arguments.first, **options)
       program(arguments.first, method_map: map, effects: options[:effects])
       return puts map.to_s unless json
@@ -165,6 +173,7 @@ module RustyRuby
         case arguments.shift
         when "--json" then options[:json] = true
         when "--compact" then options[:compact] = true
+        when "--source" then options[:source] = true
         when "--effects" then options[:effects] = Effects.new
         when "--focus"
           raise ArgumentError, HELP.fetch("map") if options[:focus] || arguments.empty? || arguments.first.start_with?("-")
@@ -175,13 +184,13 @@ module RustyRuby
       options
     end
 
-    def self.program(path, plugins: [], tests: false, method_map: nil, sources: nil, effects: nil)
+    def self.program(path, plugins: [], tests: false, method_map: nil, sources: nil, effects: nil, max_allocs: nil)
       raise ArgumentError, "source file does not exist: #{path}" unless File.file?(path)
       registry = RustyRuby::Conversions.new
       plugins.each { |spec| registry.load(spec) }
       if tests
         require_relative "application"
-        return Application.new(path, tests: true, conversions: registry).compile(sources: sources, effects: effects)
+        return Application.new(path, tests: true, conversions: registry, max_allocs: max_allocs).compile(sources: sources, effects: effects)
       end
       RustyRuby::Program.new(path, conversions: registry).compile(method_map: method_map, sources: sources, effects: effects)
     end
@@ -224,6 +233,7 @@ module RustyRuby
       parser = OptionParser.new do |opts|
         opts.on("--plugin PATH_OR_FEATURE") { |v| options[:plugins] << v }
         opts.on("--format FORMAT", %w[native documentation]) { |v| options[:format] = v }
+        opts.on("--max-allocs N", Integer) { |v| options[:max_allocs] = v }
         opts.on("--cached") { options[:cached] = true }
         opts.on("--list") { options[:list] = true }
         opts.on("--affected FILE") { |v| options[:affected] << v }
@@ -235,7 +245,7 @@ module RustyRuby
     end
 
     def self.validate_test_flags(arguments)
-      allowed = %w[--plugin --format --name --affected --list --cached]
+      allowed = %w[--plugin --format --name --affected --list --cached --max-allocs]
       arguments.each do |argument|
         next unless argument.start_with?("--")
         raise OptionParser::InvalidOption, argument unless allowed.include?(argument.split("=", 2).first)
@@ -244,10 +254,14 @@ module RustyRuby
 
     def self.tests(arguments)
       options = test_options(arguments)
+      if (limit = options[:max_allocs])
+        raise ArgumentError, "expected nonnegative allocation limit" unless (0..2**64-1).cover?(limit)
+        raise ArgumentError, "use --max-allocs on unfiltered test files" if options[:cached] || options[:list] || options[:affected].any?
+      end
       run_tests(test_files(arguments), **options)
     end
 
-    def self.run_tests(files, plugins:, format:, name: nil, cached: false, list: false, affected: [])
+    def self.run_tests(files, plugins:, format:, name: nil, cached: false, list: false, affected: [], max_allocs: nil)
       raise ArgumentError, "--list selects files and cannot filter individual tests by --name" if list && name
       if cached
         raise ArgumentError, "--cached supports --list and --plugin, not --affected, --name or native format" if !affected.empty? || name || format == "native"
@@ -259,20 +273,21 @@ module RustyRuby
         files = selected.keys
       end
       reporter = TestReporter.new(name: name) if format == "documentation" || name
-      execute_tests(files, plugins, selected, reporter)
+      execute_tests(files, plugins, selected, reporter, max_allocs)
     end
 
-    def self.execute_tests(files, plugins, selected, reporter)
+    def self.execute_tests(files, plugins, selected, reporter, max_allocs)
       failed = false
       files.each do |path|
-        compiled = selected ? selected.fetch(path) : program(path, plugins: plugins, tests: true)
+        compiled = selected ? selected.fetch(path) : program(path, plugins: plugins, tests: true, max_allocs: max_allocs)
         Dir.mktmpdir("rustyruby-test-") do |directory|
           binary = File.join(directory, "tests")
           compile_native(compiled, path, binary, test: true)
           if reporter
             reporter.run(binary, compiled.tests)
           else
-            failed = true unless system([binary, binary])
+            flags = metered?(compiled) ? %w[--test-threads=1 --nocapture] : []
+            failed = true unless system([binary, binary], *flags)
           end
         end
       end
@@ -385,15 +400,31 @@ module RustyRuby
       puts program(entry, plugins: plugins).explain(Integer(match[2]), file: arguments.size == 2 ? match[1] : nil)
     end
 
+    def self.metered?(compiled)
+      compiled.tests&.any? { |test| test[:metered] }
+    end
+
+    def self.meter_flags(compiled, binary)
+      return [] unless metered?(compiled)
+      raise ArgumentError, "allocation budgets require a standalone test without Cargo dependencies" unless compiled.dependencies.empty?
+      library = File.join(File.dirname(binary), "librustyrb_allocations.rlib")
+      path = File.join(__dir__, "allocations.rs")
+      _, err, status = Open3.capture3(toolchain.environment, toolchain.rustc, "--edition=2021", "-O",
+        "--crate-name", "rustyrb_allocations", "--crate-type", "rlib", path, "-o", library)
+      raise ArgumentError, "allocation meter build failed: #{err}" unless status.success?
+      ["--extern", "rustyrb_allocations=#{library}"]
+    end
+
     def self.compile_native(compiled, path, binary, release: false, test: false, debug: false)
       toolchain.ensure!
+      meter = test ? meter_flags(compiled, binary) : []
       return compile_with_cargo(compiled, path, binary, release: release, test: test, debug: debug) unless (compiled.dependencies || {}).empty?
 
       source = File.join(File.dirname(binary), "program.rs")
       File.write(source, compiled.source)
       flags = release ? ["-C", "opt-level=3"] : []
       flags += ["-C", "debuginfo=2"] if debug
-      flags << "--test" if test
+      flags.push("--test", *meter) if test
       _stdout, stderr, status = Open3.capture3(toolchain.environment, toolchain.rustc, "--edition=2021", "--crate-name", "rustyruby_program",
                                                "--error-format=json", "-A", "unused_variables", *flags, source, "-o", binary)
       stderr.each_line do |line|

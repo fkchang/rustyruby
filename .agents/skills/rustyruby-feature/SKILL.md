@@ -10,6 +10,10 @@ Use a trusted application directory. In the RustyRuby repository use
 If available, check `rustyrb catalog 'Receiver#method'` for supported
 forms. An unlisted name is inconclusive. Before adding a conversion for
 an empty array or hash, check whether a later local write supplies its type.
+When changing the compiler, `rustyrb map --source --focus
+'RustyRuby::Application#call_expr' lib/rustyruby` can suggest call sites.
+For standalone line filters, `rustyrb parity --input rows.txt app.rb`
+reduces reproducible mismatches. Save the reduced case as a regression.
 Run the smallest Ruby example without the plugin first. If it already
 compiles correctly, use the built-in method. Parser changes, new type rules
 and diagnostics usually require a compiler change.

@@ -16,6 +16,14 @@ absent. The map provides no allocation count. Measure the actual hot path.
 Keep compiler latency, native runtime and agent usage separate in reports.
 See `docs/agent-development.md` for examples.
 
+For standalone native tests, `rustyrb test --max-allocs N TEST.rb`
+counts allocations and reallocations across each example. To exclude setup,
+use a top-level `assert_allocations(N) { ... }` in the example instead.
+Keep budgets deterministic, check the result inside the block, and verify
+a deliberate copy exceeds the budget. Counts are process-wide, not bytes.
+For line filters, compare with `rustyrb parity --input rows.txt app.rb`
+before timing. See `docs/developer-tools.md`.
+
 ## Choose the mode
 
 - **Audit** when asked for opportunities. Use temporary builds and report

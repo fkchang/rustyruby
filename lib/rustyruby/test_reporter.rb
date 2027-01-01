@@ -22,10 +22,11 @@ module RustyRuby
         next if @filter && !description.include?(@filter)
         headings(example[:groups])
         out, err, status = Open3.capture3([binary, binary], "--exact", example[:name], "--nocapture", "--color", "never")
+        passed = status.success? && budgets_passed?(example, err)
         @total += 1
-        @failures += 1 unless status.success?
-        puts "#{'  ' * @groups.length}#{example[:description]}#{' (FAILED)' unless status.success?}"
-        if status.success?
+        @failures += 1 unless passed
+        puts "#{'  ' * @groups.length}#{example[:description]}#{' (FAILED)' unless passed}"
+        if passed
           yield example[:name] if block_given? && out.match?(/^test result: ok\. 1 passed; 0 failed;/)
           next
         end
@@ -41,6 +42,17 @@ module RustyRuby
     end
 
     private
+
+    def budgets_passed?(example, err)
+      return true unless example[:metered]
+      results = err.lines.grep(/^rustyrb allocations:/)
+      if results.size != example[:metered]
+        warn "Expected #{example[:metered]} allocation measurements, got #{results.size}"
+        return false
+      end
+      puts results
+      true
+    end
 
     def report_failure(example, out, err)
       puts "    #{example[:location].join(':')}"

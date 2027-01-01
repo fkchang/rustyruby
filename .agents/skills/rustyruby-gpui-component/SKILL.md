@@ -40,6 +40,9 @@ handles on their owning thread. Release I/O locks before UI callbacks or
 worker joins. Serialize writes to a shared path and test cancellation while
 work is in flight. See `docs/compiler-guide.md` under Concurrency review.
 
+Use `rustyrb map --source --compact PATH` to locate Ruby component code
+without launching a window. Check allocation budgets in an isolated,
+standalone policy test. Cargo-backed UI tests cannot use this meter.
 Use `rustyrb check` only for a supported Ruby entry. It cannot validate the
 Rust adapter or visual behavior. The component check compiles and runs native tests. Use the demo to check behavior
 visually where available and report whether it was exercised. Prefer

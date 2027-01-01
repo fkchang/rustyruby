@@ -117,7 +117,7 @@ module RustyRuby
       end
     end
 
-    def initialize(path, conversions: Conversions.new, tests: false, persistent_locals: false, inspect_local: nil)
+    def initialize(path, conversions: Conversions.new, tests: false, max_allocs: nil, persistent_locals: false, inspect_local: nil)
       @path = path
       @persistent_locals = persistent_locals
       @inspect_local = inspect_local
@@ -127,6 +127,7 @@ module RustyRuby
       @owned_binding_sequence = 0
       @mixins = {}
       @tests = tests
+      @max_allocs = max_allocs
       @test_definitions = []
       @conversions = conversions || Conversions.new
       @features = Set.new

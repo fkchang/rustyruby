@@ -25,7 +25,7 @@ module RustyRuby
       @effects = Effects.new
       source = CheckSources.new
       @compiled = Commands.program(path, plugins: plugins, tests: true, sources: source, effects: @effects)
-      @enabled = plugins.empty? && !source.external && @effects.simple?(@compiled)
+      @enabled = plugins.empty? && !source.external && !Commands.metered?(@compiled) && @effects.simple?(@compiled)
       root = File.join(File.dirname(BuildCache.root), "test-passes-v1")
       @receipt = File.join(root, digest(File.realpath(path)) + ".json")
       @unit = digest([scope, @compiled.source])
