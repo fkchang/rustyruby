@@ -237,6 +237,10 @@ files locally. [Contribute the same files upstream](docs/extensions.md#send-the-
 
 ## Working with an AI agent
 
+Start with `rustyrb --help`, then try `rustyrb verify --help` for a
+build example. The [Blood comparison and study results](docs/agent-development.md)
+show when these tools helped and where a simpler command was faster.
+
 [Four developer workflows](docs/developer-tools.md) cover ordinary Ruby
 source navigation, checking a native build, reducing failing inputs and
 catching extra allocations. Try them from the checkout.

@@ -41,13 +41,13 @@ module RustyRuby
       "setup" => "Usage: rustyrb setup [--profile nobu|minimal | --with LIST] [--yes] [--no-repl] [--local] [--dry-run]\nChoose tools interactively, or select learn, ratcn, gpui, seaorm, topcoat, resources, ratatui or process-stream. --local uses gems in the current directory.",
       "doctor" => "Usage: rustyrb doctor\nDiagnose tools with temporary build/run checks; never install or reconfigure them.",
       "repl" => "Usage: rustyrb repl [--evcxr PATH] [--rust-backtrace]\nExperimental Ruby prompt over Evcxr 0.23: scalars, collections, and one-time classes. Commands: \\rust, \\reset, \\quit.",
-      "verify" => "Usage: rustyrb verify [--repair] [--tests PATH [--cached]] [--release] [--out PATH] [--plugin PATH] ENTRY.rb\nBuild without running the application. --repair writes only on eligible Ruby rejections, without plugins. --tests runs native tests after the build.",
-      "parity" => "Usage: rustyrb parity [--seed N] [--cases N] [--generator integers|words] [--input FILE] [--oracle FILE] [--json] ENTRY.rb\nCompare trusted CRuby and native one-line-in, one-line-out programs. Report and shrink the first reproducible difference.",
+      "verify" => "Usage: rustyrb verify [--repair] [--tests PATH [--cached]] [--release] [--out PATH] [--plugin PATH] ENTRY.rb\nBuild without running the application. --repair writes only on eligible Ruby rejections, without plugins. --tests runs native tests after the build.\nTry: rustyrb verify app.rb --tests test\nPreview fixes with rustyrb repair app.rb before authorizing writes. Review the diff even if native tests fail.",
+      "parity" => "Usage: rustyrb parity [--seed N] [--cases N] [--generator integers|words] [--input FILE] [--oracle FILE] [--json] ENTRY.rb\nCompare trusted CRuby and native one-line-in, one-line-out programs. Shrink the first output mismatch when it reproduces alone.\nTry: rustyrb parity --seed 4512 --cases 512 filter.rb\nReplay: rustyrb parity --input rows.txt filter.rb (replaces generation).\n--oracle runs a separate Ruby reference. Each row needs one UTF-8 output line. Crashes are errors.",
       "repair" => "Usage: rustyrb repair [--apply] [--json] ENTRY.rb\nPreview up to eight compiler-suggested edits. --apply writes only after all Ruby checks pass.\nUse for unsupported size, ASCII case conversion or STDIN.each_line calls. Run your native tests afterward.",
       "mcp" => "Usage: rustyrb mcp [--allow-write] ENTRY.rb\nServe check, map, catalog, context and repair over MCP stdio. Writes require --allow-write and apply=true.",
       "serve" => "Usage: rustyrb serve ENTRY.rb\nLocal JSON lines on stdin and stdout. Operations: check, map, catalog, context, reset, shutdown.",
       "check" => "Usage: rustyrb check [--json] [--watch] [--test] [--plugin PATH_OR_FEATURE ...] ENTRY.rb\nCheck Ruby lowering without invoking Rust or running the program. --test also accepts a test directory.",
-      "test" => "Usage: rustyrb test [--list] [--cached | --affected FILE ... | --max-allocs N] [--plugin PATH_OR_FEATURE ...] [--format documentation|native] [--name TEXT] [FILE_OR_DIRECTORY ...]\nDocumentation output is the default; both Minitest::Spec and Minitest::Test are supported.\n--affected follows Ruby source dependencies at file level. --list prints selected files. --cached reuses proven pure passes and --cached --list previews individual tests.\n--max-allocs limits each native test body. Use assert_allocations(N) { ... } to exclude setup.",
+      "test" => "Usage: rustyrb test [--list] [--cached | --affected FILE ... | --max-allocs N] [--plugin PATH_OR_FEATURE ...] [--format documentation|native] [--name TEXT] [FILE_OR_DIRECTORY ...]\nDocumentation output is the default; both Minitest::Spec and Minitest::Test are supported.\n--affected follows Ruby source dependencies at file level. --list prints selected files. --cached reuses proven pure passes and --cached --list previews individual tests.\n--max-allocs limits each native test body. Use assert_allocations(N) { ... } to exclude setup.\nTry: rustyrb test --max-allocs 0 test/math_test.rb\nBudgets require standalone tests without Cargo dependencies. CLI limits cannot be combined with --list, --cached or --affected.",
       "debug-build" => "Usage: rustyrb debug-build [--test] FILE.rb --out NEW_DIRECTORY\nKeep the executable, generated Rust, source map, and LLDB commands.",
       "script" => "Usage: rustyrb FILE.rb [-- ARGS...]",
       "loco-controller" => "Usage: rustyrb loco-controller FILE.rb|APP_DIR\nPrint the posts controller for a SQLite Loco scaffold.",
@@ -58,7 +58,7 @@ module RustyRuby
       "emit" => "Usage: rustyrb emit [--pretty] [--test] [--line-map] [--plugin PATH_OR_FEATURE ...] FILE.rb\nPrint generated Rust without running it. --pretty uses rustfmt when available. --line-map prefixes a tab-separated source map record.",
       "context" => "Usage: rustyrb context [--focus METHOD] ENTRY.rb\nRead a task from stdin and print a prompt with method locations and selected catalog notes.",
       "catalog" => "Usage: rustyrb catalog [--json] [Receiver[#method]]\nList the built-in completion subset. Try rustyrb catalog Array#include?",
-      "map" => "Usage: rustyrb map [--source] [--json] [--effects] [--compact] [--focus METHOD] ENTRY_OR_DIR\nList resolved calls. --source indexes Ruby files with Prism only, including the compiler.\n--effects adds inferred effects. --compact prints names and locations. --focus keeps one method and its direct neighbors.",
+      "map" => "Usage: rustyrb map [--source] [--json] [--effects] [--compact] [--focus METHOD] ENTRY_OR_DIR\nTry: rustyrb map --compact --focus cost app.rb\nFor ordinary Ruby: rustyrb map --source --focus 'Shop#total' lib\n--source reads files without running them. Links are tentative. Dynamic callers can be missing. Omit --effects in this mode.\n--effects adds inferred effects. --compact prints names and locations. --focus keeps one method and its direct neighbors.",
       "explain" => "Usage: rustyrb explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE\nShow the Rust generated for a Ruby source line."
     }.freeze
 
@@ -286,13 +286,17 @@ module RustyRuby
           if reporter
             reporter.run(binary, compiled.tests)
           else
-            flags = metered?(compiled) ? %w[--test-threads=1 --nocapture] : []
-            failed = true unless system([binary, binary], *flags)
+            failed = true unless run_test_binary(binary, compiled)
           end
         end
       end
       failed = !reporter.finish if reporter
       exit 1 if failed
+    end
+
+    def self.run_test_binary(binary, compiled)
+      flags = metered?(compiled) ? %w[--test-threads=1 --nocapture] : []
+      system([binary, binary], *flags)
     end
 
     def self.parse_plugins(arguments, emit_flags: nil)
@@ -427,6 +431,11 @@ module RustyRuby
       flags.push("--test", *meter) if test
       _stdout, stderr, status = Open3.capture3(toolchain.environment, toolchain.rustc, "--edition=2021", "--crate-name", "rustyruby_program",
                                                "--error-format=json", "-A", "unused_variables", *flags, source, "-o", binary)
+      report_native_errors(stderr, compiled, path, source)
+      propagate_status(status) unless status.success?
+    end
+
+    def self.report_native_errors(stderr, compiled, path, source)
       stderr.each_line do |line|
         begin
           diagnostic = JSON.parse(line)
@@ -436,7 +445,6 @@ module RustyRuby
           warn line.chomp
         end
       end
-      propagate_status(status) unless status.success?
     end
 
     def self.write_cargo_project(compiled, directory)

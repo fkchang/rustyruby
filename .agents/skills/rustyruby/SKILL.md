@@ -15,7 +15,8 @@ section of `docs/differences-from-ruby.md` or `docs/for_llms.md`.
 ## Ask the compiler a specific question
 
 Keep the project's usual check command. If the pinned CLI lists these
-commands in `--help`, use them when useful:
+commands in `--help`, use `rustyrb COMMAND --help` for examples and limits.
+See `docs/developer-tools.md` for replay and allocation examples.
 
 - Locate a method with `rustyrb map --compact --focus cost app.rb`. Omit
   `--focus cost` to discover IDs. Inspect source before editing. No callers

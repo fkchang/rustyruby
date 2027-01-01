@@ -42,7 +42,12 @@ module Exercises
         !value.empty?
       end
     APP
-    fixture = +<<~'APP'
+    fixture = lookup_spec
+    File.write(File.join(dir,"lookup_test.rb"),fixture)
+  end
+
+  def lookup_spec
+    +<<~'APP'
       require "minitest/autorun"
       require_relative "lookup"
       describe "values" do
@@ -54,12 +59,12 @@ module Exercises
         end
       end
     APP
-    if arm == "tools"
-      fixture.sub!('    assert present', "    assert_allocations(0) do\n      assert present")
-      fixture.sub!('    refute present(table, 3)', "      refute present(table, 3)\n    end")
-      fixture.sub!('    refute present(table, 2)', '      refute present(table, 2)')
-    end
-    File.write(File.join(dir,"lookup_test.rb"),fixture)
+  end
+
+  def add_budget(fixture)
+    fixture.sub!('    assert present', "    assert_allocations(0) do\n      assert present")
+    fixture.sub!('    refute present(table, 3)', "      refute present(table, 3)\n    end")
+    fixture.sub!('    refute present(table, 2)', '      refute present(table, 2)')
   end
 
   def run(baseline,root)

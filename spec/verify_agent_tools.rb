@@ -17,6 +17,15 @@ module AgentToolChecks
     success ? out : out + err
   end
 
+  def help
+    overview = cli("--help")
+    %w[map verify parity test].each do |command|
+      raise overview unless overview.include?(command)
+      details = cli(command, "--help")
+      raise details unless details.include?("Try: rustyrb #{command} ")
+    end
+  end
+
   def verify
     File.write("main.rb", "require_relative 'rules'\nputs count([1, 2])\n")
     File.write("rules.rb", "def count(xs) = xs.size\n")
@@ -45,7 +54,10 @@ module AgentToolChecks
     cli("parity","--input","case.txt","--oracle",NORMALIZE,"wrong.rb",success:false)
     cli("parity","--cases","0",NORMALIZE,success:false)
     cli("parity","--seed","1","--input","case.txt",NORMALIZE,success:false)
-    File.write("words.rb", 'STDIN.each_line.with_index(1) { |line, number| puts line.chomp }')
+  end
+
+  def parity_inputs
+    File.write("words.rb", 'STDIN.each_line.with_index(1) { |line, _number| puts line.chomp }')
     cli("parity","--generator","words","--cases","16","words.rb")
     File.binwrite("case.txt","\xff")
     cli("parity","--input","case.txt","words.rb",success:false)
@@ -69,7 +81,7 @@ module AgentToolChecks
     cli("test","--max-allocs","0","--cached","all.rb",success:false)
   end
 
-  def source
+  def write_sources
     File.write("left.rb", "module Left; def value = 1; end\nmodule Right; def value = 2; end\n")
     File.write("client.rb", <<~APP)
       File.write("BAD","oops")
@@ -84,6 +96,10 @@ module AgentToolChecks
         end
       end
     APP
+  end
+
+  def source
+    write_sources
     assert_graph
     File.write("extra.rb","class Client; def helper = 3; end\n")
     cli("map","--source","--focus","Client#helper",".",success:false)
@@ -104,7 +120,7 @@ module AgentToolChecks
   end
 end
 
-%i[verify parity budget source].each do |operation|
+%i[help verify parity parity_inputs budget source].each do |operation|
   Dir.mktmpdir { |dir| Dir.chdir(dir) { AgentToolChecks.public_send(operation) } }
   puts "#{operation} passed"
 end

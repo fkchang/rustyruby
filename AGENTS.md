@@ -19,6 +19,11 @@ For generated I/O, callbacks or parallel workers, apply the
 [compiler concurrency review](docs/compiler-guide.md#concurrency-review).
 Run the focused stress and CRuby parity checks listed there.
 
+For compiler navigation, use `bin/rustyrb map --source --focus METHOD lib/rustyruby`.
+Treat links as hints. See [developer tools](docs/developer-tools.md) for
+verification, line parity and native allocation budgets. Use ordinary
+read-only checks unless source repairs are authorized.
+
 ## Concurrent work and publication
 
 Give each active thread its own worktree and a clear scope. Fetch origin

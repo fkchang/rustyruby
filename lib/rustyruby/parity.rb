@@ -8,6 +8,8 @@ module RustyRuby
   # One independent, newline-terminated result per input row.
   class Parity
     DEFAULT_SEED = 4512
+    DEFAULT_CASES = 512
+    ERROR_PREVIEW_BYTES = 512
     MAX_CASES = 10_000
     MAX_BYTES = 4 * 1024 * 1024
     MAX_REDUCTIONS = 48
@@ -36,7 +38,7 @@ module RustyRuby
     private
 
     def parse(argv)
-      @seed, @count, @generator = DEFAULT_SEED, 512, "integers"
+      @seed, @count, @generator = DEFAULT_SEED, DEFAULT_CASES, "integers"
       explicit = argv.any? { |arg| %w[--seed --cases --generator].include?(arg.split("=",2).first) }
       OptionParser.new do |opts|
         opts.require_exact = true
@@ -119,6 +121,7 @@ module RustyRuby
     class InvalidRun < StandardError; end
 
     def mismatch?(row)
+      return false if @probes >= MAX_REDUCTIONS
       @probes += 1
       reference, native = evaluate([row])
       reference != native
@@ -143,7 +146,7 @@ module RustyRuby
         File.binwrite(File.join(dir,"in"),data)
         captured = %w[in out err].map { |name| File.join(dir,name) }
         status = launch(command,dir,*captured)
-        err = File.binread(captured.last, 512).to_s
+        err = File.binread(captured.last, ERROR_PREVIEW_BYTES).to_s
         raise InvalidRun, "#{command.last} failed: #{err.force_encoding("UTF-8").scrub}" unless status.success? && err.empty?
         out = File.binread(captured[1], MAX_BYTES + 1).to_s.force_encoding("UTF-8")
         raise InvalidRun, "output exceeds #{MAX_BYTES} bytes" if out.bytesize > MAX_BYTES

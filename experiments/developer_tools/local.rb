@@ -30,8 +30,8 @@ module LocalChecks
     end
   end
 
-  def lookup
-    <<~RUBY_SOURCE
+  VALUE_BYTES = 4096
+  LOOKUP = <<~RUBY_SOURCE
       require "minitest/autorun"
       def hits(table, key)
         count = 0
@@ -42,23 +42,22 @@ module LocalChecks
       end
       describe "budget" do
         it "checks a stored value" do
-          table = {1 => "#{"a"*4096}"}
+          table = {1 => "#{"a"*VALUE_BYTES}"}
           assert_allocations(0) do
             assert_equal #{LOOKUPS}, hits(table, 1)
           end
         end
       end
-    RUBY_SOURCE
-  end
+  RUBY_SOURCE
 
   def budget(dir)
     file = File.join(dir,"test.rb")
-    File.write(file,lookup)
+    File.write(file,LOOKUP)
     normal = run("test",file)
-    File.write(file,lookup.sub('count += 1 unless table.fetch(key, "").empty?', "value = table.fetch(key, \"\")\n    count += 1 unless value.empty?"))
+    File.write(file,LOOKUP.sub('count += 1 unless table.fetch(key, "").empty?', "value = table.fetch(key, \"\")\n    count += 1 unless value.empty?"))
     copy = run("test",file,success:false)
     raise copy unless copy.include?("allocation budget exceeded")
-    {calls:LOOKUPS,bytes:4096,borrowed:Integer(normal[/allocations: (\d+)/,1]),copy:Integer(copy[/allocations: (\d+)/,1])}
+    {calls:LOOKUPS,bytes:VALUE_BYTES,borrowed:Integer(normal[/allocations: (\d+)/,1]),copy:Integer(copy[/allocations: (\d+)/,1])}
   end
 
   def navigation

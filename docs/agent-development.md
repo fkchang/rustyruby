@@ -2,6 +2,11 @@
 
 **Start with the smallest question the compiler can answer.** If you know which method needs work, ask for that method and its immediate neighbors. If you already know the edit, make it and run the project's checks. In the repair pilot the original check command used the fewest model responses.
 
+The Blood investigation is complete. The four [developer workflows](developer-tools.md)
+and bundled skills are maintained with the compiler. Use `rustyrb COMMAND --help`
+for examples. Future experiments should start with a concrete development
+problem and compare against the simplest command that solves it.
+
 ## Where RustyRuby stands against Blood
 
 Blood inspired several of these workflows. The comparison below asks which jobs a RustyRuby developer can do today. **Every measurement compares RustyRuby workflows on the same task. We did not benchmark RustyRuby against Blood.** A dash means the study didn't measure that outcome. The experiment links refer to the source checkout.

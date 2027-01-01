@@ -73,6 +73,10 @@ elsif ARGV.first == "--help" || ARGV.first == "-h"
   puts <<~HELP
     Usage: rustyrb FILE.rb [-- ARGS...]   Build ./FILE and run it
            rustyrb COMMAND [OPTIONS]
+    For development, start with rustyrb COMMAND --help for examples:
+      map       Find callers          verify   Build and optionally test
+      parity    Compare with Ruby     test     Run specs or limit allocations
+
       --version                           Show the compiler gem version
       setup [--profile NAME | --with LIST]  Choose tools and gems (see setup --help)
       skills [list|install [--to DIR]]    Show or copy project-local agent skills
@@ -88,7 +92,7 @@ elsif ARGV.first == "--help" || ARGV.first == "-h"
       serve ENTRY.rb                      Read compiler requests as JSON lines on stdin
       check [--json] [--watch] [--test] [--plugin PATH] ENTRY.rb
                                            Check Ruby without building or running
-      test [--list] [--cached | --affected FILE | --max-allocs N] [--format documentation] [--name TEXT] [--plugin PATH] [FILE_OR_DIRECTORY ...]
+      test [--cached | --affected FILE | --max-allocs N] [PATH ...]
                                            Compile and run native Minitest tests/specs
       debug-build [--test] FILE.rb --out DIR
                                            Keep a native debug build and Ruby source map
@@ -104,8 +108,8 @@ elsif ARGV.first == "--help" || ARGV.first == "-h"
                                            Print complete standalone Rust source
       context [--focus METHOD] ENTRY.rb    Read a task from stdin and print a local agent prompt
       catalog [--json] [Receiver[#method]]  Show built-in receiver methods and usage
-      map [--source] [--json] [--effects] [--compact] [--focus METHOD] ENTRY_OR_DIR
-                                           List methods and resolved calls
+      map [--source] [--compact] [--focus METHOD] ENTRY_OR_DIR
+                                           Find calls in an app or index ordinary Ruby with --source
       explain [--plugin PATH_OR_FEATURE ...] [ENTRY.rb] FILE.rb:LINE
                                            Explain generated Rust for a Ruby line
       loco-controller FILE.rb|APP_DIR      Print the generated Loco controller
