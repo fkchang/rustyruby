@@ -237,6 +237,20 @@ files locally. [Contribute the same files upstream](docs/extensions.md#send-the-
 
 ## Working with an AI agent
 
+[Four developer workflows](docs/developer-tools.md) cover ordinary Ruby
+source navigation, checking a native build, reducing failing inputs and
+catching extra allocations. Try them from the checkout.
+
+```sh
+bin/rustyrb map --source --compact --focus RustyRuby::Commands.run lib/rustyruby
+bin/rustyrb verify examples/agent_tools/normalize.rb --tests examples/agent_tools
+bin/rustyrb parity --seed 4512 examples/agent_tools/normalize.rb
+bin/rustyrb test --max-allocs 0 experiments/spec_workflow/test
+```
+
+Add `--repair` to `verify` only when you want the compiler to edit
+source on a supported rejection. A successful build skips repair.
+
 When you know the method, give the agent its location and direct callers.
 For example, this shows where Red Leader scores a search, who calls it and
 which helper scores each word.
@@ -245,7 +259,7 @@ which helper scores each word.
 bin/rustyrb map --focus cost examples/chat_canvas/hosted/match.rb
 ```
 
-We ran six studies covering 160 agent sessions. Here are four results
+We ran seven studies covering 208 agent sessions. Here are five results
 that changed how we use the compiler. Each row has its own baseline.
 
 | Workflow | Agent time | Uncached tokens | What else happened |
@@ -253,6 +267,7 @@ that changed how we use the compiler. Each row has its own baseline.
 | [Focused map vs no map](experiments/map_build/results.md) | −8.2% | **−25.2%** | All six changes passed in both groups. |
 | [Catalog guidance and inference vs earlier compiler](experiments/catalog_feedback/results.md) | −11.4% | +24.6% | Failed builds fell from five to zero. |
 | [Cached vs full native tests](experiments/effect_cache/results.md) | +9.1% | +15.6% | Identical-code replays ran the tests 51.6% faster. |
+| [Reactive verification vs ordinary build](experiments/developer_tools/results.md) | +2.0% | +5.3% | Agents saw 3 failed builds instead of 16 across 18 pairs. |
 | [CLI repair vs MCP repair](experiments/mcp_repair/results.md) | −3.1% | −10.8% | The original check workflow beat both on time and usage. |
 
 Uncached tokens count fresh input plus output. These small pilots measure

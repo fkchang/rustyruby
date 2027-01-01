@@ -1,5 +1,10 @@
 # Find callers before changing a method
 
+For ordinary Ruby or the compiler itself, use
+[`map --source`](developer-tools.md#navigate-the-compiler-itself).
+It returns lexical candidates with explicit uncertainty. The default
+mode below checks a RustyRuby application and resolves calls during lowering.
+
 Run the compiler on the same entry file you would pass to `rustyrb run`. It
 reads the application's sources and lowers them to Rust in memory. It does
 not invoke rustc or run the application. As with `emit`, use trusted projects

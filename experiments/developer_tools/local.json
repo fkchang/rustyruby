@@ -1,0 +1,37 @@
+{
+  "ruby": "ruby 3.4.10 (2026-06-30 revision 2b0b7728dc) +PRISM [arm64-darwin23]",
+  "parity": [
+    {
+      "seed": 4512,
+      "passed": 512,
+      "original": "-3,0,8,-4,6,-9,-7,7,-12,-11,-3,-2,12,6,11,-12,-10,12,1,-7,12,-1,7",
+      "reduced": {
+        "input": "0,0",
+        "cruby": "0\n",
+        "native": "0,0\n"
+      }
+    },
+    {
+      "seed": 89,
+      "passed": 512,
+      "original": "-8,1,10,-1,-7,-4,6,-11,-5,12,-12,11,10,8,5,-6,12,10,10",
+      "reduced": {
+        "input": "0,0",
+        "cruby": "0\n",
+        "native": "0,0\n"
+      }
+    }
+  ],
+  "budget": {
+    "calls": 1000,
+    "bytes": 4096,
+    "borrowed": 0,
+    "copy": 1000
+  },
+  "navigation": {
+    "files": 102,
+    "method_ids": 1092,
+    "cli_ms": 357.28,
+    "verified_edges": 8
+  }
+}

@@ -45,6 +45,10 @@ module AgentToolChecks
     cli("parity","--input","case.txt","--oracle",NORMALIZE,"wrong.rb",success:false)
     cli("parity","--cases","0",NORMALIZE,success:false)
     cli("parity","--seed","1","--input","case.txt",NORMALIZE,success:false)
+    File.write("words.rb", 'STDIN.each_line.with_index(1) { |line, number| puts line.chomp }')
+    cli("parity","--generator","words","--cases","16","words.rb")
+    File.binwrite("case.txt","\xff")
+    cli("parity","--input","case.txt","words.rb",success:false)
     File.write("single.rb","puts 42\n")
     cli("parity","single.rb",success:false)
   end

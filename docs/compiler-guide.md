@@ -4,6 +4,9 @@
 
 [Follow the performance investigation](engineering/ruby-to-rust-performance.md) from type inference through ownership and concurrency to Red Leader’s UTF-8 matcher.
 
+[Developer tools](developer-tools.md) explains `verify --repair`,
+`parity`, native allocation limits and `map --source` for ordinary Ruby.
+
 ## Check an edit before building
 
 Use `check` for quick feedback while editing a supported Ruby application.
@@ -100,9 +103,10 @@ during publication can leave an earlier file written. Inspect the
 A Ruby check does not establish native correctness or behavioral parity.
 Run your own build and tests after any repair.
 
-For a check script, place the apply command before the existing verification
-step only when that script is supposed to modify source. This lets an agent
-invoke the existing workflow once. Keep ordinary CI verification read-only.
+For a check script, `rustyrb verify --repair app.rb --tests test` tries the
+build first and enters repair only on an eligible error. Use this only
+when the script is supposed to modify source. Keep ordinary CI verification
+read-only.
 
 ## Connect a local MCP client
 

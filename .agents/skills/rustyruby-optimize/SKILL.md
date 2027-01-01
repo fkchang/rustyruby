@@ -21,6 +21,9 @@ counts allocations and reallocations across each example. To exclude setup,
 use a top-level `assert_allocations(N) { ... }` in the example instead.
 Keep budgets deterministic, check the result inside the block, and verify
 a deliberate copy exceeds the budget. Counts are process-wide, not bytes.
+When a budget fails, inspect `rustyrb emit --test TEST.rb` for copies in
+the measured helper before trying alternatives. Recheck the budget and
+behavior after the edit.
 For line filters, compare with `rustyrb parity --input rows.txt app.rb`
 before timing. See `docs/developer-tools.md`.
 

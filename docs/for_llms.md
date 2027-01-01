@@ -6,6 +6,12 @@ binding, `rustyruby-gpui-component` for a desktop component, and
 `rustyruby-optimize` for a release benchmark or compiler revisit. In an app,
 `rustyrb skills install` copies these into `.agents/skills` on request.
 
+For one native verification step, `rustyrb verify app.rb --tests test`
+builds without executing the app. Add `--repair` only when source edits
+are authorized. For line filters use `rustyrb parity --input rows.txt app.rb`.
+For allocation limits and source-only compiler navigation see
+[developer tools](developer-tools.md).
+
 Start from the project's usual checks. Choose a compiler tool for the
 question at hand. See [workflow measurements and limits](agent-development.md).
 

@@ -42,6 +42,13 @@ Dir.mktmpdir("rustyruby-clean-install-") do |tmp|
   guide = File.join(gemhome, "gems/rustyruby-0.0.1/docs/agent-development.md")
   abort "missing agent guide" unless File.file?(guide)
   abort "missing map guidance" unless File.read(File.join(apps, ".agents/skills/rustyruby/SKILL.md")).include?("map --compact")
+  tools_doc = File.join(File.dirname(guide), "developer-tools.md")
+  abort "missing developer tools guide" unless File.file?(tools_doc)
+  run.call(apps, cli, "test", "--max-allocs", "0", File.join(source, "experiments/spec_workflow/test"))
+  filter = File.join(source, "examples/agent_tools/normalize.rb")
+  run.call(apps, cli, "verify", filter)
+  run.call(apps, cli, "parity", "--cases", "8", filter)
+  run.call(apps, cli, "map", "--source", "--compact", filter)
   attempt=lambda do |name,files,expected,bundled=false|
     dir=File.join(apps,name); FileUtils.mkdir_p(dir)
     files.each {|path,body| pathname=File.join(dir,path); FileUtils.mkdir_p(File.dirname(pathname)); File.write(pathname,body) }

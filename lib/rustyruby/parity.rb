@@ -152,7 +152,7 @@ module RustyRuby
     end
 
     def launch(command, dir, input, output, error)
-      pid = Process.spawn(*command, chdir: dir, in: input, out: output, err: error, pgroup: true)
+      pid = Process.spawn([command.first, command.first], *command.drop(1), chdir: dir, in: input, out: output, err: error, pgroup: true)
       waiter = Process.detach(pid)
       return waiter.value if waiter.join(TIMEOUT)
       begin
