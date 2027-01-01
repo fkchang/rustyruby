@@ -43,6 +43,7 @@ module Exercises
       end
     APP
     fixture = lookup_spec
+    add_budget(fixture) if arm == "tools"
     File.write(File.join(dir,"lookup_test.rb"),fixture)
   end
 
