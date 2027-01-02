@@ -91,7 +91,7 @@ module RustyRuby
           message = error[:message].delete_suffix("; this call is not implemented for these arguments in rustyruby.")
           text = "#{error[:kind]} #{message}"
           edit = error[:repair]
-          text += " | replace #{edit[:original].inspect} with #{edit[:replacement].inspect}" if edit
+          text += " | replace #{edit[:original].inspect} with #{edit[:replacement]}" if edit
           next text
         end
         text = "rustyrb: #{error[:message]}"

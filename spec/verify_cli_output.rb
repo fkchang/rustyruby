@@ -53,6 +53,9 @@ module CLIOutputChecks
     msg=invoke("check","bad.rb",ok:false)
     raise msg unless %w[bad.rb:1 size length].all? { |part| msg.include?(part) }
     raise unless invoke("--format=json","check","bad.rb",ok:false)==invoke("check","--json","bad.rb",ok:false)
+    File.write("bad.rb",'puts "ABC".downcase(:ascii)')
+    repair = invoke("check","bad.rb",ok:false)
+    raise repair unless repair.include?('with tr("A-Z", "a-z")')
     File.write("suite.rb",'describe "math" do; it("adds") { assert_equal 3, 1 + 2 }; end')
     summary=invoke("test","suite.rb")
     raise summary unless summary.include?("1 example, 0 failures") && !summary.include?("adds")
