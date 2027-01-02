@@ -1,7 +1,7 @@
 # Compiler method-length review decisions
 
-This record covers the named compiler and REPL methods and the compiler
-test method `ContractChecks.verify`. These decisions apply only to
+This record covers the named compiler, REPL, CLI, test and experiment
+methods below. These decisions apply only to
 length-based findings from the generic 15-line method guideline. They do not
 waive correctness, ownership, unused-code, duplication, API, or other checks.
 They do not raise the file-size threshold or exempt future compiler methods.
@@ -54,6 +54,21 @@ exception when the method gains another responsibility or becomes harder to test
 | ReplEnvironment | `resolve_backend`, `select_rust` | Discovery precedence and explicit-selection preservation must remain easy to audit. This is a length-only decision, not a new functional review of setup. |
 | ReplLineEditor | `initialize`, `save` | Editor setup and the locked history read/merge/write sequence are separate cohesive operations. |
 | ReplSubmission | `prepare`, `capture_receiver` | The AST rewrite and byte-origin transformations must stay synchronized; the receiver rewrite is already extracted. |
+
+## Agent output review, 2027-01-01
+
+Forrest approved these six length exceptions after reviewing the overages
+in `bc79727`. Counts are Ruby body lines at review time. Revisit an entry if
+the method takes on another responsibility.
+
+| File | Method | Lines | Reason to keep the steps together |
+|---|---|---:|---|
+| `experiments/agent_output/run.rb` | `MotionTrial.prepare` | 19 | The reference answers must be captured before the broken transition is introduced. Keeping fixture preparation in order makes that dependency visible. |
+| `experiments/agent_output/run.rb` | `MotionTrial.run` | 20 | The clock covers the agent session and stops before hidden grading. Keeping the boundary beside the recorded measurements makes the comparison auditable. |
+| `lib/rustyruby/check.rb` | `RustyRuby::Check.format_text` | 16 | Both output modes use the same diagnostic and literal replacement. Keeping them adjacent makes differences in quoting easy to spot. |
+| `lib/rustyruby/test_reporter.rb` | `RustyRuby::TestReporter#run` | 19 | One example's exit status and budget result determine its display, failure count and eligibility for reuse. Reviewers can follow that decision in one pass. |
+| `spec/verify_cli_output.rb` | `CLIOutputChecks.navigation` | 16 | The same small program exercises both map modes and verifies format selection without changing the program's output. |
+| `spec/verify_cli_output.rb` | `CLIOutputChecks.feedback` | 16 | Paired success and failure cases show which details compact mode can omit and which a developer still needs to fix a failure. |
 
 ## How to use this record
 
