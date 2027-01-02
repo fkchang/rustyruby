@@ -11,6 +11,55 @@ current question. No server or agent account is required.
 | Did a change introduce a heap allocation? | `rustyrb test --max-allocs 0 test/math_test.rb` |
 | Who calls this method in ordinary Ruby? | `rustyrb map --source --focus 'Shop#total' lib` |
 
+## Choose how much to read
+
+Start with the edit if you already know where it belongs. When searching,
+ask for one piece of information at a time.
+
+```sh
+bin/rustyrb find fetch
+bin/rustyrb show 'Hash#fetch' --example
+bin/rustyrb find compile_native lib/rustyruby
+bin/rustyrb show RustyRuby::Commands.compile_native lib/rustyruby --sig
+bin/rustyrb show RustyRuby::Commands.compile_native lib/rustyruby --callers
+bin/rustyrb --format=compact map --source --focus RustyRuby::Commands.compile_native lib/rustyruby
+bin/rustyrb guide checks
+```
+
+**find** matches literal text in names without regard to case. It searches
+the built-in catalog and, with a file or directory, local definitions first.
+Use a narrower query or add --all for more than 20 results. **show** defaults
+to a signature. For a built-in, --example requests a curated example when
+available. Supply a path for local Ruby. Choose --sig for declared parameters,
+--body for the definition or --callers for candidate callers. Parsing uses
+Prism and never runs the source. Dynamic dispatch can be missed. Narrow the
+path if an ID is ambiguous. For inferred types on a supported app use
+`rustyrb --format=human map --focus METHOD app.rb`. **guide** lists recipe
+topics without reading a project.
+
+### Output formats
+
+Put --format=auto, --format=human, --format=compact or --format=json before
+the command. The flag overrides RUSTYRB_FORMAT. Auto chooses compact for a
+nonempty CODEX_THREAD_ID, CODEX_CI, CLAUDECODE, OPENCODE, CURSOR_AGENT or
+GEMINI_CLI other than 0 or false. Other environments keep human output.
+Redirection alone leaves the choice unchanged. Set a format explicitly
+for scripts or an unrecognized client.
+
+Compact shortens the overview and long help, keeps locations and suggested
+edits, and prints failed examples and totals. Use `test --format documentation`
+to see passing names or `test --format native` for the Rust runner.
+A focused compact map marks the target with =, callers with <, callees with >
+and mutual calls with <>. Explicit `map --compact` still gives the old bare
+index. Use --format=human for verbose links and unresolved calls.
+
+For map, catalog, check, parity, find, show and guide, --format=json selects
+the command's --json data. Existing --json calls retain their schemas.
+Build, test and verify return one buffered JSON report with version, command,
+ok, status, stdout and stderr. The command's exit status still applies.
+Help is text. Use human or compact mode for run, emit and streaming protocols.
+Program output, generated source and server messages keep their own formats.
+
 ## Build once, repair on rejection
 
 ```sh

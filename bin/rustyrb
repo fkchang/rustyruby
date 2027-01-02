@@ -60,19 +60,28 @@ def write_crate(destination, generated)
 end
 
 abort "rustyruby requires Ruby 3.4 or newer (running #{RUBY_VERSION})" if (RUBY_VERSION.split(".").first(2).map(&:to_i) <=> [3, 4]) < 0
+require_relative "../lib/rustyruby/cli_output"
+RustyRuby::CLIOutput.configure(ARGV)
 if ARGV == ["--version"] || ARGV == ["-v"]
   version = Gem.loaded_specs["rustyruby"]&.version || Gem::Specification.load(File.expand_path("../rustyruby.gemspec", __dir__)).version
   puts "rustyruby #{version}"
 elsif ARGV.first&.end_with?(".rb") && ARGV.take_while { |arg| arg != "--" }.none? { |arg| arg.split("=", 2).first == "--param" }
   require_relative "../lib/rustyruby/commands"
   RustyRuby::Commands.call(["script", *ARGV])
-elsif %w[setup doctor cache skills repl run build debug-build emit explain catalog context map check verify parity repair mcp serve test examples university tutorial loco-controller g generate component feature new-ruby-feature new-gpui-kit-component makepr].include?(ARGV.first)
+elsif %w[setup doctor cache skills repl run build debug-build emit explain catalog context find show guide map check verify parity repair mcp serve test examples university tutorial loco-controller g generate component feature new-ruby-feature new-gpui-kit-component makepr].include?(ARGV.first)
   require_relative "../lib/rustyruby/commands"
   RustyRuby::Commands.call(ARGV)
 elsif ARGV.first == "--help" || ARGV.first == "-h"
+  if RustyRuby::CLIOutput.compact?
+    RustyRuby::CLIOutput.overview
+    exit
+  end
   puts <<~HELP
     Usage: rustyrb FILE.rb [-- ARGS...]   Build ./FILE and run it
-           rustyrb COMMAND [OPTIONS]
+           rustyrb [--format=auto|human|compact|json] COMMAND [OPTIONS]
+      find TERM [DIR]                     Search method names and built-ins
+      show ID [DIR] [--sig|--callers|--example|--body]
+      guide [TOPIC]                       Read one development recipe
     For development, start with rustyrb COMMAND --help for examples:
       map       Find callers          verify   Build and optionally test
       parity    Compare with Ruby     test     Run specs or limit allocations

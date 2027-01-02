@@ -237,8 +237,10 @@ files locally. [Contribute the same files upstream](docs/extensions.md#send-the-
 
 ## Working with an AI agent
 
-Start with `rustyrb --help`, then try `rustyrb verify --help` for a
-build example. The [Blood comparison and study results](docs/agent-development.md)
+Recognized agent shells get compact output automatically. Try
+`rustyrb find fetch`, then `rustyrb show 'Hash#fetch' --example`.
+Use [output formats and discovery](docs/developer-tools.md#choose-how-much-to-read)
+to inspect local methods or switch back to full output. The [Blood comparison and study results](docs/agent-development.md)
 show when these tools helped and where a simpler command was faster.
 
 [Four developer workflows](docs/developer-tools.md) cover ordinary Ruby
@@ -263,11 +265,12 @@ which helper scores each word.
 bin/rustyrb map --focus cost examples/chat_canvas/hosted/match.rb
 ```
 
-We ran seven studies covering 208 agent sessions. Here are five results
+We ran eight studies covering 223 agent sessions. Here are six results
 that changed how we use the compiler. Each row has its own baseline.
 
 | Workflow | Agent time | Uncached tokens | What else happened |
 |---|---:|---:|---|
+| [Compact output vs original CLI](experiments/agent_output/README.md) | −16.9% | **−25.3%** | Five small edits per arm. Both matched four strict hidden checks. |
 | [Focused map vs no map](experiments/map_build/results.md) | −8.2% | **−25.2%** | All six changes passed in both groups. |
 | [Catalog guidance and inference vs earlier compiler](experiments/catalog_feedback/results.md) | −11.4% | +24.6% | Failed builds fell from five to zero. |
 | [Cached vs full native tests](experiments/effect_cache/results.md) | +9.1% | +15.6% | Identical-code replays ran the tests 51.6% faster. |

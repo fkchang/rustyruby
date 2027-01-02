@@ -13,6 +13,8 @@ Blood inspired several of these workflows. The comparison below asks which jobs 
 
 | Job | Blood reference | RustyRuby status |
 |---|---|---|
+| Trim CLI output | [Agent CLI defaults](https://github.com/anomalyco/blood/blob/fd2cb92d37ba8a61319402119a7910784748ff52/compiler/drive/cli.blood#L834-L839) | **Available.** Recognized agent environments select compact text. Explicit modes override detection. |
+| Request one answer | [Targeted inspection](https://github.com/anomalyco/blood/blob/dev/skills/blood/SKILL.md) | **Partial.** Local Ruby and built-ins via find, show and guide. No package search. |
 | Find APIs and callers | [Compiler queries](https://github.com/anomalyco/blood/blob/dev/skills/blood/SKILL.md) | **Available** for supported programs. `map` resolves calls and `catalog` indexes common receivers. |
 | Check an edit | [Incremental checking](https://github.com/anomalyco/blood) | **Partial.** Unchanged syntax trees are reused. Changed entries are analyzed again. |
 | Select and reuse tests | [Testing](https://github.com/anomalyco/blood/blob/dev/docs/guide/testing.md) | **Available with limits.** File selection and individual pure passes are separate modes. |
@@ -31,6 +33,8 @@ Each row compares the named workflow with the baseline in the second column. Low
 
 | Capability | RustyRuby workflow and baseline | Agent time | Total tokens | Uncached usage | Correctness or tradeoff |
 |---|---|---:|---:|---:|---|
+| Automatic formatting | [Pinned compact vs original CLI](../experiments/agent_output/README.md), five RustyMotion helper edits | −16.9% | −12.8% | **−25.3%** | 26 → 24 responses. Both scored 4/5 strict. |
+| Discovery hint | [Compact plus hint vs original CLI](../experiments/agent_output/README.md), same edits | −3.5% | +1.4% | **−31.7%** | 26 → 28 responses. Higher prompt cache reuse. Same strict score. |
 | Caller discovery | [Full map vs source alone](../experiments/map_matched/results.md), 20 read-only tasks | −16.3% | −19.8% | **+16.4%** | 20 vs 18 strict passes. The baseline reached 19 if redundant edits were ignored. |
 | Method signatures and links | [Full map vs no map](../experiments/map_build/results.md), six build tasks | −10.6% | −14.3% | +1.5% | Both passed 6/6 after repairs. |
 | Definition lookup | [Compact index vs no map](../experiments/map_build/results.md), same builds | −10.7% | −15.1% | −15.4% | Best time by a small margin. |
@@ -38,6 +42,12 @@ Each row compares the named workflow with the baseline in the second column. Low
 | API discovery, diagnostics and inference | [New compiler plus targeted catalog notes vs previous compiler](../experiments/catalog_feedback/results.md) | −11.4% | −22.1% | **+24.6%** | Five failed builds fell to zero. Both passed 6/6. The study bundled three changes. |
 | Test reuse based on effects | [Cached vs full tests](../experiments/effect_cache/results.md), six changes | **+9.1%** | +13.6% | +15.6% | Seven vs four compile failures before regression tests ran. Both passed 6/6. |
 | Automatic prompt preparation | [Stable prefix and selected notes vs previous prompt](../experiments/prompt_repeats/results.md), 18 pairs | +0.6% | +5.5% | +6.1% | Both passed 18/18. Input cache hit rates were about 94% in both groups. |
+
+The [15-session pilot](../experiments/agent_output/README.md) supports compact
+output as a default. All arms compiled on the first visible check and missed
+the same hidden integer rounding choice. Prompt order and cache differences
+limit attribution. These were helper tasks compiled to Rust, with no video
+render or desktop interaction. Do not require discovery on every edit.
 
 ### Does adding a repair step help?
 

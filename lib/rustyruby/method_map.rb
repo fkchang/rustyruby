@@ -9,7 +9,8 @@ module RustyRuby
     ENTRY = "<entry>"
     COVERAGE = "Direct helper and instance calls resolved during lowering. Uncompiled bodies have no inferred links."
 
-    def initialize(entry, compact: false, focus: nil, effects: nil)
+    def initialize(entry, compact: false, focus: nil, effects: nil, directional: false)
+      @directional = directional
       @effects = effects
       @keys = {}
       @compact = compact
@@ -56,7 +57,10 @@ module RustyRuby
     def to_s(focus: @focus, compact: @compact)
       data = report(focus: focus, compact: compact)
       if compact
-        return data[:methods].map { |r| "#{r[:id]} #{r[:file]}:#{r[:line]}#{effect_label(r)}" }.join("\n")
+        return data[:methods].map do |r|
+          prefix = CLIOutput.direction(r[:id], focus, @callers[focus], @callees[focus]) if @directional
+          "#{prefix}#{r[:id]} #{r[:file]}:#{r[:line]}#{effect_label(r)}"
+        end.join("\n")
       end
       lines = [data[:coverage], "#{ENTRY} #{data[:entry]} calls: #{list(data[:callees])}"]
       data[:methods].each do |row|

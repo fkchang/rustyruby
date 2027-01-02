@@ -299,6 +299,9 @@ end
 puts "started\t" + action + "\t" + id
 command = ProcessStream.command(compiler)
 command = command.arg(action == "run-specs" ? "test" : "run")
+if action == "run-specs"
+  command = command.arg("--format").arg("documentation")
+end
 if plugin != ""
   command = command.arg("--plugin").arg(root + "/examples/" + plugin)
 end

@@ -43,6 +43,7 @@ Dir.mktmpdir("learn-lessons-") do |directory|
     snapshot = File.join(directory, "#{id.tr('-', '_')}.rb")
     File.binwrite(snapshot, File.binread(source))
     args = [RbConfig.ruby, compiler, action == "run-specs" ? "test" : "run"]
+    args += %w[--format documentation] if action == "run-specs"
     args += ["--plugin", plugin] if %w[raw-spec interop].include?(id)
     output, error, status = Open3.capture3(*args, snapshot, chdir: directory)
     raise "#{id} native snapshot failed:\n#{output}#{error}" unless status.success? && error.empty?

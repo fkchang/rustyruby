@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "cli_output"
+
 module RustyRuby
   # One entry's actual compiler reads, including paths that failed to resolve.
   # Keep syntax trees only for the last pass. Type and ownership state is fresh.
@@ -85,6 +87,13 @@ module RustyRuby
       report[:entries].map do |row|
         error = row[:diagnostic]
         next "OK #{row[:entry]} (Ruby checks only)" unless error
+        if CLIOutput.compact?
+          message = error[:message].delete_suffix("; this call is not implemented for these arguments in rustyruby.")
+          text = "#{error[:kind]} #{message}"
+          edit = error[:repair]
+          text += " | replace #{edit[:original].inspect} with #{edit[:replacement].inspect}" if edit
+          next text
+        end
         text = "rustyrb: #{error[:message]}"
         if (edit = error[:repair])
           text += "\nSuggested replacement for #{edit[:original].inspect}: #{edit[:replacement]}"

@@ -1,0 +1,15 @@
+{"task":"control","arm":"baseline","seconds":18.87,"responses":5,"commands":5,"input":79176,"cached":72907,"output":510,"uncached":6779,"failed_checks":0,"tools":["map"],"pass":true,"checks":1}
+{"task":"control","arm":"compact","seconds":16.94,"responses":5,"commands":5,"input":74730,"cached":69555,"output":448,"uncached":5623,"failed_checks":0,"tools":["map"],"pass":true,"checks":1}
+{"task":"control","arm":"discovery","seconds":19.52,"responses":7,"commands":6,"input":102449,"cached":99773,"output":445,"uncached":3121,"failed_checks":0,"tools":["find","map"],"pass":true,"checks":1}
+{"task":"gesture","arm":"baseline","seconds":19.36,"responses":5,"commands":4,"input":77270,"cached":71680,"output":467,"uncached":6057,"failed_checks":0,"tools":["map"],"pass":false,"checks":1,"nod_output":[0,3,16,16,3,0,0]}
+{"task":"gesture","arm":"compact","seconds":16.29,"responses":5,"commands":5,"input":73522,"cached":68862,"output":413,"uncached":5073,"failed_checks":0,"tools":["map"],"pass":false,"checks":1,"nod_output":[0,3,16,16,3,0,0]}
+{"task":"gesture","arm":"discovery","seconds":13.64,"responses":4,"commands":3,"input":57414,"cached":53155,"output":331,"uncached":4590,"failed_checks":0,"tools":["find"],"pass":false,"checks":1,"nod_output":[0,3,16,16,3,0,0]}
+{"task":"scene","arm":"baseline","seconds":12.95,"responses":4,"commands":4,"input":61134,"cached":55705,"output":285,"uncached":5714,"failed_checks":0,"tools":["map"],"pass":true,"checks":1}
+{"task":"scene","arm":"compact","seconds":13.49,"responses":5,"commands":6,"input":74183,"cached":69304,"output":279,"uncached":5158,"failed_checks":0,"tools":["map"],"pass":true,"checks":1}
+{"task":"scene","arm":"discovery","seconds":16.63,"responses":6,"commands":4,"input":88230,"cached":83531,"output":359,"uncached":5058,"failed_checks":0,"tools":["find"],"pass":true,"checks":1}
+{"task":"speech","arm":"baseline","seconds":25.56,"responses":6,"commands":6,"input":96988,"cached":90344,"output":689,"uncached":7333,"failed_checks":0,"tools":["map"],"pass":true,"checks":1}
+{"task":"speech","arm":"compact","seconds":17.92,"responses":5,"commands":5,"input":73733,"cached":68970,"output":513,"uncached":5276,"failed_checks":0,"tools":["map"],"pass":true,"checks":1}
+{"task":"speech","arm":"discovery","seconds":27.23,"responses":7,"commands":5,"input":106391,"cached":102678,"output":820,"uncached":4533,"failed_checks":0,"tools":["find","show"],"pass":true,"checks":1}
+{"task":"transition","arm":"baseline","seconds":16.85,"responses":6,"commands":5,"input":91505,"cached":85897,"output":395,"uncached":6003,"failed_checks":0,"tools":["map"],"pass":true,"checks":1}
+{"task":"transition","arm":"compact","seconds":13.13,"responses":4,"commands":3,"input":58177,"cached":55771,"output":290,"uncached":2696,"failed_checks":0,"tools":["map"],"pass":true,"checks":2}
+{"task":"transition","arm":"discovery","seconds":13.3,"responses":4,"commands":3,"input":57309,"cached":53150,"output":309,"uncached":4468,"failed_checks":0,"tools":[],"pass":true,"checks":1}

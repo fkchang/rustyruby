@@ -18,10 +18,15 @@ Keep the project's usual check command. If the pinned CLI lists these
 commands in `--help`, use `rustyrb COMMAND --help` for examples and limits.
 See `docs/developer-tools.md` for replay and allocation examples.
 
-- Locate a method with `rustyrb map --compact --focus cost app.rb`. Omit
+- Skip discovery when the edit is clear. Otherwise try `rustyrb find TERM lib`,
+  `rustyrb show ID lib --sig` or `--callers`. For a built-in, try
+  `rustyrb show 'Hash#fetch' --example`. Use `rustyrb guide` for topic names.
+- Locate a method with `rustyrb --format=compact map --focus cost app.rb`.
+  Read = as the focus, < as caller, > as callee and <> as both.
+  Put --format=human before the command for full text. Omit
   `--focus cost` to discover IDs. Inspect source before editing. No callers
   in the map does not establish dead code. For compiler development use
-  `rustyrb map --source --compact --focus RustyRuby::Commands.run lib/rustyruby`.
+  `rustyrb --format=compact map --source --focus RustyRuby::Commands.run lib/rustyruby`.
   Source edges are lexical candidates. Keep uncertain calls unresolved.
 - Look up an unfamiliar call with `rustyrb catalog 'Array#include?'`.
   For Ruby-level diagnostics use `rustyrb check --json app.rb`. A native

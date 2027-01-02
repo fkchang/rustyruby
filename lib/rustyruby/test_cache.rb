@@ -9,13 +9,13 @@ module RustyRuby
   # Only positive results from an exact native test invocation are reusable.
   # Receipts contain hashes, never executables or serialized Ruby objects.
   class TestCache
-    def self.run(files, plugins, list)
+    def self.run(files, plugins, list, compact: false)
       toolchain = Commands.toolchain
       raise ArgumentError, toolchain.problems.join(", ") unless toolchain.refresh
       sources = Dir[File.join(__dir__, "**/*.rb")].sort.map { |path| Digest::SHA256.file(path).hexdigest }
       scope = [RUBY_DESCRIPTION, Prism::VERSION, toolchain.rustc, toolchain.versions, sources,
                ENV.values_at("RUSTUP_TOOLCHAIN", "RUST_MIN_STACK", "RUST_TEST_THREADS")]
-      reporter = TestReporter.new
+      reporter = TestReporter.new(compact: compact)
       files.each { |path| new(path, plugins, scope).run(reporter, list) }
       exit 1 unless list || reporter.finish
     end

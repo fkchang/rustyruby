@@ -5,6 +5,7 @@ require "optparse"
 require "tmpdir"
 require "rbconfig"
 
+require_relative "cli_output"
 require_relative "build_cache"
 require_relative "program"
 require_relative "conversions"
@@ -29,6 +30,9 @@ module RustyRuby
 
   module Commands
     HELP = {
+      "find" => "Usage: rustyrb find TERM [DIR] [--json] [--all]\nSearch built-in names and optionally local Ruby definitions. First 20 matches by default.",
+      "show" => "Usage: rustyrb show ID [DIR] [--sig|--callers|--example|--body] [--json]\nTry: rustyrb show 'Array#first' --example or rustyrb show 'Shop#total' lib --callers. DIR selects local source.",
+      "guide" => "Usage: rustyrb guide [TOPIC] [--json]\nOmit TOPIC for the index.",
       "new-ruby-feature" => "Usage: rustyrb new-ruby-feature NAME [--directory PATH] [--local]\nEdit binding.rb and example.rb. Run rustyrb feature check PATH, then rustyrb makepr PATH for a local preview.",
       "new-gpui-kit-component" => "Usage: rustyrb new-gpui-kit-component NAME [--kind KIND] [--directory PATH] [--local]\nEdit component.rs and test.rs. Run rustyrb component check PATH, then rustyrb makepr PATH for a local preview.",
       "makepr" => "Usage: rustyrb makepr [PATH] [--summary TEXT] [--publish]\nCheck the bundle and preview its files locally. --publish requires --summary and uses git and gh to open a draft PR against fkchang/rustyruby.",
@@ -66,7 +70,8 @@ module RustyRuby
       command = arguments.shift
       command = "university" if command == "tutorial"
       if %w[-h --help].include?(arguments.first)
-        puts HELP.fetch(command)
+        help = HELP.fetch(command)
+        puts CLIOutput.compact? ? CLIOutput.help(command, help) : help
         return
       end
 
@@ -121,6 +126,9 @@ module RustyRuby
       when "emit" then emit(arguments)
       when "context"
         AgentContext.call(arguments)
+      when "find", "show", "guide"
+        require_relative "discovery"
+        Discovery.call(command, arguments)
       when "catalog"
         Catalog.call(arguments)
       when "map" then method_map(arguments)
@@ -159,6 +167,10 @@ module RustyRuby
     def self.method_map(arguments)
       options = map_options(arguments)
       json = options.delete(:json)
+      if CLIOutput.compact? && !json && !options[:compact]
+        options[:compact] = true
+        options[:directional] = true if options[:focus]
+      end
       raise ArgumentError, HELP.fetch("map") unless arguments.one? && !arguments.first.start_with?("-")
       return SourceMap.call(arguments.first, json: json, **options) if options.delete(:source)
       map = MethodMap.new(arguments.first, **options)
@@ -229,7 +241,7 @@ module RustyRuby
     end
 
     def self.test_options(arguments)
-      options = {plugins: [], affected: [], format: "documentation"}
+      options = {plugins: [], affected: [], format: CLIOutput.compact? ? "compact" : "documentation"}
       parser = OptionParser.new do |opts|
         opts.on("--plugin PATH_OR_FEATURE") { |v| options[:plugins] << v }
         opts.on("--format FORMAT", %w[native documentation]) { |v| options[:format] = v }
@@ -265,14 +277,14 @@ module RustyRuby
       raise ArgumentError, "--list selects files and cannot filter individual tests by --name" if list && name
       if cached
         raise ArgumentError, "--cached supports --list and --plugin, not --affected, --name or native format" if !affected.empty? || name || format == "native"
-        return TestCache.run(files, plugins, list)
+        return TestCache.run(files, plugins, list, compact: format == "compact")
       end
       if list || !affected.empty?
         selected = Check.select_tests(files, affected, plugins)
         return puts selected.keys if list
         files = selected.keys
       end
-      reporter = TestReporter.new(name: name) if format == "documentation" || name
+      reporter = TestReporter.new(name: name, compact: format == "compact") if format != "native" || name
       execute_tests(files, plugins, selected, reporter, max_allocs)
     end
 
@@ -497,7 +509,7 @@ module RustyRuby
         environment.merge!("CARGO_PROFILE_DEV_DEBUG" => "2", "CARGO_PROFILE_TEST_DEBUG" => "2",
                            "CARGO_PROFILE_DEV_SPLIT_DEBUGINFO" => split, "CARGO_PROFILE_TEST_SPLIT_DEBUGINFO" => split)
       end
-      warn "Building Rust dependencies and application with Cargo; the first build may take longer." if $stderr.tty?
+      warn "Building Rust dependencies and application with Cargo; the first build may take longer." if $stderr.tty? && !CLIOutput.compact?
       framework = BuildCache.framework(compiled.dependencies)
       BuildCache.with(framework, directory, environment) do |env|
         stdout, stderr, status = Open3.capture3(env, *command)
@@ -551,6 +563,7 @@ module RustyRuby
           ruby_line = compiled.ruby_line_for(primary["line_start"])
           at ||= [path, ruby_line] if ruby_line
           warn "#{at.join(':')}: #{diagnostic['message']}" if at
+          return CLIOutput.diagnostic_notes(diagnostic) if at && CLIOutput.compact?
         end
       end
       warn diagnostic["rendered"] || diagnostic["message"]

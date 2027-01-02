@@ -9,15 +9,15 @@ module RustyRuby
   # never evidence for the effect checker or for skipping tests.
   class SourceMap
     COVERAGE = "Lexical candidates only. Dynamic, inherited and ambiguous calls may be unresolved."
-    Definition = Data.define(:owner, :kind, :name, :file, :line, :body) do
+    Definition = Data.define(:owner, :kind, :name, :file, :line, :node) do
       def id = owner.empty? ? name.to_s : "#{owner}#{kind}#{name}"
     end
 
-    def self.call(path, json: false, compact: false, focus: nil, effects: nil)
+    def self.call(path, json: false, compact: false, focus: nil, effects: nil, directional: false)
       raise ArgumentError, "--source cannot infer effects" if effects
       index = new(path)
       report = index.report(focus, compact)
-      puts(json ? JSON.generate(report) : index.text(report))
+      puts(json ? JSON.generate(report) : index.text(report, directional: directional))
     end
 
     def initialize(path)
@@ -40,9 +40,11 @@ module RustyRuby
        focus: focus, methods: rows}.compact
     end
 
-    def text(report)
+    def text(report, directional: false)
+      focus = report[:focus] if directional
       lines = report[:methods].flat_map do |method|
         label = "#{method[:id]} #{method[:file]}:#{method[:line]}"
+        label.prepend(CLIOutput.direction(method[:id], focus, @callers[focus], @callees[focus])) if focus
         label += " (ambiguous)" if method[:ambiguous]
         next [label] unless method[:callees]
         unresolved = method[:unresolved].map { |r| "#{r[:name]}@#{r[:line]}" }
@@ -50,6 +52,30 @@ module RustyRuby
          ("  unresolved: #{unresolved.join(', ')}" unless unresolved.empty?)].compact
       end
       [COVERAGE, *lines].join("\n")
+    end
+
+    def search(term)
+      @definitions.keys.sort.filter_map do |id|
+        next unless id.downcase.include?(term.downcase)
+        {id: id, definitions: @definitions[id].map { |d| "#{d.file}:#{d.line}" }}
+      end
+    end
+
+    def describe(id, detail)
+      entries = @definitions.fetch(id) { raise ArgumentError, "unknown method #{id.inspect}" }
+      raise ArgumentError, "ambiguous definition #{id}, narrow the path" unless entries.one?
+      item = entries.first
+      result = {id: id, location: "#{item.file}:#{item.line}"}
+      case detail
+      when "sig" then result[:signature] = "#{id}(#{item.node.parameters&.slice})"
+      when "body" then result[:body] = item.node.slice
+      when "callers"
+        index_calls
+        result.merge!(coverage: COVERAGE, callers: @callers[id].sort)
+      when "example"
+        raise ArgumentError, "examples are indexed for built-ins only"
+      end
+      result
     end
 
     private
@@ -102,7 +128,7 @@ module RustyRuby
         kind = "."
       end
       return if node.receiver && !node.receiver.is_a?(Prism::SelfNode)
-      item = Definition.new(scope, node.receiver ? "." : kind, node.name, file, node.location.start_line, node.body)
+      item = Definition.new(scope, node.receiver ? "." : kind, node.name, file, node.location.start_line, node)
       @definitions[item.id] << item
     end
 
@@ -160,7 +186,7 @@ module RustyRuby
     end
 
     def walk(method)
-      nodes = [method.body].compact
+      nodes = [method.node.body].compact
       until nodes.empty?
         node = nodes.pop
         next if [Prism::DefNode, Prism::ModuleNode, Prism::ClassNode, Prism::SingletonClassNode].any? { |k| node.is_a?(k) }

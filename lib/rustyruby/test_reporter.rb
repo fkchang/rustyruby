@@ -3,7 +3,8 @@ require "open3"
 module RustyRuby
   # Source descriptions are metadata, not names reconstructed from Rust identifiers.
   class TestReporter
-    def initialize(name: nil)
+    def initialize(name: nil, compact: false)
+      @compact = compact
       @filter = name
       @groups = []
       @total = 0
@@ -20,12 +21,16 @@ module RustyRuby
       tests.each do |example|
         description = (example[:groups].map { |group| group[:description] } + [example[:description]]).join(" ")
         next if @filter && !description.include?(@filter)
-        headings(example[:groups])
+        headings(example[:groups]) unless @compact
         out, err, status = Open3.capture3([binary, binary], "--exact", example[:name], "--nocapture", "--color", "never")
         passed = status.success? && budgets_passed?(example, err)
         @total += 1
         @failures += 1 unless passed
-        puts "#{'  ' * @groups.length}#{example[:description]}#{' (FAILED)' unless passed}"
+        if @compact
+          puts "#{description} (FAILED)" unless passed
+        else
+          puts "#{'  ' * @groups.length}#{example[:description]}#{' (FAILED)' unless passed}"
+        end
         if passed
           yield example[:name] if block_given? && out.match?(/^test result: ok\. 1 passed; 0 failed;/)
           next
